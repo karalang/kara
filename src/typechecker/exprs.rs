@@ -1789,6 +1789,7 @@ impl<'a> super::TypeChecker<'a> {
             object,
             method,
             args,
+            args_close_span,
             ..
         } = &expr.kind
         else {
@@ -1797,14 +1798,9 @@ impl<'a> super::TypeChecker<'a> {
         if method != "collect" || !args.is_empty() {
             return;
         }
-        self.collect_receiver_ends.insert(
-            SpanKey::from_span(&expr.span),
-            Span {
-                offset: object.span.offset + object.span.length,
-                length: 0,
-                ..object.span
-            },
-        );
+        let after = self.appended_call_site(object, args_close_span);
+        self.collect_receiver_ends
+            .insert(SpanKey::from_span(&expr.span), after);
         if !self.cli_lint_overrides.strict_core {
             return;
         }
@@ -1815,14 +1811,30 @@ impl<'a> super::TypeChecker<'a> {
         self.collect_strings_fixes.insert(
             SpanKey::from_span(&expr.span),
             FixIt {
-                span: Span {
-                    offset: object.span.offset + object.span.length,
-                    length: 0,
-                    ..object.span
-                },
+                span: after,
                 replacement: ".map(|p| p.to_string())".to_string(),
             },
         );
+    }
+
+    /// Where a call appended to a method call's receiver goes: the end of
+    /// the receiver's node, or past the `)` that closes a parenthesized
+    /// receiver, `(0..n).collect()`, whose node ends inside it (kata 1383,
+    /// `Program::receiver_ends`).
+    fn appended_call_site(&self, object: &Expr, args_close_span: &Span) -> Span {
+        let end = object.span.offset + object.span.length;
+        let end = self
+            .program
+            .receiver_ends
+            .get(&args_close_span.offset)
+            .copied()
+            .filter(|&closed| closed > end)
+            .unwrap_or(end);
+        Span {
+            offset: end,
+            length: 0,
+            ..object.span
+        }
     }
 
     /// Records where a `collect()`'s items could be widened, for the
@@ -1835,6 +1847,7 @@ impl<'a> super::TypeChecker<'a> {
             object,
             method,
             args,
+            args_close_span,
             ..
         } = &expr.kind
         else {
@@ -1843,11 +1856,7 @@ impl<'a> super::TypeChecker<'a> {
         if method != "collect" || !args.is_empty() {
             return;
         }
-        let after = Span {
-            offset: object.span.offset + object.span.length,
-            length: 0,
-            ..object.span
-        };
+        let after = self.appended_call_site(object, args_close_span);
         let body = match &object.kind {
             ExprKind::MethodCall { method, args, .. } if method == "map" && args.len() == 1 => {
                 match &args[0].value.kind {

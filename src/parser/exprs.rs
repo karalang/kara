@@ -709,6 +709,15 @@ impl super::Parser {
                     continue;
                 }
                 Token::Dot => {
+                    // The `)` just before the `.` when the receiver's node
+                    // ends inside it, `(0..n).collect()`: see
+                    // `Program::receiver_ends`.
+                    let closed_after = self.pos.checked_sub(1).and_then(|i| {
+                        let t = &self.tokens[i];
+                        (t.token == Token::RightParen
+                            && t.span.offset >= lhs.span.offset + lhs.span.length)
+                            .then_some(t.span.offset + t.span.length)
+                    });
                     self.advance();
                     // Field access, tuple index, or method call
                     match self.peek_token_ref() {
@@ -775,6 +784,9 @@ impl super::Parser {
                                 {
                                     self.unsigned_floor_names
                                         .insert(args_close_span.offset, name_span);
+                                }
+                                if let Some(end) = closed_after {
+                                    self.receiver_ends.insert(args_close_span.offset, end);
                                 }
                                 // B-2026-08-18-24 — MEASUREMENT SCAFFOLD.
                                 let end = args_close_span.offset + args_close_span.length;

@@ -660,6 +660,8 @@ pub struct Parser {
     pub(crate) range_arg_edits: rustc_hash::FxHashMap<usize, crate::resolver::TextEdit>,
     /// See [`crate::ast::Program::unsigned_floor_names`].
     pub(crate) unsigned_floor_names: rustc_hash::FxHashMap<usize, Span>,
+    /// See [`crate::ast::Program::receiver_ends`].
+    pub(crate) receiver_ends: rustc_hash::FxHashMap<usize, usize>,
     /// See [`crate::ast::Program::paren_return_types`].
     pub(crate) paren_return_types: rustc_hash::FxHashSet<crate::resolver::SpanKey>,
     /// See [`crate::ast::Program::cast_operand_ends`].
@@ -1083,6 +1085,7 @@ impl Parser {
             parse_target_edits: rustc_hash::FxHashMap::default(),
             range_arg_edits: rustc_hash::FxHashMap::default(),
             unsigned_floor_names: rustc_hash::FxHashMap::default(),
+            receiver_ends: rustc_hash::FxHashMap::default(),
             paren_return_types: rustc_hash::FxHashSet::default(),
             cast_operand_ends: rustc_hash::FxHashMap::default(),
             cast_as_spans: rustc_hash::FxHashMap::default(),
@@ -1621,6 +1624,7 @@ impl Parser {
             parse_target_edits: std::mem::take(&mut self.parse_target_edits),
             range_arg_edits: std::mem::take(&mut self.range_arg_edits),
             unsigned_floor_names: std::mem::take(&mut self.unsigned_floor_names),
+            receiver_ends: std::mem::take(&mut self.receiver_ends),
             paren_return_types: std::mem::take(&mut self.paren_return_types),
             cast_operand_ends: std::mem::take(&mut self.cast_operand_ends),
             cast_as_spans: std::mem::take(&mut self.cast_as_spans),

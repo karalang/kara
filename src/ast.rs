@@ -1090,6 +1090,13 @@ pub struct Program {
     /// (`.filter(|v| v >= 0)`, `.max(0)`) and renames the two `_signed`
     /// ones, which `i64` does not have (kata 1219's Rust arm).
     pub unsigned_floor_names: rustc_hash::FxHashMap<usize, Span>,
+    /// Where a method call's receiver ends in the source when parentheses
+    /// close it after its node does, keyed by the offset of the call's
+    /// closing parenthesis: just past the `)` of `(0..n).collect()`. A
+    /// parenthesized receiver leaves no node of its own, so its node ends
+    /// inside the `)`, and a fix that appends a call to the receiver, `.map(|x|
+    /// x as i64)`, starts here instead (kata 1383).
+    pub receiver_ends: rustc_hash::FxHashMap<usize, usize>,
     /// The `with` ceiling of each return-position `impl Trait` that writes
     /// one (`-> (impl Iterator[Item = i64] with reads(Clock))`), keyed by
     /// the offset of the function's span. Recorded by lowering before it
