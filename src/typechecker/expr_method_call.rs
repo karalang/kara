@@ -4201,6 +4201,42 @@ impl<'a> super::TypeChecker<'a> {
                 return Type::Error;
             }
         }
+        // Kata 1773 (B-2026-12-04-53): `.as_ref()` on a string is Rust's `AsRef<str>`
+        // borrow, which Kāra writes `.as_str()`, a `Str` view
+        // (library/strings.md); the refusal named no method and had no fix.
+        if method == "as_ref"
+            && args.is_empty()
+            && (*text == Type::Str
+                || matches!(text, Type::Named { name, args } if name == "StringSlice" && args.is_empty()))
+            && ["String", "StringSlice"]
+                .iter()
+                .all(|ty| self.env.find_methods_with_args(ty, &[], method).is_empty())
+        {
+            if let Some(offset) = args_close_span
+                .offset
+                .checked_sub(1 + method.len())
+                .filter(|&o| o > object.span.offset)
+            {
+                self.type_error_with_fix_it(
+                    format!(
+                        "no method 'as_ref' on type '{}': a string's borrowed view is \
+                         `.as_str()`, a `Str` (library/strings.md)",
+                        type_display(text)
+                    ),
+                    *span,
+                    TypeErrorKind::NoMethodFound,
+                    super::FixIt {
+                        span: Span {
+                            offset,
+                            length: method.len(),
+                            ..*args_close_span
+                        },
+                        replacement: "as_str".to_string(),
+                    },
+                );
+                return Type::Error;
+            }
+        }
         // Kata 2343: `a.byte_at(p)`, after `char_at`, is the byte at an
         // index, which Kāra reads as `a.bytes()[p]`; the refusal named
         // neither (B-2026-11-21-38).
