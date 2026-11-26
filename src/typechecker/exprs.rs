@@ -16648,6 +16648,41 @@ impl<'a> super::TypeChecker<'a> {
     /// Note `let (a, b, ..) = (<literal>, <literal>, ..)` with no
     /// annotation: each name bound straight to a literal element, whose fix
     /// is that literal's suffix (see `TypeChecker::literal_lets`).
+    /// The tuple the first branch of an `if`, `if let` or `match` ends in,
+    /// when it has `len` elements: `(0, 1)` of `match step { 'N' => (0, 1),
+    /// .. }`. An `if` without `else` has no value to bind.
+    fn first_branch_tuple(value: &Expr, len: usize) -> Option<&Vec<Expr>> {
+        fn tail(b: &Block) -> Option<&Expr> {
+            if b.stmts.is_empty() {
+                b.final_expr.as_deref()
+            } else {
+                None
+            }
+        }
+        let first = match &value.kind {
+            ExprKind::If {
+                then_block,
+                else_branch: Some(_),
+                ..
+            }
+            | ExprKind::IfLet {
+                then_block,
+                else_branch: Some(_),
+                ..
+            } => tail(then_block)?,
+            ExprKind::Match { arms, .. } => &arms.first()?.body,
+            _ => return None,
+        };
+        let first = match &first.kind {
+            ExprKind::Block(b) => tail(b)?,
+            _ => first,
+        };
+        match &first.kind {
+            ExprKind::Tuple(xs) if xs.len() == len => Some(xs),
+            _ => None,
+        }
+    }
+
     pub(super) fn note_literal_tuple_let(&mut self, pattern: &Pattern, value: &Expr, ty: &Type) {
         let PatternKind::Tuple(pats) = &pattern.kind else {
             return;
@@ -16659,6 +16694,15 @@ impl<'a> super::TypeChecker<'a> {
         let exprs = match &value.kind {
             ExprKind::Tuple(exprs) if exprs.len() == pats.len() => Some(exprs),
             _ => None,
+        };
+        // `let (dx, dy) = match step { 'N' => (0, 1), _ => (-1, 0) }`: the
+        // first branch's tuple is built first and settles each position,
+        // the later branches are checked against it, so a position's
+        // suffix goes on the first branch's literal (kata 1496, B-2026-12-04-51).
+        let branch = if exprs.is_none() {
+            Self::first_branch_tuple(value, pats.len())
+        } else {
+            None
         };
         let tys = match resolve_type_var_top(ty, &self.env.substitutions) {
             Type::Tuple(tys) if tys.len() == pats.len() => Some(tys),
@@ -16683,6 +16727,15 @@ impl<'a> super::TypeChecker<'a> {
                         // (kata 1222's Rust arm, B-2026-11-19-26).
                         .or_else(|| self.literal_copy(lit, &tys[i]))
                 }
+                (None, Some(tys)) => branch.and_then(|first| {
+                    let lit = &first[i];
+                    let at = Span {
+                        offset: lit.span.offset + lit.span.length,
+                        length: 0,
+                        ..lit.span
+                    };
+                    self.literal_entry(lit, &tys[i], at, true, false, name)
+                }),
                 _ => None,
             };
             // `let (s, t) = signs[k]` or `let (s, t) = pair`: each name
