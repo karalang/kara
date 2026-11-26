@@ -4445,6 +4445,27 @@ impl<'a> super::TypeChecker<'a> {
                         return;
                     }
                 }
+                // A tuple pattern over a type no use has fixed yet, a
+                // closure's parameter before its first call (`let add =
+                // |(a, b)| a + b; add((1, 2))`, design.md § Closures), makes
+                // that type a tuple of fresh types, as a `match` arm's does
+                // (kata 1759, B-2026-12-04-52). A number's literal type stays an
+                // error below.
+                if let Type::TypeVar(id) = self.resolved_now(ty) {
+                    if super::inference::literal_var_kind(id).is_none() {
+                        let parts: Vec<Type> =
+                            patterns.iter().map(|_| self.env.fresh_type_var()).collect();
+                        let tuple = Type::Tuple(parts);
+                        super::inference::unify_types(
+                            &Type::TypeVar(id),
+                            &tuple,
+                            &mut self.env.substitutions,
+                            &mut self.env.const_substitutions,
+                        );
+                        self.bind_pattern_types(pattern, &tuple);
+                        return;
+                    }
+                }
                 if let Type::Tuple(types) = ty {
                     if patterns.len() != types.len() {
                         self.type_error(

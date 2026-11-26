@@ -80,8 +80,17 @@ impl TypeChecker<'_> {
                 continue;
             }
             let found = self.closure_param_of(&call.name, &call.receiver);
-            let param = found.map(|(p, _)| p);
-            reported.push(found.map_or(call.receiver, |(_, closure)| closure));
+            let param = found.map(|(p, _, _)| p);
+            reported.push(found.map_or(call.receiver, |(_, closure, _)| closure));
+            // Bound inside a tuple parameter: the annotation goes on the
+            // whole pattern, with the whole tuple's type once the closure's
+            // call has fixed every part of it.
+            let whole = found.and_then(|(_, _, nested)| nested).map(|id| {
+                self.node_types
+                    .get(&id)
+                    .map(|(t, _)| self.resolved_now(t))
+                    .filter(|t| !super::exprs::contains_type_var(t) && *t != Type::Error)
+            });
             let solved = match self.resolved_now(&Type::TypeVar(call.var)) {
                 Type::Ref(inner) | Type::MutRef(inner) => *inner,
                 other => other,
@@ -95,6 +104,41 @@ impl TypeChecker<'_> {
             }
             let name = &call.name;
             let method = &call.method;
+            if let Some(whole) = whole {
+                let annotate = match &whole {
+                    Some(t) => format!("`: {}` after the pattern", type_display(t)),
+                    None => "its type after the pattern".to_string(),
+                };
+                let message = format!(
+                    "cannot infer the type of closure parameter `{name}` where `.{method}()` is \
+                     called on it: the body is checked before any call of the closure types it \
+                     (design.md § Type inference). `{name}` is bound in a tuple pattern, so \
+                     annotate the whole parameter: {annotate}"
+                );
+                match (param, whole) {
+                    (Some(at), Some(t)) => {
+                        let fix = FixIt {
+                            span: Span {
+                                offset: at.offset + at.length,
+                                length: 0,
+                                line: at.line,
+                                column: at.column + at.length,
+                            },
+                            replacement: format!(": {}", type_display(&t)),
+                        };
+                        self.type_error_with_fix_it(
+                            message,
+                            call.receiver,
+                            TypeErrorKind::CannotInferTypeParam,
+                            fix,
+                        );
+                    }
+                    _ => {
+                        self.type_error(message, call.receiver, TypeErrorKind::CannotInferTypeParam)
+                    }
+                }
+                continue;
+            }
             let message = if known {
                 format!(
                     "cannot infer the type of closure parameter `{name}` where `.{method}()` is \
@@ -134,8 +178,23 @@ impl TypeChecker<'_> {
 
     /// The span of the unannotated closure parameter `name` whose body holds
     /// `at`, and of that closure: the innermost such closure.
-    fn closure_param_of(&self, name: &str, at: &Span) -> Option<(Span, Span)> {
-        let mut best: Option<(Span, Span)> = None;
+    ///
+    /// The third part is the parameter's pattern when `name` is bound inside
+    /// it (`|(s, n)| s.len() + n`, kata 1759) rather than being the whole
+    /// parameter.
+    fn closure_param_of(
+        &self,
+        name: &str,
+        at: &Span,
+    ) -> Option<(Span, Span, Option<crate::ids::NodeId>)> {
+        fn binds(pattern: &Pattern, name: &str) -> bool {
+            match &pattern.kind {
+                PatternKind::Binding(n) => n == name,
+                PatternKind::Tuple(parts) => parts.iter().any(|p| binds(p, name)),
+                _ => false,
+            }
+        }
+        let mut best: Option<(Span, Span, Option<crate::ids::NodeId>)> = None;
         let inside = |s: &Span| s.offset <= at.offset && at.offset < s.offset + s.length;
         for item in &self.program.items {
             let bodies: Vec<&Block> = match item {
@@ -158,14 +217,16 @@ impl TypeChecker<'_> {
                     if !inside(&body.span) {
                         return;
                     }
-                    let Some(p) = params.iter().find(|p| {
-                        p.ty.is_none()
-                            && matches!(&p.pattern.kind, PatternKind::Binding(n) if n == name)
-                    }) else {
+                    let Some(p) = params
+                        .iter()
+                        .find(|p| p.ty.is_none() && binds(&p.pattern, name))
+                    else {
                         return;
                     };
-                    if best.is_none_or(|(_, c)| e.span.length < c.length) {
-                        best = Some((p.pattern.span, e.span));
+                    if best.is_none_or(|(_, c, _)| e.span.length < c.length) {
+                        let nested = (!matches!(p.pattern.kind, PatternKind::Binding(_)))
+                            .then_some(p.pattern.id);
+                        best = Some((p.pattern.span, e.span, nested));
                     }
                 });
             }
