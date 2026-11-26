@@ -739,13 +739,30 @@ impl<'a> super::TypeChecker<'a> {
             | ExprKind::ByteLit(..)
             | ExprKind::ByteStringLit(..)
             | ExprKind::StringLit(..)
-            | ExprKind::InterpolatedStringLit(..)
             | ExprKind::CStringLit { .. }
             | ExprKind::Path { .. }
             | ExprKind::SelfType
             | ExprKind::PipePlaceholder
             | ExprKind::OffsetOf { .. }
             | ExprKind::Error => {}
+
+            // An interpolation formats its value through a borrow, so a
+            // bare capture in `f"{v}"` is only read; but a call inside one,
+            // `f"{total(v, k)}"`, moves `v` into an `own` parameter as it
+            // would anywhere else in the body (B-2026-12-04-8).
+            ExprKind::InterpolatedStringLit(parts) => {
+                for part in parts {
+                    if let ParsedInterpolationPart::Expr(e, _) = part {
+                        self.walk_capture_consume(
+                            e,
+                            CaptureWalkMode::Reading,
+                            outer,
+                            shadows,
+                            reason,
+                        );
+                    }
+                }
+            }
 
             ExprKind::Binary { left, right, .. }
             | ExprKind::Pipe { left, right }
