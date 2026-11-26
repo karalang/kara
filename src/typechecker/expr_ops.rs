@@ -4146,6 +4146,26 @@ impl<'a> super::TypeChecker<'a> {
         (l, r)
     }
 
+    /// Whether the operation at `span` is the left side of a `??` being
+    /// checked, with a wrapper on its right where its left is none: `a > o
+    /// ?? d` and `a - o ?? d` are `(a > o) ?? d` and `(a - o) ?? d`, and the
+    /// `??` reports the precedence instead (B-2026-11-20-147, B-2026-12-04-10).
+    fn nil_coalesce_operand_hit(&mut self, span: &Span, left_ty: &Type, right_ty: &Type) -> bool {
+        let wrapper = |t: &Type| {
+            matches!(strip_refs_for_compare(t),
+                Type::Named { name, .. } if name == "Option" || name == "Result")
+        };
+        match self.nil_coalesce_compare.as_mut() {
+            Some((key, hit))
+                if *key == SpanKey::from_span(span) && wrapper(right_ty) && !wrapper(left_ty) =>
+            {
+                *hit = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn report_compare_mismatch(
         &mut self,
         (left, left_ty): (&Expr, &Type),
@@ -4154,15 +4174,8 @@ impl<'a> super::TypeChecker<'a> {
     ) {
         // `a > o ?? d` with `o` a wrapper: the `??` that holds this
         // comparison says what was meant (B-2026-11-20-147).
-        if let Some((key, hit)) = self.nil_coalesce_compare.as_mut() {
-            let wrapper = |t: &Type| {
-                matches!(strip_refs_for_compare(t),
-                    Type::Named { name, .. } if name == "Option" || name == "Result")
-            };
-            if *key == SpanKey::from_span(&span) && wrapper(right_ty) && !wrapper(left_ty) {
-                *hit = true;
-                return;
-            }
+        if self.nil_coalesce_operand_hit(&span, left_ty, right_ty) {
+            return;
         }
         let message = format!(
             "cannot compare '{}' and '{}'",
@@ -6170,16 +6183,20 @@ impl<'a> super::TypeChecker<'a> {
                             TypeErrorKind::TypeMismatch,
                         );
                     } else if !types_compatible(&left_ty, &right_ty) {
-                        self.type_error(
-                            format!(
-                                "expected '{}', found '{}'{}",
-                                type_display(&left_ty),
-                                type_display(&right_ty),
-                                Self::wrapper_unwrap_hint(&left_ty, &right_ty)
-                            ),
-                            right.span,
-                            TypeErrorKind::TypeMismatch,
-                        );
+                        // `a - o ?? d` with `o` a wrapper: the `??` that holds
+                        // this operation says what was meant (B-2026-12-04-10).
+                        if !self.nil_coalesce_operand_hit(span, &left_ty, &right_ty) {
+                            self.type_error(
+                                format!(
+                                    "expected '{}', found '{}'{}",
+                                    type_display(&left_ty),
+                                    type_display(&right_ty),
+                                    Self::wrapper_unwrap_hint(&left_ty, &right_ty)
+                                ),
+                                right.span,
+                                TypeErrorKind::TypeMismatch,
+                            );
+                        }
                     }
                     self.lint_operand_casts(left, right, &left_ty, &right_ty);
                     result
@@ -7808,10 +7825,22 @@ impl<'a> super::TypeChecker<'a> {
         // wrapper meant `a > (o ?? d)`; say so once, with that edit, rather
         // than a mismatch and a `??` over a `bool` whose help is to drop the
         // fallback (B-2026-11-20-147).
+        // So does an arithmetic one, `p - after.last() ?? 0`, meaning
+        // `p - (after.last() ?? 0)` (kata 1475, B-2026-12-04-10).
         let compared = match &left.kind {
             ExprKind::Binary {
                 op:
-                    op @ (BinOp::Eq | BinOp::NotEq | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq),
+                    op @ (BinOp::Eq
+                    | BinOp::NotEq
+                    | BinOp::Lt
+                    | BinOp::LtEq
+                    | BinOp::Gt
+                    | BinOp::GtEq
+                    | BinOp::Add
+                    | BinOp::Sub
+                    | BinOp::Mul
+                    | BinOp::Div
+                    | BinOp::Mod),
                 right: wrapped,
                 ..
             } => Some((op.clone(), wrapped)),
@@ -7831,8 +7860,17 @@ impl<'a> super::TypeChecker<'a> {
                 BinOp::Lt => "<",
                 BinOp::LtEq => "<=",
                 BinOp::Gt => ">",
-                _ => ">=",
+                BinOp::GtEq => ">=",
+                BinOp::Add => "+",
+                BinOp::Sub => "-",
+                BinOp::Mul => "*",
+                BinOp::Div => "/",
+                _ => "%",
             };
+            let arithmetic = matches!(
+                op,
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod
+            );
             self.error_fix_diffs.insert(
                 SpanKey::from_span(span),
                 vec![
@@ -7848,16 +7886,21 @@ impl<'a> super::TypeChecker<'a> {
                     },
                 ],
             );
+            let (does, with) = if arithmetic {
+                ("takes the wrapper itself as a number", "use")
+            } else {
+                ("compares the wrapper itself", "compare")
+            };
             self.type_error(
                 format!(
                     "`??` binds more loosely than `{sym}`: `a {sym} b ?? c` is \
-                     `(a {sym} b) ?? c`, which compares the wrapper itself; write \
-                     `a {sym} (b ?? c)` to compare the value it holds"
+                     `(a {sym} b) ?? c`, which {does}; write `a {sym} (b ?? c)` to \
+                     {with} the value it holds"
                 ),
                 *span,
                 TypeErrorKind::TypeMismatch,
             );
-            return Type::Bool;
+            return if arithmetic { Type::Error } else { Type::Bool };
         }
         let l_ty = resolve_type_var_top(&l_ty, &self.env.substitutions);
         // design.md § `*` and `ref` in expressions: a `ref` of a wrapper is
