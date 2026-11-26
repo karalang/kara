@@ -75,7 +75,8 @@ fn main() {
 ";
     let (err, fixed, again, outs) = check_fix_run("to-vec", src);
     assert!(
-        err.contains("the elements of `best` are 'i64'") && err.contains("`0i32`"),
+        err.contains("the elements of `best` are 'i64'")
+            && err.contains("write the first of them with the suffix `i32`"),
         "{err}"
     );
     assert!(

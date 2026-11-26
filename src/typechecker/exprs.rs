@@ -16362,6 +16362,16 @@ impl<'a> super::TypeChecker<'a> {
             } if !element && args.is_empty() && matches!(method.as_str(), "iter" | "into_iter") => {
                 object.as_ref()
             }
+            // `let mut stack = [0].to_vec()`: the `Vec` holds the same
+            // literals, so a narrowing read of an element, or of a value
+            // popped from it, offers the first one's suffix (kata 1483,
+            // B-2026-12-04-49).
+            ExprKind::MethodCall {
+                object,
+                method,
+                args,
+                ..
+            } if element && args.is_empty() && method == "to_vec" => object.as_ref(),
             _ => iterable,
         };
         let ExprKind::ArrayLiteral(elems) = &iterable.kind else {
@@ -16966,7 +16976,7 @@ impl<'a> super::TypeChecker<'a> {
     /// after `cnt[c] += sub[c]`): the literal's suffix, as
     /// [`Self::literal_let_annotation`] gives for an element read
     /// (design.md §8 Literal suffixes; B-2026-11-08-57). The binding's
-    /// name, the edit and the suffixed literal.
+    /// name, the edit, and the advice that ends the message.
     pub(super) fn literal_collection_annotation(
         &self,
         use_span: &Span,
@@ -16990,7 +17000,7 @@ impl<'a> super::TypeChecker<'a> {
             return None;
         }
         if let (Some(v), Some((lo, hi))) = (entry.value, Self::int_literal_range(elem)) {
-            if v < lo || v > hi {
+            if v < lo || v > hi || entry.low.is_some_and(|l| l < lo) {
                 return None;
             }
         }
@@ -17013,20 +17023,31 @@ impl<'a> super::TypeChecker<'a> {
                 ),
             ));
         }
-        let lit = entry
-            .value
-            .map_or_else(|| format!("with the suffix `{t}`"), |v| format!("`{v}{t}`"));
+        // A list's literals (`[1, 2].to_vec()`) are typed by the first,
+        // which is where the suffix goes (kata 1483, B-2026-12-04-49); a fill has
+        // the one.
+        let tail = if entry.low.is_some() {
+            format!(
+                "literals it is written with took the default, since nothing before this use \
+                 fixed their type (design.md §8 Literals); write the first of them with the \
+                 suffix `{t}`, which types them all"
+            )
+        } else {
+            let lit = entry
+                .value
+                .map_or_else(|| format!("with the suffix `{t}`"), |v| format!("`{v}{t}`"));
+            format!(
+                "literal it is filled with took the default, since nothing before this use \
+                 fixed its type (design.md §8 Literals); write that literal {lit}"
+            )
+        };
         Some((
             root.clone(),
             FixIt {
                 span: entry.at,
                 replacement: t,
             },
-            format!(
-                "the elements of `{root}` are 'i64' because the literal it is filled with \
-                 took the default, since nothing before this use fixed its type (design.md \
-                 §8 Literals); write that literal {lit}"
-            ),
+            format!("the elements of `{root}` are 'i64' because the {tail}"),
         ))
     }
 
