@@ -837,8 +837,11 @@ impl super::Parser {
         self.expect(&Token::Semicolon)?;
         let mut locals: Vec<(String, Span)> = Vec::new();
         crate::span_visitor::for_each_expr(&value, &mut |e| match &e.kind {
+            // A primitive type is never a binding's name: it roots an
+            // associated constant, `i32.MAX / 2` (kata 1473, B-2026-12-04-9).
             ExprKind::Identifier(n)
-                if crate::lexer::classify_ident(n) == crate::lexer::IdentClass::Value =>
+                if crate::lexer::classify_ident(n) == crate::lexer::IdentClass::Value
+                    && !super::exprs::is_primitive_type_name(n) =>
             {
                 locals.push((n.clone(), e.span));
             }
