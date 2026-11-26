@@ -20998,6 +20998,27 @@ impl<'a> super::TypeChecker<'a> {
                             }
                         }
                     }
+                    // `b + if let Some(j) = q.front() { dp[j] } else { 0 }`
+                    // with `dp: Vec[i32]`: an unsuffixed literal tail takes
+                    // the other branch's number when it fits, as an `if`'s
+                    // does (B-2026-10-15-52, B-2026-12-04-12).
+                    let numeric =
+                        |t: &Type| matches!(t, Type::Int(_) | Type::UInt(_) | Type::Float(_));
+                    if then_ty != else_ty {
+                        if numeric(&then_ty) && Self::literal_tree_fits(else_expr, &then_ty) {
+                            self.promote_literal_tree(else_expr, &then_ty);
+                            return then_ty;
+                        }
+                        if numeric(&else_ty) {
+                            if let Some(t) = then_block.final_expr.as_deref() {
+                                if Self::literal_tree_fits(t, &else_ty) {
+                                    self.promote_literal_tree(t, &else_ty);
+                                    self.record_expr_type(&then_block.span, &else_ty);
+                                    return else_ty;
+                                }
+                            }
+                        }
+                    }
                     if let Some(joined) = self.unify_literal_branches(&then_ty, &else_ty) {
                         return joined;
                     }
