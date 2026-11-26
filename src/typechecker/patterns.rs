@@ -917,6 +917,24 @@ impl<'a> super::TypeChecker<'a> {
                                 .to_string(),
                             (None, None) => Self::branch_unwrap_hint(&result_ty, arm_ty),
                         };
+                        let literal_let = (as_str.is_none() && discard.is_none())
+                            .then(|| self.branch_literal_let_fix(&branches))
+                            .flatten();
+                        if let Some((fix, why, target)) = literal_let {
+                            self.literal_chain_fix(span, &fix, &target);
+                            self.type_error_with_fix_it(
+                                format!(
+                                    "type mismatch in branches: expected '{}', found '{}': {why}",
+                                    type_display(&result_ty),
+                                    type_display(arm_ty),
+                                ),
+                                *span,
+                                TypeErrorKind::BranchTypeMismatch,
+                                fix,
+                            );
+                            reported = true;
+                            continue;
+                        }
                         self.type_error(
                             Self::branch_mismatch_message(
                                 &result_ty,

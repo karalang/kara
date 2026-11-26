@@ -16365,7 +16365,7 @@ impl<'a> super::TypeChecker<'a> {
             // `let mut stack = [0].to_vec()`: the `Vec` holds the same
             // literals, so a narrowing read of an element, or of a value
             // popped from it, offers the first one's suffix (kata 1483,
-            // B-2026-12-04-49).
+            // B-2026-12-04-53).
             ExprKind::MethodCall {
                 object,
                 method,
@@ -17024,7 +17024,7 @@ impl<'a> super::TypeChecker<'a> {
             ));
         }
         // A list's literals (`[1, 2].to_vec()`) are typed by the first,
-        // which is where the suffix goes (kata 1483, B-2026-12-04-49); a fill has
+        // which is where the suffix goes (kata 1483, B-2026-12-04-53); a fill has
         // the one.
         let tail = if entry.low.is_some() {
             format!(
@@ -20992,6 +20992,30 @@ impl<'a> super::TypeChecker<'a> {
                                     Some(_) => REF_STRING_BRANCH_HINT.to_string(),
                                     None => Self::branch_unwrap_hint(&then_ty, &else_ty),
                                 };
+                                let literal_let = as_str
+                                    .is_none()
+                                    .then_some(then_block.final_expr.as_deref())
+                                    .flatten()
+                                    .and_then(|t| {
+                                        self.branch_literal_let_fix(&[
+                                            (t, &then_ty),
+                                            (else_expr, &else_ty),
+                                        ])
+                                    });
+                                if let Some((fix, why, target)) = literal_let {
+                                    self.literal_chain_fix(&expr.span, &fix, &target);
+                                    self.type_error_with_fix_it(
+                                        format!(
+                                            "type mismatch in branches: expected '{}', found '{}': {why}",
+                                            type_display(&then_ty),
+                                            type_display(&else_ty),
+                                        ),
+                                        expr.span,
+                                        TypeErrorKind::BranchTypeMismatch,
+                                        fix,
+                                    );
+                                    return then_ty;
+                                }
                                 self.type_error(
                                     Self::branch_mismatch_message(
                                         &then_ty,
@@ -21134,6 +21158,30 @@ impl<'a> super::TypeChecker<'a> {
                                 } else {
                                     ""
                                 };
+                                let literal_let = as_str
+                                    .is_none()
+                                    .then_some(then_block.final_expr.as_deref())
+                                    .flatten()
+                                    .and_then(|t| {
+                                        self.branch_literal_let_fix(&[
+                                            (t, &then_ty),
+                                            (else_expr, &else_ty),
+                                        ])
+                                    });
+                                if let Some((fix, why, target)) = literal_let {
+                                    self.literal_chain_fix(&expr.span, &fix, &target);
+                                    self.type_error_with_fix_it(
+                                        format!(
+                                            "type mismatch in branches: expected '{}', found '{}': {why}",
+                                            type_display(&then_ty),
+                                            type_display(&else_ty),
+                                        ),
+                                        expr.span,
+                                        TypeErrorKind::BranchTypeMismatch,
+                                        fix,
+                                    );
+                                    return then_ty;
+                                }
                                 self.type_error(
                                     Self::branch_mismatch_message(
                                         &then_ty,

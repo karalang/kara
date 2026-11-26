@@ -7143,6 +7143,38 @@ impl<'a> super::TypeChecker<'a> {
         )
     }
 
+    /// design.md §8 Literals: a branch that reads a binding whose literal
+    /// kept its default `i64` (`let mut weight = 0; weight += w` with `w:
+    /// i32`) beside a narrower branch (`i32.MAX`) is the narrowing that a
+    /// call argument is offered the binding's annotation for
+    /// (B-2026-11-08-20); an `if` or `match` is offered it too (kata 1489,
+    /// B-2026-12-04-50). The fix, its reason, and the type it gives the binding.
+    pub(super) fn branch_literal_let_fix(
+        &self,
+        branches: &[(&Expr, &Type)],
+    ) -> Option<(FixIt, String, Type)> {
+        for (e, t) in branches {
+            let mut e = *e;
+            while let ExprKind::Block(b) = &e.kind {
+                match b.final_expr.as_deref() {
+                    Some(tail) if b.stmts.is_empty() => e = tail,
+                    _ => break,
+                }
+            }
+            let source = self.resolved_now(t);
+            for (_, other) in branches {
+                let target = self.resolved_now(other);
+                if target == source {
+                    continue;
+                }
+                if let Some((_, fix, why)) = self.literal_let_annotation(e, &source, &target) {
+                    return Some((fix, why, target));
+                }
+            }
+        }
+        None
+    }
+
     pub(super) fn branch_unwrap_hint(a: &Type, b: &Type) -> String {
         let hint = Self::wrapper_unwrap_hint(a, b);
         if hint.is_empty() {
