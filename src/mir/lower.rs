@@ -7767,7 +7767,27 @@ impl<'l, 'a> Bx<'l, 'a> {
                     // (core semantics §5.10), as does `let mut t = since` of a
                     // `ref i64`, which the checker types `i64`.
                     let vt = self.expr_ty(value)?;
-                    if !matches!(self.tys().tcx().kind(t), HK::Ref(_) | HK::MutRef(_))
+                    // So does `let m: i64 = v.iter().max().unwrap()` over a
+                    // `Vec[i32]`: the `ref i32` is read, then widened, where
+                    // the reference itself was stored as the number
+                    // (B-2026-12-04-7), as an assignment's is (B-2026-11-08-67).
+                    let widened = match self.tys().tcx().kind(vt) {
+                        HK::Ref(i) | HK::MutRef(i) => {
+                            i != t
+                                && matches!(
+                                    self.tys().tcx().kind(t),
+                                    HK::Int(_) | HK::UInt(_) | HK::Float(_)
+                                )
+                                && self.widening(i, t).is_some()
+                                && self.lossless(i, t)
+                        }
+                        _ => false,
+                    };
+                    if widened {
+                        let op = self.owned_operand(value, t)?;
+                        let op = self.widen(op, t);
+                        self.assign(l, Rvalue::Use(op));
+                    } else if !matches!(self.tys().tcx().kind(t), HK::Ref(_) | HK::MutRef(_))
                         && matches!(self.tys().tcx().kind(vt), HK::Ref(i) | HK::MutRef(i) if i == t)
                     {
                         let op = self.owned_operand(value, t)?;
