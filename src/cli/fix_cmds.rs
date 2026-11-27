@@ -1011,9 +1011,13 @@ impl FixSet {
                 .get(..binding)
                 .and_then(|before| before.rfind([';', '{', '}']))
                 .map_or(0, |i| i + 1);
+            // Comment lines above the `let` are not part of it (kata 1813).
             let is_let = source.get(start..binding).is_some_and(|head| {
-                head.trim_start()
-                    .strip_prefix("let")
+                let mut head = head.trim_start();
+                while head.starts_with("//") {
+                    head = head.find('\n').map_or("", |i| &head[i + 1..]).trim_start();
+                }
+                head.strip_prefix("let")
                     .is_some_and(|rest| rest.starts_with(char::is_whitespace))
             });
             if !is_let {

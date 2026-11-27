@@ -3455,6 +3455,7 @@ impl<'a> super::TypeChecker<'a> {
         self.offer_for_into_iter_fixes(f);
         self.offer_let_ref_fixes(f);
         self.offer_ref_list_annotations(f, errors_before_body);
+        self.offer_literal_list_index_annotations(f, errors_before_body);
         self.offer_d5_fill_owns(f, errors_before_body);
         self.settle_d5_cursor_steps(cursor_mark, errors_before_body);
         self.iter_lets = saved_iter_lets;
@@ -11570,6 +11571,125 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// B-2026-12-02-6: an element of an unannotated `let words = ["a", "b"];`
+    /// is a `String`, as nothing at the `let` names `Str`, so `words[i]`
+    /// put where a `Str` is wanted, or gathered by `collect` into a
+    /// `Vec[Str]`, is refused. The refusal's own remedies (`.as_str()` on
+    /// the element, `.clone()` for the move out of the index) left
+    /// `words[i].clone().as_str()`, a view of a temporary, and a `collect`
+    /// still refused, with no fix. The fix is the annotation that makes the
+    /// literals `Str`, offered on either refusal; every other fix at an
+    /// index of `words` waits for the next check, which no longer refuses.
+    fn offer_literal_list_index_annotations(&mut self, f: &Function, from: usize) {
+        if !self.cli_lint_overrides.strict_core {
+            return;
+        }
+        let mut lets: Vec<ListLet> = Vec::new();
+        let mut idents: Vec<(Span, String)> = Vec::new();
+        list_lets(&f.body, &mut lets, &mut idents);
+        let mut indexed: Vec<(Span, String)> = Vec::new();
+        indexed_idents(&f.body, &mut indexed);
+        for (ident, name) in indexed {
+            // The literal list `name` reached here: its `let` before the
+            // index, with every element a string literal.
+            let Some(binding) = lets
+                .iter()
+                .filter(|(n, _, o, _)| *n == name && *o < ident.offset)
+                .max_by_key(|(_, _, o, _)| *o)
+                .filter(|(_, _, _, other)| other.is_empty())
+                .map(|(_, sp, _, _)| *sp)
+            else {
+                continue;
+            };
+            self.literal_list_sites.push((ident, binding, name));
+        }
+        self.annotate_literal_list_refusals(from);
+    }
+
+    /// The refusals [`Self::offer_literal_list_index_annotations`] answers,
+    /// among the errors from `from` on: a `String` element in a `Str` slot,
+    /// reported while its function is checked, and a `collect` of the
+    /// elements into a `Vec[Str]`, whose bound is discharged after every
+    /// function, so this runs again then.
+    pub(crate) fn annotate_literal_list_refusals(&mut self, from: usize) {
+        if self.literal_list_sites.is_empty() {
+            return;
+        }
+        for i in from..self.errors.len() {
+            let e = &self.errors[i];
+            if e.kind != TypeErrorKind::TypeMismatch {
+                continue;
+            }
+            // The refusal's own words, as `type_error_with_fix_it` keeps no
+            // types: a `String` (or a `ref String`) where a `Str` is wanted.
+            let str_slot = e
+                .message
+                .starts_with("expected 'Str', found 'String': a `String` is passed")
+                || e.message
+                    .starts_with("expected 'Str', found 'ref String': a `String` is passed");
+            let gathered = e.message.contains("FromIterator[String]` is not satisfied")
+                && (e.message.contains("implements `FromIterator[Str]`")
+                    || e.message.contains("implements `FromIterator[StringSlice]`"));
+            if !str_slot && !gathered {
+                continue;
+            }
+            let (lo, hi) = (e.span.offset, e.span.offset + e.span.length.max(1));
+            let Some((ident, binding, name)) = self.literal_list_sites.iter().find(|(sp, ..)| {
+                if str_slot {
+                    sp.offset == lo
+                } else {
+                    // The bound is reported at the chain's start, which
+                    // may cover only its receiver: the element read on
+                    // its line.
+                    (lo..hi).contains(&sp.offset) || (sp.line == e.span.line && sp.offset > lo)
+                }
+            }) else {
+                continue;
+            };
+            let (ident, binding, name) = (*ident, *binding, name.clone());
+            // The list's type as it is now: an index read in a closure is
+            // typed only once the closure's call is.
+            let Some(ty) = self.expr_types.get(&SpanKey::from_span(&ident)).cloned() else {
+                continue;
+            };
+            let ty = match self.resolved_now(&ty) {
+                Type::Ref(t) => (*t).clone(),
+                t => t,
+            };
+            let shown = word_swap(&type_display(&ty), "StringSlice", "Str");
+            if !shown.contains("String") {
+                continue;
+            }
+            let want = word_swap(&shown, "String", "Str");
+            let first = !self.literal_list_annotated.contains(&binding.offset);
+            let e = &mut self.errors[i];
+            e.message += &format!(
+                ". `{name}`'s elements are `String`s: nothing at its `let` names `Str`, so \
+                 its string literals are `String`s, and the fix annotates it `{name}: {want}`, \
+                 which makes them `Str`"
+            );
+            // Once per list: a second refusal names the cause and waits.
+            e.fix_it = first.then(|| FixIt {
+                span: Span {
+                    offset: binding.offset + binding.length,
+                    length: 0,
+                    ..binding
+                },
+                replacement: format!(": {want}"),
+            });
+            if first {
+                self.literal_list_annotated.push(binding.offset);
+                // Every other fix at an index of the list waits for the
+                // check after the annotation.
+                for (sp, b, ..) in &self.literal_list_sites {
+                    if b.offset == binding.offset {
+                        self.fix_awaits_binding.insert(sp.offset, binding.offset);
+                    }
+                }
+            }
+        }
+    }
+
     /// B-2026-09-27-69 follow-up, decided by the project owner: moving a bare
     /// `for` element (or a field of one) out of a loop over a borrowed
     /// collection is REJECTED when its type runs a user `Drop` body. A bare
@@ -16235,6 +16355,26 @@ fn list_lets(body: &Block, lets: &mut Vec<ListLet>, idents: &mut Vec<(Span, Stri
         for_each_child_public(e, &mut |ch| child(ch, lets, idents));
     }
     block(body, lets, idents);
+}
+
+/// Each identifier in `body` that is the object of an index (`words` in
+/// `words[i]`), with its span, for
+/// [`TypeChecker::offer_literal_list_index_annotations`].
+fn indexed_idents(body: &Block, out: &mut Vec<(Span, String)>) {
+    use crate::index_disjoint::{for_each_block_child, for_each_child_public, Child};
+    fn child(ch: Child<'_>, out: &mut Vec<(Span, String)>) {
+        let e = match ch {
+            Child::Block(b) => return for_each_block_child(b, &mut |ch| child(ch, out)),
+            Child::Expr(e) => e,
+        };
+        if let ExprKind::Index { object, .. } = &e.kind {
+            if let ExprKind::Identifier(n) = &object.kind {
+                out.push((object.span, n.clone()));
+            }
+        }
+        for_each_child_public(e, &mut |ch| child(ch, out));
+    }
+    for_each_block_child(body, &mut |ch| child(ch, out));
 }
 
 /// Kata 2121: whether `name`, bound once in `body`, is used after `from`

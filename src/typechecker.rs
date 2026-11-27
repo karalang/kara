@@ -4223,6 +4223,11 @@ pub struct TypeChecker<'a> {
     pub(super) trait_locked_params: FxHashMap<usize, Option<usize>>,
     /// See [`TypeCheckResult::fix_awaits_binding`].
     pub(super) fix_awaits_binding: FxHashMap<usize, usize>,
+    /// B-2026-12-02-6: each index of an unannotated list of string literals:
+    /// the index's object, the list's binding and its name.
+    pub(super) literal_list_sites: Vec<(Span, Span, String)>,
+    /// The bindings of those lists the annotation is already offered on.
+    pub(super) literal_list_annotated: Vec<usize>,
     /// Where a closure's value is `opt.unwrap_or(default)` (or `opt ??
     /// default`), by the `.into_iter()` site recorded for it: the end of
     /// `opt` and the default's span (B-2026-11-21-47).
@@ -5352,6 +5357,8 @@ impl<'a> TypeChecker<'a> {
             error_fix_diffs: FxHashMap::default(),
             trait_locked_params: FxHashMap::default(),
             fix_awaits_binding: FxHashMap::default(),
+            literal_list_sites: Vec::new(),
+            literal_list_annotated: Vec::new(),
             into_iter_default_sites: FxHashMap::default(),
             range_param_sources: Vec::new(),
             range_let_sources: Vec::new(),
@@ -5927,7 +5934,9 @@ impl<'a> TypeChecker<'a> {
         // moves into the result below.
         self.emit_nested_enum_inst_errors();
         self.settle_deferred_call_vars();
+        let bounds_from = self.errors.len();
         self.discharge_deferred_call_bounds();
+        self.annotate_literal_list_refusals(bounds_from);
         self.report_pending_atomic_inners();
         self.report_pending_buf_sources();
         self.discharge_deferred_operand_vars();
