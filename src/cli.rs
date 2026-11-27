@@ -3195,11 +3195,17 @@ impl Pipeline {
             _ => crate::mir::lower::source_borrow_errors(&src),
         };
         let typed = self.typed.as_mut().unwrap();
+        // E0426 is an effect diagnostic (B-2026-11-27-61), reported with them.
+        let mut callbacks: Vec<(crate::token::Span, String)> = Vec::new();
         for e in found {
             let e = e.error;
             let Some(span) = source_span_at(&src, e.at) else {
                 continue;
             };
+            if e.code == "E0426" {
+                callbacks.push((span, e.text));
+                continue;
+            }
             let kind = match e.code {
                 "E0517" => crate::typechecker::TypeErrorKind::WriteThroughSharedRef,
                 "E0509" => crate::typechecker::TypeErrorKind::BorrowOutlivesOwner,
@@ -3273,6 +3279,17 @@ impl Pipeline {
         let Some(effects) = self.effects.as_mut() else {
             return;
         };
+        for (span, text) in callbacks {
+            effects.errors.push(crate::effectchecker::EffectError {
+                message: text,
+                span,
+                kind: crate::effectchecker::EffectErrorKind::SuspendingCallback,
+                subtype_trace: None,
+                replacement: None,
+                undeclared: None,
+                help: None,
+            });
+        }
         if effects
             .errors
             .iter()

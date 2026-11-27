@@ -6496,7 +6496,10 @@ impl<'l, 'a> Bx<'l, 'a> {
                 .self_local
                 .is_some_and(|l| refs_only_receiver(self.tys(), self.b.local_ty(l)))
         {
-            // Parameters only: the body ends unreachable (`finish`).
+            // Parameters only: the body ends unreachable (`finish`). Its
+            // declared `suspends` stands, so that check's effects see a
+            // library wait such as `Mutex.lock` (B-2026-11-27-61).
+            self.b.suspends = declares_suspends(f);
             self.scopes.clear();
             return Ok(());
         }
@@ -6542,11 +6545,7 @@ impl<'l, 'a> Bx<'l, 'a> {
     /// `requires` must hold, and each `old(e)` its `ensures` clauses read
     /// is evaluated now. An `ensures(result)` clause reads the return place.
     fn contracts_on_entry(&mut self, f: &'a Function) -> R<()> {
-        self.b.suspends = f.effects.as_ref().is_some_and(|e| {
-            e.items.iter().any(|i| {
-                matches!(i, ast::EffectItem::Verb(v) if matches!(v.kind, ast::EffectVerbKind::Suspends))
-            })
-        });
+        self.b.suspends = declares_suspends(f);
         // A release build strips the contracts (design.md § Contracts).
         if release_strips("KARAC_STRIP_CONTRACTS") {
             return Ok(());
@@ -35136,12 +35135,115 @@ pub fn checked_borrow_errors(
             Some(SourceBorrowError::moved(m, Some(at)))
         })
         .collect();
+    // A function value that suspends, handed to a native that calls it
+    // synchronously, which the coroutine transform refuses a build for
+    // (B-2026-11-27-61): reported at the closure, as E0426.
+    out.extend(suspending_callback_errors(&lowered, user_lines));
     for e in borrow_errors_of(src, lowered) {
         if !out.iter().any(|o| o.error.at == e.error.at) {
             out.push(e);
         }
     }
     out
+}
+
+/// Each function value that suspends and is passed to a native that would
+/// call it synchronously (`sort_by`'s comparator, `retain`'s predicate,
+/// `get_or_init`'s initializer), as [`crate::mir::coroutine`]'s transform
+/// finds them: the same rule over the bodies as lowered, so check refuses
+/// what the build does, at the closure (E0426). Only sites in the program's
+/// own lines; one in the library is the build's to report.
+fn suspending_callback_errors(lowered: &Lowered, user_lines: usize) -> Vec<SourceBorrowError> {
+    if std::env::var("KARAC_MIR_EFFECTS").as_deref() == Ok("0")
+        || !crate::mir::coroutine::may_suspend(lowered.program.bodies.values())
+    {
+        return Vec::new();
+    }
+    let report = crate::mir::effects::analyze(&lowered.program, &lowered.tys);
+    let suspending = report.suspending();
+    let bodies: Vec<Body> = lowered.program.bodies.values().cloned().collect();
+    let Ok(found) = crate::mir::coroutine::suspending_passed_to_natives(
+        &bodies,
+        &lowered.tys,
+        &suspending,
+        &lowered.program.vtables,
+    ) else {
+        return Vec::new();
+    };
+    // A build specialises providers before the coroutine transform runs
+    // (`providers::specialise`): `with_provider[R](p, f)` and a call on a
+    // bound resource `R.m(..)` become direct calls of bodies there, so a
+    // function value that suspends handed to either is no native's.
+    let resources = &lowered.program.resources;
+    let specialised = |native: &str| {
+        native
+            .strip_prefix("with_provider[")
+            .and_then(|r| r.strip_suffix(']'))
+            .or_else(|| native.split_once('.').map(|(r, _)| r))
+            .is_some_and(|r| resources.contains_key(r))
+    };
+    let mut out: Vec<SourceBorrowError> = Vec::new();
+    for p in found {
+        if specialised(&p.native) {
+            continue;
+        }
+        let at = (p.at.line, p.at.column);
+        if p.at.line == 0 || p.at.line > user_lines || out.iter().any(|o| o.error.at == Some(at)) {
+            continue;
+        }
+        out.push(SourceBorrowError {
+            error: crate::mir::BorrowError {
+                text: suspending_callback_text(&p),
+                code: "E0426",
+                at: Some(at),
+                access: "call",
+                place: None,
+                loan_at: None,
+                holder: None,
+                holder_read_only: None,
+                temporary: None,
+                view_field: None,
+            },
+        });
+    }
+    out
+}
+
+/// Whether `f`'s clause names `suspends`.
+fn declares_suspends(f: &Function) -> bool {
+    f.effects.as_ref().is_some_and(|e| {
+        e.items.iter().any(|i| {
+            matches!(i, ast::EffectItem::Verb(v) if matches!(v.kind, ast::EffectVerbKind::Suspends))
+        })
+    })
+}
+
+/// E0426's message for `p`: the native in source terms
+/// (`Map[K, V].entry(k).or_insert_with`, not the fused native's name).
+fn suspending_callback_text(p: &crate::mir::coroutine::PassedToNative) -> String {
+    let (ty, method) = p.native.rsplit_once('.').unwrap_or(("", p.native.as_str()));
+    let base = ty.split('[').next().unwrap_or(ty);
+    let call = match method.strip_prefix("entry_") {
+        Some(rest) if matches!(base, "Map" | "SortedMap") => format!("{base}.entry(k).{rest}"),
+        _ if base.is_empty() => method.to_string(),
+        _ => format!("{base}.{method}"),
+    };
+    let last = call.rsplit('.').next().unwrap_or(method);
+    let waits = "it waits on a lock, a channel, a join, a sleep or a socket";
+    let what = if !p.closure {
+        let name = p.value.split(['#', '[']).next().unwrap_or(&p.value);
+        format!("`{name}` suspends ({waits}), and `{call}` calls it")
+    } else if p.at == p.call {
+        format!("the closure passed to `{call}` here suspends ({waits}), and `{last}` calls it")
+    } else {
+        format!("this closure suspends ({waits}), and `{call}`, which it is passed to, calls it")
+    };
+    format!(
+        "{what} synchronously, where it cannot wait (docs/library/concurrency.md, Function \
+         values that suspend). Do the waiting outside the call: take the lock or receive \
+         the values first, collect what the function needs, then call `{last}` with a \
+         function that does not wait"
+    )
 }
 
 /// The messages of a lowering failure (`build: 7:5: …; 9:1: …`), one per

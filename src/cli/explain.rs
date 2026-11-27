@@ -928,6 +928,9 @@ const CODE_TABLE: &[(&str, CodeEntry)] = &[
     ("E0423", eff("DynProvider", None)),
     // `E_PROVIDER_NEST` (core semantics §14.4), unclassified like `NoProvider`.
     ("E0425", eff("ProviderNestTooDeep", None)),
+    // A function value that suspends handed to a native that calls it
+    // synchronously (B-2026-11-27-61), unclassified like `NoProvider`.
+    ("E0426", eff("SuspendingCallback", None)),
     // A provider held by a `TaskGroup` task (core semantics §14.9), the
     // tasks' counterpart of `ParBranchConflict`.
     (
@@ -4653,6 +4656,22 @@ const CODE_PROSE: &[(&str, &str)] = &[
          does not use the binding outside it.",
     ),
     (
+        "E0426",
+        "A library method that takes a function and calls it synchronously, \
+         such as `sort_by`'s comparator, `sort_by_key`'s key, `retain`'s \
+         predicate, `Vec.from_fn`'s element function, `get_or_init`'s \
+         initializer or `entry(k).or_insert_with`'s default, cannot wait \
+         inside that call: the function runs to its end before the method \
+         returns, so it cannot suspend its task. A closure that takes a \
+         `Mutex` lock, sends or receives on a channel, joins a task or reads \
+         a socket suspends (core-semantics.md §11.8), so it is refused here. \
+         Do the waiting outside the call: take the lock or receive the values \
+         first, collect what the function needs into a local, then sort or \
+         filter with a function that does not wait. Library methods written \
+         in Kāra, such as `Option.map` and the iterator adapters, run a \
+         suspending function and are not refused.",
+    ),
+    (
         "E0801",
         "Whether a function may run on the GPU is declared where it is \
          defined, not inferred from where it is called. A generic function \
@@ -7057,6 +7076,7 @@ mod tests {
             ("E0423", E::DynProvider),
             ("E0424", E::TaskProviderConflict),
             ("E0425", E::ProviderNestTooDeep),
+            ("E0426", E::SuspendingCallback),
             ("L0001", E::FfiLintHint),
             ("L0002", E::MutualRecursionNote),
             ("L0003", E::PureLoopInPar),

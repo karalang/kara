@@ -440,6 +440,8 @@ State-machine codegen for *every* `suspends` function, not just network-boundary
 
 **Why non-breaking:** Purely additive. The network-boundary transform continues to apply; the full-hybrid lowering extends the same machinery to a broader function set without changing observable semantics for code that already worked. RAII-across-yield as a compile error widens its check surface, which can only reject additional code under the upgraded edition (per the warn-then-error edition migration policy in `design.md § Editions`).
 
+**Synchronous library callbacks.** A library method that takes a function and calls it inside its own native code (`sort_by`'s comparator, `retain`'s predicate, `get_or_init`'s initializer, an entry's `or_insert_with`) cannot run a function that suspends, so check refuses one with E0426 ([library/concurrency.md](library/concurrency.md#taskgroup), B-2026-11-27-61). Running a coroutine there, by writing those methods in Kāra or by letting the natives resume a callback's frame, is later work.
+
 **Cross-reference:** [design.md §16 Concurrency across targets](design.md#concurrency-across-targets).
 
 ### `select` Across Channels

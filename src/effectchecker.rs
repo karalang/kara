@@ -955,6 +955,13 @@ pub enum EffectErrorKind {
     /// its methods per depth (B-2026-11-25-50). Found as
     /// `ProviderUnsupported` is.
     ProviderNestTooDeep,
+    /// A closure or function that suspends (a lock, a channel, a join, a
+    /// socket) handed to a library native that calls it synchronously,
+    /// such as `sort_by`'s comparator or `retain`'s predicate, where it
+    /// cannot wait (E0426, B-2026-11-27-61). Found by the MIR coroutine
+    /// transform's rule, which check runs over the program as lowered, so
+    /// check refuses what the build does.
+    SuspendingCallback,
     /// A `TaskGroup` task holds a provider-rooted resource's provider
     /// while another task of the group, a second run of its spawn or the
     /// spawner uses it, one of them writing (core semantics §14.9): a task
@@ -1121,6 +1128,7 @@ pub(crate) fn class_for_effect_error_kind(
         | EffectErrorKind::HandleUsesOverride
         | EffectErrorKind::DynProvider
         | EffectErrorKind::ProviderNestTooDeep
+        | EffectErrorKind::SuspendingCallback
         | EffectErrorKind::TraitDefaultExceedsCeiling
         | EffectErrorKind::EffectVariableConflict
         | EffectErrorKind::ProfileIncompatibleEffect

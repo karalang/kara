@@ -1,0 +1,8 @@
+import std.sync.{Mutex};
+
+fn main() {
+    let rank: Mutex[i64] = Mutex.new(0);
+    let mut v: Vec[i64] = [5, 3, 9, 1, 7];
+    v.sort_by(|a, b| { let _g = rank.lock(); a.cmp(b) });
+    println(v[0]);
+}

@@ -1911,20 +1911,11 @@ pub fn transform_with_tables(
             .collect();
     }
     let bodies = bodies.as_slice();
-    // A spawned closure is made as a value, but its one caller is its task
-    // body.
-    let spawned: BTreeSet<String> = bodies
-        .iter()
-        .filter(|b| {
-            task_names.contains(&task_name(&b.instance.name))
-                || task_names.contains(&ref_task_name(&b.instance.name))
-        })
-        .map(|b| b.instance.name.clone())
-        .collect();
-    let direct: BTreeSet<String> = set.difference(&spawned).cloned().collect();
-    if let Some((name, native)) = passed_to_native(bodies, &direct, tys) {
+    let direct = called_directly(bodies, &set, &task_names);
+    if let Some(p) = passed_to_natives(bodies, &direct, tys).into_iter().next() {
         return Err(format!(
-            "{name} suspends and is passed to `{native}`, which calls it where it cannot wait"
+            "{} suspends and is passed to `{}`, which calls it where it cannot wait [E0426]",
+            p.value, p.native
         ));
     }
     // The `Poll` types the calls through values and the `dstart` bodies
@@ -2337,22 +2328,91 @@ pub(crate) fn used_as_value(
     None
 }
 
+/// A function value that suspends, handed to a native that would call it
+/// synchronously ([`passed_to_natives`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PassedToNative {
+    /// The body of the closure or function item.
+    pub value: String,
+    /// The native it is passed to (`Vec[i64].sort_by`).
+    pub native: String,
+    /// The body that makes the call.
+    pub caller: String,
+    /// Whether the value is a closure, not a function item.
+    pub closure: bool,
+    /// The call's span.
+    pub call: crate::token::Span,
+    /// Where to report it: the closure, or the call for a function item.
+    pub at: crate::token::Span,
+}
+
+/// The coroutines among `set` that are called as themselves, not as a
+/// task: a spawned closure is made as a value, but its one caller is its
+/// task body.
+fn called_directly(
+    bodies: &[Body],
+    set: &BTreeSet<String>,
+    task_names: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let spawned: BTreeSet<String> = bodies
+        .iter()
+        .filter(|b| {
+            task_names.contains(&task_name(&b.instance.name))
+                || task_names.contains(&ref_task_name(&b.instance.name))
+        })
+        .map(|b| b.instance.name.clone())
+        .collect();
+    set.difference(&spawned).cloned().collect()
+}
+
+/// Every function value that suspends handed to a native that would call
+/// it synchronously, which [`transform_with_tables`] refuses (the first of
+/// them): the same rule over the same bodies, for `karac check` to report
+/// each at its source (B-2026-11-27-61). `suspending` is the effects
+/// report's [`super::effects::EffectReport::suspending`].
+pub fn suspending_passed_to_natives(
+    bodies: &[Body],
+    tys: &TyInterner,
+    suspending: &BTreeSet<String>,
+    vtables: &[Vtable],
+) -> Result<Vec<PassedToNative>, String> {
+    let mut bodies: Vec<Body> = bodies.to_vec();
+    direct_span_bodies(&mut bodies, tys, suspending);
+    let tasks = rewrite_spawns(&mut bodies, tys)?;
+    let task_names: BTreeSet<String> = tasks.iter().map(|b| b.instance.name.clone()).collect();
+    bodies.extend(tasks);
+    for b in &mut bodies {
+        insert_group_ends(b, tys)?;
+    }
+    let mut seed = suspending.clone();
+    seed.extend(task_names.iter().cloned());
+    let set = dyn_calls(&bodies, tys, &seed, vtables).set;
+    let direct = called_directly(&bodies, &set, &task_names);
+    Ok(passed_to_natives(&bodies, &direct, tys))
+}
+
 /// A coroutine of `set` handed as a function item or closure (not erased)
 /// to a native, which would call it synchronously, and that native. A
 /// function item or closure passed to a body is called directly there,
 /// since the callee is specialised on its type, and an erased one is
 /// called through its own frame ([`FN_START`]).
-fn passed_to_native(
+fn passed_to_natives(
     bodies: &[Body],
     set: &BTreeSet<String>,
     tys: &TyInterner,
-) -> Option<(String, String)> {
+) -> Vec<PassedToNative> {
     let names: BTreeSet<&str> = bodies.iter().map(|b| b.instance.name.as_str()).collect();
-    let by_def: BTreeMap<DefId, &str> = bodies
+    let by_def: BTreeMap<DefId, &Body> = bodies
         .iter()
         .filter(|b| set.contains(&b.instance.name))
-        .map(|b| (b.instance.def, b.instance.name.as_str()))
+        .map(|b| (b.instance.def, b))
         .collect();
+    let by_name: BTreeMap<&str, &Body> = bodies
+        .iter()
+        .filter(|b| set.contains(&b.instance.name))
+        .map(|b| (b.instance.name.as_str(), b))
+        .collect();
+    let mut out = Vec::new();
     for b in bodies {
         for d in &b.blocks {
             let TerminatorKind::Call { func, args, .. } = &d.terminator.kind else {
@@ -2366,25 +2426,54 @@ fn passed_to_native(
             if super::suspending_drop::is_glue_native(native) {
                 continue;
             }
+            let call = d.terminator.source_info.span;
             for a in args {
-                if let Some(n) = direct_callee(a).filter(|n| set.contains(*n)) {
-                    return Some((n.to_string(), native.to_string()));
-                }
-                let Some(mut t) = operand_ty(b, tys, a) else {
-                    continue;
-                };
-                while let TyKind::Ref(i) | TyKind::MutRef(i) = tys.kind(t) {
-                    t = i;
-                }
-                if let TyKind::FnDef(def) | TyKind::Closure(def, _) = tys.kind(t) {
-                    if let Some(n) = by_def.get(&def) {
-                        return Some((n.to_string(), native.to_string()));
-                    }
+                let value = direct_callee(a)
+                    .and_then(|n| by_name.get(n).map(|v| (*v, false)))
+                    .or_else(|| {
+                        let mut t = operand_ty(b, tys, a)?;
+                        while let TyKind::Ref(i) | TyKind::MutRef(i) = tys.kind(t) {
+                            t = i;
+                        }
+                        match tys.kind(t) {
+                            TyKind::FnDef(def) => by_def.get(&def).map(|v| (*v, false)),
+                            TyKind::Closure(def, _) => by_def.get(&def).map(|v| (*v, true)),
+                            _ => None,
+                        }
+                    });
+                if let Some((v, closure)) = value {
+                    // A closure is reported where it is written, which the
+                    // statement making it in the caller records; a
+                    // function item, at the call that passes it.
+                    let made = closure
+                        .then(|| {
+                            b.blocks.iter().flat_map(|d| &d.statements).find_map(|st| {
+                                match &st.kind {
+                                    StatementKind::Assign(
+                                        _,
+                                        Rvalue::Aggregate(AggregateKind::Closure { ty }, _),
+                                    ) if matches!(tys.kind(*ty), TyKind::Closure(def, _) if def == v.instance.def) => {
+                                        Some(st.source_info.span)
+                                    }
+                                    _ => None,
+                                }
+                            })
+                        })
+                        .flatten()
+                        .filter(|s| s.line > 0);
+                    out.push(PassedToNative {
+                        value: v.instance.name.clone(),
+                        native: native.to_string(),
+                        caller: b.instance.name.clone(),
+                        closure,
+                        call,
+                        at: made.unwrap_or(call),
+                    });
                 }
             }
         }
     }
-    None
+    out
 }
 
 /// Whether `l` is read anywhere but as the first argument of a call, or
