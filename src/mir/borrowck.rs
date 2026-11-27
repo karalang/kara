@@ -2328,6 +2328,41 @@ impl Cx<'_> {
         })
     }
 
+    /// A borrow of a number, a `bool` or a `char` reaches a call's result
+    /// only as a reference to that scalar or inside a value that can hold
+    /// a closure capturing it. A result with neither holds none of it:
+    /// `(0..n).map(|_| words[next(mut seed) % 3]).collect()` into a
+    /// `Vec[Str]` holds views of the strings `words` holds, and the closure
+    /// that wrote `seed` is gone with the adaptor, so `seed` is free once
+    /// the `collect` returns (kata 1813, B-2026-12-02-5).
+    fn drop_unreachable_scalar_loans(&self, dest: &Place, val: &mut LoanSet) {
+        if val.is_empty() {
+            return;
+        }
+        let Ok(dt) = place_ty(self.body, self.tys, dest) else {
+            return;
+        };
+        if may_hold_closure(self.tys, dt.ty) {
+            return;
+        }
+        let scalar = |t: Ty| {
+            matches!(
+                self.tys.kind(t),
+                TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_) | TyKind::Unit
+            )
+        };
+        let unreachable = LoanSet(
+            val.iter()
+                .filter(|&li| {
+                    place_ty(self.body, self.tys, &self.loans[li].place)
+                        .is_ok_and(|lt| scalar(lt.ty) && !may_point_at(self.tys, dt.ty, lt.ty))
+                })
+                .map(|li| li as u32)
+                .collect(),
+        );
+        val.remove_all(&unreachable);
+    }
+
     /// A function argument's function type (the closure's, for a closure
     /// lent through a reference), whether it is lent, and its signature
     /// when known: a closure's from [`ClosureSig`], an erased function's
@@ -2598,6 +2633,7 @@ impl Cx<'_> {
         {
             val.remove_all(&self.pred_captures);
         }
+        self.drop_unreachable_scalar_loans(dest, &mut val);
         self.assign(o, dest, val);
     }
 }
@@ -2891,6 +2927,48 @@ fn may_hold_closure(tys: &TyInterner, ty: Ty) -> bool {
         }
     }
     go(tys, ty, &mut Vec::new())
+}
+
+/// Whether a value of type `outer` can hold a reference into a place of
+/// type `target`: a `ref`, `mut ref`, raw pointer or slice of it, anywhere
+/// in its elements or pointees. Any struct or enum is taken to, as are an
+/// opaque intrinsic and a `dyn`: a task's handle is a struct whose fields do
+/// not show the result it carries, so `g.spawn(|| ref v)` and `par { ref v,
+/// 1 }` keep `v`'s loan in their results.
+fn may_point_at(tys: &TyInterner, outer: Ty, target: Ty) -> bool {
+    fn go(tys: &TyInterner, ty: Ty, target: Ty, seen: &mut Vec<Ty>) -> bool {
+        if seen.contains(&ty) {
+            return false;
+        }
+        seen.push(ty);
+        match tys.kind(ty) {
+            TyKind::Ref(t)
+            | TyKind::MutRef(t)
+            | TyKind::Slice(t)
+            | TyKind::RawPtr { pointee: t, .. } => t == target || go(tys, t, target, seen),
+            TyKind::Array(t, _) => go(tys, t, target, seen),
+            TyKind::Tuple(ts) => ts.iter().any(|t| go(tys, *t, target, seen)),
+            TyKind::Intrinsic(
+                IntrinsicTy::Vec(e)
+                | IntrinsicTy::Set(e)
+                | IntrinsicTy::VecDeque(e)
+                | IntrinsicTy::SortedSet(e),
+            ) => go(tys, e, target, seen),
+            TyKind::Intrinsic(IntrinsicTy::Map(k, v) | IntrinsicTy::SortedMap(k, v)) => {
+                go(tys, k, target, seen) || go(tys, v, target, seen)
+            }
+            TyKind::Bool
+            | TyKind::Char
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::FnDef(_) => false,
+            _ => true,
+        }
+    }
+    go(tys, outer, target, &mut Vec::new())
 }
 
 /// Whether a value of type `outer` can have a `inner` inside it: as
