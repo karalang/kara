@@ -4017,6 +4017,34 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
         }
+        // `f([][..])` where `f` takes a `Slice[T]`: an empty list literal
+        // names no element type of its own, so a range of it takes the
+        // slot's, as a bare `[]` takes a `Vec[T]` slot's. Synthesis alone
+        // finds no element type and refused it (B-2026-11-27-2, kata
+        // 1840's harness, `rows([][..])`).
+        if let ExprKind::Index { object, index } = &expr.kind {
+            if matches!(index.kind, ExprKind::Range { .. })
+                && matches!(&object.kind, ExprKind::ArrayLiteral(items) if items.is_empty())
+            {
+                let want = resolve_type_var_top(expected, &self.env.substitutions);
+                let want = match want {
+                    Type::Ref(inner) | Type::MutRef(inner) => *inner,
+                    other => other,
+                };
+                if let Type::Slice { element, .. } = &want {
+                    if expectation_is_concrete(element) {
+                        let list = Type::Named {
+                            name: "Vec".to_string(),
+                            args: vec![(**element).clone()],
+                        };
+                        self.check_expr(object, &list);
+                        self.infer_expr(index);
+                        self.record_expr_type(&expr.span, &want);
+                        return want;
+                    }
+                }
+            }
+        }
         // A payload-free variant of a generic enum (`None`) against that enum
         // with a borrowed argument (`Option[ref T]`) takes the context's type.
         // It synthesizes as the enum's own `Option[T]`, and a borrow of a type
