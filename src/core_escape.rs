@@ -434,7 +434,14 @@ impl Walker<'_> {
                                     self.rebound.insert(name.clone(), p);
                                     Bound::NonEscParam
                                 }
-                                None => Bound::Other,
+                                // `let h = hold(|| s.len())` with `hold`
+                                // handing its generic slot back: `h` holds
+                                // the closure, which goes where `h` goes, as
+                                // MIR lowering has it (B-2026-11-27-68).
+                                None => match self.returned_generic_closure(value) {
+                                    Some(k) => Bound::Closure(k),
+                                    None => Bound::Other,
+                                },
                             }
                         }
                     };
@@ -508,6 +515,35 @@ impl Walker<'_> {
     /// A call of a generic function: an argument in a slot its callee stores
     /// escapes, one in a slot it returns goes where the call's value goes
     /// (B-2026-11-19-104), and the rest are as [`Self::walk_args`] has them.
+    /// The closure a call to a generic function hands back through a
+    /// [`GenSlot::Returned`] slot: a closure literal there, or a local bound
+    /// to one.
+    fn returned_generic_closure(&self, e: &Expr) -> Option<SpanKey> {
+        let ExprKind::Call { callee, args } = &e.kind else {
+            return None;
+        };
+        let ExprKind::Identifier(name) = &callee.kind else {
+            return None;
+        };
+        if self.lookup(name).is_some() {
+            return None;
+        }
+        let slots = self.gen.get(name)?;
+        args.iter().enumerate().find_map(|(i, a)| {
+            if slots.get(i) != Some(&GenSlot::Returned) {
+                return None;
+            }
+            match &a.value.kind {
+                ExprKind::Closure { .. } => Some(SpanKey::from_span(&a.value.span)),
+                ExprKind::Identifier(n) => match self.lookup(n) {
+                    Some(Bound::Closure(k)) => Some(k),
+                    _ => None,
+                },
+                _ => None,
+            }
+        })
+    }
+
     fn walk_generic_args(
         &mut self,
         args: &[CallArg],
@@ -754,7 +790,22 @@ impl Walker<'_> {
             }
             ExprKind::StructLiteral { fields, spread, .. } => {
                 for f in fields {
-                    self.walk_expr(&f.value, Pos::Escape("stored in a struct field"));
+                    // A generic parameter put in a field of the struct the
+                    // body hands back goes where that value goes, as in a
+                    // tuple: `fn hold[F](f: own F) -> Hold[F] { Hold { f: f } }`
+                    // returns its closure rather than storing it, so the
+                    // caller's `hold(|| s.len())` is a view of `s` (cs.670,
+                    // core-semantics §9.3; B-2026-11-27-68). A field of a
+                    // local struct is still a store.
+                    let field_pos = match (&f.value.kind, pos) {
+                        (ExprKind::Identifier(n), Pos::Escape(why))
+                            if matches!(self.lookup(n), Some(Bound::GenParam(_))) =>
+                        {
+                            Pos::Escape(why)
+                        }
+                        _ => Pos::Escape("stored in a struct field"),
+                    };
+                    self.walk_expr(&f.value, field_pos);
                 }
                 if let Some(s) = spread {
                     self.walk_expr(s, Pos::Other);
