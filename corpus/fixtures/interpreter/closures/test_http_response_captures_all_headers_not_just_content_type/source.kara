@@ -1,4 +1,5 @@
 
+import std.net.{{Client}};
 fn main() with sends(Network) receives(Network) writes(Stdout) {{
     let c = Client.new();
     match c.get("http://127.0.0.1:{port}/g") {{

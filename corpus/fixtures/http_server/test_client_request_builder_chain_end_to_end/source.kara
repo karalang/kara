@@ -1,4 +1,5 @@
 
+import std.net.{{Client}};
 fn main() with sends(Network) receives(Network) writes(Stdout) sends(Channel) {{
     let url: String = "{url}";
     let c = Client.new();

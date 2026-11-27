@@ -1,4 +1,5 @@
 
+import std.io.{{File}};
 fn main() with writes(FileSystem) writes(Stdout) {{
     match File.create("{path}") {{
         Ok(f) => {{

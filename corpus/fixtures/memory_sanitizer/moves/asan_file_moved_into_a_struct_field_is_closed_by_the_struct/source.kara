@@ -1,4 +1,5 @@
 
+import std.io.{{File}};
 struct Holder {{ f: File }}
 fn main() with reads(FileSystem) writes(Stdout) {{
     let mut i: i64 = 0i64;

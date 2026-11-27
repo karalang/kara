@@ -1,4 +1,5 @@
 
+import std.io.{{File}};
 struct Holder {{ f: File }}
 fn make(path: String) -> Holder with reads(FileSystem) panics {{
     match File.open(path) {{

@@ -1,4 +1,5 @@
 
+import std.io.{{File, SeekFrom}};
 fn main() {{
     match File.create("{path}") {{
         Ok(f) => {{
