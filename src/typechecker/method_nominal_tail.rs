@@ -365,6 +365,48 @@ impl<'a> super::TypeChecker<'a> {
             for arg in args {
                 self.infer_expr(&arg.value);
             }
+            // `a.min(b)` / `a.max(b)` on a tuple (B-2026-11-27-4): Rust's
+            // tuples have `Ord::min` as a method, so Rust-shaped code writes
+            // it; Kāra's `min` and `max` are methods on numbers, and a tuple,
+            // which compares, takes the free `min(a, b)` / `max(a, b)`
+            // (library/core-types.md). Name it, and rewrite the call: the
+            // receiver and the argument keep their own text.
+            if let ("min" | "max", [arg]) = (method, args) {
+                if arg.label.is_none()
+                    && !arg.mut_marker
+                    && self.type_supports_ord(receiver_for_lookup)
+                {
+                    let receiver_end = object.span.offset + object.span.length;
+                    if arg.value.span.offset > receiver_end {
+                        self.error_fix_diffs.insert(
+                            crate::resolver::SpanKey::from_span(span),
+                            vec![
+                                crate::resolver::TextEdit {
+                                    offset: object.span.offset,
+                                    length: 0,
+                                    replacement: format!("{method}("),
+                                },
+                                crate::resolver::TextEdit {
+                                    offset: receiver_end,
+                                    length: arg.value.span.offset - receiver_end,
+                                    replacement: ", ".to_string(),
+                                },
+                            ],
+                        );
+                    }
+                    self.type_error_with_help(
+                        format!(
+                            "no method '{method}' on type '{}': `min` and `max` are methods on \
+                             numbers, and a tuple, which compares, takes the free `{method}(a, b)`",
+                            type_display(receiver_for_lookup)
+                        ),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
+                        format!("write `{method}(a, b)` with the receiver as `a`"),
+                    );
+                    return Some(Type::Error);
+                }
+            }
             self.type_error(
                 format!(
                     "no method '{}' on type '{}'",
