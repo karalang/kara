@@ -62,7 +62,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | false-positive | 423 |
 | missing-feature | 281 |
 | perf | 211 |
-| other | 168 |
+| other | 169 |
 | soundness | 151 |
 | miscompile | 115 |
 | run-vs-build | 81 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1020 |
+| typecheck | 1021 |
 | mir | 364 |
 | mir-llvm | 346 |
 | cli | 336 |
@@ -2511,6 +2511,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-226 | effect | medium | A receiver iterator's `next` (`rx.into_iter()`, then `it.next()`) is charged no effect: `ReceiverIter.next` has no clause and its library body, which… | b6e55b0459 |
 | B-2026-12-02-229 | cli | medium | `karac doc --std` gave `String`, `Str`, `Array` and `Slice` no page: no library source declares the built-in types, so the most looked-up types had n… | 9f0a50dc3b |
 | B-2026-12-02-13 | typecheck | medium | `Log.set_exporter[E: Exporter]` installs a process-wide tracing exporter that every task that logs calls, but its bound does not require `CrossTask`,… | f9674b4556 |
+| B-2026-12-02-14 | typecheck | low | `String.sorted()` and `String.sorted_by(cmp)` exist (the text's chars sorted, a new String) but strings.md has no row for them; keep and document, or… | 2c6ce13858 |
 
 </details>
 
