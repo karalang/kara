@@ -1924,7 +1924,7 @@ pub fn gated_module_defines(path: &[String], name: &str) -> bool {
 /// more than one, defines it. Only the modules whose text spells `name` are
 /// parsed.
 pub fn gated_module_defining_type(name: &str) -> Option<String> {
-    let mut found = None;
+    let mut found: Vec<&[&str]> = Vec::new();
     for (i, (path, src)) in GATED_STDLIB_SOURCES.iter().enumerate() {
         if !src.contains(name) {
             continue;
@@ -1936,13 +1936,17 @@ pub fn gated_module_defining_type(name: &str) -> Option<String> {
             _ => false,
         });
         if defines {
-            if found.is_some() {
-                return None;
-            }
-            found = Some(path.join("."));
+            found.push(path);
         }
     }
-    found
+    // Two modules defining one name is a general module and a target's
+    // copy of it (`std.time` and `std.web.time` both define `Duration`):
+    // the shorter path is the one to name, and a tie names neither
+    // (B-2026-12-02-209).
+    let shortest = found.iter().map(|p| p.len()).min()?;
+    let mut at = found.into_iter().filter(|p| p.len() == shortest);
+    let path = at.next()?;
+    at.next().is_none().then(|| path.join("."))
 }
 
 /// Whether the gated module at `path` defines a trait `name`: one an import

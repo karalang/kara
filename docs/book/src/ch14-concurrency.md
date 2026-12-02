@@ -47,7 +47,7 @@ fn main() {
 }
 ```
 
-`sync struct` marks a type as safe to share across branches; its `Atomic[T]` field carries the shared state. The effect system enforces this: if a `par` branch tried to write an ordinary `let mut` shared by a sibling, the compiler would reject it (`E0418`, naming both accesses); shared state between branches goes through `Atomic`, `Mutex` or a `sync struct`. No data races slip through.
+`sync struct` marks a type as safe to share across branches; its `Atomic[T]` field carries the shared state. `par` and `sync struct` are part of the language, but the concurrency types are not in the prelude: `Atomic`, `MemoryOrdering`, `Mutex`, `TaskGroup`, `TaskHandle`, `Sender`, `Receiver`, `Semaphore` and the rest come from `std.sync`, so the program above starts with `import std.sync.{Atomic};`. A use without the import is an error that names the module, and `karac fix` adds the import line for you. The effect system enforces this: if a `par` branch tried to write an ordinary `let mut` shared by a sibling, the compiler would reject it (`E0418`, naming both accesses); shared state between branches goes through `Atomic`, `Mutex` or a `sync struct`. No data races slip through.
 
 ## TaskGroup for dynamic fan-out
 

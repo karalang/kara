@@ -21,6 +21,23 @@ An argument or a return value is expected to have its parameter's or the functio
 
 Older code writes the collection's name as a prefix (`Set[1, 2, 3]`, `Map["a": 1]`, `Array[0; 4]`). That spelling is deprecated: `karac check` warns on it and `karac fix` rewrites it to the forms above.
 
+## Which collections need an import
+
+The everyday collections are in the prelude, so a program uses them with no `import`: `Vec`, `Array`, `Slice`, `Map`, `Set`, `SortedMap`, `SortedSet`, `VecDeque`, `PriorityQueue` and `Entry`, along with `String` and `Str`.
+
+```kara,run
+fn main() {
+    let mut queue: VecDeque[i64] = VecDeque.new();
+    queue.push_back(1);
+    let mut heap: PriorityQueue[i64] = PriorityQueue.new();
+    heap.push(2);
+    let sorted: SortedMap[String, i64] = ["b": 2, "a": 1];
+    println(f"{queue.len()} {heap.len()} {sorted.len()}");   // 1 1 2
+}
+```
+
+The specialised ones live in a `std` module and are imported first: `Arena` from `std.arena`, `Symbol` and `Interner` from `std.intern`, and the hasher types (`FxBuildHasher`, `SipHash13BuildHasher`) from `std.hash`. Using one without its import is an error that names the module, and `karac fix` adds the import. [Chapter 13](ch13-modules.md#the-prelude) lists the whole prelude.
+
 ## Vec
 
 The growable array. The most common collection:

@@ -77,10 +77,15 @@ Reorganize your internals without breaking users.
 
 These are available everywhere without imports:
 
-- **Types:** `Option`, `Result`, `Vec`, `String`, `Str`, `Map`, `Set`, and all primitives.
+- **Types:** `Option`, `Result`, `Ordering`, `String`, `Str`, `Array`, `Vec`, `Slice`, `Map`, `Set`, `SortedMap`, `SortedSet`, `VecDeque`, `PriorityQueue`, `Entry`, `ExitCode`, and all primitives.
 - **Variants:** `Some`, `None`, `Ok`, `Err`.
-- **Functions:** `print`, `println`, `eprintln`.
-- **Builtins:** `todo`, `unreachable`, `dbg`, `assert`, `assert_eq`.
+- **Traits:** `Clone`, `Default`, `From`, `Into`, `TryFrom`, `TryInto`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, `Debug`, `Display`, `Iterator`, `IntoIterator`, `FromIterator`, `Error`.
+- **Error types:** `AnyError`, and the errors the core methods return, such as `IoError` and `ParseError`.
+- **Functions:** `print`, `println`, `eprint`, `eprintln`, `drop`.
+- **Builtins:** `todo`, `unreachable`, `panic`, `dbg`, `assert`, `assert_eq`, `assert_ne`.
+- **Resources:** `stdin`, `stdout`, `stderr`, `env`, `fs`.
+
+Everything else is imported from its `std.*` module: concurrency types such as `Mutex`, `Atomic` and `TaskGroup` from `std.sync` ([Chapter 14](ch14-concurrency.md)), `Duration` and `Instant` from `std.time`, `File` and `BufReader` from `std.io`, `Regex` from `std.regex`, `Json` from `std.json`, and so on. A use without the import is an error that names the module to import from, and `karac fix` adds the line. The full table is in the [library reference](https://github.com/karalang/kara/blob/main/docs/library/README.md#the-prelude).
 
 ## Project layout
 
