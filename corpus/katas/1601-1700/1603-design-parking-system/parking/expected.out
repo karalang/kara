@@ -1,0 +1,6 @@
+[null, true, true, false, false]
+[null, false, false, false]
+[null, true, true, false, true, true, true, true, false, false]
+3000 lots of up to 3 spaces a size, 30000 cars: 11934 parked, checksum 711870946
+300 lots of up to 1000 spaces a size, 900000 cars: 441450 parked, checksum 842336719
+3 lots of up to 1000 spaces a size, 3000000 cars: 4920 parked, checksum 894021957

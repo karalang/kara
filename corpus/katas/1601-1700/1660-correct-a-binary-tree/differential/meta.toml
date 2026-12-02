@@ -1,0 +1,7 @@
+source = "kara-katas/leetcode/1601-1700/1660-correct-a-binary-tree/differential.kara"
+dedup_of = []
+tags = ["differential", "lib:map", "lib:set", "lib:vecdeque"]
+class = "e"
+bucket = "check-refuses:E0208"
+classified_with = "8726d1fce"
+extracted_src = "e4e82903"

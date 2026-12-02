@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1601-1700/1660-correct-a-binary-tree/correct_parents.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:vecdeque"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1601-1700/1660-correct-a-binary-tree/correct.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "8726d1fce"
+extracted_src = "422f3f17"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

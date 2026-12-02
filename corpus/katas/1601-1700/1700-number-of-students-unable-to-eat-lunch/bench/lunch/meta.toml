@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1601-1700/1700-number-of-students-unable-to-eat-lunch/bench/lunch.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1601-1700/1700-number-of-students-unable-to-eat-lunch/bench/lunch.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "8726d1fce"
+extracted_src = "4c5cb06d"

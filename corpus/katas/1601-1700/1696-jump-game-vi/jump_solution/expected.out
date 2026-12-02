@@ -1,0 +1,8 @@
+7
+17
+0
+5
+0
+3000 arrays of up to 12 values within 5, k up to 12: answers sum to 15178, checksum 252567790
+300 arrays of up to 1000 values within 10000, k up to 1000: answers sum to 259118078, checksum 713518347
+10 arrays of up to 100000 values within 10000, k up to 100: answers sum to 730185333, checksum 123519841

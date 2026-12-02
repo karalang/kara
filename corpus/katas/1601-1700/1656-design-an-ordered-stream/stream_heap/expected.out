@@ -1,0 +1,11 @@
+[]
+[aaaaa]
+[bbbbb, ccccc]
+[]
+[ddddd, eeeee]
+[x]
+[v1]
+[v2]
+[v3]
+3000 streams of up to 10 pairs: 6563 chunks, 16508 values, checksum 231805981
+100 streams of up to 1000 pairs: 622 chunks, 49913 values, checksum 972243456

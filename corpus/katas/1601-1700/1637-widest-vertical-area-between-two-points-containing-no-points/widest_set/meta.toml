@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1601-1700/1637-widest-vertical-area-between-two-points-containing-no-points/widest_set.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:sortedset"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1601-1700/1637-widest-vertical-area-between-two-points-containing-no-points/widest.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "8726d1fce"
+extracted_src = "d87d8316"

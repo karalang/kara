@@ -1,0 +1,9 @@
+[[1, 1], [1, 0]]
+[[5, 2], [2, 0]]
+[]
+[]
+[[5, 3], [1, 0]]
+[[1, 4], [-1, 3], [3, 1], [7, 0]]
+3000 pairs of up to 5 terms: 12278 terms, coefficients sum to -349, checksum 520606247
+300 pairs of up to 50 terms: 12743 terms, coefficients sum to -229869, checksum 589914802
+5 pairs of up to 5000 terms: 21457 terms, coefficients sum to 23, checksum 896087560

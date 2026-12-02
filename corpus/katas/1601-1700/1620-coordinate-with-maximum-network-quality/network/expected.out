@@ -1,0 +1,8 @@
+[[1,2,5],[2,1,7],[3,1,9]] r=2: [2,1]
+[[23,11,21]] r=9: [23,11]
+[[1,2,13],[2,1,7],[0,1,9]] r=2: [1,2]
+[[5,5,1],[9,9,1]] r=3: [5,5]
+[[3,4,0],[7,7,0]] r=10: [0,0]
+3000 cases of up to 4 towers in a 8 square: 53 at the origin, checksum 445319672
+300 cases of up to 20 towers in a 51 square: 0 at the origin, checksum 526624002
+30 cases of up to 50 towers in a 51 square: 0 at the origin, checksum 267167736

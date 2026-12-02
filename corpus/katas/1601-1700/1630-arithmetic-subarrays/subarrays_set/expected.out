@@ -1,0 +1,7 @@
+[true, false, true]
+[false, true, false, false, true, true]
+[true, true]
+[false, false]
+3000 problems of up to 8 numbers: 6740 queries arithmetic, checksum 646576233
+300 problems of up to 500 numbers: 396 queries arithmetic, checksum 116015335
+20 problems of up to 500 numbers: 268 queries arithmetic, checksum 755206710

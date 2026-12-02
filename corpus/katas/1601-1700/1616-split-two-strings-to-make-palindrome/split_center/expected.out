@@ -1,0 +1,9 @@
+true
+false
+true
+false
+true
+true
+3000 pairs of up to 6 letters from 2: 10462 letters each side, 2715 can split, checksum 87341381
+300 pairs of up to 1000 letters from 3: 147727 letters each side, 132 can split, checksum 407406021
+30 pairs of up to 20000 letters from 26: 263244 letters each side, 15 can split, checksum 908976371

@@ -1,0 +1,7 @@
+[7,2,null,5,4,3,6,null,null,null,1,null,null,0,8]
+[0,1,null,3,8,5,null,null,null,6,2,null,null,7,4]
+[2,1]
+[4,2,null,1,5,null,3]
+3000 trees of up to 8 nodes: 0 with broken parent links, checksum 143655397
+300 trees of up to 1000 nodes: 0 with broken parent links, checksum 149039773
+30 trees of up to 100000 nodes: 0 with broken parent links, checksum 858137710

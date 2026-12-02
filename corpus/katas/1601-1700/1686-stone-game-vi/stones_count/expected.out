@@ -1,0 +1,8 @@
+1
+0
+-1
+1
+0
+3000 games of up to 10 stones up to 5: Alice 2290, Bob 401, draws 309, checksum 575662526
+300 games of up to 1000 stones up to 100: Alice 167, Bob 132, draws 1, checksum 869400721
+10 games of up to 100000 stones up to 100: Alice 4, Bob 6, draws 0, checksum 743731519

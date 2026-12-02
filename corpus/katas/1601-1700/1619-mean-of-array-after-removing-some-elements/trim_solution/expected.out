@@ -1,0 +1,6 @@
+2.00000
+4.00000
+4.77778
+3000 arrays of up to 40 values below 11: 90820 values, means sum to 14994.02778, checksum 787771028
+300 arrays of up to 1000 values below 100001: 158640 values, means sum to 15055082.77121, checksum 598884708
+30 arrays of up to 1000 values below 6: 15140 values, means sum to 75.93531, checksum 600880671

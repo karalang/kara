@@ -1,0 +1,8 @@
+[1,null,3]
+[8,3,1,null,null,9,4,null,null,5,6]
+[1,2,3,null,null,null,5]
+[1,null,3,5,6]
+[1,2,3,null,5,6,7]
+3000 trees of up to 8 nodes: 13768 nodes kept, checksum 146018864
+300 trees of up to 1000 nodes: 149711 nodes kept, checksum 870739906
+30 trees of up to 100000 nodes: 1582898 nodes kept, checksum 85581483

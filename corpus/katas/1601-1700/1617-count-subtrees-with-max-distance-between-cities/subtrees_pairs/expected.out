@@ -1,0 +1,9 @@
+[3, 4, 0]
+[1]
+[2, 1]
+[5, 4, 3, 2, 1]
+[5, 26, 0, 0, 0]
+[6, 15, 21, 0, 0, 0]
+3000 trees of up to 6 cities: 12070 cities, 25417 subtrees, checksum 395459824
+300 trees of up to 10 cities: 1828 cities, 11492 subtrees, checksum 398358817
+30 trees of up to 15 cities: 255 cities, 8181 subtrees, checksum 348725641

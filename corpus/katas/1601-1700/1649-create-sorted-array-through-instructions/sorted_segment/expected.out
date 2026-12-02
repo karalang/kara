@@ -1,0 +1,9 @@
+1
+3
+4
+0
+0
+0
+3000 lists of up to 8 instructions up to 5: costs sum to 3142, checksum 948314783
+300 lists of up to 1000 instructions up to 1000: costs sum to 12155284, checksum 78687144
+3 lists of up to 20000 instructions up to 100000: costs sum to 42217256, checksum 729459451

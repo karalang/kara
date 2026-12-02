@@ -1,0 +1,9 @@
+[3, 1, 1, 2, 2, 2]
+[1, 3, 3, 2, 2]
+[5, -1, 4, 4, -6, -6, 1, 1, 1]
+[7]
+[9, 4, 0, -2]
+[5, 5, 5]
+3000 arrays of up to 8 values: checksum 539493040
+300 arrays of up to 100 values: checksum 621260817
+5 arrays of up to 100000 values: checksum 611490994

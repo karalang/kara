@@ -1,0 +1,10 @@
+123-456
+123-45-67
+123-456-78
+12
+12-34
+123-45
+123-45-67
+3000 numbers of up to 12 characters: 4183 dashes, checksum 553500610
+300 numbers of up to 100 characters: 4016 dashes, checksum 8760743
+10 numbers of up to 100000 characters: 132247 dashes, checksum 801915659

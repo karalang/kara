@@ -1,0 +1,130 @@
+// LeetCode #1628: Design an Expression Tree With Evaluate Function -- the
+// tree in one `Vec`, children by index.
+//
+// Each token becomes a `Node` pushed onto an arena, an operator holding
+// the indices of its two operands, popped from a stack of indices. The
+// postfix order puts every node after both its children, so one pass in
+// arena order evaluates the whole tree with no recursion: each node's
+// value is read off the values already worked out. O(n).
+
+struct Node {
+    token: u8,
+    value: i64,
+    left: i64,
+    right: i64,
+}
+
+struct ExpressionTree {
+    nodes: Vec[Node],
+    root: i64,
+}
+
+impl ExpressionTree {
+    fn build(postfix: Vec[String]) -> ExpressionTree {
+        let mut nodes: Vec[Node] = Vec.new();
+        let mut stack: Vec[i64] = Vec.new();
+        for token in postfix.iter() {
+            let first = token.bytes()[0];
+            if first.is_ascii_digit() {
+                nodes.push(Node { token: b'#', value: i64.parse(token).unwrap(), left: -1, right: -1 });
+            } else {
+                let right = stack.pop().unwrap();
+                let left = stack.pop().unwrap();
+                nodes.push(Node { token: first, value: 0, left, right });
+            }
+            stack.push(nodes.len() - 1);
+        }
+        ExpressionTree { nodes, root: stack.pop().unwrap() }
+    }
+
+    fn evaluate(self) -> i64 {
+        let mut values: Vec[i64] = Vec.filled(self.nodes.len(), 0);
+        for (i, node) in self.nodes.iter().enumerate() {
+            values[i] = match node.token {
+                b'#' => node.value,
+                b'+' => values[node.left] + values[node.right],
+                b'-' => values[node.left] - values[node.right],
+                b'*' => values[node.left] * values[node.right],
+                _ => values[node.left] / values[node.right],
+            };
+        }
+        values[self.root]
+    }
+}
+
+fn evaluate_postfix(postfix: Vec[String]) -> i64 {
+    ExpressionTree.build(postfix).evaluate()
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn mix(check: i64, x: i64) -> i64 {
+    ((check * 31 + x + 1) % 1000000007 + 1000000007) % 1000000007
+}
+
+// A random expression of `leaves` operands below `top`, written postfix
+// onto `tokens`; returns its value. An operator that would divide by zero
+// or leave 10^9 in absolute value is swapped for one that does not, as
+// LeetCode promises.
+fn expression(leaves: i64, top: i64, seed: mut ref i64, tokens: mut ref Vec[String]) -> i64 {
+    if leaves == 1 {
+        let v = (next_random(mut seed) * 32768 + next_random(mut seed)) % top;
+        tokens.push(f"{v}");
+        return v;
+    }
+    let left = next_random(mut seed) % (leaves - 1) + 1;
+    let a = expression(left, top, mut seed, mut tokens);
+    let b = expression(leaves - left, top, mut seed, mut tokens);
+    let mut op = ["+", "-", "*", "/"][next_random(mut seed) % 4].clone();
+    if op == "/" and b == 0 {
+        op = "*";
+    }
+    if op == "*" and (a * b).abs() > 1000000000 {
+        op = "+";
+    }
+    if op == "+" and (a + b).abs() > 1000000000 {
+        op = "-";
+    }
+    if op == "-" and (a - b).abs() > 1000000000 {
+        op = "+";
+    }
+    tokens.push(op.clone());
+    match op.as_str() {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        _ => a / b,
+    }
+}
+
+// `count` random expressions of 1 to `most` operands below `top`; their
+// values summed, and a checksum
+fn batch(count: i64, most: i64, top: i64, seed: mut ref i64) {
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..count {
+        let mut postfix: Vec[String] = Vec.new();
+        expression(next_random(mut seed) % most + 1, top, mut seed, mut postfix);
+        let got = evaluate_postfix(postfix);
+        total += got;
+        check = mix(check, got);
+    }
+    println(f"{count} expressions of up to {most} operands: values sum to {total}, checksum {check}");
+}
+
+fn main() {
+    // LeetCode's two examples, then one operand alone, and a division
+    // that truncates toward zero
+    println(evaluate_postfix(["3", "4", "+", "2", "*", "7", "/"]));
+    println(evaluate_postfix(["4", "5", "2", "7", "+", "-", "*"]));
+    println(evaluate_postfix(["100000"]));
+    println(evaluate_postfix(["0", "7", "-", "2", "/"]));
+    let mut seed = 1628;
+    batch(3000, 8, 10, mut seed);
+    batch(300, 50, 100001, mut seed);
+}

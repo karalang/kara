@@ -1,0 +1,9 @@
+1
+3
+0
+1
+0
+7
+3000 arrays of up to 8 values up to 3: 2462 fair removals, checksum 388575800
+300 arrays of up to 1000 values up to 10: 970 fair removals, checksum 595166934
+10 arrays of up to 100000 values up to 2: 1532 fair removals, checksum 93778111

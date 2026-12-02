@@ -1,0 +1,72 @@
+// LeetCode #1647: Minimum Deletions to Make Character Frequencies Unique
+// -- LeetCode's Rust template, as written there, carried over by
+// `karac fix`.
+//
+// The counts in a `[0; 26]`, then each nonzero one stepped down past the
+// counts a `HashSet` has seen. O(n + 26^2).
+
+struct Solution {}
+
+impl Solution {
+    pub fn min_deletions(s: String) -> i32 {
+        let mut cnt = [0; 26];
+        for c in s.chars() {
+            cnt[(c as u32 as u8 - b'a') as usize] += 1;
+        }
+        let mut seen = Set.new();
+        let mut ans = 0;
+        for f in cnt.iter() {
+            let mut f = f;
+            while f > 0 and seen.contains(f) {
+                f -= 1;
+                ans += 1;
+            }
+            seen.insert(f);
+        }
+        ans
+    }
+}
+
+fn min_deletions(s: String) -> i32 {
+    Solution.min_deletions(s)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` random strings of 1 to `long` letters from the first `letters`
+// of the alphabet; the deletions summed, and a checksum
+fn batch(count: i64, long: i64, letters: i64, seed: mut ref i64) {
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..count {
+        let n = (next_random(mut seed) * 32768 + next_random(mut seed)) % long + 1;
+        let mut s = String.new();
+        for _ in 0..n {
+            s.push((b'a' + (next_random(mut seed) % letters) as u8) as char);
+        }
+        let deletions = min_deletions(s);
+        total += deletions;
+        check = (check * 31 + deletions + 1) % 1000000007;
+    }
+    println(f"{count} strings of up to {long} letters from {letters}: deletions sum to {total}, checksum {check}");
+}
+
+fn main() {
+    // LeetCode's three examples, then one letter, every letter once, and
+    // every letter the same number of times
+    println(min_deletions("aab"));
+    println(min_deletions("aaabbbcc"));
+    println(min_deletions("ceabaacb"));
+    println(min_deletions("z"));
+    println(min_deletions("abcdefghijklmnopqrstuvwxyz"));
+    println(min_deletions("aaaabbbbccccdddd"));
+    let mut seed = 1647;
+    batch(3000, 10, 4, mut seed);
+    batch(1000, 1000, 26, mut seed);
+    batch(20, 100000, 26, mut seed);
+}

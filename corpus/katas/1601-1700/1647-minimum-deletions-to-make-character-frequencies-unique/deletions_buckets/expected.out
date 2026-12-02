@@ -1,0 +1,9 @@
+0
+2
+2
+0
+25
+6
+3000 strings of up to 10 letters from 4: deletions sum to 3402, checksum 293519192
+1000 strings of up to 1000 letters from 26: deletions sum to 110310, checksum 383097050
+20 strings of up to 100000 letters from 26: deletions sum to 52, checksum 150428890

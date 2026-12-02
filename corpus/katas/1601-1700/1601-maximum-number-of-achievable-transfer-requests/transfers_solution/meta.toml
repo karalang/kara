@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1601-1700/1601-maximum-number-of-achievable-transfer-requests/transfers_solution.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1601-1700/1601-maximum-number-of-achievable-transfer-requests/transfers.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "8726d1fce"
+extracted_src = "3180501b"

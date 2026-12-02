@@ -1,0 +1,9 @@
+0
+2
+-1
+-1
+25
+298
+3000 strings of up to 8 letters from 3: 690 with no pair, checksum 479223863
+3000 strings of up to 30 letters from 26: 630 with no pair, checksum 874212416
+300 strings of up to 300 letters from 26: 9 with no pair, checksum 285232409

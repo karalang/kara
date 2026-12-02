@@ -1,0 +1,9 @@
+[2, 6]
+[2, 3, 3, 4]
+[5, 1, 4]
+[1]
+[1, 2, 3]
+[3, 2, 1]
+3000 arrays of up to 12 values below 5: 10999 chosen, checksum 415101359
+300 arrays of up to 1000 values below 1000000000: 76351 chosen, checksum 517699800
+10 arrays of up to 100000 values below 10: 161138 chosen, checksum 114223462

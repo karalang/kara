@@ -1,0 +1,6 @@
+[null, null, null, null, null, 10, null, null, null, 26, 34, 20]
+[null, -1]
+[null, null, null, null, null, null, null, null, null, null, null, null, 490000, -1]
+3000 sequences of 20 calls: 4722 reads past the end, checksum 475493136
+300 sequences of 300 calls: 3971 reads past the end, checksum 555840262
+1 sequences of 100000 calls: 4020 reads past the end, checksum 896503428

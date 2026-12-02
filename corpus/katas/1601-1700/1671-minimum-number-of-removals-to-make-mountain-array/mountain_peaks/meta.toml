@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1601-1700/1671-minimum-number-of-removals-to-make-mountain-array/mountain_peaks.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1601-1700/1671-minimum-number-of-removals-to-make-mountain-array/mountain.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "8726d1fce"
+extracted_src = "cf9d289f"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

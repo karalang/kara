@@ -1,0 +1,8 @@
+2
+1
+0
+2
+0
+3000 arrays of up to 12 values up to 6: 2763 operations, checksum 682540589
+300 arrays of up to 1000 values up to 1000: 13391 operations, checksum 485247370
+10 arrays of up to 100000 values up to 100000: 25107 operations, checksum 611491201

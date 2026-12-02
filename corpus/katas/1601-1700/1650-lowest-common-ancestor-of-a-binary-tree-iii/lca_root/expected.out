@@ -1,0 +1,8 @@
+3
+5
+1
+2
+3
+3000 trees of up to 8 nodes: answers sum to 30030, checksum 603047463
+300 trees of up to 1000 nodes: answers sum to 385429, checksum 844460925
+30 trees of up to 100000 nodes: answers sum to 3292582, checksum 522992542

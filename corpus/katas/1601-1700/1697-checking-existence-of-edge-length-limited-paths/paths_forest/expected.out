@@ -1,0 +1,7 @@
+[false, true]
+[true, false]
+[false, true]
+[true, false]
+3000 graphs of up to 6 nodes, lengths up to 5: 4820 true, checksum 156534330
+300 graphs of up to 100 nodes, lengths up to 100: 7650 true, checksum 872608540
+10 graphs of up to 2000 nodes, lengths up to 1000000000: 4379 true, checksum 802611846

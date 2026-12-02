@@ -1,0 +1,9 @@
+0
+3
+0
+5
+2
+0
+3000 arrays of up to 12 values up to 5: 9052 removals, checksum 425514723
+300 arrays of up to 1000 values up to 1000000000: 127569 removals, checksum 760706399
+30 arrays of up to 1000 values up to 10: 16141 removals, checksum 614776176

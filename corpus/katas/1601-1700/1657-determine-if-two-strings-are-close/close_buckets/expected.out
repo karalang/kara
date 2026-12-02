@@ -1,0 +1,9 @@
+true
+false
+true
+false
+false
+true
+3000 pairs of up to 8 letters from 3: 1468 close, checksum 977063957
+1000 pairs of up to 1000 letters from 26: 477 close, checksum 742901017
+20 pairs of up to 100000 letters from 26: 9 close, checksum 503875471

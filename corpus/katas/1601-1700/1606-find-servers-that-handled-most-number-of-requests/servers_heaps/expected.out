@@ -1,0 +1,9 @@
+[1]
+[0]
+[0,1,2]
+[0]
+[0,1]
+[2]
+3000 problems of up to 4 servers and 10 requests: 16527 requests, 4790 busiest, checksum 435349567
+300 problems of up to 100 servers and 3000 requests: 456058 requests, 675 busiest, checksum 307313905
+3 problems of up to 1000 servers and 100000 requests: 184348 requests, 6 busiest, checksum 177872475

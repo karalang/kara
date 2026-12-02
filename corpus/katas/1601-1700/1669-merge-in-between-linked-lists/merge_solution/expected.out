@@ -1,0 +1,7 @@
+[10,1,13,1000000,1000001,1000002,5]
+[0,1,1000000,1000001,1000002,1000003,1000004,6]
+[1,9,3]
+[1,7,8,5]
+3000 problems of up to 12 nodes: 36033 nodes merged, checksum 374194788
+300 problems of up to 1000 nodes: 250070 nodes merged, checksum 728630496
+10 problems of up to 10000 nodes: 88235 nodes merged, checksum 89810460

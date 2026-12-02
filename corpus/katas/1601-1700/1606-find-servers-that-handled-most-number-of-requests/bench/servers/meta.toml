@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1601-1700/1606-find-servers-that-handled-most-number-of-requests/bench/servers.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:sortedset", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1601-1700/1606-find-servers-that-handled-most-number-of-requests/bench/servers.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "8726d1fce"
+extracted_src = "bd9ab2cb"

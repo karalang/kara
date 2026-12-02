@@ -1,0 +1,9 @@
+5
+null
+null
+5
+null
+null
+3000 trees of up to 8 nodes: 13374 nodes, 15000 queries, 2845 found, checksum 846042776
+300 trees of up to 1000 nodes: 150719 nodes, 6000 queries, 5612 found, checksum 954990623
+3 trees of up to 100000 nodes: 192039 nodes, 60 queries, 60 found, checksum 22192502

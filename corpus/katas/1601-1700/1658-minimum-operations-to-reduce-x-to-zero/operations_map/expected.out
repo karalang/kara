@@ -1,0 +1,9 @@
+2
+-1
+5
+3
+1
+-1
+3000 arrays of up to 10 numbers to 5: operations sum to 7305, 943 impossible, checksum 904858800
+1000 arrays of up to 1000 numbers to 10000: operations sum to 176085, 524 impossible, checksum 558212474
+20 arrays of up to 100000 numbers to 10000: operations sum to 358612, 7 impossible, checksum 567216472

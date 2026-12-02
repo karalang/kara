@@ -1,0 +1,59 @@
+// LeetCode #1630: Arithmetic Subarrays -- the bench: the ★ arm on 200
+// random problems of 500 numbers and 500 queries, all drawn first.
+
+fn check_arithmetic_subarrays(nums: Vec[i32], l: Vec[i32], r: Vec[i32]) -> Vec[bool] {
+    l.iter()
+        .zip(r.iter())
+        .map(|(a, b)| {
+            let mut run = nums[a..=b].to_vec();
+            run.sort();
+            let step = run[1] - run[0];
+            run.windows(2).into_iter().all(|pair| pair[1] - pair[0] == step)
+        })
+        .collect()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1630;
+    let mut problems: Vec[(Vec[i32], Vec[i32], Vec[i32])] = Vec.new();
+    for p in 0..200 {
+        // every other problem a shuffled arithmetic sequence, so long runs
+        // are sometimes arithmetic
+        let mut nums: Vec[i32] = Vec.new();
+        for i in 0..500 {
+            if p % 2 == 0 {
+                nums.push((3 * i - 700) as i32);
+            } else {
+                nums.push(((next_random(mut seed) * 32768 + next_random(mut seed)) % 200001 - 100000) as i32);
+            }
+        }
+        for i in (1..500).rev() {
+            let j = next_random(mut seed) % (i + 1);
+            nums.swap(i, j);
+        }
+        let mut l: Vec[i32] = Vec.new();
+        let mut r: Vec[i32] = Vec.new();
+        for _ in 0..500 {
+            let a = next_random(mut seed) % 499;
+            l.push(a as i32);
+            r.push((a + 1 + next_random(mut seed) % (499 - a)) as i32);
+        }
+        problems.push((nums, l, r));
+    }
+    let mut check = 0;
+    let mut yes = 0;
+    for (nums, l, r) in problems.iter() {
+        for answer in check_arithmetic_subarrays(nums, l, r) {
+            if answer {
+                yes += 1;
+            }
+            check = (check * 31 + answer as i64 + 1) % 1000000007;
+        }
+    }
+    println(f"200 problems of 500 numbers and 500 queries: {yes} arithmetic, checksum {check}");
+}

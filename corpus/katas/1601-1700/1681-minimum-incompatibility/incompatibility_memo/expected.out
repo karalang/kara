@@ -1,0 +1,9 @@
+4
+6
+-1
+0
+2
+12
+3000 arrays of up to 8 values: answers sum to 2526, 1032 impossible, checksum 146940310
+300 arrays of up to 12 values: answers sum to 546, 115 impossible, checksum 207060474
+20 arrays of up to 16 values: answers sum to 56, 7 impossible, checksum 584209196

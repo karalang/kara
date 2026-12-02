@@ -1,0 +1,9 @@
+true
+false
+true
+true
+false
+false
+3000 pairs of up to 12 letters (39405 in all): 1500 equal, checksum 52177615
+300 pairs of up to 1000 letters (307450 in all): 150 equal, checksum 31831466
+10 pairs of up to 100000 letters (1248567 in all): 5 equal, checksum 65321823

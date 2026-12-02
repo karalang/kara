@@ -1,0 +1,8 @@
+true
+false
+true
+true
+false
+3000 cases of up to 6 values: 1499 can be formed, checksum 787229414
+300 cases of up to 100 values: 109 can be formed, checksum 638410278
+20 cases of up to 5000 values: 10 can be formed, checksum 982051364
