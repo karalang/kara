@@ -46,7 +46,10 @@ backend has a command, since it needs only `karac check`. `error:codegen` says
 only that legacy-build's codegen declined the program: on a mir backend it
 passes when `karac check` refuses, and is otherwise judged on its output. The
 interpreter backends skip kata bench variants (`bench`), which measure the
-compiled backend.
+compiled backend, and any entry whose meta sets `interp_skip = "timeout >60s
+on mir-interp at <sha>"` (only a measured timeout qualifies; an interpreter
+failure still fails). The summary counts both, `bench-skip=` and
+`interp-skip=`, so a growing skip list shows rather than hiding in the totals.
 
 Output: one `PASS|FAIL|SKIP|MREJ <entry>` line per program (FAIL lines carry the
 reason), then a summary by class and by tag, and the number of programs
@@ -99,7 +102,12 @@ def judge(entry: Path, corpus: Path, args) -> dict:
         expect = "stdout"
     if backend in ("mir-interp", "legacy-interp") and "bench" in meta.get("tags", []):
         # A kata's bench variant measures the compiled backend; no interpreter finishes it.
-        return {**base, "verdict": "SKIP", "why": "AOT throughput workload", "ran": False}
+        return {**base, "verdict": "SKIP", "why": "AOT throughput workload", "ran": False, "bench": True}
+    if backend in ("mir-interp", "legacy-interp") and meta.get("interp_skip"):
+        # Measured to time out on the interpreter (only a timeout qualifies; the value
+        # names it and the sha). The compiled lanes still run it.
+        return {**base, "verdict": "SKIP", "why": f"interp_skip: {meta['interp_skip']}", "ran": False,
+                "interp_skip": True}
     if mir and meta.get("model_verdict") == "V2-REJECT" and not expect.startswith("error") \
             and not meta.get("model_overruled"):
         # `model_overruled` names the ledger row that ruled the model wrong.
@@ -275,9 +283,13 @@ def main() -> int:
     passes = sum(r["verdict"] == "PASS" for r in results)
     mrej = sum(r["verdict"] == "MREJ" for r in results)
     deferred = sum(bool(r.get("deferred")) for r in results)
+    benchs = sum(bool(r.get("bench")) for r in results)
+    islow = sum(bool(r.get("interp_skip")) for r in results)
     print(f"corpus-run backend={args.backend} matched={len(results)} executed={ran} "
           f"pass={passes} fail={fails} skip={len(results) - passes - fails - mrej}"
           + (f" deferred={deferred}" if deferred else "")
+          + (f" bench-skip={benchs}" if benchs else "")
+          + (f" interp-skip={islow}" if islow else "")
           + (f" model-reject-check-accepts={mrej}" if mrej else ""))
     # corpus/apps is reported on its own line with its own bar, never pooled with the katas
     # (PLAN_RECHECK_2026-10-07 §2: at M1, 95% of the apps programs that use no deferred
