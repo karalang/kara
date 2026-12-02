@@ -1,0 +1,9 @@
+abaac [1, 2, 3, 4, 5] -> 3
+abc [1, 2, 3] -> 0
+aabaa [1, 2, 3, 4, 1] -> 2
+a [7] -> 0
+aaaa [4, 9, 3, 8] -> 15
+bbbaaa [4, 9, 3, 8, 1, 2] -> 10
+3000 ropes of up to 8 balloons: time total 30618, checksum 485677372
+300 ropes of up to 1000 balloons: time total 429336914, checksum 670770602
+30 ropes of up to 100000 balloons: time total 4639274940, checksum 969316894

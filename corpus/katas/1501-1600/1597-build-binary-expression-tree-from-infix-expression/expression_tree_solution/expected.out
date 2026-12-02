@@ -1,0 +1,10 @@
+"3*4-2*5" -> [-,*,*,3,4,2,5]
+"2-3/(5*2)+1" -> [+,-,1,2,/,null,null,null,null,3,*,null,null,5,2]
+"1+2+3+4+5" -> [+,+,5,+,4,null,null,+,3,null,null,1,2]
+"1" -> [1]
+"(((7)))" -> [7]
+"9-(8-(7-6))" -> [-,9,-,null,null,8,-,null,null,7,6]
+"1*2+3*4/5-6" -> [-,+,6,*,/,null,null,1,2,*,5,null,null,null,null,3,4]
+3000 expressions of up to 4 digits: 8862 nodes, checksum 629478288
+300 expressions of up to 12 digits: 1754 nodes, checksum 251941292
+30 expressions of up to 25 digits: 326 nodes, checksum 507380458

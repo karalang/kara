@@ -1,0 +1,14 @@
+[7, 7, 7, 7, 10, 7, 7, 7] -> 4
+[6, 6, 12] -> 2
+[1, 2] -> 1
+[2, 1] -> 0
+[99, 100, 99] -> 1
+500000 values, the larger at 0 -> 0
+500000 values, the larger at 1 -> 1
+500000 values, the larger at 249999 -> 249999
+500000 values, the larger at 250000 -> 250000
+500000 values, the larger at 499998 -> 499998
+500000 values, the larger at 499999 -> 499999
+3000 arrays of 2 to 12 values: checksum 861797484
+300 arrays of 2 to 1000 values: checksum 640460050
+30 arrays of 2 to 500000 values: checksum 811431658

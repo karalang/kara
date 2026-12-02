@@ -1,0 +1,9 @@
+10111 -> 3
+101 -> 3
+00000 -> 0
+1 -> 1
+0110 -> 2
+100000 alternating 0 and 1 -> 99999
+3000 strings of 1 to 12 bits: checksum 180803957
+300 strings of 1 to 1000 bits: checksum 358679086
+30 strings of 1 to 100000 bits: checksum 571829985

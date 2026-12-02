@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1501-1600/1513-number-of-substrings-with-only-1s/bench/ones.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1501-1600/1513-number-of-substrings-with-only-1s/bench/ones.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "6a13b3983"
+extracted_src = "20553610"

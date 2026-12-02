@@ -1,0 +1,11 @@
+[3, 1, 4, 2] 6 -> 1
+[6, 3, 5, 2] 9 -> 2
+[1, 2, 3] 3 -> 0
+[1, 2, 3] 7 -> -1
+[1000000000, 1000000000, 1000000000] 3 -> 0
+[4, 4, 2] 7 -> -1
+[5] 5 -> 0
+[5] 3 -> -1
+3000 problems of up to 8 values, p up to 12: 737 impossible, checksum 560435264
+300 problems of up to 1000 values, p up to 1000: 4 impossible, checksum 861883270
+10 problems of up to 100000 values, p up to 100000: 0 impossible, checksum 773367981

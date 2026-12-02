@@ -1,0 +1,9 @@
+5 cities, target of 4 -> distance 1
+4 cities, target of 8 -> distance 8
+6 cities, target of 7 -> distance 0
+2 cities, target of 5 -> distance 1
+100 cities, target of 100 -> distance 0
+10 cities, target of 6 -> distance 3
+3000 graphs of up to 6 cities, targets up to 8: checksum 215785662, 0 not paths
+300 graphs of up to 30 cities, targets up to 30: checksum 164626278, 0 not paths
+30 graphs of up to 100 cities, targets up to 100: checksum 128970457, 0 not paths

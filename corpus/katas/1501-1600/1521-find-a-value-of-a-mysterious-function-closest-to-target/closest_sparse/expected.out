@@ -1,0 +1,6 @@
+example 1, [9,12,3,7,15] to 5 -> 2
+example 2, [1000000,1000000,1000000] to 1 -> 999999
+example 3, [1,2,4,8,16] to 0 -> 0
+one number, [7] to 10000000 -> 9999993
+3000 arrays of 1 to 12 numbers: checksum 362852294
+20 arrays of 1 to 20000 numbers: checksum 647676480

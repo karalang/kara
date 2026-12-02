@@ -1,0 +1,8 @@
+aacaba -> 2
+abcd -> 1
+aaaaa -> 4
+acbadbaada -> 2
+a -> 0
+3000 strings of 1 to 12 letters over 4: checksum 559977929
+300 strings of 1 to 300 letters over 26: checksum 411171237
+30 strings of 1 to 100000 letters over 26: checksum 683790051

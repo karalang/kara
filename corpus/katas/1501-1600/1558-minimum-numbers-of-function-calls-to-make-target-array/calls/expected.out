@@ -1,0 +1,12 @@
+[1, 5] -> 5
+[2, 2] -> 3
+[4, 2, 5] -> 6
+[3, 2, 2, 4] -> 7
+[2, 4, 8, 16] -> 8
+[0] -> 0
+[0, 0, 1] -> 1
+[1000000000] -> 42
+[1000000000, 999999999, 1] -> 64
+3000 arrays of up to 8 values up to 30: 43458 calls, checksum 564184295
+300 arrays of up to 1000 values up to 1000000000: 2234135 calls, checksum 754555704
+30 arrays of up to 100000 values up to 1000000000: 26136264 calls, checksum 657821277

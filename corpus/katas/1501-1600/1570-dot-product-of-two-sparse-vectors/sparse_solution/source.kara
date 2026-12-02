@@ -1,0 +1,90 @@
+// LeetCode #1570: Dot Product of Two Sparse Vectors -- LeetCode's Rust
+// template as karac fix left it: each vector a `HashMap` from index to its
+// value other than 0, over `i32` values, the product walking one map and
+// looking each index up in the other.
+
+struct SparseVector {
+    values: Map[i64, i32],
+}
+
+impl SparseVector {
+    fn new(nums: Vec[i32]) -> Self {
+        let mut values = Map.new();
+        for (i, x) in nums.iter().enumerate() {
+            if x != 0 {
+                values.insert(i, x);
+            }
+        }
+        SparseVector { values }
+    }
+
+    fn dot_product(self, vec: SparseVector) -> i32 {
+        let mut total: i32 = 0;
+        for (i, x) in self.values.iter() {
+            if let Some(y) = vec.values.get(i) {
+                total += x * y;
+            }
+        }
+        total
+    }
+}
+
+fn dot(a: Vec[i64], b: Vec[i64]) -> i64 {
+    let a: Vec[i32] = a.iter().map(|x| x as i32).collect();
+    let b: Vec[i32] = b.iter().map(|x| x as i32).collect();
+    SparseVector.new(a).dot_product(SparseVector.new(b))
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn mix(check: i64, x: i64) -> i64 {
+    (check * 31 + x + 1) % 1000000007
+}
+
+// `count` pairs of vectors of 1 to `most` values, each vector with its own
+// odds of a value other than 0, from 1 in 1 to 1 in `sparse`, and such a
+// value from 1 to `top`
+fn batch(count: i64, most: i64, sparse: i64, top: i64, seed: mut ref i64) {
+    let mut check = 0;
+    let mut total = 0;
+    for _ in 0..count {
+        let n = (next_random(mut seed) * 32768 + next_random(mut seed)) % most + 1;
+        let mut pair: Vec[Vec[i64]] = Vec.new();
+        for _ in 0..2 {
+            let odds = next_random(mut seed) % sparse + 1;
+            let nums: Vec[i64] = (0..n).map(|_| {
+                let draw = next_random(mut seed);
+                if draw % odds == 0 { draw / odds % top + 1 } else { 0 }
+            }).collect();
+            pair.push(nums);
+        }
+        let product = dot(pair[0].clone(), pair[1].clone());
+        total += product;
+        check = mix(check, product % 1000000007);
+    }
+    println(f"{count} pairs of up to {most} values: products sum {total}, checksum {check}");
+}
+
+fn main() {
+    let examples: Vec[(Vec[i64], Vec[i64])] = [
+        ([1, 0, 0, 2, 3], [0, 3, 0, 4, 0]),
+        ([0, 1, 0, 0, 0], [0, 0, 0, 0, 2]),
+        ([0, 1, 0, 0, 2, 0, 0], [1, 0, 0, 0, 3, 0, 4]),
+        ([0], [0]),
+        ([7], [6]),
+        ([100, 100, 100], [100, 100, 100]),
+        ([0, 0, 5, 0], [0, 0, 0, 5]),
+    ];
+    for (a, b) in examples.iter() {
+        println(f"{a} . {b} -> {dot(a, b)}");
+    }
+    let mut seed = 1570;
+    batch(3000, 10, 3, 3, mut seed);
+    batch(300, 1000, 20, 100, mut seed);
+    batch(30, 100000, 100, 100, mut seed);
+}

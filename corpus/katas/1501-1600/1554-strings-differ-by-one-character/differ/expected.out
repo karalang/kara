@@ -1,0 +1,11 @@
+[abcd, acbd, aacd] -> true
+[ab, cd, yz] -> false
+[abcd, cccc, abyd, abab] -> true
+[a] -> false
+[a, b] -> true
+[ab, ba] -> false
+[abc, xbz, xyc, ayz] -> false
+[aaaa, aaab, zzzz] -> true
+3000 lists of up to 8 words of up to 5 letters: 1402 true, checksum 836000195
+300 lists of up to 1000 words of up to 20 letters: 166 true, checksum 571105238
+30 lists of up to 10000 words of up to 10 letters: 24 true, checksum 808476822

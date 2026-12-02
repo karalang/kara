@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1501-1600/1572-matrix-diagonal-sum/bench/diagonal.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1501-1600/1572-matrix-diagonal-sum/bench/diagonal.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "6a13b3983"
+extracted_src = "3240bc0d"

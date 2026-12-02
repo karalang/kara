@@ -1,0 +1,10 @@
+[8, 3], 5, 6 -> 3
+[10, 9, 6], 6, 4 -> 7
+[3, 4, 0, 5, 1], 1, 92 -> -1
+[0, 0, 0], 5, 1 -> -1
+[4], 1, 4 -> -1
+[50, 50, 50], 100, 1 -> 38
+[0, 0, 13], 10, 39 -> -1
+3000 days of up to 6 arrivals: 391 never in profit, checksum 79842019
+300 days of up to 100 arrivals: 48 never in profit, checksum 90037818
+3 days of up to 100000 arrivals: 0 never in profit, checksum 344120522

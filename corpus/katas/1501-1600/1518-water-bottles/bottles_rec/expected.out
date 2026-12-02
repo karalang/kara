@@ -1,0 +1,6 @@
+example 1, 9 bottles, 3 for 1 -> 13
+example 2, 15 bottles, 4 for 1 -> 19
+one bottle, 2 for 1 -> 1
+100 bottles, 2 for 1 -> 199
+every pair, 1 to 100 bottles and 2 to 100 for 1: checksum 111982732
+1000 pairs up to 1000000 bottles and 2 to 21 for 1: checksum 869189406

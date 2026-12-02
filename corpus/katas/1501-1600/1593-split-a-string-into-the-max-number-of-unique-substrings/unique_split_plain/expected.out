@@ -1,0 +1,11 @@
+"ababccc" -> 5
+"aba" -> 2
+"aa" -> 1
+"a" -> 1
+"abcdefghijklmnop" -> 16
+"aaaaaaaaaaaaaaaa" -> 5
+"abab" -> 3
+"wwwzfvedwfvhsww" -> 11
+3000 strings of 1 to 8 letters from 2: total 8534, checksum 374475302
+300 strings of 1 to 12 letters from 3: total 1201, checksum 412036384
+30 strings of 16 to 16 letters from 2: total 238, checksum 822540696

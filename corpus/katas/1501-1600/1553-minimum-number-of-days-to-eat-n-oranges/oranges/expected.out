@@ -1,0 +1,13 @@
+n = 10 -> 4
+n = 6 -> 3
+n = 1 -> 1
+n = 2 -> 2
+n = 3 -> 2
+n = 4 -> 3
+n = 56 -> 6
+n = 820592 -> 22
+n = 1000000000 -> 31
+n = 2000000000 -> 32
+3000 piles of up to 1000: 29344 days, checksum 358671584
+300 piles of up to 1000000: 6047 days, checksum 807748454
+100 piles of up to 2000000000: 3139 days, checksum 796486500

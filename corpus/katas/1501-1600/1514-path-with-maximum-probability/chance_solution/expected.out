@@ -1,0 +1,7 @@
+example 1 -> 0.25000
+example 2 -> 0.30000
+example 3 -> 0.00000
+a chain of ten at 0.9 -> 0.38742
+2000 graphs of 2 to 8 nodes: checksum 434967519
+200 graphs of 2 to 200 nodes: checksum 86326771
+3 graphs of 2 to 10000 nodes: checksum 1228624

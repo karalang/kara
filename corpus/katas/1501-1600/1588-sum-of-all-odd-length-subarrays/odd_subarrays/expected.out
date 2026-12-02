@@ -1,0 +1,9 @@
+[1, 4, 2, 5, 3] -> 58
+[1, 2] -> 3
+[10, 11, 12] -> 66
+[7] -> 7
+[1, 1, 1, 1] -> 10
+[1000; 100] -> 85850000
+3000 arrays of 1 to 10 values up to 10: total 593243, checksum 667819469
+300 arrays of 1 to 100 values up to 1000: total 3674570372, checksum 139115273
+30 arrays of 100 to 100 values up to 1000: total 1283375987, checksum 894064629

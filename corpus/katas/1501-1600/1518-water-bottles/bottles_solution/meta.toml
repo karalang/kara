@@ -1,0 +1,10 @@
+source = "kara-katas/leetcode/1501-1600/1518-water-bottles/bottles_solution.kara"
+dedup_of = []
+expect = "error:E0200"
+tags = []
+class = "a"
+expected_from = "spec"
+note = "LeetCode's Rust template as the kata records it, before `karac fix`: check refuses it (E0200, an implicit narrowing or sign-changing integer coercion), as design.md's integer rules require. `karac fix` carries it to a program whose mir-llvm output matches the kata's Python mirror (probe re-extract 2026-12-02)"
+bucket = "a:refused"
+classified_with = "6a13b3983"
+extracted_src = "3baebc02"

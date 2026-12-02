@@ -1,0 +1,17 @@
+(())) -> 1
+()) -> 0
+))())( -> 3
+(((((( -> 12
+))))))) -> 5
+( -> 2
+) -> 2
+() -> 1
+())()) -> 0
+)() -> 3
+(()))(())))) -> 3
+100000 '(' -> 200000
+100000 ')' -> 50000
+33333 '())' -> 0
+3000 strings of up to 12 parentheses: checksum 626443969
+300 strings of up to 1000 parentheses: checksum 550397772
+30 strings of up to 100000 parentheses: checksum 51104162

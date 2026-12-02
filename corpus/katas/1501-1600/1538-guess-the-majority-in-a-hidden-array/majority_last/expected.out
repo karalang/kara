@@ -1,0 +1,11 @@
+[0, 0, 1, 0, 1, 1, 1, 1] -> 1
+[0, 0, 1, 1, 0] -> 0
+[1, 0, 1, 0, 1, 0, 1, 0] -> -1
+[1, 1, 1, 1, 1] -> 1
+[0, 1, 1, 1, 1] -> 1
+[1, 0, 0, 0, 0, 1] -> 0
+100000 alternating -> -1
+100001 alternating -> 1
+3000 arrays of 5 to 12 bits: 122 ties, checksum 446343478
+300 arrays of 5 to 1000 bits: 0 ties, checksum 729386691
+30 arrays of 5 to 100000 bits: 0 ties, checksum 855679413

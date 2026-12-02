@@ -1,0 +1,15 @@
+input -> ouput, k = 9: true
+abc -> bcd, k = 10: false
+aab -> bbb, k = 27: true
+a -> a, k = 0: true
+a -> b, k = 0: false
+ab -> a, k = 100: false
+az -> ba, k = 1: false
+az -> ba, k = 26: false
+aaa -> zzz, k = 77: true
+aaa -> zzz, k = 76: false
+100000 a -> b, k = 2599975: true
+100000 a -> b, k = 2599974: false
+3000 pairs of up to 12 letters, k up to 80: 1556 true, checksum 322143429
+300 pairs of up to 1000 letters, k up to 2000: 128 true, checksum 863818216
+30 pairs of up to 100000 letters, k up to 1000000000: 26 true, checksum 961786263

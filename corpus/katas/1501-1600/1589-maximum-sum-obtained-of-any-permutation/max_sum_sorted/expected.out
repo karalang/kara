@@ -1,0 +1,9 @@
+[1, 2, 3, 4, 5] [[1, 3], [0, 1]] -> 19
+[1, 2, 3, 4, 5, 6] [[0, 1]] -> 11
+[1, 2, 3, 4, 5, 10] [[0, 2], [1, 3], [1, 1]] -> 47
+[7] [[0, 0], [0, 0]] -> 14
+[0, 0, 9] [[0, 2]] -> 9
+[100000; 100000] [[0, 99999], [0, 99999], [0, 99999]] -> 999999797
+3000 problems of up to 8 values and 5 requests: checksum 148656443
+300 problems of up to 1000 values and 1000 requests: checksum 20507120
+3 problems of up to 100000 values and 100000 requests: checksum 777996063

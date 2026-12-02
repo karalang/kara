@@ -1,0 +1,11 @@
+84532 34852 -> true
+34521 23415 -> true
+12345 12435 -> false
+1 2 -> false
+7 7 -> true
+98765 56789 -> true
+10 01 -> true
+221 212 -> true
+3000 problems of up to 8 digits: 2620 transformable, checksum 778352206
+300 problems of up to 1000 digits: 194 transformable, checksum 718901090
+10 problems of up to 100000 digits: 3 transformable, checksum 942738873

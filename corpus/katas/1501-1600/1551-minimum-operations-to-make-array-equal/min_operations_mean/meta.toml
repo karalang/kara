@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1501-1600/1551-minimum-operations-to-make-array-equal/min_operations_mean.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1501-1600/1551-minimum-operations-to-make-array-equal/min_operations.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "6a13b3983"
+extracted_src = "30fa0436"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

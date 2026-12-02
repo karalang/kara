@@ -1,0 +1,11 @@
+[2, 3, 4, 7, 11], k = 5 -> 9
+[1, 2, 3, 4], k = 2 -> 6
+[1], k = 1 -> 2
+[2], k = 1 -> 1
+[1000], k = 1000 -> 1001
+[5, 6, 7], k = 4 -> 4
+[5, 6, 7], k = 5 -> 8
+1 to 1000, k = 1000 -> 2000
+the odd numbers to 999, k = 500 -> 1000
+3000 arrays of up to 12 values, steps up to 4, k up to 30: checksum 379685414
+300 arrays of up to 1000 values, steps up to 2, k up to 1000: checksum 574913344

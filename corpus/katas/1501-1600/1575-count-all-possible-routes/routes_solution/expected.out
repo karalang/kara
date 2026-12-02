@@ -1,0 +1,10 @@
+[2, 3, 6, 8, 4], start 1, finish 3, fuel 5 -> 4
+[4, 3, 1], start 1, finish 0, fuel 6 -> 5
+[5, 2, 1], start 0, finish 2, fuel 3 -> 0
+[1, 2], start 0, finish 0, fuel 1 -> 1
+[1, 2], start 0, finish 0, fuel 2 -> 2
+[1, 2, 3], start 1, finish 1, fuel 200 -> 886041711
+3000 problems of up to 5 locations: routes total 12665, checksum 135163175
+300 problems of up to 20 locations: routes total 1946802136, checksum 511380330
+10 problems of up to 100 locations: routes total 1, checksum 942708121
+10 problems of up to 100 locations: routes total 1925745578, checksum 695516766

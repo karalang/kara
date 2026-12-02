@@ -1,0 +1,6 @@
+example 1 -> [2,1,1,1,1,1,1]
+example 2 -> [4,2,1,1]
+example 3 -> [3,2,1,1,1]
+one node -> [1]
+2000 trees of 1 to 12 nodes over 3 letters: checksum 36767781
+20 trees of 1 to 20000 nodes over 26 letters: checksum 307516776

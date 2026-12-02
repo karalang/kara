@@ -1,0 +1,12 @@
+[2, 6, 4, 1] -> false
+[1, 2, 34, 3, 4, 5, 7, 23, 12] -> true
+[1, 3, 5] -> true
+[1, 3] -> false
+[1] -> false
+[2, 1, 1, 2, 1, 1, 1] -> true
+[1, 1, 2, 1, 1, 2, 1, 1] -> false
+[999, 1000, 999, 999, 999] -> true
+1 to 1000 -> false
+3000 arrays of up to 12 values: 1059 true, checksum 236354900
+300 arrays of up to 100 values: 202 true, checksum 736145512
+300 arrays of up to 1000 values: 257 true, checksum 704539346

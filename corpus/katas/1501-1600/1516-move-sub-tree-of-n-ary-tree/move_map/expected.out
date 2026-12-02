@@ -1,0 +1,8 @@
+example 1, 4 under 1 -> 1(2(5) 3(6) 4(7 8))
+example 2, 7 under 4 -> 1(2(4(7 8) 5) 3(6))
+example 3, 3 under 8 -> 1(2(4(7 8(3(6))) 5))
+2 under its own 7 -> 1(7(2(4(8) 5)) 3(6))
+the root under 8 -> 8(1(2(4(7) 5) 3(6)))
+5 under 2, its parent -> 1(2(4(7 8) 5) 3(6))
+3000 trees of 2 to 12 nodes: checksum 600768252
+300 trees of 2 to 300 nodes: checksum 117623125

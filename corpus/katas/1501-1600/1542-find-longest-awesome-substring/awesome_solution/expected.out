@@ -1,0 +1,14 @@
+3242415 -> 5
+12345678 -> 1
+213123 -> 6
+00 -> 2
+9 -> 1
+0123456789 -> 1
+1122334455 -> 10
+10101 -> 5
+90019 -> 5
+0123456789 10000 times -> 100000
+the same and a 0 -> 100001
+3000 strings of up to 12 digits: checksum 915017157
+300 strings of up to 1000 digits: checksum 886891425
+30 strings of up to 100000 digits: checksum 771930888

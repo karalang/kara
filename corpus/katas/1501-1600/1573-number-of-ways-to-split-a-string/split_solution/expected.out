@@ -1,0 +1,12 @@
+10101 -> 4
+1001 -> 0
+0000 -> 3
+100100010100110 -> 12
+111 -> 1
+000 -> 1
+1101010 -> 0
+1001001 -> 9
+3000 strings of up to 12 characters: ways total 3073, checksum 345034201
+300 strings of up to 1000 characters: ways total 4471, checksum 344476065
+30 strings of up to 100000 characters: ways total 10955, checksum 476781836
+100000 zeros -> 999849973

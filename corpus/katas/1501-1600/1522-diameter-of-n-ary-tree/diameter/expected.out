@@ -1,0 +1,8 @@
+example 1 -> diameter 3
+example 2 -> diameter 4
+example 3 -> diameter 7
+example 4 -> diameter 0
+3000 trees of 1 to 10 nodes, parents within 10: checksum 669860795
+300 trees of 1 to 300 nodes, parents within 300: checksum 642444558
+300 trees of 1 to 300 nodes, parents within 3: checksum 518737093
+3 trees of 1 to 10000 nodes, parents within 30: checksum 582136

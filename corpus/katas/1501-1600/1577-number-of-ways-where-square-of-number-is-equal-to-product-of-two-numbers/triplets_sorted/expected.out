@@ -1,0 +1,9 @@
+[7, 4], [5, 2, 8, 9] -> 1
+[1, 1], [1, 1, 1] -> 9
+[7, 7, 8, 3], [1, 2, 9, 7] -> 2
+[4, 7, 9, 11, 23], [3, 5, 1024, 12, 18] -> 0
+[1], [1] -> 0
+[100000], [100000, 100000] -> 1
+3000 pairs of up to 6 values: triplets total 2750, checksum 146532763
+300 pairs of up to 100 values: triplets total 101280, checksum 351280081
+10 pairs of up to 1000 values: triplets total 257532, checksum 644241186

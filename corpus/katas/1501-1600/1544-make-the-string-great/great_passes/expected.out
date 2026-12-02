@@ -1,0 +1,14 @@
+"leEeetcode" -> "leetcode"
+"abBAcC" -> ""
+"s" -> "s"
+"aA" -> ""
+"Aa" -> ""
+"aa" -> "aa"
+"abBA" -> ""
+"aBbAcCdD" -> ""
+"AbBa" -> ""
+"xyzZYX" -> ""
+"abcCBAd" -> "d"
+3000 strings of up to 12 letters: 254 empty, checksum 293738528
+300 strings of up to 100 letters: 6 empty, checksum 926384449
+300 strings of up to 100 letters: 0 empty, checksum 56433554

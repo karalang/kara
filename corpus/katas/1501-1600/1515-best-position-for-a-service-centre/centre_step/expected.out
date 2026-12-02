@@ -1,0 +1,6 @@
+example 1 -> 4.00000
+example 2 -> 2.82843
+one customer -> 0.00000
+a triangle -> 173.60254
+300 sets of 1 to 8 customers on 0..10: checksum 175679004
+30 sets of 1 to 50 customers on 0..100: checksum 638717092

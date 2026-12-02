@@ -1,0 +1,9 @@
+aaabcccd, k = 2 -> 4
+aabbaa, k = 2 -> 2
+aaaaaaaaaaa, k = 0 -> 3
+abcdefghijklmnopqrstuvwxyz, k = 25 -> 1
+a, k = 1 -> 0
+aaaaaaaaaab, k = 1 -> 3
+100 a's, k = 0 -> 4
+3000 strings of 1 to 12 letters over up to 3: checksum 18639024
+300 strings of 1 to 100 letters over up to 4: checksum 672408848

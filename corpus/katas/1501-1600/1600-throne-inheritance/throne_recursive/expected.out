@@ -1,0 +1,6 @@
+[king, andy, matthew, bob, alexander, asha, catherine]
+[king, andy, matthew, alexander, asha, catherine]
+[andy, matthew, alexander, asha, zoe, catherine]
+3000 reigns of up to 10 calls: 10802 orders, checksum 521303995
+300 reigns of up to 200 calls: 15520 orders, checksum 503757263
+3 reigns of up to 5000 calls: 4770 orders, checksum 581713183

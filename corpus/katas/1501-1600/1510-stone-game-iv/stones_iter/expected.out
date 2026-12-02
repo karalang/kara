@@ -1,0 +1,9 @@
+n = 1 -> true
+n = 2 -> false
+n = 4 -> true
+n = 7 -> false
+n = 17 -> false
+n = 8 -> true
+n = 100000 -> true
+n from 1 to 600: Alice wins 516, checksum 290218995
+3 random n up to 100000: checksum 4077168

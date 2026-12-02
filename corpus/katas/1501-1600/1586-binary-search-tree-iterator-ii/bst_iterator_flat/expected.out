@@ -1,0 +1,8 @@
+[null,3,7,3,7,true,9,15,20,false,true,15,9]
+[null,true,false,1,false,false]
+[null,1,2,3,4,5,false,4,3,2,1,false,true]
+[null,1,2,1,2,3,4,5,false,true,4]
+[null,1,2,3,4,3,2,3,4,5,6,7,false,6,5,4,3,2,true]
+3000 trees of up to 8 values: 12149 nodes, 60000 calls, checksum 313620009
+300 trees of up to 1000 values: 146284 nodes, 600000 calls, checksum 736050472
+3 trees of up to 100000 values: 203055 nodes, 300000 calls, checksum 800907400

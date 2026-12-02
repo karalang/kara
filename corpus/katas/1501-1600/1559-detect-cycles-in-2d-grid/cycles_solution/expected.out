@@ -1,0 +1,12 @@
+[aaaa, abba, abba, aaaa] -> true
+[ccca, cdcc, ccec, fccc] -> true
+[abb, bzb, bba] -> false
+[aa, aa] -> true
+[a] -> false
+[ab, ba] -> false
+[aaa, aba, aaa] -> true
+[aaa, aba, aab] -> false
+[aaaa] -> false
+3000 grids of up to 6 by 6 over up to 3 letters: 1280 with a cycle, checksum 65110781
+300 grids of up to 60 by 60 over up to 26 letters: 119 with a cycle, checksum 723152738
+30 grids of up to 200 by 200 over up to 26 letters: 24 with a cycle, checksum 6744877

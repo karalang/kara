@@ -1,0 +1,11 @@
+"  this   is  a sentence " -> "this   is   a   sentence"
+" practice   makes   perfect" -> "practice   makes   perfect "
+"hello" -> "hello"
+"  hello  " -> "hello    "
+"a b" -> "a b"
+"a  b c" -> "a b c "
+" a" -> "a "
+"x y z  " -> "x  y  z"
+3000 texts of up to 10 characters: 799 end in a space, checksum 574835067
+300 texts of up to 100 characters: 247 end in a space, checksum 795872595
+10 texts of up to 100000 characters: 10 end in a space, checksum 834420363

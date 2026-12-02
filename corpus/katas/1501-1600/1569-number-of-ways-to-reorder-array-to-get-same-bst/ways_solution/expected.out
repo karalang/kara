@@ -1,0 +1,12 @@
+[2, 1, 3] -> 1
+[3, 4, 5, 1, 2] -> 5
+[1, 2, 3] -> 0
+[1] -> 0
+[3, 1, 2, 5, 4] -> 5
+[4, 2, 6, 1, 3, 5, 7] -> 79
+[5, 1, 2, 3, 4, 6, 7, 8, 9] -> 69
+[10, 5, 15, 3, 7, 12, 18, 1, 4, 6, 8, 11, 13, 17, 19, 2, 9, 14, 16, 20] -> 993380602
+500, 501, 499, 502, .. -> 579917917
+3000 permutations of up to 8 values: 1191 with no other order, checksum 26671252
+300 permutations of up to 100 values: 11 with no other order, checksum 204587256
+30 permutations of up to 1000 values: 1 with no other order, checksum 941167013
