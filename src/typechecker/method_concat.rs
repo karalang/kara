@@ -90,6 +90,22 @@ impl TypeChecker<'_> {
             Type::Ref(inner) | Type::MutRef(inner) => inner.as_ref(),
             t => t,
         };
+        // An open integer or float literal is a number, never text: it
+        // defaults to `i64` or `f64`, so `[1, 2, 3].concat()` is the
+        // deprecated `Display` join as `Vec[i64]`'s is (B-2026-12-02-233).
+        let literal_default = match text {
+            Type::TypeVar(id) => match super::inference::literal_var_kind(*id) {
+                Some(super::inference::LiteralKind::Int) => {
+                    Some(Type::Int(super::types::IntSize::I64))
+                }
+                Some(super::inference::LiteralKind::Float) => {
+                    Some(Type::Float(super::types::FloatSize::F64))
+                }
+                None => None,
+            },
+            _ => None,
+        };
+        let text = literal_default.as_ref().unwrap_or(text);
         let stringy = matches!(text, Type::Str | Type::TypeVar(_) | Type::Error)
             || matches!(text, Type::Named { name, args } if name == "StringSlice" && args.is_empty());
         if stringy || !self.type_supports_display(text) {

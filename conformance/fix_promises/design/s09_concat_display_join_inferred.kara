@@ -1,0 +1,6 @@
+// promise: design.md §9 Operator traits: `concat()` on elements that are not sequences is a `deprecated` warning in 0.8.x whose machine-applicable fix writes `join("")`, when the element type is still an integer or float literal's (B-2026-12-02-233)
+fn main() {
+    let v = [1, 2, 3];
+    println(v.concat());
+    println(f"{[1.5, 2.0].concat()}");
+}

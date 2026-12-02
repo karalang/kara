@@ -39,7 +39,7 @@ A non-cell is one of:
 | 2481 | §7 Patterns | "A read-only arm followed by a later use of an owned scrutinee is a use after move. `karac fix` adds the `ref`." | `design/s07_match_arm_ref` |
 | 2690 | §7 Returns and views | "`let p: mut ref P = w.p;` ... Write the operator: `let p = mut ref w.p;` (`karac fix` inserts it)" | `design/s07_annotation_not_borrow` |
 | 3225 | §9 Impl blocks | "`impl From[A] for B with writes(Log) {` is error `E0005`, and `karac fix` deletes the clause" | `design/s09_impl_effect_clause` |
-| 3926 | §9 Operator traits | "In 0.8.x that use is a `deprecated` warning whose machine-applicable fix writes `join(\"\")`" | `design/s09_concat_display_join`; broken when the element type is still inferred (`let v = [1, 2, 3]`): no warning, B-2026-12-02-233 |
+| 3926 | §9 Operator traits | "In 0.8.x that use is a `deprecated` warning whose machine-applicable fix writes `join(\"\")`" | `design/s09_concat_display_join`, and `design/s09_concat_display_join_inferred` for an element type that is still a literal's (B-2026-12-02-233) |
 | 4282 | §9 Hash | "`#[derive(Hash)]` without them warns ... and `karac fix` adds them to the derive list" | `design/s09_derive_hash_implies_eq` |
 | 4441 | §9 Derive | "A missing one is an error with a machine-applicable fix that adds the derive: `#[derive(Copy)]` without `Clone`, or `#[derive(Ord)]` without `PartialOrd`, `Eq` or `PartialEq`" | `design/s09_derive_adds_supertrait` |
 | 5012 | §11 Weak references | "`.unwrap()` directly on a `weak` read ... is a `karac check` warning whose machine-applicable fix rewrites it to `.expect(\"…\")`" | `design/s11_weak_unwrap` |
@@ -92,7 +92,7 @@ fix" are outside it.
 | strings.md `slice` | `karac check` warns and `karac fix` rewrites `s.slice(a, b)` to `s[a..b]` | `library/str_slice` |
 | strings.md patterns | a `char` pattern is refused with its `Str` spelling | `library/str_char_pattern` |
 | collections.md `copy_from_slice` | refused, and `karac fix` writes the range assignment or `clone_from_slice` | `library/copy_from_slice` |
-| collections.md `concat` | "deprecated in 0.8.x (`karac fix` writes `join(\"\")`)" | `design/s09_concat_display_join`; B-2026-12-02-233 |
+| collections.md `concat` | "deprecated in 0.8.x (`karac fix` writes `join(\"\")`)" | `design/s09_concat_display_join`, `design/s09_concat_display_join_inferred` |
 | collections.md Map, Set | "a key that is a type parameter needs the bound ... `karac fix` adds the bound" | `library/map_key_bound` |
 | concurrency.md Atomics | "A trailing `MemoryOrdering` argument ... is a deprecated form ...; `karac fix` deletes it" | `library/atomic_ordering_arg` |
 | io.md `IoError` | "Rust's `e.kind() == io::ErrorKind::NotFound` is the same test ... `karac fix` drops the `.kind()`" | `library/ioerror_kind` |

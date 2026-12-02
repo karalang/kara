@@ -599,6 +599,10 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Deprecated (errors at the next minor release)
 
+- `concat()` on a list of integer or float literals whose type is still
+  inferred (`let v = [1, 2, 3]; v.concat()`) now gets the `deprecated`
+  warning and its `join("")` fix, as an annotated `Vec[i64]` did
+  (B-2026-12-02-233).
 - `#[derive(Clone)]`, `#[derive(Debug)]` or `#[derive(Display)]` on a type
   with a field that lacks the trait: 0.8.x cloned or rendered the field by
   its shape; it is now a `deprecated` warning naming the field. A `Secret`

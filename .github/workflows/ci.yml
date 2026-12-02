@@ -458,6 +458,13 @@ jobs:
       - name: Check library docs and examples against the compiler
         run: python3 scripts/library-conformance.py --check
 
+      # Every sentence of the spec that promises a `karac fix` holds: each
+      # cell under conformance/fix_promises/ has a machine-applicable fix,
+      # checks clean after `karac fix` and prints its .out on the
+      # interpreter (conformance/fix_promises/SENTENCE_MAP.md).
+      - name: Hold the spec's karac fix promises
+        run: KARAC=target/debug/karac python3 conformance/fix_promises.py --lanes interp
+
   # The `--features llvm` clippy surface — the ENTIRE codegen backend
   # (`src/codegen.rs` + every `src/codegen/*.rs`, the largest and most
   # actively-developed part of the compiler) is gated behind
