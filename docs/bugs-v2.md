@@ -132,8 +132,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-205 | 2026-12-02 | typecheck | low | `times[x] = times.get(x) ?? 0 + 1;`, the count idiom written as Python's `d.get(x, 0) + 1`, checks clean and counts 1 forever: `??` binds loosest (design.md § operator precedence), so the `+ 1` lands on the fallback, and nothing says so | — |
 | B-2026-12-02-206 | 2026-12-02 | mir | medium | A `map` closure that returns a `Str` view of a captured `String`, `(0..n).map(|i| s[i..i + 2])`, checks clean and then stops every lane in the MIR borrow check of the library's `IterMap.next` (E0509 "the result borrows (*_1).1, which the receiver owns") once the adapter is walked by `for`, `min` or a `filter` before it; `.collect()` straight off the `map` runs | — |
 | B-2026-12-02-4 | 2026-12-02 | typecheck | low | A `Vec` or slice has `split` and `split_at_mut` but no `split_mut`, so Rust's `for stretch in row.split_mut(|c| *c == '*') { stretch.sort_by(..) }` is refused "no method 'split_mut' on type 'Vec', did you mean 'split_at'?", a suggestion that cannot write through the runs | — |
-| B-2026-12-02-5 | 2026-12-02 | mir | medium | A `Vec[Str]` collected from a `map` whose closure writes a counter, `let v: Vec[Str] = (0..n).map(|_| words[next(mut seed) % 3]).collect();`, is taken to hold the closure's `mut` borrow of the `i64` `seed`, and the next `next(mut seed)` is refused "cannot mutably borrow `seed` while `v` still holds a borrow of it" (E0516); a borrow of a scalar cannot reach a result with no reference to that scalar and no closure in it | — |
-| B-2026-12-02-6 | 2026-12-02 | typecheck | low | An element of an unannotated `let words = ["a", "b", "A"];` put in a `Str` slot (`short[at] = words[i];`) or gathered into a `Vec[Str]` (`(0..n).map(|_| words[i]).collect()`) is refused with remedies at the element, `.as_str()` and `.clone()`, which `karac fix` writes as `words[i].clone().as_str()`, and the `collect` is refused with no fix; the cause is the `let`, whose string literals are `String`s as nothing there names `Str` | — |
 
 ### Relocated
 
@@ -2467,6 +2465,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-72 | effect | low | After B-2026-11-27-10, `sleep`, `std.time.timeout` and `TaskGroup.spawn` still carried `blocks` and binding a listener, `shutdown_write` and a UDP `c… | 4cd3d0a95d |
 | B-2026-11-27-73 | runtime | medium | A `UdpSocket.send` / `send_to` whose socket send buffer is full holds the worker: they are `suspends` since 03b4875c83 (design.md §11.8), but nothing… | 188cf767c0 |
 | B-2026-11-27-74 | cli | medium | `karac fix` applied the legacy shared-to-sync migration (`sync struct`, `Mutex[T]` fields) under strict_core for ConcurrentPlainStruct / ConcurrentSh… | 2dfb54dc3d |
+| B-2026-12-02-5 | mir | medium | A `Vec[Str]` collected from a `map` whose closure writes a counter, `let v: Vec[Str] = (0..n).map(\|_\| words[next(mut seed) % 3]).collect();`, is take… | 481dcce23d |
+| B-2026-12-02-6 | typecheck | low | An element of an unannotated `let words = ["a", "b", "A"];` put in a `Str` slot (`short[at] = words[i];`) or gathered into a `Vec[Str]` (`(0..n).map(… | 34a1ff238a |
 
 </details>
 
