@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 826 |
+| diagnostics | 827 |
 | false-positive | 421 |
 | missing-feature | 280 |
 | perf | 211 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1015 |
+| typecheck | 1016 |
 | mir | 363 |
 | mir-llvm | 346 |
 | cli | 334 |
@@ -2500,6 +2500,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
 | B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
 | B-2026-12-02-220 | typecheck | medium | A bare `collect()` handed straight to a set's `insert` or `contains`, `all.insert(d.iter().collect())` on a `Set[String]`, is refused "the method cal… | bcbddfc9da |
+| B-2026-12-02-221 | typecheck | medium | `karac fix` on a `fold` whose annotated accumulator is rebound, written and handed back (`\|adj: Vec[Vec[i64]], e\| { let mut adj = adj; adj[e[0]].push… | 8a46c665c8 |
 
 </details>
 
