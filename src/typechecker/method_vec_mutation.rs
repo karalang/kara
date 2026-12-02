@@ -814,6 +814,15 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A bare `collect()` on the MIR pipeline names no target of its own, so
+    /// a set or map slot it fills decides it, as `Vec.push`'s slot does
+    /// (`all.insert(d.iter().collect())` on a `Set[String]`, kata 1850):
+    /// inferred alone it left `collect`'s `C` with no callee, and the MIR
+    /// builder refused the call.
+    fn bare_library_collect(&self, arg: &Expr) -> bool {
+        self.library_methods_from_source && super::exprs::is_bare_collect(arg)
+    }
+
     /// An argument for a container's element slot. A list literal follows
     /// the element type, as at a `let` annotation (B-2026-10-19-32): `[3]`
     /// into a `Vec[u64]` element builds a `Vec[u64]`, and `[0, 1]` into an
@@ -825,7 +834,9 @@ impl<'a> super::TypeChecker<'a> {
     /// anything else is inferred, so a borrowed needle stays borrowed.
     pub(super) fn infer_probe_arg(&mut self, arg: &Expr, elem: &Type) -> Type {
         let slot = resolve_type_var_top(elem, &self.env.substitutions);
-        if is_open_value(arg) && super::exprs::expectation_is_concrete(&slot) {
+        if (is_open_value(arg) || self.bare_library_collect(arg))
+            && super::exprs::expectation_is_concrete(&slot)
+        {
             return self.check_expr(arg, &slot);
         }
         let ty = self.infer_needle(arg, &slot);
@@ -877,7 +888,9 @@ impl<'a> super::TypeChecker<'a> {
             self.pending_cast_expected
                 .push((crate::resolver::SpanKey::from_span(&arg.span), slot.clone()));
         }
-        if (literal || is_open_value(arg)) && super::exprs::expectation_is_concrete(&slot) {
+        if (literal || is_open_value(arg) || self.bare_library_collect(arg))
+            && super::exprs::expectation_is_concrete(&slot)
+        {
             return self.check_expr(arg, &slot);
         }
         // A bare parameter, or a binding out of one, pushed into an owned
