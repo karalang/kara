@@ -1091,11 +1091,8 @@ impl<'ctx> Cx<'ctx, '_> {
                 env: None,
             },
         };
-        let (a, el_ref) = self.elem_ref_arg(a, el)?;
-        let (b, _) = self.elem_ref_arg(b, el)?;
-        let (sa, sb) = (self.entry_slot(8, "a")?, self.entry_slot(8, "b")?);
-        self.store(sa, a.into())?;
-        self.store(sb, b.into())?;
+        let (sa, el_ref) = self.elem_ref_arg(a, el, "a")?;
+        let (sb, _) = self.elem_ref_arg(b, el, "b")?;
         let ret_ty = self.callee_ret(&c)?;
         if !by_key {
             let ret = self.temp(ret_ty, "ordering")?;
@@ -1121,20 +1118,32 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     /// What a callee that takes an element by `ref` is handed, given the
-    /// element's address `at`: that address as a `ref el`, or, when the
-    /// element is itself a reference, the reference stored there. A borrow
-    /// of a borrow is the borrow, so the closure's parameter is then the
-    /// element's own type, and the slot's address would be read as the
-    /// referent (B-2026-11-21-6).
+    /// element's address `at`: the address of a place holding the argument,
+    /// and the argument's type. That is a slot (named `name`) holding `at`
+    /// as a `ref el`; or, when the element is itself a reference, the
+    /// element's own place, as a borrow of a borrow is the borrow and the
+    /// closure's parameter is then the element's own type
+    /// (B-2026-11-21-6); or, for a `str`, a slice or a `dyn` value, the
+    /// element's own place as a `ref el`, as a shared reference to one is
+    /// its two words themselves ([`crate::mir::layout`]), not a pointer to
+    /// them (B-2026-12-03-62). The element's place is handed, not a reference
+    /// loaded from it, as a reference can be two words.
     pub(super) fn elem_ref_arg(
         &mut self,
         at: PointerValue<'ctx>,
         el: Ty,
+        name: &str,
     ) -> R<(PointerValue<'ctx>, Ty)> {
-        if matches!(self.tys.kind(el), TyKind::Ref(_)) {
-            Ok((self.load_ptr(at)?, el))
-        } else {
-            Ok((at, self.tys.intern(TyKind::Ref(el))))
+        match self.tys.kind(el) {
+            TyKind::Ref(_) => Ok((at, el)),
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn { .. } => {
+                Ok((at, self.tys.intern(TyKind::Ref(el))))
+            }
+            _ => {
+                let slot = self.entry_slot(8, name)?;
+                self.store(slot, at.into())?;
+                Ok((slot, self.tys.intern(TyKind::Ref(el))))
+            }
         }
     }
 
