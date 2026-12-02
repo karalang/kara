@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1240-tiling-a-rectangle-with-the-fewest-squares/tiling_a_rectangle_with_the_fewest_squares_memo.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1240-tiling-a-rectangle-with-the-fewest-squares/tiling_a_rectangle_with_the_fewest_squares.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "4f18f71b"

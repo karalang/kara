@@ -1,0 +1,5 @@
+false true
+true true false
+true false false true
+30000 targets: 15004 found, checksum 442445002
+heap of 10000: 10000 of 0 to 10000, false; zigzag: 20 up to 10^6, true

@@ -1,0 +1,7 @@
+source = "kara-katas/leetcode/1201-1300/1232-check-if-it-is-a-straight-line/differential.kara"
+dedup_of = []
+tags = ["differential", "lib:set"]
+class = "e"
+bucket = "mir-gap:borrow check"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "120db3ab"

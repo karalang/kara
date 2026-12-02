@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1296-divide-array-in-sets-of-k-consecutive-numbers/bench/is_possible_divide.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:sortedmap", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1296-divide-array-in-sets-of-k-consecutive-numbers/bench/is_possible_divide.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "10b3c8d6"

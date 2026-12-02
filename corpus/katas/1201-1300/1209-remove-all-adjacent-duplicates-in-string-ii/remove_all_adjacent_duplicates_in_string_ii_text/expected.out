@@ -1,0 +1,13 @@
+abcd 2: "abcd"
+deeedbbcccbdaa 3: "aa"
+pbbcggttciiippooaais 2: "ps"
+aaa 4: "aaa"
+aaaa 2: ""
+aaaaa 2: "a"
+yfttttfbbbbnnnnffbgffffgbbbbgssssgthyyyy 4: "ybth"
+abccbaabccba 2: ""
+1000 small cases: 602 changed, 6552 letters left, checksum 940328393
+100000 random a and b, k 2: 156 left, digest 143983060
+100000 random a, b and c, k 3: 72970 left, digest 340769916
+50000 letters and their reverse, k 2: 0 left
+runs of c, b, a, b, c, k 10000: "c"

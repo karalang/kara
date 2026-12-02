@@ -1,0 +1,7 @@
+source = "kara-katas/leetcode/1201-1300/1266-minimum-time-visiting-all-points/differential.kara"
+dedup_of = []
+tags = ["differential", "lib:vecdeque"]
+class = "e"
+bucket = "mir-gap:borrow check"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "14452b9f"

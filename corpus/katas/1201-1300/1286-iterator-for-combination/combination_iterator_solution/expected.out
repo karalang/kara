@@ -1,0 +1,17 @@
+ab true ac true bc false
+1 letters: 1 combinations, the last r
+2 letters: 3 combinations, the last gv
+3 letters: 7 combinations, the last jkm
+4 letters: 15 combinations, the last nqry
+5 letters: 31 combinations, the last cdesz
+6 letters: 63 combinations, the last cdgjxy
+7 letters: 127 combinations, the last fhijorx
+8 letters: 255 combinations, the last bfjlorst
+9 letters: 511 combinations, the last ceilouwxz
+10 letters: 1023 combinations, the last efhkmortvx
+11 letters: 2047 combinations, the last cdefiklorwx
+12 letters: 4095 combinations, the last bdefiklnpstz
+13 letters: 8191 combinations, the last abdeijlmoprxy
+14 letters: 16383 combinations, the last deghijklmorvxz
+15 letters: 32767 combinations, the last bcefgilmoqruvxz
+checksum 132271393

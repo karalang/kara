@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1256-encode-number/bench/encode_number.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1256-encode-number/bench/encode_number.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "b94a188b"

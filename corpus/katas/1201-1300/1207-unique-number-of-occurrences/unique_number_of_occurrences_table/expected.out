@@ -1,0 +1,12 @@
+[1, 2, 2, 1, 1, 3]: true
+[1, 2]: false
+[-3, 0, 1, -3, 1, 1, 1, -3, 10, 0]: true
+[7]: true
+[-1000, 1000, 1000]: true
+[5, 5, 5, 5]: true
+[1, 1, 2, 2]: false
+[1, 2, 2, 3, 3, 3, 4, 4, 4, 4]: true
+1000 small cases: 553 true, checksum 307188225
+1000 values, counts 1 to 43 and 54: true
+the same with one -1000 made a 1: false
+1000 distinct values: false

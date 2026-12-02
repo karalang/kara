@@ -1,0 +1,11 @@
+search(0): false
+search(1): true
+erase(0): false
+erase(1): true
+search(1): false
+three 5s erased four times: [true, true, true, false], search(5): false, search(0): true, search(20000): true
+empty: search(7) false, add and erase(7) true, search(7) false, erase(7) false
+0..1000 added, the even ones erased: 500 left, search(999) true, search(998) false
+100 runs of 100 calls on values below 10: checksum 273984453
+50000 calls on values below 20001: 4440 found, 4518 erased, checksum 301645314
+50000 calls on values below 100: 15380 found, 15195 erased, checksum 475175686

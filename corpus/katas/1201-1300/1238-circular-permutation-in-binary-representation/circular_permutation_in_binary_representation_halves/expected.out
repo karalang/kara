@@ -1,0 +1,4 @@
+n = 2, start = 3: 4 values, a cycle: true
+n = 3, start = 2: 8 values, a cycle: true
+1000 random cases: 1000 cycles, 678836 values
+n = 16: 3 of 3 cycles of 65536

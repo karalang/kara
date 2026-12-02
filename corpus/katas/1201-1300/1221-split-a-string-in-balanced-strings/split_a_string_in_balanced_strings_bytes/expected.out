@@ -1,0 +1,7 @@
+RLRRLLRLRL: 4
+RLRRRLLRLL: 2
+LLLLRRRR: 1
+RL: 1
+LLRRLR: 2
+1000 random strings up to 16 letters: pieces total 2688, checksum 418076078
+1000 letters, LR over and over: 500, 500 L then 500 R: 1, shuffled: 26

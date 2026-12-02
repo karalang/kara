@@ -1,0 +1,13 @@
+[[0, 6, 0], [5, 8, 7], [0, 9, 0]]: 24
+[[1, 0, 7], [2, 0, 6], [3, 4, 5], [0, 3, 0], [9, 0, 20]]: 28
+[[0]]: 0
+[[5]]: 5
+[[0, 0], [0, 0]]: 0
+[[1, 1], [1, 1]]: 4
+[[100, 0, 100], [0, 0, 0], [100, 0, 100]]: 100
+[[1, 2, 3, 4, 5]]: 15
+1000 grids up to 4 by 4: gold total 181211, checksum 451035536
+25 cells with gold scattered over 15 by 15: 104
+a full 5 by 5 block of gold in 15 by 15: 1329
+25 cells of gold in one bent line: 1231
+25 cells of gold, none next to another: 25

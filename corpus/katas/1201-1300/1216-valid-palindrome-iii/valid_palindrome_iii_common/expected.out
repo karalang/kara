@@ -1,0 +1,15 @@
+abcdeca 2: true
+abbababa 1: true
+a 1: true
+ab 1: true
+abc 1: false
+abcd 2: false
+abcd 3: true
+racecar 1: true
+abacdcaba 1: true
+abxcydzba 2: false
+1000 small cases: 870 true, checksum 859636424
+1000 random letters: the least k 674, and k - 1 false
+1000 random a and b: the least k 189
+500 letters and their reverse: k 1 true
+a to z over and over, 1000 letters: the least k 923

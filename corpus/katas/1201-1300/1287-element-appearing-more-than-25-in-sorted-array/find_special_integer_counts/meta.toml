@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1287-element-appearing-more-than-25-in-sorted-array/find_special_integer_counts.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1287-element-appearing-more-than-25-in-sorted-array/find_special_integer.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "e73489e0"

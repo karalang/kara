@@ -1,0 +1,5 @@
+LeetCode's example: 25 calls, valid
+n=1: 25 calls, valid
+n=2: 50 calls, valid
+n=60: 1500 calls, valid
+1000 random runs: 746375 calls, 1000 valid

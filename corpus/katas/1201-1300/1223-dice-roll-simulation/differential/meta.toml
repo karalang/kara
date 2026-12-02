@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1223-dice-roll-simulation/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "385b260a"

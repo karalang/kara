@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1274-number-of-ships-in-a-rectangle/count_ships_rect.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:dyn"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1274-number-of-ships-in-a-rectangle/count_ships.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "a87de6b2"

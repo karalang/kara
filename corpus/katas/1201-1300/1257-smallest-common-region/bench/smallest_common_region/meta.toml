@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1257-smallest-common-region/bench/smallest_common_region.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:set", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1257-smallest-common-region/bench/smallest_common_region.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "79fa447a"

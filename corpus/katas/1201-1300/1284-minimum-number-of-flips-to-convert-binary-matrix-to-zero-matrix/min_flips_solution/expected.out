@@ -1,0 +1,11 @@
+3 0 -1
+1 by 1: 2 of 2 solvable, 1 flips, at most 1
+1 by 2: 2 of 4 solvable, 1 flips, at most 1
+1 by 3: 8 of 8 solvable, 12 flips, at most 3
+2 by 1: 2 of 4 solvable, 1 flips, at most 1
+2 by 2: 16 of 16 solvable, 32 flips, at most 4
+2 by 3: 16 of 64 solvable, 26 flips, at most 3
+3 by 1: 8 of 8 solvable, 12 flips, at most 3
+3 by 2: 16 of 64 solvable, 26 flips, at most 3
+3 by 3: 512 of 512 solvable, 2304 flips, at most 9
+checksum 156260449

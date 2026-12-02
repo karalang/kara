@@ -1,0 +1,5 @@
+[[0,1,2],[3,4,6],[5]] true
+[[0,5],[1],[2,3,4]] true
+[[0],[1],[2]] true
+[[0,1,2,3]] true
+1000 random problems: 240698 people in 12970 groups, 1000 valid, checksum 777311157

@@ -1,0 +1,12 @@
+[1, 2, 3]: 1
+[2, 2, 2, 3, 3]: 2
+[1, 1000000000]: 1
+[1]: 0
+[5, 5, 5]: 0
+[1, 2]: 1
+[4, 1, 6, 3, 8, 5]: 3
+1000 small cases: costs total 1638, checksum 169294616
+100 random chips up to 10^9: 44
+100 chips at 10^9: 0
+1 to 100: 50
+99 odd chips and one at 10^9: 1

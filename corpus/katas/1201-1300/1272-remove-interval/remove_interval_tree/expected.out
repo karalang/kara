@@ -1,0 +1,5 @@
+[[0, 1], [6, 7]]
+[[0, 2], [3, 5]]
+[[-5, -4], [-3, -2], [4, 5], [8, 9]]
+3000 random cases: 42273 intervals kept, checksum 108070733
+7007 and 0 intervals kept, checksum 955867888

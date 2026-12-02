@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1201-1300/1297-maximum-number-of-occurrences-of-a-substring/bench/max_freq.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1201-1300/1297-maximum-number-of-occurrences-of-a-substring/bench/max_freq.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ff9eb7a1d+local"
+extracted_src = "c8d77c55"

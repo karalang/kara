@@ -1,0 +1,14 @@
+abcd bcdf 3: 3
+abcd cdef 3: 1
+abcd acde 0: 1
+a z 25: 1
+a z 24: 0
+krrgw zjxss 19: 2
+pxezla loewbi 25: 4
+abc abc 0: 3
+zzzz aaaa 100: 4
+1000 small cases: total 4811, checksum 732978269
+100000 random letters, budget 0: 5
+100000 random letters, budget 1000: 151
+100000 random letters, budget 1000000: 100000
+100000 of a and b against themselves, budget 0: 100000
