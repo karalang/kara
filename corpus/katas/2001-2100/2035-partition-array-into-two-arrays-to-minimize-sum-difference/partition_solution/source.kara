@@ -11,7 +11,7 @@ impl Solution {
         let mut right = Vec.filled(n + 1, Vec.new());
         for mask in 0..(1 << n) {
             let mut a: i32 = 0;
-            let mut b = 0;
+            let mut b: i32 = 0;
             for i in 0..n {
                 if mask & (1 << i) != 0 {
                     a += nums[i];
@@ -30,7 +30,14 @@ impl Solution {
             let ys = ref right[n - k];
             for a in ref left[k] {
                 let want = (total - 2 * a) / 2;
-                let at = ys.binary_search(want).unwrap_or_else(|x| x);
+                let at = {
+                    let x = ys.partition_point(|y| y <= want);
+                    if x > 0 and ys[x - 1] == want {
+                        x - 1
+                    } else {
+                        x
+                    }
+                };
                 if at < ys.len() {
                     best = best.min((total - 2 * (a + ys[at])).abs());
                 }

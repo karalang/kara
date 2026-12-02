@@ -1,7 +1,11 @@
 source = "kara-katas/leetcode/2001-2100/2035-partition-array-into-two-arrays-to-minimize-sum-difference/partition_solution.kara"
 dedup_of = []
+expect = "stdout"
+exit = 0
 tags = []
 class = "e"
-bucket = "check-refuses:E0200"
-classified_with = "6a852dc7b+local"
-extracted_src = "d5a3b1d3"
+expected_from = "mirror"
+note = "no legacy record (the legacy compiler went at M3); expected.out is the kata's Python mirror, which the arm matches on __mir-run, __mir-llvm-run and __mir-llvm-asan since karac fix carried the template (B-2026-11-09-14, -15 fixed; kata 2035 README) e-spec"
+bucket = "e-spec"
+classified_with = "a57395b39+local"
+extracted_src = "280ad934"

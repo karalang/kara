@@ -858,6 +858,15 @@ impl<'a> super::TypeChecker<'a> {
             // `let` (`v.push("mn".into())` on a `Vec[String]`; B-2026-11-19-4).
             &arg.kind,
             ExprKind::MethodCall { method, args, .. } if method == "into" && args.is_empty()
+        ) || (
+            // An `if` or `match` whose branches end in list literals takes
+            // the slot into each branch, as under an annotated `let`:
+            // `qs.push(match s { 0 => [a, b], _ => [b, a] })` on a
+            // `Vec[Array[i64, 2]]` (kata 2536, B-2026-12-02-10).
+            matches!(
+                arg.kind,
+                ExprKind::If { .. } | ExprKind::IfLet { .. } | ExprKind::Match { .. }
+            ) && branch_ends_in_list_literal(arg)
         );
         let slot = resolve_type_var_top(elem, &self.env.substitutions);
         // A cast to the element type is a widening the slot makes itself,
@@ -1624,6 +1633,38 @@ pub(super) fn is_open_value(e: &Expr) -> bool {
             ExprKind::Path { segments, .. } => segments.last().is_some_and(|n| ctor(n)),
             _ => false,
         },
+        _ => false,
+    }
+}
+
+/// Whether a branch of `e`, through `if`, `match` and block tails, ends in
+/// a non-empty list literal or a repeat form (B-2026-12-02-10).
+fn branch_ends_in_list_literal(e: &Expr) -> bool {
+    let tail = |b: &crate::ast::Block| {
+        b.final_expr
+            .as_deref()
+            .is_some_and(branch_ends_in_list_literal)
+    };
+    match &e.kind {
+        ExprKind::ArrayLiteral(es) => !es.is_empty(),
+        ExprKind::PrefixCollectionLiteral { .. } | ExprKind::RepeatLiteral { .. } => true,
+        ExprKind::Block(b) => tail(b),
+        ExprKind::If {
+            then_block,
+            else_branch,
+            ..
+        }
+        | ExprKind::IfLet {
+            then_block,
+            else_branch,
+            ..
+        } => {
+            tail(then_block)
+                || else_branch
+                    .as_deref()
+                    .is_some_and(branch_ends_in_list_literal)
+        }
+        ExprKind::Match { arms, .. } => arms.iter().any(|a| branch_ends_in_list_literal(&a.body)),
         _ => false,
     }
 }

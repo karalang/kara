@@ -10060,6 +10060,63 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
+    /// The unannotated local read at `span`, with the offset its `let`'s
+    /// annotation goes at, when `found` differs from `want` only where
+    /// `want` has an `Array[T, N]` and `found` a `Vec[T]` (B-2026-12-02-8).
+    fn vec_for_array_binding(
+        &self,
+        want: &Type,
+        found: &Type,
+        span: Span,
+    ) -> Option<(String, usize)> {
+        if !(self.cli_lint_overrides.strict_core || self.library_methods_from_source) {
+            return None;
+        }
+        // Whether `found` is `want` with at least one `Array` a `Vec`.
+        fn vec_for_array(want: &Type, found: &Type, hit: &mut bool) -> bool {
+            match (want, found) {
+                (Type::Array { element, .. }, Type::Named { name, args })
+                    if name == "Vec" && args.len() == 1 =>
+                {
+                    *hit = true;
+                    vec_for_array(element, &args[0], hit)
+                }
+                (Type::Named { name: a, args: x }, Type::Named { name: b, args: y }) => {
+                    a == b
+                        && x.len() == y.len()
+                        && x.iter().zip(y).all(|(p, q)| vec_for_array(p, q, hit))
+                }
+                (Type::Tuple(x), Type::Tuple(y)) => {
+                    x.len() == y.len() && x.iter().zip(y).all(|(p, q)| vec_for_array(p, q, hit))
+                }
+                (
+                    Type::Array {
+                        element: p,
+                        size: m,
+                    },
+                    Type::Array {
+                        element: q,
+                        size: n,
+                    },
+                ) => m == n && vec_for_array(p, q, hit),
+                (p, q) => p == q,
+            }
+        }
+        let mut hit = false;
+        if !vec_for_array(want, found, &mut hit) || !hit {
+            return None;
+        }
+        let id = self
+            .resolve_result
+            .resolutions
+            .get(&SpanKey::from_span(&span))?;
+        let symbol = self.resolve_result.symbol_table.get_symbol(*id);
+        let end = (*self
+            .let_binding_ends
+            .get(&SpanKey::from_span(&symbol.span))?)?;
+        Some((symbol.name.clone(), end))
+    }
+
     pub(super) fn check_assignable(&mut self, expected: &Type, found: &Type, span: Span) -> bool {
         if self.report_timeout_duration_arg(expected, found, span) {
             return false;
@@ -11884,6 +11941,35 @@ impl<'a> TypeChecker<'a> {
                 span,
                 TypeErrorKind::TypeMismatch,
                 fix,
+            );
+            return false;
+        }
+        // A binding that holds `Vec`s where `Array`s are wanted (`let mut
+        // queries = Vec.new(); queries.push([a, b, c, d]); queries` from a
+        // `-> Vec[Array[i64, 4]]`): a list literal is a `Vec` unless its
+        // slot asks for an `Array`, and nothing at the `let` asked. Its
+        // annotation does, and then each literal put into it builds an
+        // `Array` (kata 2536, B-2026-12-02-8).
+        if let Some((name, end)) = self.vec_for_array_binding(&want_now, &found_now, span) {
+            let want = type_display(&want_now);
+            self.type_error_with_fix_it(
+                format!(
+                    "expected '{want}', found '{}': `{name}` holds `Vec`s where `Array`s are \
+                     wanted, because a list literal is a `Vec` unless its slot asks for an \
+                     `Array` (design.md § Collection literals), and nothing at its `let` \
+                     asked; declare it `{name}: {want}`",
+                    type_display(&found_now)
+                ),
+                span,
+                TypeErrorKind::TypeMismatch,
+                FixIt {
+                    span: Span {
+                        offset: end,
+                        length: 0,
+                        ..span
+                    },
+                    replacement: format!(": {want}"),
+                },
             );
             return false;
         }

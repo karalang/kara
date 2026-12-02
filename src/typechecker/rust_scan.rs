@@ -40,6 +40,41 @@ struct RustScan {
     in_place: bool,
 }
 
+/// The collection methods that write their receiver.
+const WRITING_METHODS: &[&str] = &[
+    "push",
+    "pop",
+    "insert",
+    "remove",
+    "clear",
+    "sort",
+    "sort_by",
+    "sort_by_key",
+    "sort_unstable",
+    "extend",
+    "truncate",
+    "swap",
+    "reverse",
+    "retain",
+    "dedup",
+    "drain",
+    "append",
+    "iter_mut",
+    "push_back",
+    "push_front",
+    "pop_back",
+    "pop_front",
+    "fill",
+    "resize",
+    "entry",
+    "get_mut",
+    "swap_remove",
+    "split_off",
+    "take",
+    "replace",
+    "set",
+];
+
 fn is_deref_of(e: &Expr, name: &str) -> bool {
     matches!(&e.kind, ExprKind::Unary { op: UnaryOp::Deref, operand }
         if matches!(&operand.kind, ExprKind::Identifier(n) if n == name))
@@ -64,6 +99,17 @@ fn uses(e: &Expr, name: &str) -> (bool, bool) {
             &x.kind
         {
             if matches!(&object.kind, ExprKind::Identifier(n) if n == name) {
+                reads.push(object.span);
+            }
+        } else if let ExprKind::MethodCall { object, method, .. } = &x.kind {
+            // `acc.iter()` and `acc.clone()`: Rust calls a method through
+            // the lent state with no `*`, and after the rewrite the call
+            // reads the state's newest binding as it read its newest value
+            // (kata 2536, B-2026-12-02-9). A method that writes the state
+            // has no such reading, so it stays a bare use.
+            if matches!(&object.kind, ExprKind::Identifier(n) if n == name)
+                && !WRITING_METHODS.contains(&method.as_str())
+            {
                 reads.push(object.span);
             }
         } else if matches!(&x.kind, ExprKind::Identifier(n) if n == name) {

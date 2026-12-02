@@ -58,8 +58,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 817 |
-| false-positive | 418 |
+| diagnostics | 819 |
+| false-positive | 419 |
 | missing-feature | 274 |
 | perf | 207 |
 | other | 168 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1001 |
+| typecheck | 1004 |
 | mir | 363 |
 | mir-llvm | 342 |
 | cli | 329 |
@@ -135,6 +135,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-211 | 2026-12-02 | typecheck | low | A generic parameter put in a struct bound to a local and then returned (`fn hold[F](f: own F) -> Hold[F] { let h = Hold { f: f }; h }`) is still treated as stored, so the caller's `hold(|| s.len())` moves its captures and a later use of `s` is refused E0500 | — |
 | B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
+| B-2026-12-02-8 | 2026-12-02 | typecheck | low | `let mut queries = Vec.new(); queries.push([a, b, c, d]); queries` returned from a `-> Vec[Array[i64, 4]]` is refused with a bare E0200 "expected 'Vec[Array[i64, 4]]', found 'Vec[Vec[i64]]'" at the return, naming neither the binding nor the list literal that made each element a `Vec`, and with no fix | — |
+| B-2026-12-02-9 | 2026-12-02 | typecheck | low | Rust's `scan` closure `|acc, row| { *acc = acc.iter().zip(row.iter()).map(..).collect(); Some(acc.clone()) }` gets four unrelated errors and no fix: the method calls on the lent state counted as bare uses, which withheld the Rust-scan diagnostic and its rewrite | — |
+| B-2026-12-02-10 | 2026-12-02 | typecheck | medium | `qs.push(match s { 0 => [a, b], _ => [b, a] })` (or an `if` of list literals) into a `Vec[Array[i64, 2]]` is refused "expected 'Array[i64, 2]', found 'Vec[i64]'", though the same `match` takes an `Array` annotation at a `let` or a function's argument | — |
 
 ### Relocated
 
