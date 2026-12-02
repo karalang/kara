@@ -1,0 +1,1 @@
+its environment captures `hits` (type `Hits`), which cannot cross a task boundary

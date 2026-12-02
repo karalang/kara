@@ -1,0 +1,17 @@
+// io.md § HTTP server: every connection's task calls the handler, so it
+// must be `CrossTask`, and so must everything it captures. A `shared`
+// counter is not, even with one worker.
+import std.net.{Request, Response, Server};
+
+shared struct Hits {
+    n: i64,
+}
+
+fn main() {
+    let hits = Hits { n: 0 };
+    let r = Server.serve("127.0.0.1:0", |req| {
+        hits.n += 1;
+        Response { status: 200, body: f"{hits.n}" }
+    });
+    println(r.is_ok());
+}
