@@ -9,3 +9,4 @@ note = "no legacy record (the legacy compiler went at M3); expected.out is the k
 bucket = "timeout"
 classified_with = "6c8947133+local"
 extracted_src = "e2e8fd83"
+interp_skip = "timeout >60s on mir-interp at cca2ec1306 (probe re-measure 2026-12-02)"
