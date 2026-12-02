@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1388-pizza-with-3n-slices/bench/max_size_slices.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1388-pizza-with-3n-slices/bench/max_size_slices.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "0408ee4d7"
+extracted_src = "1b0dc8b9"

@@ -1,0 +1,4 @@
+[4, 1, 2, 3] [1, 1, 1] [5, 3, 4, 2, 8, 6, 7, 1, 3]
+[] [3, 1, 2, 1]
+10^5 values: first 50000, last 1, checksum 262409426
+600 random arrays: highest rank 2787, checksum 524778286

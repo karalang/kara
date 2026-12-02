@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1305-all-elements-in-two-binary-search-trees/get_all_elements.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:vecdeque"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1305-all-elements-in-two-binary-search-trees/get_all_elements.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "0408ee4d7"
+extracted_src = "161a5108"

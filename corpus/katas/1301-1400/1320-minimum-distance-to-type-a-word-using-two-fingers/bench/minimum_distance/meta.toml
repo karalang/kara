@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1320-minimum-distance-to-type-a-word-using-two-fingers/bench/minimum_distance.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1320-minimum-distance-to-type-a-word-using-two-fingers/bench/minimum_distance.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "0408ee4d7"
+extracted_src = "e095c7b4"

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1301-number-of-paths-with-max-score/bench/paths_with_max_score.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1301-number-of-paths-with-max-score/bench/paths_with_max_score.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "0408ee4d7"
+extracted_src = "b89f88ea"

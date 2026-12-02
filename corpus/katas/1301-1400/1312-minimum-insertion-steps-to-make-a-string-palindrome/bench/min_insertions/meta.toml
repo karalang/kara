@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1312-minimum-insertion-steps-to-make-a-string-palindrome/bench/min_insertions.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1312-minimum-insertion-steps-to-make-a-string-palindrome/bench/min_insertions.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "0408ee4d7"
+extracted_src = "853d6b2c"

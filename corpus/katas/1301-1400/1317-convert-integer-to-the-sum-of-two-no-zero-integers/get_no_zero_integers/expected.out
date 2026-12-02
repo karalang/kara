@@ -1,0 +1,2 @@
+1,1 2,9 1,9 1,99 11,999 1,9998 1,9999
+every n from 2 to 10^4: first numbers total 72783, checksum 281260451

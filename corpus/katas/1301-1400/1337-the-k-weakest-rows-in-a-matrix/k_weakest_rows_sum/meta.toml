@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1337-the-k-weakest-rows-in-a-matrix/k_weakest_rows_sum.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1337-the-k-weakest-rows-in-a-matrix/k_weakest_rows.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "0408ee4d7"
+extracted_src = "380a3804"

@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1301-1400/1356-sort-integers-by-the-number-of-1-bits/sort_by_bits_buckets.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1356-sort-integers-by-the-number-of-1-bits/sort_by_bits.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "0408ee4d7"
+extracted_src = "7d7b1e14"
+interp_skip = "timeout >60s on mir-interp at 3eb6c575c4 (probe re-extract 2026-12-02)"

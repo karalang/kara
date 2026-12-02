@@ -1,0 +1,4 @@
+[2] [2, 1] [4]
+[0, 0, 0] [2] [3] 167 1 2
+10^4 calls: checksum 867915163
+500 random sessions: checksum 214096655

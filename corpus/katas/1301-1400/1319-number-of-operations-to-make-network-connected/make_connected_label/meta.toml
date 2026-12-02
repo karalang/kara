@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1319-number-of-operations-to-make-network-connected/make_connected_label.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:set"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1319-number-of-operations-to-make-network-connected/make_connected.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "0408ee4d7"
+extracted_src = "55719a75"

@@ -1,0 +1,4 @@
+[3, 1, 5] [4, 3, 2, 1, 5] [4, 5]
+[] [7]
+10^4 restaurants: 10000 first 99873, 4952 vegan first 99873, checksum 999767419
+600 random lists: 9976 kept, checksum 471070661

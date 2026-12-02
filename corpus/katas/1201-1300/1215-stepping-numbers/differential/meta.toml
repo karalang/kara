@@ -9,4 +9,4 @@ note = "expected.out is the differential's own verdict with 0 failures (probe re
 bucket = "timeout"
 classified_with = "ff9eb7a1d+local"
 extracted_src = "bf051325"
-interp_skip = "timeout >60s on mir-interp at cca2ec1306 (probe re-measure 2026-12-02)"
+interp_skip = "timeout >60s on mir-interp at 3eb6c575c4 (probe re-measure 2026-12-02)"

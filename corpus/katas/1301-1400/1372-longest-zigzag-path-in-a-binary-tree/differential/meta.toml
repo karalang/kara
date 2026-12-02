@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1372-longest-zigzag-path-in-a-binary-tree/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:vecdeque"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "0408ee4d7"
+extracted_src = "86436b96"

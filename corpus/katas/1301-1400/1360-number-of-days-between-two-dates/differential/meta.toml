@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1301-1400/1360-number-of-days-between-two-dates/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "0408ee4d7"
+extracted_src = "40e601eb"
+interp_skip = "timeout >60s on mir-interp at 3eb6c575c4 (probe re-extract 2026-12-02)"

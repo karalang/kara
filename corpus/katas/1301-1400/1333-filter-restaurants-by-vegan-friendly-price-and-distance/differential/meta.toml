@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1301-1400/1333-filter-restaurants-by-vegan-friendly-price-and-distance/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:sortedmap"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "0408ee4d7"
+extracted_src = "3826f351"
