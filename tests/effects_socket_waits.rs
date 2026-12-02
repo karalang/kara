@@ -1,7 +1,7 @@
 //! The library's socket, TLS, WebSocket and child-process waits carry the
 //! execution verbs `docs/library/io.md` gives them (`docs/core-semantics.md`
 //! §11.8): `accept`, `connect`, `read`, `write` and UDP `send` and `recv`
-//! are `suspends` (B-2026-11-27-10), `Child.wait` is `blocks suspends`, and
+//! are `suspends` (B-2026-11-27-10), `Child.wait` is `suspends` too (B-2026-11-27-75), and
 //! the binds, which wait on no peer, carry neither verb (B-2026-11-27-72). A public
 //! caller has to declare them, and a declared `blocks` covers `suspends`.
 
@@ -111,12 +111,12 @@ fn child_wait_under_a_process_only_clause_is_refused() {
              }
          }
          fn main() {}",
-        &["performs blocks but does not declare it (via call to 'Child.wait'"],
+        &["performs suspends but does not declare it (via call to 'Child.wait'"],
     );
 }
 
 #[test]
-fn undeclared_child_wait_asks_for_blocks_and_suspends() {
+fn undeclared_child_wait_asks_for_suspends() {
     refused(
         "child-wait-undeclared",
         "pub fn finish(c: ref Child) -> bool {
@@ -126,7 +126,7 @@ fn undeclared_child_wait_asks_for_blocks_and_suspends() {
              }
          }
          fn main() {}",
-        &["Add: with blocks sends(ProcessTable) suspends"],
+        &["Add: with sends(ProcessTable) suspends to"],
     );
 }
 

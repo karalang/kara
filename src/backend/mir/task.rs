@@ -160,6 +160,13 @@ impl<'ctx> Cx<'ctx, '_> {
                     .into_int_value();
                 self.rt_flag("ready_fd", &[fd.into(), i8t.const_zero().into()])?
             }
+            // The child goes to a helper that waits for it and reads its
+            // pipes; ready once that is done (`runtime/src/mir_process.rs`).
+            ("Child", "wait_with_output", [c, ..]) => {
+                let (at, _) = self.behind_refs(c)?;
+                let handle = self.load_ptr(at)?;
+                self.rt_flag("ready_output", &[handle.into()])?
+            }
             // A child's output pipe: bytes or its end to read, or (`drain`,
             // for `read_to_end`) its end reached, what comes first drained
             // (`runtime/src/mir_process.rs`).
@@ -168,6 +175,12 @@ impl<'ctx> Cx<'ctx, '_> {
                 let handle = self.load_ptr(at)?;
                 let drain = i8t.const_int(u64::from(method != "read"), false);
                 self.rt_flag("ready_pipe", &[handle.into(), drain.into()])?
+            }
+            // A child's stdin: room in the pipe.
+            ("ChildStdin", "write", [p, ..]) => {
+                let (at, _) = self.behind_refs(p)?;
+                let handle = self.load_ptr(at)?;
+                self.rt_flag("ready_pipe", &[handle.into(), i8t.const_zero().into()])?
             }
             // A buffered reader over a connection: what its read needs is
             // read ahead, or the task waits for the socket (B-2026-11-10-14).

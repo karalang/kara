@@ -101,7 +101,9 @@ impl<'ctx> Cx<'ctx, '_> {
             ("Stdin" | "StdinLines" | "Stdout" | "Stderr", _) => {
                 self.std_stream_native(base, method, args, dest)
             }
-            ("Command", "spawn" | "output") => self.command_native(method, args, dest).map(Some),
+            ("Command", "spawn" | "output" | "__spawn_for_output") => {
+                self.command_native(method, args, dest).map(Some)
+            }
             ("Child", _) => self.child_native(method, args, dest),
             ("ChildStdout" | "ChildStderr" | "ChildStdin", _) => {
                 self.pipe_native(method, args, dest)
@@ -757,7 +759,13 @@ impl<'ctx> Cx<'ctx, '_> {
             let h = self.load_ptr_or(at, is, null)?;
             self.store(self.offset(stdio, 8 * i as u64)?, h.into())?;
         }
-        let output = method == "output";
+        // `spawn` 0, `output` 1, and `output`'s own spawn 2: a child with
+        // `output`'s defaults (`runtime/src/mir_process.rs`).
+        let output: u64 = match method {
+            "output" => 1,
+            "__spawn_for_output" => 2,
+            _ => 0,
+        };
         let i32t = self.llcx.i32_type();
         let vals: Vec<BasicMetadataValueEnum<'ctx>> = vec![
             prog.into(),
@@ -767,7 +775,7 @@ impl<'ctx> Cx<'ctx, '_> {
             self.load_i64(self.offset(env, 8)?)?.into(),
             dir.into(),
             stdio.into(),
-            i32t.const_int(u64::from(output), false).into(),
+            i32t.const_int(output, false).into(),
         ];
         self.bytes_call("command", &vals, dest, false)
     }

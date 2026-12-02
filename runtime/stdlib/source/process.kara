@@ -197,16 +197,25 @@ impl Command {
     }
 
     // Runs the program to the end, its streams inherited unless set.
-    fn status(ref self) -> Result[ExitStatus, IoError] with sends(ProcessTable) blocks {
+    fn status(ref self) -> Result[ExitStatus, IoError] with sends(ProcessTable) suspends {
         let child = self.spawn()?;
         child.wait()
     }
 
     // Runs the program to the end and collects what it wrote. Unless set,
     // stdout and stderr are piped and stdin is the null device. Both pipes
-    // are read together, so a child filling one cannot deadlock.
+    // are read together, so a child filling one cannot deadlock. Inside a
+    // task, the task suspends while the program runs, as `wait_with_output`
+    // does.
+    fn output(ref self) -> Result[Output, IoError] with sends(ProcessTable) suspends {
+        let child = self.__spawn_for_output()?;
+        child.wait_with_output()
+    }
+
+    // `spawn` with `output`'s defaults: stdout and stderr piped and stdin
+    // the null device, unless set.
     #[compiler_builtin]
-    fn output(ref self) -> Result[Output, IoError] with sends(ProcessTable) blocks {
+    fn __spawn_for_output(ref self) -> Result[Child, IoError] with sends(ProcessTable) {
         Err(IoError.Unsupported)
     }
 }
@@ -220,7 +229,7 @@ impl Child {
     // is closed first, so a child reading to end of file can finish. Once
     // the process has ended, waiting again returns the same status.
     #[compiler_builtin]
-    fn wait(ref self) -> Result[ExitStatus, IoError] with sends(ProcessTable) blocks suspends {
+    fn wait(ref self) -> Result[ExitStatus, IoError] with sends(ProcessTable) suspends {
         Err(IoError.Unsupported)
     }
 
@@ -237,9 +246,10 @@ impl Child {
     }
 
     // Waits for the process and collects the stdout and stderr pipes the
-    // parent has not taken, reading both together.
+    // parent has not taken, reading both together. Inside a task, the
+    // task suspends until the process ends.
     #[compiler_builtin]
-    fn wait_with_output(own self) -> Result[Output, IoError] with sends(ProcessTable) blocks {
+    fn wait_with_output(own self) -> Result[Output, IoError] with sends(ProcessTable) suspends {
         Err(IoError.Unsupported)
     }
 
@@ -261,27 +271,27 @@ impl ChildStdout {
     // Reads what is available into `buf`, waiting for at least one byte;
     // 0 means the child closed its end.
     #[compiler_builtin]
-    fn read(ref self, buf: mut Slice[u8]) -> Result[i64, IoError] blocks suspends {
+    fn read(ref self, buf: mut Slice[u8]) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
     // Appends everything up to end of file to `buf`; the count read.
     #[compiler_builtin]
-    fn read_to_end(ref self, buf: mut ref Vec[u8]) -> Result[i64, IoError] blocks suspends {
+    fn read_to_end(ref self, buf: mut ref Vec[u8]) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
     // Appends everything up to end of file to `buf`, which is left as it
     // was, with `InvalidUtf8`, when the bytes are not UTF-8.
     #[compiler_builtin]
-    fn read_to_string(ref self, buf: mut ref String) -> Result[i64, IoError] blocks suspends {
+    fn read_to_string(ref self, buf: mut ref String) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
     // `buf` filled by `read` until it is full: a short read goes round
     // again, and so does `Interrupted`; a read of 0 before then is
     // `UnexpectedEof` (io.md, B-2026-11-10-44).
-    fn read_exact(ref self, buf: mut Slice[u8]) -> Result[(), IoError] blocks suspends {
+    fn read_exact(ref self, buf: mut Slice[u8]) -> Result[(), IoError] suspends {
         let mut done = 0;
         while done < buf.len() {
             match self.read(mut buf[done..]) {
@@ -297,22 +307,22 @@ impl ChildStdout {
 
 impl ChildStderr {
     #[compiler_builtin]
-    fn read(ref self, buf: mut Slice[u8]) -> Result[i64, IoError] blocks suspends {
+    fn read(ref self, buf: mut Slice[u8]) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
     #[compiler_builtin]
-    fn read_to_end(ref self, buf: mut ref Vec[u8]) -> Result[i64, IoError] blocks suspends {
+    fn read_to_end(ref self, buf: mut ref Vec[u8]) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
     #[compiler_builtin]
-    fn read_to_string(ref self, buf: mut ref String) -> Result[i64, IoError] blocks suspends {
+    fn read_to_string(ref self, buf: mut ref String) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
     // As `ChildStdout.read_exact`.
-    fn read_exact(ref self, buf: mut Slice[u8]) -> Result[(), IoError] blocks suspends {
+    fn read_exact(ref self, buf: mut Slice[u8]) -> Result[(), IoError] suspends {
         let mut done = 0;
         while done < buf.len() {
             match self.read(mut buf[done..]) {
@@ -327,16 +337,28 @@ impl ChildStderr {
 }
 
 impl ChildStdin {
-    // Writes some of `buf`, waiting while the pipe is full; the count
-    // written.
+    // Writes some of `buf`, waiting while the pipe is full (inside a
+    // task, the task suspends until the child reads); the count written.
     #[compiler_builtin]
-    fn write(ref self, buf: Slice[u8]) -> Result[i64, IoError] blocks {
+    fn write(ref self, buf: Slice[u8]) -> Result[i64, IoError] suspends {
         Err(IoError.Unsupported)
     }
 
-    #[compiler_builtin]
-    fn write_all(ref self, buf: Slice[u8]) -> Result[(), IoError] blocks {
-        Err(IoError.Unsupported)
+    // Every byte of `buf`, by `write` until none is left, so a full pipe
+    // suspends the task at each write: a partial write goes round again,
+    // and so does `Interrupted`. A write that takes no bytes is
+    // `Other("failed to write whole buffer")`, as `File.write_all`'s.
+    fn write_all(ref self, buf: Slice[u8]) -> Result[(), IoError] suspends {
+        let mut done = 0;
+        while done < buf.len() {
+            match self.write(buf[done..buf.len()]) {
+                Ok(0) => return Err(IoError.Other("failed to write whole buffer".to_string())),
+                Ok(n) => done = done + n,
+                Err(IoError.Interrupted) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
 
     #[compiler_builtin]

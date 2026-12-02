@@ -3472,7 +3472,7 @@ impl<'a> Interp<'a> {
             ("BufReader" | "BufWriter" | "LinesIter", _) => {
                 self.buf_method(name, base, method, args, ret)
             }
-            ("Command", "spawn" | "output")
+            ("Command", "spawn" | "output" | "__spawn_for_output")
             | ("Stdio" | "Child" | "ChildStdout" | "ChildStderr" | "ChildStdin", _) => {
                 self.process_method(name, base, method, args, arg_tys, ret)
             }
@@ -8382,8 +8382,9 @@ impl<'a> Interp<'a> {
                 use std::io::Write;
                 console_written(std::io::stdout().flush());
             }
+            // `output`'s own spawn takes its defaults too.
             let res = self
-                .command(name, recv, arg_tys.first().copied(), output)?
+                .command(name, recv, arg_tys.first().copied(), method != "spawn")?
                 .and_then(|mut cmd| spawn_checked(&mut cmd));
             let res = match res {
                 Ok(child) if output => child.wait_with_output().map(Err),
@@ -8416,6 +8417,23 @@ impl<'a> Interp<'a> {
                     Poll(Option<std::process::ExitStatus>),
                     Unit,
                     Output(std::process::Output),
+                }
+                // What the helper its `__ready` handed the child to came to.
+                if method == "wait_with_output" {
+                    let cur = self.cur_task;
+                    if let Some(t) = self.tasks.get_mut(cur).and_then(|t| t.output.take()) {
+                        let got = t.take().unwrap_or_else(|| {
+                            Err(std::io::Error::other("the wait for the child failed"))
+                        });
+                        return match got {
+                            Ok(out) => {
+                                let t = self.payload_ty(ret, "Ok")?;
+                                let v = self.output_value(t, out, name)?;
+                                self.variant_named(ret, None, "Ok", vec![v])
+                            }
+                            Err(e) => self.io_err(ret, e),
+                        };
+                    }
                 }
                 let Some(Some(child)) = slot.and_then(|i| self.procs.children.get_mut(i)) else {
                     return err(format!(
@@ -8527,6 +8545,12 @@ impl<'a> Interp<'a> {
                             }
                             Err(e) => Err(e),
                         }
+                    }
+                    // The write its `__ready` already made, under the
+                    // executor.
+                    ("write", Pipe::In(_), Some(_)) if self.procs.written.contains_key(&id) => {
+                        let made = self.procs.written.remove(&id);
+                        made.expect("checked").map(|n| Value::Int(n as i128))
                     }
                     ("write" | "write_all", Pipe::In(w), Some(buf)) => {
                         let (at, lo, len) = self.view_of(buf)?;
@@ -9461,6 +9485,7 @@ impl<'a> Interp<'a> {
             pool_wait: None,
             pool_verdict: None,
             http: None,
+            output: None,
             spans: self.active_spans.clone(),
             cancelled: false,
             torn: false,
@@ -18867,6 +18892,7 @@ impl<'a> Interp<'a> {
             pool_wait: None,
             pool_verdict: None,
             http: None,
+            output: None,
             spans: self.active_spans.clone(),
             cancelled: false,
             torn: false,
@@ -19086,7 +19112,9 @@ impl<'a> Interp<'a> {
                 | Wait::Buffered(..)
                 | Wait::Child(_)
                 | Wait::Http(_)
-                | Wait::Pipe(..) => io = true,
+                | Wait::Pipe(..)
+                | Wait::PipeIn(..)
+                | Wait::Output(_) => io = true,
                 Wait::Recv(_)
                 | Wait::Send(_)
                 | Wait::Join(_)
@@ -19284,6 +19312,43 @@ impl<'a> Interp<'a> {
             ("ChildStdout" | "ChildStderr", "read" | "read_to_end" | "read_to_string", [p, ..]) => {
                 let id = self.handle_field(Some(p), &callee)?;
                 Some(Wait::Pipe(id, method != "read"))
+            }
+            // The child goes to a helper that waits for it and reads both
+            // pipes as std's `wait_with_output` does; ready once it is done.
+            ("Child", "wait_with_output", [c, ..]) if !cfg!(target_arch = "wasm32") => {
+                let cur = self.cur_task;
+                if let Some(t) = &self.tasks[cur].output {
+                    Some(Wait::Output(t.clone()))
+                } else {
+                    let id = match self.struct_value(c, &callee)?.as_slice() {
+                        [Value::Agg(p)] => match p.as_slice() {
+                            [Value::Int(id)] => *id,
+                            other => return err(format!("{callee} of a child holding {other:?}")),
+                        },
+                        other => return err(format!("{callee} of a child holding {other:?}")),
+                    };
+                    let taken = usize::try_from(id - 1)
+                        .ok()
+                        .and_then(|i| self.procs.children.get_mut(i))
+                        .and_then(Option::take);
+                    match taken {
+                        // Gone: the call reports it.
+                        None => None,
+                        Some(child) => {
+                            let t =
+                                crate::work_pool::submit(move || child.wait_with_output(), || {});
+                            self.tasks[cur].output = Some(t.clone());
+                            Some(Wait::Output(t))
+                        }
+                    }
+                }
+            }
+            // A write to a child's stdin waits for room in the pipe, as a
+            // stream's write does.
+            ("ChildStdin", "write", [p, buf, ..]) => {
+                let id = self.handle_field(Some(p), &callee)?;
+                let bytes = self.bytes_of_view(buf, &callee)?;
+                Some(Wait::PipeIn(id, bytes))
             }
             ("Mutex", "acquire", [m, ..]) => Some(Wait::Lock(self.atomic_cell(m, &callee)?)),
             ("Pool", "acquire", [p, d, ..]) => self.ready_pool(p, d, &callee)?,
@@ -19694,7 +19759,9 @@ impl<'a> Interp<'a> {
             }
             Wait::Sem(id, at) => crate::clock::Instant::now() >= *at || self.sem_free(*id),
             Wait::Http(t) => t.done(),
+            Wait::Output(t) => t.done(),
             Wait::Pipe(id, drain) => self.procs.pipe_ready(*id, *drain),
+            Wait::PipeIn(id, bytes) => self.procs.pipe_write_ready(*id, bytes),
             Wait::Buffered(id, need, at) => self.buffered_holds(*id, *need, *at),
             Wait::Child(id) => {
                 let slot = usize::try_from(*id - 1).ok();
@@ -22135,6 +22202,9 @@ struct Procs {
     /// What a waiting `read_to_end`'s `__ready` drained off a pipe, by id,
     /// which that `read_to_end` returns ahead of the rest.
     drained: rustc_hash::FxHashMap<i128, Vec<u8>>,
+    /// What a waiting stdin `write`'s `__ready` wrote, by pipe id, which
+    /// that `write` reports.
+    written: rustc_hash::FxHashMap<i128, std::io::Result<usize>>,
 }
 
 impl Procs {
@@ -22164,6 +22234,30 @@ impl Procs {
                 Ok(0) | Err(_) => return true,
                 Ok(n) => self.drained.entry(id).or_default().extend(&chunk[..n]),
             }
+        }
+    }
+
+    /// Whether stdin pipe `id` took some of `bytes`, written without
+    /// blocking into [`Procs::written`]; a full pipe is not ready. A closed
+    /// or dropped pipe, and every pipe off Unix, is ready, for the `write`
+    /// to report or to block.
+    fn pipe_write_ready(&mut self, id: i128, bytes: &[u8]) -> bool {
+        if self.written.contains_key(&id) || bytes.is_empty() {
+            return true;
+        }
+        let Some(Some(Pipe::In(Some(w)))) = usize::try_from(id - 1)
+            .ok()
+            .and_then(|i| self.pipes.get_mut(i))
+        else {
+            return true;
+        };
+        match write_without_blocking(w, bytes) {
+            Some(Err(e)) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+            Some(got) => {
+                self.written.insert(id, got);
+                true
+            }
+            None => true,
         }
     }
 
@@ -22213,6 +22307,47 @@ fn pipe_readable(pipe: &Pipe) -> bool {
 #[cfg(not(all(unix, not(target_arch = "wasm32"))))]
 fn pipe_readable(_pipe: &Pipe) -> bool {
     true
+}
+
+/// One `write` of `bytes` to a child's stdin with the pipe made
+/// non-blocking for it, so a full pipe answers `WouldBlock`. `None` off
+/// Unix, or when the pipe's mode cannot be read, so the `write` blocks.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn write_without_blocking(
+    w: &mut std::process::ChildStdin,
+    bytes: &[u8],
+) -> Option<std::io::Result<usize>> {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const F_GETFL: i32 = 3;
+    const F_SETFL: i32 = 4;
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    const O_NONBLOCK: i32 = 0o4000;
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    const O_NONBLOCK: i32 = 0x0004;
+    let fd = w.as_raw_fd();
+    // SAFETY: `fd` is the open write end `w` holds.
+    let flags = unsafe { fcntl(fd, F_GETFL) };
+    if flags < 0 {
+        return None;
+    }
+    // SAFETY: as above; only the status flags change.
+    unsafe { fcntl(fd, F_SETFL, flags | O_NONBLOCK) };
+    let got = w.write(bytes);
+    // SAFETY: as above, restoring them.
+    unsafe { fcntl(fd, F_SETFL, flags) };
+    Some(got)
+}
+
+#[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+fn write_without_blocking(
+    _w: &mut std::process::ChildStdin,
+    _bytes: &[u8],
+) -> Option<std::io::Result<usize>> {
+    None
 }
 
 /// What a `Stdio` connects a stream to. A pipe goes to the first child
@@ -22339,6 +22474,9 @@ struct TaskSlot {
     /// Its HTTP request on a helper (`crate::work_pool`), which its
     /// `__ready` sent and the client call after it takes.
     http: Option<crate::work_pool::Ticket<HttpFetched>>,
+    /// Its child's `wait_with_output` on a helper, which its `__ready`
+    /// started and the call after it takes (design.md §11.8).
+    output: Option<crate::work_pool::Ticket<std::io::Result<std::process::Output>>>,
     /// Its active span stack while it is not running (B-2026-10-20-37):
     /// span context is per task, inherited from the spawner.
     spans: Vec<i128>,
@@ -22465,10 +22603,15 @@ enum Wait {
     Child(i128),
     /// An HTTP request on a helper to end.
     Http(crate::work_pool::Ticket<HttpFetched>),
+    /// A child's `wait_with_output` on a helper to end.
+    Output(crate::work_pool::Ticket<std::io::Result<std::process::Output>>),
     /// A child's output pipe, by id, to have bytes or its end to read;
     /// with `true`, to reach its end, what it holds until then drained
     /// for the `read_to_end` that follows.
     Pipe(i128, bool),
+    /// Room in a child's stdin pipe, by id, for some of the bytes, which
+    /// `__ready` then writes.
+    PipeIn(i128, Vec<u8>),
     /// A pool, by id, to have a value to lend, or the deadline to pass.
     Pool(i128, crate::clock::Instant),
     /// A semaphore, by id, to have a free permit, or the deadline to pass

@@ -1,12 +1,13 @@
 //! A child's output pipe reads (`ChildStdout` / `ChildStderr` `read`,
 //! `read_to_end`, `read_to_string`) suspend their task while they wait
-//! (`docs/library/io.md` § Processes), so they are `blocks suspends`, and a
-//! public caller that declares nothing is asked for both.
+//! (`docs/library/io.md` § Processes), so they are `suspends` alone, as a
+//! socket's reads are (B-2026-11-27-75), and a public caller that declares
+//! nothing is asked for it.
 
 use std::process::Command;
 
 #[test]
-fn undeclared_pipe_read_asks_for_blocks_and_suspends() {
+fn undeclared_pipe_read_asks_for_suspends() {
     let dir = std::env::temp_dir().join(format!("karac-pipe-reads-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("p.kara");
@@ -31,7 +32,7 @@ fn undeclared_pipe_read_asks_for_blocks_and_suspends() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "check must refuse: {err}");
     assert!(
-        err.contains("Add: with blocks suspends"),
-        "expected `Add: with blocks suspends` in: {err}"
+        err.contains("Add: with suspends to"),
+        "expected `Add: with suspends to` in: {err}"
     );
 }

@@ -55,11 +55,12 @@ pub fn suspends_native(name: &str) -> bool {
             | ("TcpStream", "read" | "write" | "connect")
             | ("TlsStream", "read" | "write")
             | ("UdpSocket", "recv" | "recv_from" | "send" | "send_to")
-            | ("Child", "wait")
+            | ("Child", "wait" | "wait_with_output")
             | (
                 "ChildStdout" | "ChildStderr",
                 "read" | "read_to_end" | "read_to_string"
             )
+            | ("ChildStdin", "write")
             | ("Client", "get" | "post")
             | ("RequestBuilder", "send")
             | ("Pool", "acquire")
@@ -737,6 +738,7 @@ fn may_be_not_ready(name: &str) -> bool {
             | ("TcpStream", "read" | "write" | "connect")
             | ("UdpSocket", "recv" | "recv_from" | "send" | "send_to")
             | ("Child", "wait")
+            | ("ChildStdin", "write")
             | ("Sender" | "Channel", "send")
             | ("Receiver" | "Channel", "recv" | "recv_blocking")
             // Another worker took the value `__ready` saw (B-2026-11-11-47).

@@ -392,7 +392,9 @@ pub unsafe extern "C" fn karac_mir_command(
         ignore_sigpipe();
     }
     let res = spawn_checked(&mut cmd).and_then(|child| {
-        if output == 0 {
+        // `spawn` (0), and `output`'s own spawn (2), which hands the child
+        // to its `wait_with_output`.
+        if output != 1 {
             #[cfg(all(feature = "net", unix))]
             nonblocking_pipes(&child)?;
             let kid = Kid {
@@ -535,7 +537,29 @@ pub unsafe extern "C" fn karac_mir_child(
     let armed = crate::mir_sock::take_armed();
     #[cfg(not(all(feature = "net", unix)))]
     let armed = false;
+    #[cfg(all(feature = "net", unix))]
+    let output = if op == 3 {
+        output_wait::take_answer()
+    } else {
+        None
+    };
+    #[cfg(not(all(feature = "net", unix)))]
+    let output: Option<std::io::Result<std::process::Output>> = None;
     let slot = &mut kid.child;
+    // `wait_with_output` whose `__ready` handed the child to a helper
+    // ([`output_wait`]): what that came to.
+    if let Some(got) = output {
+        let res = got.map(|o| {
+            // SAFETY: the caller's contract.
+            unsafe {
+                string_of(out, &o.stdout);
+                string_of(err, &o.stderr);
+            }
+            pack(o.status)
+        });
+        // SAFETY: the caller's contract.
+        return unsafe { report(res, value, msg) };
+    }
     let Some(child) = slot.as_mut() else {
         let gone = std::io::Error::other("the child was already waited for with its output");
         // SAFETY: the caller's contract.
@@ -787,8 +811,8 @@ fn take_drained(handle: *mut std::ffi::c_void) -> Vec<u8> {
 /// `__ready` of a pipe's `read` (`drain` 0): whether it has bytes or its
 /// end to read, as `karac_mir_ready_fd` asks. Of its `read_to_end` /
 /// `read_to_string` (`drain` 1): whether it reached its end, reading what
-/// comes before it into [`DRAINED`] as it arrives. Off the reactor, and
-/// for a stdin pipe, every call is ready.
+/// comes before it into [`DRAINED`] as it arrives. Of a stdin pipe's
+/// `write`: whether it has room. Off the reactor every call is ready.
 ///
 /// # Safety
 /// `handle` is a live pipe.
@@ -802,7 +826,12 @@ pub unsafe extern "C" fn karac_mir_ready_pipe(handle: *mut std::ffi::c_void, dra
         let fd = match pipe {
             Pipe::Out(o) => o.as_raw_fd(),
             Pipe::Err(e) => e.as_raw_fd(),
-            Pipe::In(_) => return crate::mir_task::karac_mir_ready(1),
+            // A stdin pipe waits for room, as a socket's write does; a
+            // closed one is ready, for its write to fail.
+            Pipe::In(Some(w)) => {
+                return crate::mir_task::karac_mir_ready_fd(i64::from(w.as_raw_fd()), 1)
+            }
+            Pipe::In(None) => return crate::mir_task::karac_mir_ready(1),
         };
         loop {
             let ready = crate::mir_task::karac_mir_ready_fd(i64::from(fd), 0);
@@ -836,6 +865,155 @@ pub unsafe extern "C" fn karac_mir_ready_pipe(handle: *mut std::ffi::c_void, dra
     {
         let _ = (handle, drain);
         crate::mir_task::karac_mir_ready(1)
+    }
+}
+
+/// `__ready` of `Child.wait_with_output`: inside a task, the child goes to
+/// a helper thread (`src/work_pool.rs`) that waits for it and reads both
+/// its pipes as std's `wait_with_output` does, and the task parks until
+/// the helper is done, so the worker runs other tasks meanwhile
+/// (design.md §11.8). The call after it takes what the helper came to.
+/// Off the executor, or once the child is gone, it is ready at once and
+/// the call waits itself.
+///
+/// # Safety
+/// `handle` is a live child.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_ready_output(handle: *mut std::ffi::c_void) -> u8 {
+    #[cfg(all(feature = "net", unix))]
+    {
+        // SAFETY: the caller's contract.
+        output_wait::ready(unsafe { &mut *handle.cast::<Kid>() })
+    }
+    #[cfg(not(all(feature = "net", unix)))]
+    {
+        let _ = handle;
+        crate::mir_task::karac_mir_ready(1)
+    }
+}
+
+/// The helper-thread `wait_with_output` of [`karac_mir_ready_output`],
+/// keyed by task as the HTTP client's requests are (`mir_http.rs`).
+///
+/// **Interim**, as `work_pool` says: the end state reads the two pipes
+/// and waits for the child on the executor's reactor.
+#[cfg(all(feature = "net", unix))]
+mod output_wait {
+    use super::Kid;
+    use crate::work_pool;
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixStream;
+    use std::sync::{Arc, Mutex};
+
+    type Answer = std::io::Result<std::process::Output>;
+
+    /// A task, by the thread whose executor runs it (none under the pool)
+    /// and its id there.
+    type TaskKey = (Option<std::thread::ThreadId>, u64);
+
+    fn key(task: u64) -> TaskKey {
+        let thread = (!crate::mir_task::pooled()).then(|| std::thread::current().id());
+        (thread, task)
+    }
+
+    /// A task's child on a helper, and the end of the socket pair the
+    /// helper writes a byte to once it is done.
+    struct Inflight {
+        task: TaskKey,
+        ticket: work_pool::Ticket<Answer>,
+        wake: Arc<UnixStream>,
+    }
+
+    static INFLIGHT: Mutex<Vec<Inflight>> = Mutex::new(Vec::new());
+
+    fn inflight() -> std::sync::MutexGuard<'static, Vec<Inflight>> {
+        INFLIGHT.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Drops task `task`'s wait when it ends with one in flight (a cancel):
+    /// the helper still reaps the child, and what it read is dropped.
+    fn forget(task: u64) {
+        let task = key(task);
+        inflight().retain(|e| e.task != task);
+    }
+
+    pub(super) fn ready(kid: &mut Kid) -> u8 {
+        let Some(task) = crate::mir_task::current_task().map(key) else {
+            return crate::mir_task::karac_mir_ready(1);
+        };
+        thread_local! {
+            static HOOKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        if !HOOKED.with(|h| h.replace(true)) {
+            crate::mir_task::on_task_end(forget);
+        }
+        let fd = {
+            let v = inflight();
+            match v.iter().find(|e| e.task == task) {
+                Some(e) if e.ticket.done() => return crate::mir_task::karac_mir_ready(1),
+                Some(e) => Some(e.wake.as_raw_fd()),
+                None => None,
+            }
+        };
+        let fd = match fd {
+            Some(fd) => fd,
+            None => {
+                let Some(child) = kid.child.as_ref() else {
+                    return crate::mir_task::karac_mir_ready(1);
+                };
+                // std reads a lone pipe with a plain `read_to_end`, which a
+                // non-blocking end would fail with `WouldBlock`.
+                if super::blocking_pipes(child).is_err() {
+                    return crate::mir_task::karac_mir_ready(1);
+                }
+                let Ok((mine, mut theirs)) = UnixStream::pair() else {
+                    return crate::mir_task::karac_mir_ready(1);
+                };
+                let _ = mine.set_nonblocking(true);
+                let child = kid.child.take().expect("checked above");
+                // The helper keeps the reading end open until it has
+                // written, so a task that ends first never makes that write
+                // a SIGPIPE.
+                let mine = Arc::new(mine);
+                let keep = Arc::clone(&mine);
+                let ticket = work_pool::submit(
+                    move || child.wait_with_output(),
+                    move || {
+                        let _ = theirs.write_all(&[1]);
+                        drop(keep);
+                    },
+                );
+                let fd = mine.as_raw_fd();
+                inflight().push(Inflight {
+                    task,
+                    ticket,
+                    wake: mine,
+                });
+                fd
+            }
+        };
+        crate::mir_task::karac_mir_ready_fd(i64::from(fd), 0)
+    }
+
+    /// What the running task's child came to, when its `__ready` handed it
+    /// to a helper.
+    pub(super) fn take_answer() -> Option<Answer> {
+        let task = key(crate::mir_task::current_task()?);
+        let e = {
+            let mut v = inflight();
+            let i = v.iter().position(|e| e.task == task)?;
+            v.swap_remove(i)
+        };
+        // Its readiness saw the helper's byte, which comes after the answer.
+        while !e.ticket.done() {
+            std::thread::yield_now();
+        }
+        Some(
+            e.ticket
+                .take()
+                .unwrap_or_else(|| Err(std::io::Error::other("the wait for the child failed"))),
+        )
     }
 }
 

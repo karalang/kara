@@ -138,11 +138,17 @@ pub mod mir_io;
 pub mod mir_log;
 pub mod mir_map;
 pub mod mir_process;
+// The helper threads a task's blocking call runs on while the task parks:
+// the HTTP client's requests and a child's `wait_with_output`
+// (`src/work_pool.rs`, shared with the MIR interpreter by `#[path]`).
 #[cfg(all(feature = "net", unix))]
 pub mod mir_sock;
 pub mod mir_task;
 pub mod mutex;
 pub mod once;
+#[cfg(all(feature = "net", unix))]
+#[path = "../../src/work_pool.rs"]
+pub(crate) mod work_pool;
 // Arrow IPC FFI (`karac_arrow_*`) — opt-in `arrow` feature →
 // `libkarac_runtime_arrow.a`.
 #[cfg(feature = "arrow")]
@@ -394,6 +400,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir_process::karac_mir_child,
         mir_process::karac_mir_child_wait_fd,
         mir_process::karac_mir_ready_pipe,
+        mir_process::karac_mir_ready_output,
         mir_process::karac_mir_child_free,
         mir_process::karac_mir_pipe,
         mir_process::karac_mir_pipe_free,

@@ -1,2 +1,3 @@
-build_it lacks blocks
-run_it has blocks
+build_it lacks blocks, suspends
+run_it has suspends
+run_it lacks blocks

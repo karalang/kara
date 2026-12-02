@@ -62,7 +62,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | false-positive | 418 |
 | missing-feature | 274 |
 | perf | 207 |
-| other | 166 |
+| other | 168 |
 | soundness | 145 |
 | miscompile | 115 |
 | run-vs-build | 81 |
@@ -82,7 +82,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | cli | 329 |
 | parser | 172 |
 | ownership | 148 |
-| runtime | 122 |
+| runtime | 124 |
 | interp | 120 |
 | effect | 74 |
 | resolver | 61 |
@@ -119,6 +119,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-67 | 2026-11-27 | mir | medium | MIR lowering moves every capture of a closure assigned to an existing function-typed local (`f = || s.len()`), even a place declared before `f` that outlives it, so `println(s)` afterwards passes `karac check` and stops every lane in the MIR move check | — |
 | B-2026-11-27-69 | 2026-11-27 | typecheck | low | Passing an `OnceFn` closure to an `own MutFn()` slot is refused with "cannot pass once-callable closure where 'Fn()' is expected": the message names the slot `Fn()` because the resolved function type carries no `MutFn` kind | — |
 | B-2026-11-27-71 | 2026-11-27 | mir | medium | `karac check` time grows as the cube of the number of borrowing loops in one function: 200 blocks of `for (i, m) in s.match_indices(",") { out.push_str(m); }` check in 0.9 s, 400 in 5.4 s, 800 in 43 s, all in borrowck's origins_dataflow / LoanSet.union | — |
+| B-2026-11-27-75 | 2026-11-27 | runtime | medium | `Command.output`, `Child.wait_with_output` and `ChildStdin.write` / `write_all` hold the worker inside a task: with one worker no other task runs until the child is done, though `Child.wait`, `Command.status` and the child pipe reads park (core-semantics §11.8 still says process waits block) | — |
+| B-2026-11-27-76 | 2026-11-27 | runtime | low | A `BufReader` over a child's stdout or stderr and a `BufWriter` over its stdin hold the worker inside a task while the pipe is empty or full, where the pipe's own reads and writes park (B-2026-11-27-75) | — |
 | B-2026-12-02-1 | 2026-12-02 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` is refused E0236 "no method 'floor' on type 'SortedSet'" with no hint toward `range(a, b + 1).rev().next()` | — |
 | B-2026-12-02-201 | 2026-12-02 | typecheck | low | A computed width in an f-string hole, `f"{low:0>{n}}"` (Rust's `{:0>width$}`), is refused as "unsupported type `{` (expected one of x, X, o, b, d)", which misreads the nested hole as a type letter; design.md §3 allows only a literal width, and the message should say so and name the v1 way to pad | — |
 | B-2026-12-02-202 | 2026-12-02 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; .. set.insert(i); .. set.iter().sum()` with `k: i32`) gets only the bare `as i32` advice and no fix, where the push-and-read-back machinery of B-2026-11-20-11 names the literal and offers `i: i32` | — |

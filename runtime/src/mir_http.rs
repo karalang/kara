@@ -9,8 +9,7 @@
 //! **Interim**, as `work_pool` says: the end state is the client on
 //! non-blocking sockets driven by the executor's reactor.
 
-#[path = "../../src/work_pool.rs"]
-mod work_pool;
+use crate::work_pool;
 
 use std::io::Write;
 use std::os::fd::AsRawFd;

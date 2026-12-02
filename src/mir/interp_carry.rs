@@ -986,6 +986,7 @@ impl Clone for TaskSlot {
             pool_wait: self.pool_wait,
             pool_verdict: self.pool_verdict,
             http: None,
+            output: None,
             spans: self.spans.clone(),
             cancelled: self.cancelled,
             torn: self.torn,
