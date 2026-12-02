@@ -172,16 +172,18 @@ struct SliceRuns[T] {
     back: i64,
 }
 
-impl[T] SliceRuns[T] {
-    fn cut_run(ref self, i: i64) -> Slice[T] {
-        if self.chunks {
-            let at = i.wrapping_mul(self.size);
-            let end = at.wrapping_add(self.size);
-            let n = self.s.len();
-            self.s[at..if end > n { n } else { end }]
-        } else {
-            self.s[i..i.wrapping_add(self.size)]
-        }
+/// Run `i` of `s`. A free function over the view rather than a method on
+/// `ref self`, so the run borrows what `s` views and not the iterator: a
+/// method's result borrows `*self`, which `next` may not hand out
+/// (B-2026-12-02-223, over a non-`Copy` element type).
+fn slice_runs_cut[T](s: Slice[T], size: i64, chunks: bool, i: i64) -> Slice[T] {
+    if chunks {
+        let at = i.wrapping_mul(size);
+        let end = at.wrapping_add(size);
+        let n = s.len();
+        s[at..if end > n { n } else { end }]
+    } else {
+        s[i..i.wrapping_add(size)]
     }
 }
 
@@ -194,7 +196,7 @@ impl[T] Iterator for SliceRuns[T] {
             return None;
         }
         self.front = i.wrapping_add(1);
-        Some(self.cut_run(i))
+        Some(slice_runs_cut(self.s, self.size, self.chunks, i))
     }
 
     /// Steps past `n` runs by moving the index; `false` if fewer were
@@ -218,7 +220,7 @@ impl[T] DoubleEndedIterator for SliceRuns[T] {
             return None;
         }
         self.back = self.back - 1;
-        Some(self.cut_run(self.back))
+        Some(slice_runs_cut(self.s, self.size, self.chunks, self.back))
     }
 }
 

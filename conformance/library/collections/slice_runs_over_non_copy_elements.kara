@@ -1,0 +1,24 @@
+// `windows` and `chunks` walked lazily (`SliceRuns`) over elements that
+// are not `Copy`: each run is a view into the vector, front to back and
+// back to front (B-2026-12-02-223).
+fn main() {
+    let v: Vec[Vec[i64]] = [[1, 2], [3], [4, 5, 6], []];
+    for w in v.windows(2) {
+        println(f"{w[0].len()} {w[1].len()}");
+    }
+    let total: i64 = v.windows(3).into_iter().map(|w| w[2].len()).sum();
+    println(total);
+    let s: Vec[String] = ["a".to_string(), "bc".to_string(), "def".to_string()];
+    for c in s.chunks(2) {
+        let mut line = String.new();
+        for x in c.iter() {
+            line.push_str(x);
+            line.push_str("|");
+        }
+        println(line);
+    }
+    let back: Vec[i64] = s.chunks(2).into_iter().rev().map(|c| c.len()).collect();
+    println(back);
+    let firsts: Vec[String] = s.windows(2).into_iter().map(|w| w[0].clone()).collect();
+    println(firsts);
+}
