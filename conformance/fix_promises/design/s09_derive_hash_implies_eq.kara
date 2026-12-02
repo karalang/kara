@@ -1,0 +1,12 @@
+// promise: design.md §9 Hash: `#[derive(Hash)]` without `PartialEq` and `Eq` warns, and `karac fix` adds them to the derive list
+#[derive(Hash)]
+struct K {
+    a: i64,
+}
+
+fn main() {
+    let mut s = Set.new();
+    s.insert(K { a: 1 });
+    s.insert(K { a: 1 });
+    println(f"{s.len()}");
+}

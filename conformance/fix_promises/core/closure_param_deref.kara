@@ -1,0 +1,8 @@
+// promise: core-semantics.md §7 Closures: writing `*j` or `*c` on a closure parameter that is a copy is an error, and its machine-applicable fix removes the `*`
+fn main() {
+    let w = [4, 13, 9];
+    let j = (0..3).find(|j| w[*j] == 13).unwrap();
+    let s = "aQb";
+    let c = s.chars().filter(|c| *c == 'Q').next().unwrap();
+    println(f"{w[j]} {c}");
+}

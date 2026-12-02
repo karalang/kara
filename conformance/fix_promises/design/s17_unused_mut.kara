@@ -1,0 +1,5 @@
+// promise: design.md §17 Built-in lints: `unused_mut` (warn by default) flags a `let mut` binding that nothing writes, assigns through or borrows as `mut`, with a fix that deletes the `mut`
+fn main() {
+    let mut x = 4;
+    println(f"{x}");
+}

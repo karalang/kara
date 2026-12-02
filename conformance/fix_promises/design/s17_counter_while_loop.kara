@@ -1,0 +1,9 @@
+// promise: design.md §17 `karac fix`: `counter_while_loop`: a counter `while` loop becomes `for i in a..b`
+// flags: -W counter_while_loop
+fn main() {
+    let mut i = 0;
+    while i < 3 {
+        println(f"{i}");
+        i += 1;
+    }
+}

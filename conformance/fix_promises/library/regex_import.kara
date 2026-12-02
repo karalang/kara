@@ -1,0 +1,5 @@
+// promise: regex.md: a use of `Regex` without the import is a `karac check` error, and `karac fix` adds the import
+fn main() {
+    let r = Regex.compile("a+b").unwrap();
+    println(f"{r.is_match(\"caab\")}");
+}

@@ -1,0 +1,7 @@
+// promise: design.md §17 `karac fix`: `manual_compound_assign`: `x = x + e` becomes `x += e`
+// flags: -W manual_compound_assign
+fn main() {
+    let mut x = 2;
+    x = x + 3;
+    println(f"{x}");
+}

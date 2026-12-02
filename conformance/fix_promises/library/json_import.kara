@@ -1,0 +1,5 @@
+// promise: json.md: a use of `Json` without `import std.json.{Json};` is a `karac check` error, and `karac fix` adds the import
+fn main() {
+    let j = Json.parse("{\"a\": 1}").unwrap();
+    println(j.stringify());
+}

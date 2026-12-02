@@ -1,0 +1,6 @@
+// promise: design.md §9 Operator traits: `concat()` on elements that are not sequences is a `deprecated` warning in 0.8.x whose machine-applicable fix writes `join("")`
+fn main() {
+    let v: Vec[i64] = [1, 2, 3];
+    let s = v.concat();
+    println(s);
+}

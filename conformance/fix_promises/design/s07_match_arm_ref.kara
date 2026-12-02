@@ -1,0 +1,16 @@
+// promise: design.md §7 Patterns over parameters: a read-only arm followed by a later use of an owned scrutinee is a use after move, and `karac fix` adds the `ref`
+struct Foo {
+    name: String,
+    score: i64,
+}
+
+fn h(val: own Foo) {
+    match val {
+        Foo { name, .. } => println(f"{name}"),
+    }
+    println(f"{val.name} {val.score}");
+}
+
+fn main() {
+    h(Foo { name: "ann".to_string(), score: 7 });
+}

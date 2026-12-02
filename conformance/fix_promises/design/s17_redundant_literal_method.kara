@@ -1,0 +1,10 @@
+// promise: design.md §17 `karac fix`: `redundant_literal_method`: a redundant `.iter()` or `.to_string()` on a literal is removed
+// flags: -W redundant_literal_method
+fn main() {
+    let mut t = 0;
+    for x in [1, 2, 3].iter() {
+        t += x;
+    }
+    let s: String = "a".to_string() + "b";
+    println(f"{t} {s}");
+}

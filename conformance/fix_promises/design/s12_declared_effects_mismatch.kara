@@ -1,0 +1,14 @@
+// promise: design.md §12 Inference and declarations: a public function whose `with` clause does not cover its body's effects is an error with a machine-applicable fix
+pub fn greet() {
+    println("hi");
+}
+
+pub fn shout() with allocates(Heap) {
+    let s = "hey".to_uppercase();
+    println(s);
+}
+
+fn main() {
+    greet();
+    shout();
+}

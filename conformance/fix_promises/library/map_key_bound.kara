@@ -1,0 +1,15 @@
+// promise: collections.md Map: a key that is a type parameter needs `Hash + Eq` on the item that declares the parameter, and `karac fix` adds the bound
+struct Matcher[T] {
+    b2j: Map[T, Vec[i64]],
+}
+
+fn count[T](m: Matcher[T]) -> i64 {
+    m.b2j.len()
+}
+
+fn main() {
+    let mut b2j: Map[String, Vec[i64]] = [:];
+    b2j["a"] = [1];
+    b2j["b"] = [2];
+    println(f"{count(Matcher { b2j: b2j })}");
+}

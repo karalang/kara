@@ -1,0 +1,15 @@
+// promise: design.md §7 A type annotation is not a borrow: `let p: mut ref P = w.p;` is an error; write `let p = mut ref w.p;` (`karac fix` inserts it)
+struct P {
+    v: i64,
+}
+
+struct W {
+    p: P,
+}
+
+fn main() {
+    let mut w = W { p: P { v: 1 } };
+    let p: mut ref P = w.p;
+    p.v = 5;
+    println(f"{w.p.v}");
+}

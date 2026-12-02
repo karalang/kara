@@ -1,0 +1,8 @@
+// promise: design.md §17 `karac fix`: `unused_variable`: a binding that nothing names again becomes `_name`, which keeps the binding
+// flags: -W unused_variable
+fn main() {
+    let x = 5;
+    for i in 0..2 {
+    }
+    println("done");
+}

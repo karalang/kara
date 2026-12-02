@@ -1,0 +1,12 @@
+// promise: design.md §11 Weak references: `.unwrap()` directly on a `weak` read is a `karac check` warning whose machine-applicable fix rewrites it to `.expect("…")`
+shared struct Node {
+    v: i64,
+    parent: weak Node,
+}
+
+fn main() {
+    let root = Node { v: 1, parent: None };
+    let kid = Node { v: 2, parent: root.clone() };
+    let p = kid.parent.unwrap();
+    println(f"{p.v}");
+}

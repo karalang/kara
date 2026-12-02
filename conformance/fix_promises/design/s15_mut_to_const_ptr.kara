@@ -1,0 +1,11 @@
+// promise: design.md §15 Raw pointers: the `expected '*const T', found '*mut T'` mismatch carries a machine-applicable fix inserting ` as *const T`, so `karac fix` closes it mechanically
+fn first(p: *const i64) -> i64 {
+    // Safety: p is the address of a live i64.
+    unsafe { *p }
+}
+
+fn main() {
+    let mut x: i64 = 7;
+    let p: *mut i64 = ptr.mut(x);
+    println(f"{first(p)}");
+}

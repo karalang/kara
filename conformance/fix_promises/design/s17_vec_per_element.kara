@@ -1,0 +1,5 @@
+// promise: design.md §17 Built-in lints: `vec_per_element` (warn by default) flags a `Vec.filled(n, [a, b])` whose rows are only indexed, with a fix to `[v; N]` when the literal repeats one value
+fn main() {
+    let g = Vec.filled(3, [0, 0]);
+    println(f"{g[1][1]}");
+}

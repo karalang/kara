@@ -35,6 +35,51 @@ A non-cell is one of:
 | 1292 | §5 Structs | "`mut port: i64` on a plain struct field ... `karac fix` deletes the `mut`" | `design/s05_mut_field` |
 | 1335 | §5 Enums | "the `qualified_prelude_variant` style lint, once turned on, flags it and `karac fix` rewrites it to the bare one" | `design/s05_qualified_prelude_variant` (`-W qualified_prelude_variant`) |
 | 1393 | §5 Option and Result | "with the `qualified_prelude_variant` lint turned on ..., `karac fix` rewrites it to the bare one" | `design/s05_qualified_prelude_variant` |
+| 2411 | §7 Parameter modes | "The `redundant_ref_param` style lint flags it; ... once turned on `karac fix` removes the `ref`" | `design/s07_redundant_ref_param` (`-W redundant_ref_param`) |
+| 2481 | §7 Patterns | "A read-only arm followed by a later use of an owned scrutinee is a use after move. `karac fix` adds the `ref`." | `design/s07_match_arm_ref` |
+| 2690 | §7 Returns and views | "`let p: mut ref P = w.p;` ... Write the operator: `let p = mut ref w.p;` (`karac fix` inserts it)" | `design/s07_annotation_not_borrow` |
+| 3225 | §9 Impl blocks | "`impl From[A] for B with writes(Log) {` is error `E0005`, and `karac fix` deletes the clause" | `design/s09_impl_effect_clause` |
+| 3926 | §9 Operator traits | "In 0.8.x that use is a `deprecated` warning whose machine-applicable fix writes `join(\"\")`" | `design/s09_concat_display_join`; broken when the element type is still inferred (`let v = [1, 2, 3]`): no warning, B-2026-12-02-233 |
+| 4282 | §9 Hash | "`#[derive(Hash)]` without them warns ... and `karac fix` adds them to the derive list" | `design/s09_derive_hash_implies_eq` |
+| 4441 | §9 Derive | "A missing one is an error with a machine-applicable fix that adds the derive: `#[derive(Copy)]` without `Clone`, or `#[derive(Ord)]` without `PartialOrd`, `Eq` or `PartialEq`" | `design/s09_derive_adds_supertrait` |
+| 5012 | §11 Weak references | "`.unwrap()` directly on a `weak` read ... is a `karac check` warning whose machine-applicable fix rewrites it to `.expect(\"…\")`" | `design/s11_weak_unwrap` |
+| 5012 | §11 Weak references | "On any other `Option`, the same rewrite is offered as an editor code action, never as a check warning" | no fix (in `karac fix`): an editor code action |
+| 5092 | §11 Shared across tasks | "It is not a machine fix, and `karac fix` does not apply it" | no fix |
+| 5251 | §11 `#[non_exhaustive]` | "A `match` without the wildcard arm gets a machine-applicable fix that adds `_ => panic(\"handle new variant\")`" | elsewhere: the rule holds only across packages; `tests/cross_package_non_exhaustive.rs` applies the fix |
+| 5453 | §12 Inference and declarations | "A mismatch is an error with a machine-applicable fix" | `design/s12_declared_effects_mismatch` (a missing clause and one that leaves an effect out) |
+| 6493 | §15 Raw pointers | "The resulting ... mismatch carries a machine-applicable fix inserting ` as *const T`, so `karac fix` closes it mechanically" | `design/s15_mut_to_const_ptr` |
+| 6488 | §15 Raw pointers | "The diagnostic carries a fix replacing the cast with `ptr.const(...)`" | no cell: says "a fix", not a machine-applicable one; see the note below |
+| 7337 | §17 | "structured diagnostics with machine-applicable fixes, ... `karac fix` and `karac explain`" | general |
+| 7341 | §17 Structured diagnostics | "All diagnostics are available as JSON with machine-applicable fix diffs. AI agents apply routine fixes mechanically: effect annotations, ownership adjustments, missing pattern arms" | general; its three examples are `s12_declared_effects_mismatch`, `s07_match_arm_ref` and the non-exhaustive test above |
+| 7385 | §17 One fix shape | "A machine-applicable fix is a hint whose `diff` ... `replacement` ... `fix_diff`" | general: the shape every cell's first assertion reads |
+| 7634 | §17 `karac fix` | "`karac fix` applies the machine-applicable diffs from the structured output" | general |
+| 7636 | §17 `karac fix` | "`karac fix` applies exactly the machine-applicable fixes ... and takes the same lint flags" | general: every cell runs `check` and `fix` with the same flags |
+| 7637 | §17 `karac fix` | "`counter_while_loop`: a counter `while` loop becomes `for i in a..b`" | `design/s17_counter_while_loop` |
+| 7638 | §17 `karac fix` | "`manual_compound_assign`: `x = x + e` becomes `x += e`" | `design/s17_manual_compound_assign` |
+| 7639 | §17 `karac fix` | "`needless_return`: a final `return e;` becomes `e`" | `design/s17_needless_return` |
+| 7640 | §17 `karac fix` | "`redundant_literal_method`: a redundant `.iter()` or `.to_string()` on a literal is removed" | `design/s17_redundant_literal_method` |
+| 7641 | §17 `karac fix` | "`redundant_ref_param`" | `design/s07_redundant_ref_param` |
+| 7642 | §17 `karac fix` | "`qualified_prelude_variant`" | `design/s05_qualified_prelude_variant` |
+| 7643 | §17 `karac fix` | "`unused_variable`: a ... binding that nothing names again becomes `_name`" | `design/s17_unused_variable` |
+| 7675 | §17 Language server | "`textDocument/codeAction`: The diagnostics' machine-applicable fixes, the edits `karac fix` applies, as quick fixes" | elsewhere: `lsp/tests/server.rs` (codeAction) |
+| 7799 | §17 Lint levels | "`unused_mut` ... with a fix that deletes the `mut`" | `design/s17_unused_mut` |
+| 7799 | §17 Lint levels | "`redundant_clone` ... with a fix that deletes the `.clone()`" | `design/s17_redundant_clone` |
+| 7799 | §17 Lint levels | "`vec_per_element` ... with a fix to `[v; N]` when the literal repeats one value" | `design/s17_vec_per_element` |
+| 7799 | §17 Lint levels | "`self_rebinding` ... with a fix that deletes it" | `design/s17_self_rebinding` |
+| 7799 | §17 Lint levels | "the style lints of [`karac fix`]" | the 7637-7643 rows |
+
+The scope is the sentences that name `karac fix` or a machine-applicable fix.
+Line 6488's "a fix" and the other places the page says a diagnostic "carries a
+fix" are outside it.
+
+## core-semantics.md
+
+| Line | Sentence (key words) | Cell or reason |
+|---|---|---|
+| 22 | "a read-only arm followed by a later use of the scrutinee becomes E0500, and `karac fix` adds `ref`" | `design/s07_match_arm_ref` |
+| 59 | "The pins keep the earlier spelling until the `karac fix` migration rewrites them" | general: a note on the corpus pins' migration; the rewrite is `redundant_ref_param`, `design/s07_redundant_ref_param` |
+| 186 | "`ref T` in a parameter is a redundant spelling of bare `T`; `karac fix` removes it" | `design/s07_redundant_ref_param` |
+| 328 | "Writing `*j` or `*c` there is an error ... and its machine-applicable fix removes the `*`" | `core/closure_param_deref` |
 
 ## Library pages
 
@@ -47,3 +92,10 @@ A non-cell is one of:
 | strings.md `slice` | `karac check` warns and `karac fix` rewrites `s.slice(a, b)` to `s[a..b]` | `library/str_slice` |
 | strings.md patterns | a `char` pattern is refused with its `Str` spelling | `library/str_char_pattern` |
 | collections.md `copy_from_slice` | refused, and `karac fix` writes the range assignment or `clone_from_slice` | `library/copy_from_slice` |
+| collections.md `concat` | "deprecated in 0.8.x (`karac fix` writes `join(\"\")`)" | `design/s09_concat_display_join`; B-2026-12-02-233 |
+| collections.md Map, Set | "a key that is a type parameter needs the bound ... `karac fix` adds the bound" | `library/map_key_bound` |
+| concurrency.md Atomics | "A trailing `MemoryOrdering` argument ... is a deprecated form ...; `karac fix` deletes it" | `library/atomic_ordering_arg` |
+| io.md `IoError` | "Rust's `e.kind() == io::ErrorKind::NotFound` is the same test ... `karac fix` drops the `.kind()`" | `library/ioerror_kind` |
+| io.md `Stdio` | "`karac fix` rewrites `Stdio.Inherit`, `Stdio.Null` and `Stdio.Piped` to the constructors" | `library/stdio_enum_variants` |
+| json.md | "A use without the import is a `karac check` error, and `karac fix` adds the import" | `library/json_import` |
+| regex.md | "A use without the import is a `karac check` error, and `karac fix` adds the import" | `library/regex_import` |

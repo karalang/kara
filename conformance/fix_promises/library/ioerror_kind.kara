@@ -1,0 +1,11 @@
+// promise: io.md IoError comparison: Rust's `e.kind() == io::ErrorKind::NotFound` is the same test, and `karac fix` drops the `.kind()`
+fn main() {
+    match fs.read_to_string("/nonexistent/kara-fix-promise") {
+        Ok(_) => println("found"),
+        Err(e) => {
+            if e.kind() == IoError.NotFound {
+                println("missing");
+            }
+        }
+    }
+}

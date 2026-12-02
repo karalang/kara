@@ -1,0 +1,14 @@
+// promise: design.md §7 Parameters: `ref T` is a redundant spelling; the `redundant_ref_param` style lint, once turned on, flags it and `karac fix` removes the `ref`
+// flags: -W redundant_ref_param
+struct P {
+    x: i64,
+}
+
+fn show(p: ref P) -> i64 {
+    p.x
+}
+
+fn main() {
+    let p = P { x: 3 };
+    println(f"{show(p)}");
+}

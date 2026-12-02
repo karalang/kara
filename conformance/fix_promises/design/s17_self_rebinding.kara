@@ -1,0 +1,6 @@
+// promise: design.md §17 Built-in lints: `self_rebinding` (warn by default) flags `let n = n;` where no binding of `n` is `mut`, with a fix that deletes it
+fn main() {
+    let n = 3;
+    let n = n;
+    println(f"{n}");
+}

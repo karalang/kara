@@ -1,0 +1,9 @@
+// promise: design.md §17 Built-in lints: `redundant_clone` (warn by default) flags `f(x.clone())` where `f`'s parameter only borrows, with a fix that deletes the `.clone()`
+fn size(v: Vec[i64]) -> i64 {
+    v.len()
+}
+
+fn main() {
+    let v = [1, 2];
+    println(f"{size(v.clone())}");
+}

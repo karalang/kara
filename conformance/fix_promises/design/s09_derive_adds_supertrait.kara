@@ -1,0 +1,16 @@
+// promise: design.md §9 Derive: a derive whose supertrait derive is missing (`Copy` without `Clone`, `Ord` without `PartialOrd`, `Eq` or `PartialEq`) has a machine-applicable fix that adds the derive
+#[derive(Copy)]
+struct P {
+    x: i64,
+}
+
+#[derive(Ord, Debug)]
+struct Q {
+    x: i64,
+}
+
+fn main() {
+    let p = P { x: 2 };
+    let r = p;
+    println(f"{p.x + r.x} {Q { x: 1 } < Q { x: 2 }}");
+}

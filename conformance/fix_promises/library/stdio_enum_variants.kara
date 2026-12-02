@@ -1,0 +1,5 @@
+// promise: io.md Processes: `Stdio` was an enum; `karac fix` rewrites `Stdio.Inherit`, `Stdio.Null` and `Stdio.Piped` to the constructors
+fn main() {
+    let out = Command.new("echo").arg("hi").stdin(Stdio.Null).stdout(Stdio.Piped).stderr(Stdio.Inherit).output().unwrap();
+    print(String.from_utf8(out.stdout).unwrap());
+}
