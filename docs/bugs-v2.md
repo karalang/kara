@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 835 |
+| diagnostics | 841 |
 | false-positive | 429 |
 | missing-feature | 287 |
 | perf | 211 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1030 |
+| typecheck | 1034 |
 | mir | 369 |
 | mir-llvm | 352 |
 | cli | 339 |
@@ -84,8 +84,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | ownership | 148 |
 | runtime | 125 |
 | interp | 124 |
-| effect | 77 |
-| resolver | 63 |
+| effect | 78 |
+| resolver | 64 |
 | other | 59 |
 | codegen | 22 |
 | autopar | 7 |
@@ -140,6 +140,11 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-237 | 2026-12-02 | typecheck | low | `items.last() == Some(None)` over a `Vec[Option[i32]]` is refused (E0208, cannot compare `Option[ref Option[i32]]` and `Option[Option[i32]]`), while `v.last() == Some(2)` over `Vec[i32]` checks; accepted before 5fdf9d7035 (B-2026-11-19-65) | — |
 | B-2026-12-02-239 | 2026-12-02 | interp+mir-llvm | medium | A `TlsStream.write` (and a `BufWriter` over a `TlsStream`) larger than the send buffer holds the worker after its first readiness: the readiness ask parks only until the socket is writable, then the write blocks for the rest | — |
 | B-2026-12-02-240 | 2026-12-02 | lexer | low | `E_INTERIOR_NUL_IN_C_STRING` is reported at the start of the `c"..."` literal, not at the escape as design.md § C-string literals says | — |
+| B-2026-12-02-256 | 2026-12-02 | typecheck | low | Twelve diagnostics the spec quotes word for word are worded differently by the compiler; either the quote or the message should change so they agree | — |
+| B-2026-12-02-258 | 2026-12-02 | typecheck | low | E0262 TypeAliasBoundNotSatisfied is reported at the alias use (`Counts[f64]`, column 19), not at the type argument the spec's example points at (`f64`, column 26) | — |
+| B-2026-12-02-259 | 2026-12-02 | typecheck | low | E_DEFAULT_VARIANT_HAS_PAYLOAD is reported at the `#[default]` mark, not at the type as design.md § Derive says for all three enum-derive diagnostics | — |
+| B-2026-12-02-260 | 2026-12-02 | typecheck | low | E_REF_TO_RAW_PTR_CAST_FORBIDDEN is reported at the start of the cast expression, not "at the `as` operator" as design.md § Raw pointers says | — |
+| B-2026-12-02-261 | 2026-12-02 | effect | low | E0418 for two `par` branches that send on one channel names an internal location (`sends(Channel @ l2)`), not the channel binding `tx` the spec's message shows | — |
 
 ### Relocated
 

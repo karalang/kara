@@ -1,0 +1,15 @@
+// promise: core-semantics.md §3.2: using a place that is moved, or maybe-moved, on any path reaching the use is error E0500; "using" means reading, borrowing, moving or calling a method on it
+fn take(s: own String) -> i64 {
+    s.len()
+}
+
+fn main() {
+    let s = "hi".to_string();
+    let t = "yo".to_string();
+    if s.len() > 1 {
+        take(t);
+    }
+    take(s);
+    println(s); //~ E0500
+    println(f"{t.len()}"); //~ E0500
+}

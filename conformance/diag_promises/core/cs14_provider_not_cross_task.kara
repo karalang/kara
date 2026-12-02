@@ -1,0 +1,28 @@
+// promise: core-semantics.md §14.9: several branches that only read `R` share a `ref P`, which requires `P` to be `CrossTask` (`E_NOT_CROSS_TASK` at the `with_provider`)
+trait DbProvider {
+    fn get(self, k: i64) -> i64;
+}
+
+effect resource Db: DbProvider;
+
+shared struct Cell {
+    mut v: i64,
+}
+
+struct FakeDb {
+    c: Cell,
+}
+
+impl DbProvider for FakeDb {
+    fn get(self, k: i64) -> i64 {
+        self.c.v + k
+    }
+}
+
+fn main() {
+    let n = with_provider[Db](FakeDb { c: Cell { v: 1 } }, || { //~ E_NOT_CROSS_TASK
+        let (a, b) = par { Db.get(1), Db.get(2) };
+        a + b
+    });
+    println(f"{n}");
+}

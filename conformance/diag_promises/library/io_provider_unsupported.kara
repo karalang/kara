@@ -1,0 +1,17 @@
+// promise: io.md Networking: UDP sockets, TLS, WebSocket and the HTTP servers are not served by a provider: under an override the check refuses them (`E_PROVIDER_UNSUPPORTED`), naming the call and `Network` (E0421)
+// field: E_PROVIDER_UNSUPPORTED parent_code E0421
+// message: Network
+import std.net.{UdpSocket};
+
+struct FakeNet {
+    n: i64,
+}
+
+impl NetworkProvider for FakeNet {
+}
+
+fn main() {
+    with_provider[Network](FakeNet { n: 0 }, || {
+        let s = UdpSocket.bind("127.0.0.1:0"); //~ E_PROVIDER_UNSUPPORTED
+    });
+}

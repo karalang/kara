@@ -1,0 +1,5 @@
+// promise: concurrency.md Atomics: the fence intrinsic the standard library uses is its own: a program that calls `fence` is refused, `E_INTRINSIC_STDLIB_ONLY`
+fn main() {
+    fence(); //~ E_INTRINSIC_STDLIB_ONLY
+    println("x");
+}

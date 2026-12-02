@@ -1,0 +1,13 @@
+// promise: core-semantics.md §6.3: shared handles never cross a task boundary (`E_NOT_CROSS_TASK`)
+shared struct Counter {
+    mut n: i64,
+}
+
+fn main() {
+    let c = Counter { n: 0 };
+    let (a, b) = par {
+        c.n, //~ E_NOT_CROSS_TASK
+        1,
+    };
+    println(f"{a} {b}");
+}

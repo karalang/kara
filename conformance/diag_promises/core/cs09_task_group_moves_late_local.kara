@@ -1,0 +1,10 @@
+// promise: core-semantics.md §9.5: a captured place that drops before the group, such as a place declared after the group in the same scope, is moved into the task; using it afterwards is E0500
+import std.sync.{TaskGroup};
+
+fn main() {
+    let g = TaskGroup.new();
+    let s = "hi".to_string();
+    let h = g.spawn(|| s.len());
+    println(s); //~ E0500
+    println(f"{h.join()}");
+}

@@ -1,0 +1,19 @@
+// promise: core-semantics.md §14.4: the compiler accepts 16 provider bindings nested, each bound where the one before it is in scope and used by its methods, and refuses the 17th with `E_PROVIDER_NEST` (`E0425`) at its `with_provider`
+// field: E_PROVIDER_NEST parent_code E0425
+import std.io.{StdoutProvider};
+
+struct Tee {
+    n: i64,
+}
+
+impl StdoutProvider for Tee {
+    fn write(mut ref self, s: Str) {
+        print(f"[{s}]");
+    }
+    fn flush(mut ref self) {}
+}
+
+fn main() {
+    with_provider[Stdout](Tee { n: 16 }, || with_provider[Stdout](Tee { n: 15 }, || with_provider[Stdout](Tee { n: 14 }, || with_provider[Stdout](Tee { n: 13 }, || with_provider[Stdout](Tee { n: 12 }, || with_provider[Stdout](Tee { n: 11 }, || with_provider[Stdout](Tee { n: 10 }, || with_provider[Stdout](Tee { n: 9 }, || with_provider[Stdout](Tee { n: 8 }, || with_provider[Stdout](Tee { n: 7 }, || with_provider[Stdout](Tee { n: 6 }, || with_provider[Stdout](Tee { n: 5 }, || with_provider[Stdout](Tee { n: 4 }, || with_provider[Stdout](Tee { n: 3 }, || with_provider[Stdout](Tee { n: 2 }, || with_provider[Stdout](Tee { n: 1 }, || with_provider[Stdout](Tee { n: 0 }, || print("x")))))))))))))))))); //~ E_PROVIDER_NEST
+    println("");
+}

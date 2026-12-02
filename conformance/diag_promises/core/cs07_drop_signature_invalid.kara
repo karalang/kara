@@ -1,0 +1,25 @@
+// promise: core-semantics.md §7: the form is `fn drop(mut ref self)`; any other receiver (`self`, `ref self`, `own self`) is refused with E_DROP_SIGNATURE_INVALID
+struct A {
+    n: i64,
+}
+
+impl Drop for A {
+    fn drop(self) { //~ E_DROP_SIGNATURE_INVALID
+        println("a");
+    }
+}
+
+struct B {
+    n: i64,
+}
+
+impl Drop for B {
+    fn drop(own self) { //~ E_DROP_SIGNATURE_INVALID
+        println("b");
+    }
+}
+
+fn main() {
+    let a = A { n: 1 };
+    let b = B { n: 2 };
+}

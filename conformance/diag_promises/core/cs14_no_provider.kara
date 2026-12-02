@@ -1,0 +1,16 @@
+// promise: core-semantics.md §14.6: a call that needs a provider-rooted `R` where nothing supplies it is an error at that call (`E_NO_PROVIDER`), naming `R` and suggesting `with_provider[R]` or declaring the effect
+// message: Db
+// message: with_provider[Db]
+trait DbProvider {
+    fn get(self, k: i64) -> i64;
+}
+
+effect resource Db: DbProvider;
+
+fn lookup(k: i64) -> i64 {
+    Db.get(k)
+}
+
+fn main() {
+    println(f"{lookup(1)}"); //~ E_NO_PROVIDER
+}

@@ -1,0 +1,16 @@
+// promise: io.md Buffered I/O: `BufReader[R]` and `BufWriter[W]` wrap a `File`, a child's pipe, or a connected `TcpStream` or `TlsStream`; any other `R` or `W` is refused at check, E0297, and a generic function that buffers its type parameter is refused at the call that makes it buffer anything else, naming the parameter
+import std.io.{BufReader, BufWriter};
+
+struct Zeros {
+    n: i64,
+}
+
+fn wrap[R](r: own R) -> BufReader[R] {
+    BufReader.new(r)
+}
+
+fn main() {
+    let r = BufReader.new(Zeros { n: 0 }); //~ E0297
+    let w = BufWriter.new("text".to_string()); //~ E0297
+    let g = wrap(Zeros { n: 1 }); //~ E0297
+}

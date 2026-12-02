@@ -465,6 +465,14 @@ jobs:
       - name: Hold the spec's karac fix promises
         run: KARAC=target/debug/karac python3 conformance/fix_promises.py --lanes interp
 
+      # Every diagnostic code the spec names fires on its documented
+      # trigger, where the spec places it, with any text it quotes
+      # (conformance/diag_promises/SENTENCE_MAP.md). A cell whose promise
+      # does not hold yet names its row and does not fail the job until
+      # the fix makes it hold.
+      - name: Hold the spec's diagnostic codes
+        run: KARAC=target/debug/karac python3 conformance/diag_promises.py
+
   # The `--features llvm` clippy surface — the ENTIRE codegen backend
   # (`src/codegen.rs` + every `src/codegen/*.rs`, the largest and most
   # actively-developed part of the compiler) is gated behind

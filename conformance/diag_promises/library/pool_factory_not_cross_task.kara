@@ -1,0 +1,12 @@
+// promise: pool.md: `Pool.new` or `with_health_check` refuses a closure that captures a `shared` value with `E_NOT_CROSS_TASK`, even when the pool never meets a task
+import std.pool.{Pool};
+
+shared struct Config {
+    mut port: i64,
+}
+
+fn main() {
+    let cfg = Config { port: 1 };
+    let pool: Pool[i64, String] = Pool.new(|| Ok(cfg.port), 2, 2); //~ E_NOT_CROSS_TASK
+    println("x");
+}

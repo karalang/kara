@@ -1,0 +1,10 @@
+// promise: core-semantics.md §11: Pin `err_par_conflict` (already an error today, E0418)
+fn bump(n: mut ref i64) {
+    n += 1;
+}
+
+fn main() {
+    let mut n = 0;
+    par { bump(mut n), bump(mut n) }; //~ E0418
+    println(f"{n}");
+}

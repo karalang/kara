@@ -50,7 +50,7 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 1484 | §5 Slices | `E0516` | "The same literal bound by a `let` is refused, because the view would outlive the temporary (`E0516`)" | `design/s05_slice_literal_bound_by_let` |
 | 1550 | §5 Type aliases | `E0262` | "When a use site does not satisfy an alias's bound, the error is `E0262 TypeAliasBoundNotSatisfied`" (and the example at 1553) | `design/s05_type_alias_bound`; broken: reported at the alias, not the argument, B-2026-12-02-258 |
 | 1755 | §5 Range patterns | `E0263` | "A path that does not resolve to such a constant is E0263 RangePatternBoundNotConst" | `design/s05_range_pattern_bound_not_const` |
-| 1759 | §5 Constant patterns | `E0263` | "A Const-class path that does not resolve to such a constant is refused with E0263's diagnostic" | `design/s05_constant_pattern_not_const`; broken: E0127, B-2026-12-02-257 |
+| 1759 | §5 Constant patterns | `E0263` | "A Const-class path that does not resolve to such a constant is refused with E0263's diagnostic" | `design/s05_constant_pattern_not_const` |
 | 3221 | §9 Declarations and impls | `E_TRAIT_METHOD_ANONYMOUS_PARAM` | "`fn visit(self, i32);` is error `E_TRAIT_METHOD_ANONYMOUS_PARAM`" | `design/s09_trait_method_anonymous_param` |
 | 3225 | §9 Declarations and impls | `E0005` | "`impl From[A] for B with writes(Log) {` is error `E0005`" | `design/s09_impl_effect_clause` |
 | 3390 | §9 Method resolution | `E_RAW_POINTER_UNRESOLVED_POINTEE` | "`error[E_RAW_POINTER_UNRESOLVED_POINTEE]: method 'read' on raw pointer requires a known pointee type`" | `design/s09_raw_pointer_unresolved_pointee`; broken: message, B-2026-12-02-256 |
@@ -130,3 +130,42 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 7842 | §17 Attributes | `E_ARCHIVED` | "`#[gpu]` ... its dispatch is `E_ARCHIVED`" | `design/s17_gpu_dispatch_archived` |
 | 7844 | §17 Attributes | `E_UNKNOWN_ATTRIBUTE` | "on a `fn` or any other item it is `E_UNKNOWN_ATTRIBUTE`" | `design/s13_par_order_free_on_fn` |
 | 7846 | §17 Attributes | `E_ATTRIBUTE_DEFERRED` | "An attribute that deferred.md specifies and 0.8 does not have is `error[E_ATTRIBUTE_DEFERRED]`, naming its section" | `design/s17_attribute_deferred` |
+
+## core-semantics.md
+
+| Line | Section | Code | Sentence (key words) | Cell or reason |
+|---|---|---|---|---|
+| 22 | Choices beyond the proposal | `E0500` | "a read-only arm followed by a later use of the scrutinee becomes E0500" | mentioned: specified at §3.2; `karac fix` side in `conformance/fix_promises/design/s07_match_arm_ref` |
+| 54 | Amendments | `E_NOT_CROSS_TASK` | "One error code, `E_NOT_CROSS_TASK`, covers any value that may not enter a task" | mentioned: §6.3 |
+| 148 | §3.2 | `E0500` | "Using a place that is moved, or maybe-moved, on any path reaching the use is error **E0500**" | `core/cs03_use_after_move` (moved and maybe-moved) |
+| 154 | §3.3 | `E0500` | "Moving, inside a loop body, a place declared outside the loop is E0500 unless every path back to the loop head initializes the place again" | `core/cs03_moved_in_loop` |
+| 159 | §3.4 | `E0500` | "Using it there is E0500 (§3.2)" | mentioned: §3.2 |
+| 172 | §3.7 | `E_INDEX_MOVE_NON_COPY` | "an index projection `v[i]` (already `E_INDEX_MOVE_NON_COPY`)" | mentioned: `design/s09_index_move_non_copy` |
+| 352 | §6.3 | `E_NOT_CROSS_TASK` | "Shared handles never cross a task boundary (`E_NOT_CROSS_TASK`)" | `core/cs06_shared_not_cross_task` |
+| 367 | §6 | `E0500` | "the program has an E0500 (§3.2) or an escaping capture (§9.3)" | mentioned: §3.2 |
+| 383 | §7 | `E0500` | "a drop of a maybe-moved place is never E0500" | mentioned: a non-diagnostic, pinned by `corpus/core/` drop programs |
+| 467 | §7 Drop | `E_DROP_SIGNATURE_INVALID` | "Any other receiver (`self`, `ref self`, `own self`) is refused with E_DROP_SIGNATURE_INVALID" | `core/cs07_drop_signature_invalid` |
+| 515 | §9.1 | `E0500` | "A non-`Copy` place is moved (§3), so a later use of it is E0500" | `core/cs09_closure_moves_capture` |
+| 531 | §9.3 | `E0500` | "An escaping closure captures every place by move ... using it afterwards is E0500" | `core/cs09_closure_moves_capture` |
+| 552 | §9.5 | `E0500` | "a place declared after the group in the same scope ... is moved into the task. Using it afterwards is E0500" | `core/cs09_task_group_moves_late_local` |
+| 562 | §9.6 | `E0500` | "`OnceFn(A) -> R` may be called once ... a second call is E0500" | `core/cs09_closure_moves_capture` |
+| 626 | §11 | `E0418` | "Pin: `err_par_conflict` (already an error today, E0418)" | `core/cs11_par_conflict` |
+| 683 | §11 | `E_RAII_ACROSS_YIELD` | "deferred.md's `CancelSafe` marker and `E_RAII_ACROSS_YIELD` are withdrawn" | retired |
+| 758 | §14.4 | `E_PROVIDER_NEST`, `E0425` | "the compiler accepts 16 bindings nested this way ... and refuses the 17th with `E_PROVIDER_NEST` (`E0425`)" | `core/cs14_provider_nest` (the 16-deep run: `tests/mir_provider_binding_site.rs`) |
+| 760 | §14.5 | `E_DYN_PROVIDER` | "coercing a type whose methods reach a provider-rooted resource, or a resource overridden at the coercion, is refused with `E_DYN_PROVIDER` at the coercion" | `design/s09_dyn_provider` |
+| 762 | §14.6 | `E_NO_PROVIDER` | "A call that needs `R` where nothing supplies it is an error at that call (`E_NO_PROVIDER`), naming `R` and suggesting `with_provider[R]`" | `core/cs14_no_provider` |
+| 768 | §14.9 | `E_NOT_CROSS_TASK` | "Several that only read `R` share a `ref P`, which requires `P` to be `CrossTask` (`E_NOT_CROSS_TASK` at the `with_provider`)" | `core/cs14_provider_not_cross_task` |
+| 774 | §14.12 | `E_PROVIDER_UNSUPPORTED` | "TLS, WebSocket, `UdpSocket` and the `Server.serve` family are refused by the check (`E_PROVIDER_UNSUPPORTED`, naming the call and `Network`)" | `core/cs14_provider_unsupported` |
+| 778 | §14.14 | `E_STATEFUL_DEFAULT` | "calls on `R` outside an override may use only `self` methods ... (`E_STATEFUL_DEFAULT`, naming the method)" | `core/cs14_stateful_default` |
+| 804-814 | Appendix A | `E0500`, `E0509`, `E0200`, `E0418` | the table of where the legacy compiler differed | mentioned: history; the current answers are the `corpus/core/` pins it names |
+
+## Library pages
+
+| Page | Code | Sentence (key words) | Cell or reason |
+|---|---|---|---|
+| concurrency.md § `TaskGroup` (161) | `E0426` | "Handing such a function to a library method that calls it synchronously is refused by `karac check` (E0426), at the call" | `library/concurrency_suspending_fn_to_sync_method` |
+| concurrency.md § Atomics (352) | `E_INTRINSIC_STDLIB_ONLY` | "a program that calls `fence` is refused, `E_INTRINSIC_STDLIB_ONLY`" | `library/concurrency_fence_refused` |
+| io.md § Buffered I/O (186) | `E0297` | "Any other `R` or `W` is refused at check, E0297 ... the call that makes it buffer anything else is refused there" | `library/io_bufreader_other_source` |
+| io.md § Networking (373) | `E_PROVIDER_UNSUPPORTED`, `E0421` | "under an override the check refuses them (`E_PROVIDER_UNSUPPORTED`) ... The check names the call and `Network` (E0421)" | `library/io_provider_unsupported` |
+| io.md § Networking (373) | `E0422` | "a handle method that uses a resource overridden where its provider is bound (E0422, as for files)" | `library/io_handle_method_uses_override` |
+| pool.md (48) | `E_NOT_CROSS_TASK` | "`Pool.new` or `with_health_check` refuses one that captures a `shared` value with `E_NOT_CROSS_TASK`" | `library/pool_factory_not_cross_task` |

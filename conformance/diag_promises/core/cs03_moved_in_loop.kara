@@ -1,0 +1,11 @@
+// promise: core-semantics.md §3.3: moving, inside a loop body, a place declared outside the loop is E0500 unless every path back to the loop head initializes the place again
+fn take(s: own String) -> i64 {
+    s.len()
+}
+
+fn main() {
+    let s = "hi".to_string();
+    for _ in 0..2 {
+        take(s); //~ E0500
+    }
+}

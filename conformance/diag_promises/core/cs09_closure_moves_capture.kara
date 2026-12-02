@@ -1,0 +1,19 @@
+// promise: core-semantics.md §9: an escaping closure captures every place by move, and using it afterwards is E0500; a `OnceFn` call moves the value, so a second call is E0500
+fn keep(f: escaping Fn() -> i64) -> Fn() -> i64 {
+    f
+}
+
+fn run_once(f: OnceFn() -> String) -> String {
+    let a = f();
+    let b = f(); //~ E0500
+    a + b
+}
+
+fn main() {
+    let s = "abc".to_string();
+    let g = keep(|| s.len());
+    println(s); //~ E0500
+    println(f"{g()}");
+    let t = "x".to_string();
+    println(run_once(|| t));
+}

@@ -15,7 +15,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KARAC = os.environ.get("KARAC", str(ROOT / "target/release/karac"))
+# A relative KARAC is the caller's: each run changes directory, so resolve it now.
+KARAC = os.path.abspath(os.environ.get("KARAC", str(ROOT / "target/release/karac")))
 
 
 def kara_str(s: str) -> str:

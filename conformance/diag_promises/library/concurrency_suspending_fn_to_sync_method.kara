@@ -1,0 +1,13 @@
+// promise: concurrency.md TaskGroup: handing a function that suspends to a library method that calls it synchronously (`Vec`'s `sort_by`, `retain`, ...) is refused by `karac check` (E0426), at the call
+import std.time.{Duration, sleep};
+
+fn slow_cmp(a: i64, b: i64) -> Ordering {
+    sleep(Duration.ms(1));
+    a.cmp(b)
+}
+
+fn main() {
+    let mut v = [3, 1, 2];
+    v.sort_by(slow_cmp); //~ E0426
+    println(f"{v}");
+}

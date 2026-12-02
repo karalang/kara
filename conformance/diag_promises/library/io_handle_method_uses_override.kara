@@ -1,0 +1,30 @@
+// promise: io.md Networking and core-semantics §14.11: the check names a provider's handle method that uses a resource overridden where its provider is bound (E0422, as for files)
+// message: `MemFs.close` uses `Stdout`, which is overridden where the `with_provider[FileSystem]` call is
+import std.io.{File, FileSystemProvider, OpenOptions, StdoutProvider};
+
+struct MemFs {
+    n: i64,
+}
+
+impl FileSystemProvider for MemFs {
+    fn open(mut ref self, path: Str, opts: ref OpenOptions) -> Result[i64, IoError] {
+        Ok(1)
+    }
+    fn close(mut ref self, h: i64) {
+        println(f"close {h}");
+    }
+}
+
+struct Cap {}
+
+impl StdoutProvider for Cap {
+    fn write(mut ref self, s: Str) {}
+}
+
+fn main() {
+    with_provider[Stdout](Cap {}, || {
+        with_provider[FileSystem](MemFs { n: 0 }, || { //~ E0422
+            let _ = File.open("a");
+        });
+    });
+}

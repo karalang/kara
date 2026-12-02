@@ -1,0 +1,26 @@
+// promise: core-semantics.md §14.14: if a declared default's type has fields, calls on `R` outside an override may use only `self` methods (`E_STATEFUL_DEFAULT`, naming the method)
+// message: bump
+trait CounterProvider {
+    fn get(self) -> i64;
+    fn bump(mut ref self);
+}
+
+struct Count {
+    n: i64,
+}
+
+impl CounterProvider for Count {
+    fn get(self) -> i64 {
+        self.n
+    }
+    fn bump(mut ref self) {
+        self.n += 1;
+    }
+}
+
+effect resource Hits: CounterProvider = Count { n: 0 };
+
+fn main() {
+    Hits.bump(); //~ E_STATEFUL_DEFAULT
+    println(f"{Hits.get()}");
+}
