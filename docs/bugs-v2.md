@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 809 |
 | false-positive | 412 |
-| missing-feature | 271 |
+| missing-feature | 272 |
 | perf | 207 |
 | other | 166 |
 | soundness | 145 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 988 |
+| typecheck | 989 |
 | mir | 359 |
 | mir-llvm | 342 |
 | cli | 328 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 2 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-11-27). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-02). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -124,6 +124,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-68 | 2026-11-27 | typecheck | medium | A closure handed to a generic parameter that its callee stores into the call's own result (`fn hold[F](f: own F) -> Hold[F] { Hold { f: f } }`) is treated as escaping, so its captures move: `let h = hold(|| s.len() + t); println((h.f)()); println(s);` is refused E0500, where the cs.670 ruling makes `h` borrow `s` | — |
 | B-2026-11-27-69 | 2026-11-27 | typecheck | low | Passing an `OnceFn` closure to an `own MutFn()` slot is refused with "cannot pass once-callable closure where 'Fn()' is expected": the message names the slot `Fn()` because the resolved function type carries no `MutFn` kind | — |
 | B-2026-11-27-71 | 2026-11-27 | mir | medium | `karac check` time grows as the cube of the number of borrowing loops in one function: 200 blocks of `for (i, m) in s.match_indices(",") { out.push_str(m); }` check in 0.9 s, 400 in 5.4 s, 800 in 43 s, all in borrowck's origins_dataflow / LoanSet.union | — |
+| B-2026-12-02-1 | 2026-12-02 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` is refused E0236 "no method 'floor' on type 'SortedSet'" with no hint toward `range(a, b + 1).rev().next()` | — |
 
 ### Relocated
 
