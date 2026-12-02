@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 827 |
-| false-positive | 422 |
+| false-positive | 423 |
 | missing-feature | 280 |
 | perf | 211 |
 | other | 168 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1017 |
+| typecheck | 1018 |
 | mir | 364 |
 | mir-llvm | 346 |
 | cli | 335 |
@@ -139,6 +139,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
 | B-2026-12-02-222 | 2026-12-02 | typecheck+cli | high | `karac check` never returns on `for t in v.iter().flatten() { let x = t; }` when `flatten` is refused (items that are collections or options, not iterators): the item is left typed `ref Vec[i64].Item`, and opening the `let`'s unsolved parameters renamed that projection's receiver to a fresh variable each round, forever | — |
 | B-2026-12-02-223 | 2026-12-02 | mir | medium | `windows(n)` over a slice of non-Copy elements (`Vec[Vec[i64]]`) checks clean, then both backends refuse it: borrow check of the internal `SliceRuns[T].next` says the result borrows the receiver (E0509); a regression from d16985f7f9 (B-2026-11-20-109) | — |
+| B-2026-12-02-224 | 2026-12-02 | typecheck | medium | A block-bodied `fold` closure hands its `ref i64` item to an accumulator slot an earlier `let` fixed as `i64`, and is refused ("expected 'i64', found 'ref i64'") though the one-expression closure is accepted | — |
 
 ### Relocated
 
