@@ -1,6 +1,8 @@
 # collections.md sentence-to-cell map
 
 One row per normative unit of docs/library/collections.md (each prose sentence, each table row, each code block), as of 2026-11-25, naming the cell in this directory (or the test elsewhere) that covers it. Run with `python3 conformance/cases.py conformance/library/collections`; every cell passes on the interpreter and the compiled build. `col1` to `col4` and `arr_*` are the 2026-11-20 cells moved here (`col1` checked against a Python mirror of the slice methods, `col4` against a reference SipHash-1-3 and SipHash-2-4); every other cell is new in this audit. Each expectation was checked live: with every `.out`, `.err`, `.refused`, `.exit` and `.effects` perturbed, each of the 162 cells fails. FIXED marks a sentence the compiler broke until this audit (B-2026-11-25-28, B-2026-11-25-29); nothing here FAILS.
+2026-12-02: `conformance/collections_model.py` runs random operation sequences on `SortedMap`, `SortedSet` (including `range_from`, B-2026-11-27-95), `VecDeque` and `PriorityQueue` against Python models of the tables, and checks drop order with a `Drop` element: sorted key order with each key before its value (core-semantics cs.599), a deque front to back after its ring wraps (seeds 1-4, about 7,500 checks each, interp, build and ASan).
+
 
 | # | Section | Sentence | Cell(s) |
 |---|---|---|---|

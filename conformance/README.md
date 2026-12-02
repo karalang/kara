@@ -24,6 +24,8 @@ compiled. Both must give the expected output.
 | `secret_model.py` | secret.md access | Python's `==`: random `Secret[String]` and `Secret[Vec[u8]]` pairs (equal, one byte off at the start, middle or end, a prefix, empty, multibyte) through `ct_eq` both ways and against itself, then after an `expose_mut` push and a clear |
 | `duration_model.py` | time-random-env.md `Duration` | Go's `time.Duration` (`go run`): random spans from every constructor, to the i64 edges, through `+`, `-`, `* k`, `/ k`, the four `as_` readers and the comparisons, each printed with `Display` against Go's `String()` |
 | `time_env_model.py` | time-random-env.md clock, random, env and fakes | Python: `Instant` subtraction, `+ Duration`, comparisons and `elapsed` under fake `ClockProvider`s at random monotonic nanoseconds, `SystemTime` and `Clock.now` from the method the page names; `random.next_u64` under a fake LCG provider, `uuid.v4`'s form from whatever bits it hands back; `env.set`/`env.var` round trips of non-ASCII values and `VarError.NotPresent` |
+| `collections_model.py` | collections.md sorted maps and sets, VecDeque, PriorityQueue, drop order | Python models of each table: random operation sequences through every method that cannot panic (ranges, floor/ceiling/lower/higher, pops, retain, entry, set algebra, deque inserts/removes/truncate, both queue directions), and a `Drop` element's order (sorted key order, key before value; deque front to back after wrapping) |
+| `as_nobody.py` | rules only a non-root user sees | Runs each cell in `as_nobody/` as uid 65534 through `setpriv`, interpreted and compiled: `set_modified` on an unreadable file or unlistable directory |
 | `strings_model.py` | strings.md | Rust's `str` and `String` (`rustc`), which the page names: random texts with multibyte letters, the page's Unicode whitespace, a lone `\r`, length-changing case pairs and an emoji, patterns from the text, the alphabet and empty, through every reading method and `push`, `push_str`, `pop`, `truncate`, `retain`, `extend` and `+`, results as hex bytes |
 | `int_methods_model.py` | core-types.md numbers | Rust's integer methods (`rustc`) on `i8`..`u64` at the edges and at random: the four overflow families, the `abs` families, bit counts, byte orders, `div_euclid`/`rem_euclid`/`div_ceil`, `isqrt`, `ilog*`, and `parse` of each value's text |
 | `numtext_model.py` | core-types.md parsing and printing | Python: `f64` and `f32` `Display` (random bit patterns, subnormals, ties, the exponent-form edges) against `repr`'s rule and the shortest single-precision digits; `f64.parse` of random texts against `float()` bit for bit; integer `parse` on every type against the page's whitespace, sign and error-kind rules |
@@ -72,6 +74,8 @@ python3 conformance/pool_model.py --seed 1
 python3 conformance/secret_model.py --seed 1
 python3 conformance/duration_model.py --seed 1      # needs go
 python3 conformance/time_env_model.py --seed 1
+python3 conformance/collections_model.py --seed 1
+python3 conformance/as_nobody.py                  # needs root and setpriv
 python3 conformance/strings_model.py --seed 1       # needs rustc
 python3 conformance/int_methods_model.py --seed 1   # needs rustc
 python3 conformance/numtext_model.py --seed 1

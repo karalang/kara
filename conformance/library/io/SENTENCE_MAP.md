@@ -78,7 +78,7 @@ One row per normative unit of docs/library/io.md (each prose sentence, each tabl
 | io.62 | Files | On Windows only the owner-write bit (`0o200`) is used: without it the file becomes read-only. | Windows only, no cell (this suite runs on Linux) |
 | io.63 | Files | **`set_modified(path, ms)`** sets the modification time and leaves the access time unchanged. | files_permissions_and_modified (set_modified sets the time, before the epoch too); the access time and following a link: gap |
 | io.64 | Files | Both follow symbolic links. | files_permissions_and_modified (set_modified sets the time, before the epoch too); the access time and following a link: gap |
-| io.65 | Files | `set_modified` opens the file to change it, so on Unix the file must be readable (a directory, listable). | gap: no cell (an unreadable file cannot be made as root) |
+| io.65 | Files | `set_modified` opens the file to change it, so on Unix the file must be readable (a directory, listable). | conformance/as_nobody/set_modified_needs_a_readable_path, run as uid 65534 by conformance/as_nobody.py (an unreadable file and an unlistable directory are PermissionDenied; as root both succeed) |
 | io.66 | Files | A tool that restores an archive therefore sets the time before it removes read permission. | advice, no cell |
 | io.67 | Files | **`read_dir`** returns the names of the entries (not paths), without `.` and `..`, **sorted byte-wise on their UTF-8 names**, so a program l | files_read_dir_sorted_bytewise; io_fs1 (B.txt, a.txt, b.txt, e, é.txt) |
 | io.68 | Files | A name that is not valid UTF-8 makes the call fail with `InvalidUtf8`. | io_fs2 (read_dir non-utf8) |

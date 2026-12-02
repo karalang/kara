@@ -1,0 +1,24 @@
+// io.md § Files: `set_modified` opens the path to change it, so on Unix a
+// file must be readable and a directory listable. Root reads anything, so
+// conformance/as_nobody.py runs this as uid 65534.
+fn show(what: Str, r: Result[(), IoError]) {
+    match r {
+        Ok(()) => println(f"{what} ok"),
+        Err(e) => println(f"{what} {e}"),
+    }
+}
+
+fn main() {
+    let f = "w.txt";
+    fs.write(f, "x").unwrap();
+    fs.set_permissions(f, 0o222).unwrap();
+    show("unreadable file", fs.set_modified(f, 1_000_000_000_000));
+    fs.set_permissions(f, 0o644).unwrap();
+    show("readable file", fs.set_modified(f, 1_000_000_000_000));
+    println(fs.metadata(f).unwrap().modified_ms);
+    fs.create_dir("d").unwrap();
+    fs.set_permissions("d", 0o333).unwrap();
+    show("unlistable dir", fs.set_modified("d", 1_000_000_000_000));
+    fs.set_permissions("d", 0o755).unwrap();
+    show("listable dir", fs.set_modified("d", 1_000_000_000_000));
+}
