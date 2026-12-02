@@ -1,17 +1,18 @@
 source = "kara-katas/leetcode/401-500/431-encode-n-ary-tree-to-binary-tree/bench/encode.kara"
 dedup_of = []
-expect = "panic:-11"
-exit = -11
+expect = "stdout"
+exit = 0
 tags = ["shared", "bench"]
 class = "e"
-expected_from = "legacy-run"
+expected_from = "mirror"
 legacy_backend = "legacy-build"
-legacy_exit = -11
+legacy_exit = 0
 rules = []
 backends = []
 env = {}
-bucket = "e-differs:stdout"
-classified_with = "9913c6855"
+note = "mirror: the Python bench program prints this line (kara-katas bench/, checked 2026-12-02); karac 097fbffdf prints it on mir-interp and mir-llvm. Was expect = panic:-11 from legacy-run: the legacy compiler segfaulted on this workload. e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "097fbffdf"
 extracted_src = "3a1e0c96"
 model_rev = "3acf4472"
 model_src = "3a1e0c96"

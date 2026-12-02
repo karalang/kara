@@ -6,8 +6,8 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 
 - **Gate (the M1 slice): 11806 / 11921 = 99.0%** passing (a, b, c, auto-resolved e-spec); bar 95%.
 - Slice without `lib:`/`io:` programs: 9343 / 9425 = 99.1%.
-- Every classified non-deferred program (context): 18679 / 19720 = 94.7%.
-- Bench variants (outside the gate): 456 / 1211 = 37.7%; timeouts 732.
+- Every classified non-deferred program (context): 18695 / 19720 = 94.8%.
+- Bench variants (outside the gate): 460 / 1211 = 38.0%; timeouts 732.
 - Legacy test programs (`src:legacy-tests`, M3 item 9, outside the gate): 5394 / 5411 = 99.7%; failing mir-gap 16, a:refused 1.
 - Deferred (class d): 740; outside the slice (`post-m1:*`): 1177.
 - mir-llvm (`karac __mir-llvm-run`), measured at d42264fd85: 9036 / 9218 = 98.0% of the slice; 8995 pass on both backends. Every executed program: 10168 / 10808.
@@ -62,7 +62,7 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 | post-m1:url | 4 |
 | post-m1:dyn | 2 |
 
-## Auto-resolved e-spec (6253): MIR matches the spec's model or pin, legacy does not
+## Auto-resolved e-spec (6257): MIR matches the spec's model or pin, legacy does not
 
 - `apps/cli/archive`
 - `apps/cli/btree_kv`
@@ -4226,13 +4226,16 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 - `katas/401-500/428-serialize-and-deserialize-n-ary-tree/codec_levels`
 - `katas/401-500/428-serialize-and-deserialize-n-ary-tree/codec_markers`
 - `katas/401-500/428-serialize-and-deserialize-n-ary-tree/differential`
+- `katas/401-500/429-n-ary-tree-level-order-traversal/bench/level_order`
 - `katas/401-500/429-n-ary-tree-level-order-traversal/differential`
 - `katas/401-500/429-n-ary-tree-level-order-traversal/level_order`
+- `katas/401-500/430-flatten-a-multilevel-doubly-linked-list/bench/flatten`
 - `katas/401-500/430-flatten-a-multilevel-doubly-linked-list/differential`
 - `katas/401-500/430-flatten-a-multilevel-doubly-linked-list/flatten`
 - `katas/401-500/430-flatten-a-multilevel-doubly-linked-list/flatten_collect`
 - `katas/401-500/430-flatten-a-multilevel-doubly-linked-list/flatten_splice`
 - `katas/401-500/430-flatten-a-multilevel-doubly-linked-list/flatten_stack`
+- `katas/401-500/431-encode-n-ary-tree-to-binary-tree/bench/encode`
 - `katas/401-500/431-encode-n-ary-tree-to-binary-tree/differential`
 - `katas/401-500/431-encode-n-ary-tree-to-binary-tree/encode_iter`
 - `katas/401-500/432-all-oone-data-structure/all_one`
@@ -4618,6 +4621,7 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 - `katas/501-600/542-01-matrix/update_matrix_dp`
 - `katas/501-600/542-01-matrix/update_matrix_layers`
 - `katas/501-600/542-01-matrix/update_matrix_sweeps`
+- `katas/501-600/543-diameter-of-binary-tree/bench/diameter_of_binary_tree`
 - `katas/501-600/543-diameter-of-binary-tree/diameter_of_binary_tree`
 - `katas/501-600/543-diameter-of-binary-tree/diameter_of_binary_tree_bfs`
 - `katas/501-600/543-diameter-of-binary-tree/diameter_of_binary_tree_pair`

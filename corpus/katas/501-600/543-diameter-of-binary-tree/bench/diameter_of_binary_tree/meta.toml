@@ -1,17 +1,18 @@
 source = "kara-katas/leetcode/501-600/543-diameter-of-binary-tree/bench/diameter_of_binary_tree.kara"
 dedup_of = []
-expect = "panic:-6"
-exit = -6
+expect = "stdout"
+exit = 0
 tags = ["shared", "bench"]
 class = "e"
-expected_from = "legacy-run"
+expected_from = "mirror"
 legacy_backend = "legacy-build"
 legacy_exit = -6
 rules = []
 backends = []
 env = {}
-bucket = "e-differs:stdout"
-classified_with = "9913c6855"
+note = "mirror: the Python bench program prints this line (kara-katas bench/, checked 2026-12-02); karac 097fbffdf prints it on mir-interp and mir-llvm. Was expect = panic:-6 from legacy-run: the legacy compiler aborted on this workload. e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "097fbffdf"
 extracted_src = "370e9f62"
 model_rev = "3acf4472"
 model_src = "370e9f62"
