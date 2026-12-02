@@ -1287,6 +1287,13 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 - `skip(n)` with a negative `n` drops nothing all the way through, as
   iterators.md says: its `len` counted `-n` extra items, and `nth` or
   `step_by` through it came out `-n` items early (B-2026-12-02-7).
+- A closure assigned to an existing function-typed local
+  (`f = || s.len()`) borrows the places declared before `f`, so using `s`
+  afterwards runs; it took every capture by move and the program stopped
+  in the MIR move check after `karac check` passed. Places declared after
+  `f` die first and are still taken by value, and a local that is then
+  returned or stored still moves its captures (core-semantics §9.1, §9.3;
+  B-2026-11-27-67).
 - A reference local may be reassigned while a borrow through it
   (`let x = ref r.f`, `mut ref r.f`) is live, as core-semantics §5.3 says;
   it was refused E0516. The earlier referent stays borrowed until the

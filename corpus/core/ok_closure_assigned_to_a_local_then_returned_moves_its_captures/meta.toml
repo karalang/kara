@@ -1,0 +1,10 @@
+source = "B-2026-11-27-67"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["closures", "captures", "escapes"]
+expected_from = "spec"
+rules = ["9.3"]
+backends = []
+env = {}
+note = "core-semantics §9.3: `f = || s.len()` assigns to a local that the body then returns, so the closure escapes and moves `s` in; `g()` reads it after `mk` has returned. Prints 5."

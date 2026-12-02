@@ -1,0 +1,20 @@
+// core-semantics §9.1: a place that dies before the binding a closure is
+// assigned to is taken by value (a `Copy` one copied, any other moved), so
+// the closure still works once the block that declared them has ended; a
+// place that outlives the binding is borrowed and stays usable.
+struct D { n: i64 }
+impl Drop for D { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+fn main() {
+    let a = D { n: 1 };
+    let s = "ab".to_string();
+    let mut f: Fn() -> i64 = || 0;
+    {
+        let k = 4;
+        let t = "xyz".to_string();
+        let c = D { n: 3 };
+        f = || a.n + t.len() + k;
+        println(f());
+    }
+    println(f());
+    println(f"{a.n} {s}");
+}

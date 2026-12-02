@@ -1,0 +1,10 @@
+source = "B-2026-11-27-67"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["closures", "captures"]
+expected_from = "spec"
+rules = ["9.1", "9.3"]
+backends = []
+env = {}
+note = "core-semantics §9.3: assignment to a local is not an escape, and §9.1 moves only a place that dies first. `s` is declared before `f`, so `f = || s.len()` borrows it and `println(s)` afterwards prints. Prints abcd then 4."

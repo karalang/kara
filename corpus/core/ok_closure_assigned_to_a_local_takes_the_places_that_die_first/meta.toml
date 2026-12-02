@@ -1,0 +1,10 @@
+source = "B-2026-11-27-67"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["closures", "captures"]
+expected_from = "spec"
+rules = ["9.1", "9.3"]
+backends = []
+env = {}
+note = "core-semantics §9.1, §9.3: assigning a closure to the local `f` is not an escape, so it borrows `a` (declared before `f`) and takes by value `k` (Copy, copied) and `t` (moved), which are declared after `f` and die first. `f()` after the inner block still reads 8, `c` drops at the block end, and `a` and `s` stay usable. Prints 8, drop 3, 8, 1 ab, drop 1."

@@ -4361,6 +4361,15 @@ struct Bx<'l, 'a> {
     /// function type: it captures as §9.1 infers, not by move
     /// (B-2026-11-16-231).
     closure_arg_nonescaping: bool,
+    /// The next closure literal lowered is assigned to this function-typed
+    /// local (`f = || s.len()`), which does not escape: assignment to a
+    /// local is not an escape (core semantics §9.3), so it borrows the
+    /// places that outlive `f` and takes by value only those declared after
+    /// it, which die first (§9.1, B-2026-11-27-67).
+    closure_holder: Option<Local>,
+    /// Function-typed locals that a closure is assigned to and that do not
+    /// escape their block (see `note_escaping_lets`).
+    holder_locals: FxHashSet<SymbolId>,
     /// Expressions already evaluated, and the places that hold their
     /// values: an assertion's operands, which its failure message reads
     /// again without running them twice.
@@ -4521,6 +4530,8 @@ impl<'l, 'a> Bx<'l, 'a> {
             par_exit: None,
             closure_escapes: false,
             closure_arg_nonescaping: false,
+            closure_holder: None,
+            holder_locals: FxHashSet::default(),
             pinned: FxHashMap::default(),
             read_now: FxHashSet::default(),
             upgraded: FxHashSet::default(),
@@ -7049,6 +7060,59 @@ impl<'l, 'a> Bx<'l, 'a> {
             }
         }
         self.note_closures_escaping_inside(block);
+        self.note_holder_locals(block);
+    }
+
+    /// Record the function-typed bindings of `block` (`let mut f: Fn() ->
+    /// i64 = ..`, `let f: Fn() -> i64;`) that a closure is assigned to
+    /// later and that do not escape the block: such an assignment captures
+    /// as §9.1 infers against `f`'s own lifetime, not by move
+    /// (B-2026-11-27-67).
+    fn note_holder_locals(&mut self, block: &Block) {
+        let mut syms = Vec::new();
+        for s in &block.stmts {
+            let (id, name) = match &s.kind {
+                StmtKind::Let { pattern, .. } => match &pattern.kind {
+                    PatternKind::Binding(name) => (pattern.id, name),
+                    _ => continue,
+                },
+                StmtKind::LetUninit { name, .. } => (s.id, name),
+                _ => continue,
+            };
+            let fn_typed = self.is_fn_typed(id)
+                || self
+                    .lcx
+                    .tc
+                    .node_let_uninit_types
+                    .get(&id)
+                    .is_some_and(|t| matches!(t, Type::Function { .. }));
+            if !fn_typed {
+                continue;
+            }
+            if let Some(&sym) = self.lcx.binding_syms.get(&(id, name.clone())) {
+                syms.push(sym);
+            }
+        }
+        if syms.is_empty() {
+            return;
+        }
+        let mut assigned = FxHashSet::default();
+        crate::span_visitor::for_each_stmt_in_block(block, &mut |s| {
+            if let StmtKind::Assign { target, value } = &s.kind {
+                if let (ExprKind::Identifier(_), ExprKind::Closure { .. }) =
+                    (&target.kind, &value.kind)
+                {
+                    if let Some(Res::Local(sym)) = self.lcx.res.get(&target.id) {
+                        assigned.insert(*sym);
+                    }
+                }
+            }
+        });
+        for sym in syms {
+            if assigned.contains(&sym) && !self.let_closure_escapes(block, sym) {
+                self.holder_locals.insert(sym);
+            }
+        }
     }
 
     /// A `let c = || ..` that an escaping closure of `block` names escapes
@@ -8052,6 +8116,15 @@ impl<'l, 'a> Bx<'l, 'a> {
                 self.user_operator_method(base, "IndexSet", "index_set", index)?
             {
                 return self.user_index_set(target, object, index, value, base, d, inst_args);
+            }
+        }
+        // A closure assigned to a function-typed local that does not
+        // escape is held by it (B-2026-11-27-67).
+        if let (ExprKind::Identifier(_), ExprKind::Closure { .. }) = (&target.kind, &value.kind) {
+            if let Some(Res::Local(sym)) = self.lcx.res.get(&target.id) {
+                if self.holder_locals.contains(sym) {
+                    self.closure_holder = self.locals.get(sym).copied();
+                }
             }
         }
         // Left to right: the target's own subexpressions, then the value,
@@ -10757,11 +10830,14 @@ impl<'l, 'a> Bx<'l, 'a> {
             ExprKind::Identifier(_) if !self.is_local(e) => self.path_value(e, dest),
             ExprKind::Closure { .. } => {
                 // A closure stored as a function value escapes, so it
-                // captures by move (core semantics §9.3).
+                // captures by move (core semantics §9.3); one assigned to a
+                // local that does not escape is held, not escaping (see
+                // `closure_holder`).
                 let dt = self.place_type(&dest);
                 let nonescaping = std::mem::take(&mut self.closure_arg_nonescaping);
+                let held = self.closure_holder.is_some();
                 self.closure_escapes =
-                    !nonescaping && matches!(self.tys().tcx().kind(dt), HK::Fn { .. });
+                    !nonescaping && !held && matches!(self.tys().tcx().kind(dt), HK::Fn { .. });
                 let (op, _) = self.closure_value(e)?;
                 self.assign(dest, Rvalue::Use(op));
                 Ok(())
@@ -30070,6 +30146,7 @@ impl<'l, 'a> Bx<'l, 'a> {
         let key = std::mem::take(&mut self.closure_key);
         let task = std::mem::take(&mut self.closure_task);
         let escapes = std::mem::take(&mut self.closure_escapes);
+        let holder = self.closure_holder.take();
         let by_value = std::mem::take(&mut self.closure_by_value);
         let ret_capture = self.closure_ret_capture.take();
         let auto_par = std::mem::take(&mut self.closure_auto_par);
@@ -30241,9 +30318,19 @@ impl<'l, 'a> Bx<'l, 'a> {
             // once-callable closure moves something out of its captures, so
             // its non-`Copy` captures move in.
             writes |= mode == Some(OwnershipMode::MutRef);
+            // A place declared after the local the closure is assigned to
+            // dies before it, so the closure takes it by value: a non-`Copy`
+            // one is moved in (the checker refuses a later use, E0500) and a
+            // `Copy` one copied (a later write or use is E0200), §9.1.
+            let dies_first = holder.is_some_and(|h| {
+                self.locals
+                    .get(&sym)
+                    .is_some_and(|&l| l.index() > h.index())
+            });
             let cm = match mode {
                 _ if escapes || by_value.contains(&sym) => CapMode::Value,
                 _ if !explicit && task_moved.contains(&name) => CapMode::Value,
+                _ if !explicit && dies_first => CapMode::Value,
                 // A capture the body writes and then moves out
                 // (`|| { agent.serve(); agent }`) is moved in: the move is
                 // the stronger use (§9.1, B-2026-11-19-85).

@@ -1,0 +1,13 @@
+// core-semantics §9.3: a closure assigned to a local that is then returned
+// escapes with it, so it takes its captures by move, and the result still
+// reads the function's local after the function has returned.
+fn mk() -> Fn() -> i64 {
+    let s = "abcde".to_string();
+    let mut f: Fn() -> i64 = || 0;
+    f = || s.len();
+    f
+}
+fn main() {
+    let g = mk();
+    println(g());
+}
