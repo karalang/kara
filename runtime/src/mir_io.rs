@@ -110,11 +110,13 @@ fn blank() -> KaracIoResult {
 /// `sync_data` (5-7), `seek` (8, `n` the whence and `len` the offset) and
 /// `set_len` (9, `len` the length), on the handle `handle` for every op
 /// past `append`; `OpenOptions.open` (10, `n` the options' bits, the path at
-/// `ptr[..len]`).
+/// `ptr[..len]`); `metadata` (11, the handle's, as `fs.metadata` gives a
+/// path's, its six words at `value[0..6]`).
 ///
 /// # Safety
 /// `ptr` is valid for `len` bytes (written by `read`); `handle` is a live
-/// file handle for ops 3-9; `value` and `msg` as [`io_code`] has them.
+/// file handle for ops 3-9 and 11; `value` and `msg` as [`io_code`] has
+/// them, and `value` holds six words for op 11.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_file(
     op: i32,
@@ -129,15 +131,35 @@ pub unsafe extern "C" fn karac_mir_file(
     use crate::fs_provider as fp;
     // A file a `FileSystem` provider opened (core semantics §14.11): a read
     // or write goes to the provider, a flush or sync does nothing and a
-    // seek or `set_len` is `Unsupported`, while the provider's call runs;
-    // everything is `ProviderUnavailable` after.
-    if (3..=9).contains(&op) && fp::is_provided(handle.cast()) {
+    // seek, `set_len` or `metadata` is `Unsupported`, while the provider's
+    // call runs; everything is `ProviderUnavailable` after.
+    if ((3..=9).contains(&op) || op == 11) && fp::is_provided(handle.cast()) {
         return match op {
             // SAFETY: the caller's contract.
             3 | 4 => unsafe { fp::read_write(handle.cast(), op == 4, ptr, len, value, msg) },
             _ if !fp::live(handle.cast()) => fp::PROVIDER_UNAVAILABLE,
             5..=7 => -1,
             _ => 8,
+        };
+    }
+    if op == 11 {
+        // `File.metadata` (B-2026-11-27-99): the open handle's, by fstat,
+        // so a file renamed or unlinked since it was opened still answers.
+        // SAFETY: the caller's contract: a live handle.
+        let file = unsafe { &*handle };
+        return match file
+            .with(|f| f.metadata())
+            .and_then(|m| crate::mir::fs_metadata_words(&m))
+        {
+            Ok(w) => {
+                for (i, x) in w.iter().enumerate() {
+                    // SAFETY: the caller's contract: six words at `value`.
+                    unsafe { value.add(i).write(*x) };
+                }
+                -1
+            }
+            // SAFETY: the caller's contract.
+            Err(e) => unsafe { io_error_code(&e, msg) },
         };
     }
     let mut r = blank();

@@ -129,7 +129,7 @@ pub fn fused_print(r: &str, m: &str) -> Option<&'static str> {
 /// `FileSystem.file_read(f, buf)`, so the code that makes it takes the
 /// provider as any call on `FileSystem` does, and a task or `par` branch
 /// that reads a file is checked like one that calls the provider.
-pub const FILE_OPS: [&str; 7] = [
+pub const FILE_OPS: [&str; 8] = [
     "read",
     "write",
     "flush",
@@ -137,6 +137,7 @@ pub const FILE_OPS: [&str; 7] = [
     "sync_data",
     "seek",
     "set_len",
+    "metadata",
 ];
 
 /// The HTTP client and socket natives that, in a program binding

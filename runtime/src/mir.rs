@@ -2601,6 +2601,12 @@ fn fs_metadata(path: &str, follow: bool) -> std::io::Result<[i64; 6]> {
     } else {
         std::fs::symlink_metadata(path)?
     };
+    fs_metadata_words(&m)
+}
+
+/// The six words of a `Metadata`, as [`fs_metadata`] returns them; also
+/// `File.metadata`'s, of the open handle (B-2026-11-27-99).
+pub(crate) fn fs_metadata_words(m: &std::fs::Metadata) -> std::io::Result<[i64; 6]> {
     let ms = match m.modified()?.duration_since(std::time::UNIX_EPOCH) {
         Ok(d) => d.as_millis() as i64,
         Err(e) => -(e.duration().as_millis() as i64),
@@ -2611,7 +2617,7 @@ fn fs_metadata(path: &str, follow: bool) -> std::io::Result<[i64; 6]> {
         m.is_dir() as i64,
         ms,
         m.file_type().is_symlink() as i64,
-        fs_mode(&m),
+        fs_mode(m),
     ])
 }
 

@@ -7189,6 +7189,11 @@ impl<'a> Interp<'a> {
                 "a negative file length",
             )),
             ("set_len", [Value::Int(n)]) => f.set_len(*n as u64).map(|()| Value::Unit),
+            // The open handle's, by fstat (B-2026-11-27-99).
+            ("metadata", []) => f
+                .metadata()
+                .and_then(|m| crate::mir::fs::metadata_words(&m))
+                .map(metadata_value),
             ("sync_all", []) => f.sync_all().map(|()| Value::Unit),
             ("sync_data", []) => f.sync_data().map(|()| Value::Unit),
             ("seek", [whence, Value::Int(off)]) => {
@@ -7502,7 +7507,7 @@ impl<'a> Interp<'a> {
             ("flush" | "sync_all" | "sync_data", []) => {
                 self.variant_named(ret, None, "Ok", vec![Value::Unit])
             }
-            ("seek" | "set_len", _) => self.io_err(
+            ("seek" | "set_len" | "metadata", _) => self.io_err(
                 ret,
                 std::io::Error::new(
                     std::io::ErrorKind::Unsupported,
@@ -11825,17 +11830,7 @@ impl<'a> Interp<'a> {
             ("metadata" | "symlink_metadata", [path]) => {
                 match crate::mir::fs::metadata(path, method == "metadata") {
                     Ok(m) => {
-                        // `Metadata { len, is_file, is_dir, modified_ms,
-                        // is_symlink, mode }`.
-                        let v = Value::Agg(vec![
-                            Value::Int(m[0] as i128),
-                            Value::Bool(m[1] != 0),
-                            Value::Bool(m[2] != 0),
-                            Value::Int(m[3] as i128),
-                            Value::Bool(m[4] != 0),
-                            Value::Int(m[5] as i128),
-                        ]);
-                        return self.variant_named(ret, None, "Ok", vec![v]);
+                        return self.variant_named(ret, None, "Ok", vec![metadata_value(m)]);
                     }
                     Err(e) => Err(e),
                 }
@@ -23872,6 +23867,19 @@ fn dbg_line(file: &str, line: i64, expr: &str, ty: &str, value: &str, task: u64)
         q(ty),
         q(value)
     )
+}
+
+/// `Metadata { len, is_file, is_dir, modified_ms, is_symlink, mode }` of
+/// the six words `fs.metadata` and `File.metadata` share.
+fn metadata_value(m: [i64; 6]) -> Value {
+    Value::Agg(vec![
+        Value::Int(m[0] as i128),
+        Value::Bool(m[1] != 0),
+        Value::Bool(m[2] != 0),
+        Value::Int(m[3] as i128),
+        Value::Bool(m[4] != 0),
+        Value::Int(m[5] as i128),
+    ])
 }
 
 #[cfg(test)]

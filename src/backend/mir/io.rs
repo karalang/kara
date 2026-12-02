@@ -242,6 +242,7 @@ impl<'ctx> Cx<'ctx, '_> {
             "seek" => 8,
             "set_len" => 9,
             "options_open" | "open_flags" => 10,
+            "metadata" => 11,
             _ => return Ok(None),
         };
         let null = self.ptr_ty().const_null();
@@ -964,7 +965,25 @@ impl<'ctx> Cx<'ctx, '_> {
         args: &[Operand],
         dest: &Place,
     ) -> R<()> {
-        let value = self.entry_slot(8, "io.value")?;
+        // `File.metadata`'s `Metadata` comes back as six words; every
+        // other result as one.
+        let dty = self.place_type(dest)?;
+        let size = match self.variant_of(dty, "Ok") {
+            Ok(ok) => match self.tys.field_ty(dty, Some(ok), 0) {
+                Some(t)
+                    if self
+                        .tys
+                        .tcx()
+                        .adt_of(t)
+                        .is_some_and(|(a, _)| a.name == "Metadata") =>
+                {
+                    48
+                }
+                _ => 8,
+            },
+            Err(_) => 8,
+        };
+        let value = self.entry_slot(size, "io.value")?;
         let msg = self.temp(
             self.tys.intern(TyKind::Intrinsic(IntrinsicTy::String)),
             "io.msg",
@@ -1070,6 +1089,7 @@ impl<'ctx> Cx<'ctx, '_> {
         let v = self.load_i64(value)?;
         match name.as_deref() {
             Some("ExitStatus") => self.store_exit(q, okt, v),
+            Some("Metadata") => self.store_metadata(q, okt, value),
             Some("Output") => {
                 let (out, err) = bytes.ok_or("an Output without its bytes")?;
                 for (n, from) in [("stdout", out), ("stderr", err)] {

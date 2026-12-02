@@ -2124,6 +2124,9 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
             HEAP,
         ],
         ("File", "set_len") => vec![(Writes, "File", Some(0)), (Blocks, "", None)],
+        // The open file's size, kind, time and mode, by fstat
+        // (B-2026-11-27-99).
+        ("File", "metadata") => vec![(Reads, "File", Some(0)), (Blocks, "", None)],
         // Building the options touches nothing.
         ("File", "options") | ("OpenOptions", _) => vec![],
         // A read advances the stream, so it writes (core semantics §14.10).

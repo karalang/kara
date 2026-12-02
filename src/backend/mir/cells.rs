@@ -814,24 +814,7 @@ impl<'ctx> Cx<'ctx, '_> {
                     let n = cx.load_i64(value)?;
                     cx.store(at, n.into())?;
                 }
-                4 | 17 => {
-                    // `Metadata { len, is_file, is_dir, modified_ms,
-                    // is_symlink, mode }`.
-                    for i in 0..6u32 {
-                        let w = cx.offset(value, 8 * i as u64)?;
-                        let w = cx.load_i64(w)?;
-                        let f = cx.offset(at, cx.field_offset(okt, None, i)?)?;
-                        let v: inkwell::values::BasicValueEnum = if matches!(i, 1 | 2 | 4) {
-                            cx.builder
-                                .build_int_truncate(w, cx.llcx.i8_type(), "")
-                                .map_err(e)?
-                                .into()
-                        } else {
-                            w.into()
-                        };
-                        cx.store(f, v)?;
-                    }
-                }
+                4 | 17 => cx.store_metadata(at, okt, value)?,
                 _ => {}
             }
             Ok(())
@@ -861,6 +844,32 @@ impl<'ctx> Cx<'ctx, '_> {
             })?;
         }
         Ok(Some(()))
+    }
+
+    /// `Metadata { len, is_file, is_dir, modified_ms, is_symlink, mode }`
+    /// at `at`, of type `okt`, from the six words at `value`: `fs.metadata`'s
+    /// and `File.metadata`'s (B-2026-11-27-99).
+    pub(super) fn store_metadata(
+        &mut self,
+        at: PointerValue<'ctx>,
+        okt: Ty,
+        value: PointerValue<'ctx>,
+    ) -> R<()> {
+        for i in 0..6u32 {
+            let w = self.offset(value, 8 * i as u64)?;
+            let w = self.load_i64(w)?;
+            let f = self.offset(at, self.field_offset(okt, None, i)?)?;
+            let v: inkwell::values::BasicValueEnum = if matches!(i, 1 | 2 | 4) {
+                self.builder
+                    .build_int_truncate(w, self.llcx.i8_type(), "")
+                    .map_err(e)?
+                    .into()
+            } else {
+                w.into()
+            };
+            self.store(f, v)?;
+        }
+        Ok(())
     }
 
     /// The place an operand of a (possibly borrowed) value points at, and

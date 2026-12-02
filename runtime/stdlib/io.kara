@@ -217,7 +217,7 @@ struct Metadata {
 // / `.append` return `Result[File, IoError]`; instance methods
 // `read` / `write` / `flush` / `sync_all` / `sync_data` thread through
 // the mutex. Drop on the last Arc closes the OS file descriptor.
-// `metadata` is deferred to a follow-on slice. See
+// `metadata` landed with B-2026-11-27-99. See
 // `phase-8-stdlib-floor.md` "File handle type" entry for the full
 // sub-task plan.
 struct File { }
@@ -274,6 +274,13 @@ impl File {
     // without moving the cursor; a negative `len` is `InvalidInput`.
     #[compiler_builtin]
     fn set_len(ref self, len: i64) -> Result[(), IoError] with writes(FileSystem) { Err(IoError.Other("placeholder")) }
+
+    // B-2026-11-27-99. The open file's `Metadata`, as `fs.metadata`
+    // gives a path's: it follows the handle (fstat), so a file renamed or
+    // removed since it was opened still answers. A file a `FileSystem`
+    // provider opened has none: `Unsupported`, like `seek` and `set_len`.
+    #[compiler_builtin]
+    fn metadata(ref self) -> Result[Metadata, IoError] with reads(FileSystem) { Err(IoError.Other("placeholder")) }
 
     // The general way to open a file: `File.options().read(true)
     // .write(true).create(true).open(path)`. Building the options touches

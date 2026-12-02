@@ -3064,6 +3064,7 @@ impl<'a> EffectChecker<'a> {
                 "FileSystem.read_link",
                 "FileSystem.symlink_metadata",
                 "File.seek",
+                "File.metadata",
             ] {
                 seed(name, &[r("FileSystem")]);
             }
