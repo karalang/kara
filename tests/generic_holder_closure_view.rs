@@ -166,3 +166,28 @@ fn a_holder_that_escapes_takes_its_closure_with_it() {
         "3\nabc\n",
     );
 }
+
+/// The holder built in a local and then handed back goes where the literal
+/// would (B-2026-12-02-211): returned it is a view, pushed past the call it
+/// still escapes, and only used in the body it stays.
+#[test]
+fn a_holder_bound_to_a_local_follows_the_local() {
+    runs_everywhere(
+        "struct Hold[F] { f: F }\n\
+         fn hold[F](f: own F) -> Hold[F] { let h = Hold { f: f }; h }\n\
+         fn hold2[F](f: own F) -> Hold[F] { let h = Hold { f: f }; return h; }\n\
+         fn run[F: Fn() -> i64](f: own F) -> i64 { let h = Hold { f: f }; (h.f)() }\n\
+         fn main() { let t = 3; let s = \"abc\".to_string(); let h = hold(|| s.len() + t); \
+         println((h.f)()); let g = hold2(|| s.len()); println((g.f)()); println(run(|| s.len())); \
+         println(s); }\n",
+        "6\n3\n3\nabc\n",
+    );
+    refused(
+        "struct Hold[F] { f: F }\n\
+         fn keep[F](v: mut ref Vec[Hold[F]], f: own F) { let h = Hold { f: f }; v.push(h); }\n\
+         fn main() { let s = \"abc\".to_string(); let mut v = Vec.new(); keep(mut v, || s.len()); \
+         println(v.len()); println(s); }\n",
+        "E0500",
+        "value 's' was moved into an escaping closure",
+    );
+}

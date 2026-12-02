@@ -424,6 +424,32 @@ impl Walker<'_> {
                                 Bound::Other
                             }
                         },
+                        // `let h = Hold { f: f }` over a generic
+                        // parameter: `h` holds the parameter, so where `h`
+                        // goes it goes, as the literal itself would in that
+                        // place (B-2026-12-02-211).
+                        ExprKind::StructLiteral { fields, spread, .. }
+                            if self.held_gen_param(fields).is_some() =>
+                        {
+                            let held = self.held_gen_param(fields);
+                            for f in fields {
+                                let is_held = matches!(&f.value.kind,
+                                    ExprKind::Identifier(n) if matches!(self.lookup(n), Some(Bound::GenParam(i)) if Some(i) == held));
+                                if !is_held {
+                                    self.walk_expr(
+                                        &f.value,
+                                        Pos::Escape("stored in a struct field"),
+                                    );
+                                }
+                            }
+                            if let Some(sp) = spread {
+                                self.walk_expr(sp, Pos::Other);
+                            }
+                            match held {
+                                Some(i) => Bound::GenParam(i),
+                                None => Bound::Other,
+                            }
+                        }
                         _ => {
                             self.walk_expr(value, Pos::Other);
                             // `let it = v.iter().filter(f)`: the adaptor
@@ -515,6 +541,17 @@ impl Walker<'_> {
     /// A call of a generic function: an argument in a slot its callee stores
     /// escapes, one in a slot it returns goes where the call's value goes
     /// (B-2026-11-19-104), and the rest are as [`Self::walk_args`] has them.
+    /// The generic parameter a struct literal's field holds (the first).
+    fn held_gen_param(&self, fields: &[FieldInit]) -> Option<usize> {
+        fields.iter().find_map(|f| match &f.value.kind {
+            ExprKind::Identifier(n) => match self.lookup(n) {
+                Some(Bound::GenParam(i)) => Some(i),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
     /// The closure a call to a generic function hands back through a
     /// [`GenSlot::Returned`] slot: a closure literal there, or a local bound
     /// to one.
