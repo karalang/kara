@@ -1,0 +1,14 @@
+// strings.md `sorted` and `sorted_by`: chars by scalar value into a new
+// String, stable, the input unchanged (B-2026-12-02-14).
+fn main() {
+    let w = "bBaAéz".to_string();
+    println(w.sorted());
+    println(w.sorted_by(|a, b| a.to_ascii_lowercase().cmp(b.to_ascii_lowercase())));
+    println(w);
+    println("".sorted());
+    println(f"{anagrams("listen", "silent")} {anagrams("ab", "abb")}");
+}
+
+fn anagrams(a: Str, b: Str) -> bool {
+    a.sorted() == b.sorted()
+}

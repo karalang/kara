@@ -108,3 +108,5 @@ One row per normative unit of docs/library/strings.md (each prose sentence, each
 | str.101 | Reading: `Str` and `String` | row: `cmp` / `fn cmp(self, other: Str) -> Ordering` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |
 | str.102 | Reading: `Str` and `String` | row: `replacen` / `fn replacen(self, from: Str, to: Str, n: i64) -> String` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |
 | str.103 | Reading: `Str` and `String` | row: `to_cstring` / `fn to_cstring(self) -> Result[CString, NulError]` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |
+| str.104 | Reading: `Str` and `String` | row: `sorted` / `fn sorted(self) -> String` (added 2026-12-02, B-2026-12-02-14) | sorted_and_sorted_by_sort_chars |
+| str.105 | Reading: `Str` and `String` | row: `sorted_by` / `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` (added 2026-12-02, B-2026-12-02-14) | sorted_and_sorted_by_sort_chars |
