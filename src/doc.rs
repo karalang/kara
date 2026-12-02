@@ -214,6 +214,40 @@ pub fn build_docs(
     effects: Option<&EffectsByItem>,
     public_only: bool,
 ) -> Result<DocBuildResult, DocBuildError> {
+    build_docs_with(
+        tree,
+        output_dir,
+        effects,
+        &DocOptions {
+            public_only,
+            ..DocOptions::default()
+        },
+    )
+}
+
+/// What a site other than a package's own differs in: the standard
+/// library's (`karac doc --std`, [`crate::doc_std`]).
+#[derive(Default)]
+pub struct DocOptions {
+    /// Only `pub` items and fields: a library package's surface.
+    pub public_only: bool,
+    /// How a program brings an item in, shown under its signature: the
+    /// `import` line, or that the prelude already has it. Given the item's
+    /// module and name.
+    #[allow(clippy::type_complexity)]
+    pub use_note: Option<Box<dyn Fn(&ModulePath, &str) -> String>>,
+    /// The parser's signature side tables for every module, when the items
+    /// do not come from a module's own file.
+    pub tables: Option<crate::formatter::SignatureTables>,
+}
+
+pub fn build_docs_with(
+    tree: &ProgramTree,
+    output_dir: &Path,
+    effects: Option<&EffectsByItem>,
+    opts: &DocOptions,
+) -> Result<DocBuildResult, DocBuildError> {
+    let public_only = opts.public_only;
     let mut result = DocBuildResult::default();
 
     create_dir_all(output_dir)?;
@@ -305,7 +339,10 @@ pub fn build_docs(
         // hasher) in side tables on the parsed `Program` rather than in
         // the AST, and the tree keeps only the items. Re-read them so a
         // signature renders as written (B-2026-11-24-1).
-        let tables = module_signature_tables(module);
+        let tables = opts
+            .tables
+            .clone()
+            .unwrap_or_else(|| module_signature_tables(module));
 
         for d in documentables(&module.items) {
             if !is_shown(d, public_only) {
@@ -344,10 +381,16 @@ pub fn build_docs(
             let file_path = module_dir.join(format!("{name}.html"));
             let page_dir = file_path.parent().unwrap_or(output_dir).to_path_buf();
             let sidebar = render_sidebar(&index_entries, &module_docs, &page_dir, output_dir);
+            let use_note = opts
+                .use_note
+                .as_ref()
+                .map(|f| f(&module.path, &name))
+                .unwrap_or_default();
             let html = render_item_page_with_links(
                 &name,
                 kind,
                 &signature,
+                &use_note,
                 &doc,
                 &extras,
                 &sidebar,
@@ -375,6 +418,11 @@ pub fn build_docs(
             b.name,
             ItemKind::Function,
             b.signature,
+            &opts
+                .use_note
+                .as_ref()
+                .map(|f| f(&builtins_mod, b.name))
+                .unwrap_or_default(),
             b.doc,
             "", // no field/param extras for builtins
             &sidebar,
@@ -1263,6 +1311,7 @@ fn render_item_page_with_links(
     name: &str,
     kind: ItemKind,
     signature: &str,
+    use_note: &str,
     markdown: &str,
     extras_html: &str,
     sidebar_html: &str,
@@ -1287,13 +1336,18 @@ fn render_item_page_with_links(
 <p class="kind">{title_kind}</p>
 <h1>{escaped_name}</h1>
 <pre class="signature">{escaped_sig}</pre>
-{html_body}{extras_html}
+{use_html}{html_body}{extras_html}
 </main>
 </body>
 </html>
 "#,
         escaped_name = html_escape(name),
         escaped_sig = html_escape(signature),
+        use_html = if use_note.is_empty() {
+            String::new()
+        } else {
+            format!("<p class=\"use\">{use_note}</p>\n")
+        },
     )
 }
 
@@ -1615,8 +1669,8 @@ fn relative_link(page_dir: &Path, doc_root: &Path, target_rel: &str) -> String {
 /// documentable item's name → `<module-dirs>/Item.html` (path relative
 /// to the doc root). An item without a `doc_comment` has no page, so it is
 /// left out and a reference to it renders as plain text.
-fn build_link_table(tree: &ProgramTree, public_only: bool) -> HashMap<String, String> {
-    let mut table = HashMap::new();
+pub(crate) fn build_link_table(tree: &ProgramTree, public_only: bool) -> HashMap<String, String> {
+    let mut table: HashMap<String, (usize, String)> = HashMap::new();
     for module in &tree.modules {
         if module.is_synthetic {
             continue;
@@ -1639,10 +1693,23 @@ fn build_link_table(tree: &ProgramTree, public_only: bool) -> HashMap<String, St
             }
             href.push_str(name);
             href.push_str(".html");
-            table.entry(name.to_string()).or_insert(href);
+            // Two modules that define one name (`std.time` and the wasm
+            // target's `std.web.time` both define `Duration`): a link goes
+            // to the shorter path, the general module, whichever is walked
+            // first.
+            let depth = module.path.len();
+            match table.entry(name.to_string()) {
+                std::collections::hash_map::Entry::Vacant(v) => {
+                    v.insert((depth, href));
+                }
+                std::collections::hash_map::Entry::Occupied(mut o) if o.get().0 > depth => {
+                    o.insert((depth, href));
+                }
+                std::collections::hash_map::Entry::Occupied(_) => {}
+            }
         }
     }
-    table
+    table.into_iter().map(|(k, (_, href))| (k, href)).collect()
 }
 
 /// The ` with ...` clause shown after a `pub` function's or method's head
@@ -1743,6 +1810,8 @@ fn render_search_index(entries: &[IndexEntry]) -> String {
         out.push_str(&json_escape_string(&e.item_name));
         out.push_str(",\"kind\":");
         out.push_str(&json_escape_string(e.kind.as_str()));
+        out.push_str(",\"module\":");
+        out.push_str(&json_escape_string(&e.module_path.join(".")));
         out.push_str(",\"href\":");
         out.push_str(&json_escape_string(&e.relative_href));
         out.push_str(",\"summary\":");
@@ -1845,6 +1914,7 @@ mod tests {
             "double",
             ItemKind::Function,
             "fn double(n: i64) -> i64",
+            "",
             "Doubles its argument.",
             "",
             "",

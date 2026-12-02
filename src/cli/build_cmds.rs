@@ -17,6 +17,38 @@ use rustc_hash::FxHashMap;
 /// not run: doc rendering only needs the AST surface, and producing
 /// docs against a project that doesn't fully type-check is useful for
 /// a programmer trying to understand half-finished code.
+/// `karac doc --std [--out <dir>]`: the standard library's pages, each
+/// saying how a program brings its item in (B-2026-12-02-213). Needs no
+/// package; writes `dist/doc-std/` under the current directory unless
+/// `--out` names another.
+pub(super) fn cmd_doc_std(std: bool, out: Option<String>) {
+    if !std {
+        eprintln!("error: `--out` is for `karac doc --std`; a package's docs go under `dist/doc/`");
+        process::exit(1);
+    }
+    let output_dir = match out {
+        Some(dir) => std::path::PathBuf::from(dir),
+        None => match std::env::current_dir() {
+            Ok(d) => d.join("dist").join("doc-std"),
+            Err(e) => {
+                eprintln!("error: cannot read current directory: {e}");
+                process::exit(1);
+            }
+        },
+    };
+    match crate::doc_std::build_std_docs(&output_dir) {
+        Ok(result) => println!(
+            "rendered {} doc page(s) under {}",
+            result.written.len().saturating_sub(1),
+            output_dir.display()
+        ),
+        Err(e) => {
+            eprintln!("error[doc]: {e}");
+            process::exit(1);
+        }
+    }
+}
+
 pub(super) fn cmd_doc() {
     let cwd = match std::env::current_dir() {
         Ok(d) => d,

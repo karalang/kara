@@ -517,7 +517,11 @@ pub enum Command {
     /// Walk the project, parse every module, render one HTML page per
     /// documented item under `dist/doc/`. v1 MVP — no cross-references,
     /// no effect display, flat per-module directory layout.
-    Doc,
+    /// `karac doc`; `--std` renders the standard library's pages.
+    Doc {
+        std: bool,
+        out: Option<String>,
+    },
     /// Remove the project's build artifact cache. Bare form deletes the
     /// project-local `dist/` directory (idempotent — a missing directory
     /// is not an error). `--global` instead targets the user-wide cache
@@ -1032,7 +1036,11 @@ pub fn execute(cmd: Command) {
             // interpreter.
             crate::repl::run_with_options(crate::repl::ReplOptions { auto_clone, interp })
         }
-        Command::Doc => cmd_doc(),
+        Command::Doc {
+            std: false,
+            out: None,
+        } => cmd_doc(),
+        Command::Doc { std, out } => cmd_doc_std(std, out),
         Command::Clean { global } => cmd_clean(global),
         Command::Cache { sub, output } => cmd_cache(sub, output),
         Command::Install { spec } => cmd_install(&spec),

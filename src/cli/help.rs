@@ -106,7 +106,9 @@ COMMANDS:
                       the MIR interpreter.
     doc               Render HTML documentation under dist/doc/ from the
                       `///` doc comments attached to each public item.
-                      MVP — flat per-module layout, no cross-references.
+                      `--std [--out <dir>]` renders the standard library's
+                      pages instead (default dist/doc-std/), each with the
+                      `import` line that brings its item in.
     clean [--global]  Remove the project-local `dist/` cache. With
                       --global, instead removes the user-wide cache
                       at ~/.kara/cache/.

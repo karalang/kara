@@ -96,7 +96,7 @@ pub fn parse_args(args: &[String]) -> Command {
         "new" => parse_new_command(args),
         "test" => parse_test_command(args),
         "repl" => parse_repl_command(args),
-        "doc" => Command::Doc,
+        "doc" => parse_doc_command(args),
         "cache" => parse_cache_command(args),
         "clean" => parse_clean_command(args),
         "install" => parse_install_command(args),
@@ -1425,6 +1425,33 @@ fn scan_output_mode_flag(args: &[String]) -> OutputMode {
         }
     }
     OutputMode::Text
+}
+
+fn parse_doc_command(args: &[String]) -> Command {
+    let mut std = false;
+    let mut out = None;
+    let mut it = args.iter().skip(2);
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--std" => std = true,
+            "--out" => match it.next() {
+                Some(dir) => out = Some(dir.clone()),
+                None => {
+                    eprintln!("error: `--out` takes a directory");
+                    process::exit(1);
+                }
+            },
+            flag if flag.starts_with('-') => {
+                eprintln!("error: unknown flag '{flag}' for `karac doc`");
+                process::exit(1);
+            }
+            other => {
+                eprintln!("error: unexpected argument '{other}' for `karac doc`");
+                process::exit(1);
+            }
+        }
+    }
+    Command::Doc { std, out }
 }
 
 fn parse_clean_command(args: &[String]) -> Command {
