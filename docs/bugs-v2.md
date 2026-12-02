@@ -66,7 +66,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | soundness | 146 |
 | miscompile | 115 |
 | run-vs-build | 81 |
-| crash | 74 |
+| crash | 75 |
 | codegen-gap | 50 |
 | use-after-free | 14 |
 | leak | 5 |
@@ -76,10 +76,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1016 |
+| typecheck | 1017 |
 | mir | 363 |
 | mir-llvm | 346 |
-| cli | 334 |
+| cli | 335 |
 | parser | 176 |
 | ownership | 148 |
 | runtime | 125 |
@@ -138,6 +138,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-217 | 2026-12-02 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench takes 1.42 s with `isqrt` against 0.61 s hand-corrected (C 0.56 s), its correction always three 128-bit multiplies | — |
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
+| B-2026-12-02-222 | 2026-12-02 | typecheck+cli | high | `karac check` never returns on `for t in v.iter().flatten() { let x = t; }` when `flatten` is refused (items that are collections or options, not iterators): the item is left typed `ref Vec[i64].Item`, and opening the `let`'s unsolved parameters renamed that projection's receiver to a fresh variable each round, forever | — |
 
 ### Relocated
 
