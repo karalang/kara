@@ -1,0 +1,5 @@
+// promise: design.md §3 Reserved for future use: using a reserved word as an identifier is `error[E_RESERVED_KEYWORD]`, and the fix is `r#name`
+fn main() {
+    let yield = 3; //~ E_RESERVED_KEYWORD
+    println(f"{yield}"); //~ E_RESERVED_KEYWORD
+}

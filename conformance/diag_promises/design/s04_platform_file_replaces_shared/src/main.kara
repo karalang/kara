@@ -1,0 +1,7 @@
+// promise: design.md §4 Platform files: when `poller_linux.kara` and `poller.kara` both exist, the platform file compiles on Linux; a `pub fn` only in `poller.kara` does not exist there, and importing it is `E0113 UnknownItemInModule`, listing the platform file's items
+// message: wait
+import poller.shared_only; //~ E0113
+
+fn main() {
+    println(f"{shared_only()}");
+}

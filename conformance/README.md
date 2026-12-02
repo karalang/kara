@@ -27,6 +27,7 @@ compiled. Both must give the expected output.
 | `collections_model.py` | collections.md sorted maps and sets, VecDeque, PriorityQueue, drop order | Python models of each table: random operation sequences through every method that cannot panic (ranges, floor/ceiling/lower/higher, pops, retain, entry, set algebra, deque inserts/removes/truncate, both queue directions), and a `Drop` element's order (sorted key order, key before value; deque front to back after wrapping) |
 | `as_nobody.py` | rules only a non-root user sees | Runs each cell in `as_nobody/` as uid 65534 through `setpriv`, interpreted and compiled: `set_modified` on an unreadable file or unlistable directory |
 | `fix_promises.py` | every sentence of the spec that promises a `karac fix` (`fix_promises/SENTENCE_MAP.md` names each one's cell or why it has none) | Each cell under `fix_promises/<page>/` has a diagnostic in `karac check --output=json`, every one with a machine-applicable fix; after `karac fix` (with the cell's lint flags) it checks clean and prints its `.out` on each lane |
+| `diag_promises.py` | every diagnostic code the spec names (`diag_promises/SENTENCE_MAP.md` names each one's cell or why it has none) | Each cell under `diag_promises/<page>/` (a file, or a module tree or package) reports its marked codes on the marked lines, at the column the spec implies (`// at:`), with the text it quotes (`// message:`); a cell marked `// broken: <row>` is counted known-broken and fails once it holds |
 | `strings_model.py` | strings.md | Rust's `str` and `String` (`rustc`), which the page names: random texts with multibyte letters, the page's Unicode whitespace, a lone `\r`, length-changing case pairs and an emoji, patterns from the text, the alphabet and empty, through every reading method and `push`, `push_str`, `pop`, `truncate`, `retain`, `extend` and `+`, results as hex bytes |
 | `int_methods_model.py` | core-types.md numbers | Rust's integer methods (`rustc`) on `i8`..`u64` at the edges and at random: the four overflow families, the `abs` families, bit counts, byte orders, `div_euclid`/`rem_euclid`/`div_ceil`, `isqrt`, `ilog*`, and `parse` of each value's text |
 | `numtext_model.py` | core-types.md parsing and printing | Python: `f64` and `f32` `Display` (random bit patterns, subnormals, ties, the exponent-form edges) against `repr`'s rule and the shortest single-precision digits; `f64.parse` of random texts against `float()` bit for bit; integer `parse` on every type against the page's whitespace, sign and error-kind rules |
@@ -78,6 +79,7 @@ python3 conformance/time_env_model.py --seed 1
 python3 conformance/collections_model.py --seed 1
 python3 conformance/as_nobody.py                  # needs root and setpriv
 python3 conformance/fix_promises.py
+python3 conformance/diag_promises.py
 python3 conformance/strings_model.py --seed 1       # needs rustc
 python3 conformance/int_methods_model.py --seed 1   # needs rustc
 python3 conformance/numtext_model.py --seed 1

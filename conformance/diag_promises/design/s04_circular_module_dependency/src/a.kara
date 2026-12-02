@@ -1,0 +1,5 @@
+import b.g;
+
+pub fn f() -> i64 {
+    g()
+}

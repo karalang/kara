@@ -1,0 +1,7 @@
+// promise: design.md §3 Reserved for future use: `move` is Rust's capture-by-value keyword; the parser reports `error[E_MOVE_NOT_USED]` and suggests `.clone()` before the closure
+// message: clone a value before the closure
+fn main() {
+    let s = "a".to_string();
+    let f = move || s.len(); //~ E_MOVE_NOT_USED
+    println(f"{f()}");
+}

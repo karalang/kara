@@ -1,0 +1,7 @@
+// promise: design.md §4 Imports: a last segment missing from the target module is `E0113 UnknownItemInModule`, with suggestions and, for a module with at most 10 exports, the list of exports
+// message: helper
+import util.helpr; //~ E0113
+
+fn main() {
+    println(f"{helpr()}");
+}

@@ -1,0 +1,12 @@
+// promise: design.md §4 Visibility: a non-`pub` type in a `pub` signature is `E0221 PrivateTypeInPublicSignature`
+struct Inner {
+    v: i64,
+}
+
+pub fn make() -> Inner { //~ E0221
+    Inner { v: 1 }
+}
+
+fn main() {
+    println(f"{make().v}");
+}

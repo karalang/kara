@@ -1,0 +1,11 @@
+// promise: design.md §4 Visibility: methods of an inherent `impl` use the visibility levels, counted from the module that declares the impl: `c.m()`, `Type.m(c)`, `Type.f()` and the value `Type.m` are each `E0111 PrivateItemAccess` where `m` is not visible
+import db.conn.Conn;
+
+fn main() {
+    let c = Conn.open();
+    println(f"{c.m()}"); //~ E0111
+    println(f"{Conn.m(c)}"); //~ E0111
+    println(f"{Conn.f()}"); //~ E0111
+    let g = Conn.m; //~ E0111
+    println(f"{g(c)}");
+}

@@ -1,0 +1,6 @@
+// promise: design.md §4 Packages and manifests: a registry dependency with no proxy configured is the error `E_REGISTRY_DEP_UNSUPPORTED`, with a help line to use a `path` dependency on a local checkout instead
+// anywhere: E_REGISTRY_DEP_UNSUPPORTED
+// message: `path = "..."` dependency on a local checkout
+fn main() {
+    println("x");
+}

@@ -1,0 +1,8 @@
+// promise: design.md §4 Imports: two wildcards that both supply a name are not an error at the import; using the name is `E0124 AmbiguousWildcardImport`, and other names from both wildcards work normally
+import a.*;
+import b.*;
+
+fn main() {
+    println(f"{only_a()} {only_b()}");
+    println(f"{both()}"); //~ E0124
+}

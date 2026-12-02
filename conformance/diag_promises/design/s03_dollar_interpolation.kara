@@ -1,0 +1,6 @@
+// promise: design.md §3 Interpolated strings: the `dollar_interpolation` lint (allowed by default, W0325) reports a `$name` whose name is a binding in scope
+// flags: -W dollar_interpolation
+fn main() {
+    let name = "ann";
+    println("hi $name"); //~ W0325
+}

@@ -1,0 +1,7 @@
+// promise: design.md §4 Imports: descending to a child module that does not exist is `E0112 UnknownModule`, with "did you mean" suggestions
+// message: did you mean
+import utils.helper; //~ E0112
+
+fn main() {
+    println(f"{helper()}");
+}

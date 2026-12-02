@@ -1,0 +1,5 @@
+// promise: design.md §4 Packages and manifests: `karac check`, `build`, `run` and `test` all refuse a package whose pin the running compiler does not satisfy, with `E_TOOLCHAIN_VERSION_MISMATCH`
+// anywhere: E_TOOLCHAIN_VERSION_MISMATCH
+fn main() {
+    println("x");
+}

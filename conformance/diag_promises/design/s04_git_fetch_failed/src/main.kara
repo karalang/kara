@@ -1,0 +1,5 @@
+// promise: design.md §4 Packages and manifests: a git dependency is fetched; a fetch that fails is `E_GIT_FETCH_FAILED`
+// anywhere: E_GIT_FETCH_FAILED
+fn main() {
+    println("x");
+}

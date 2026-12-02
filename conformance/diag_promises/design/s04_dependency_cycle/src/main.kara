@@ -1,0 +1,5 @@
+// promise: design.md §4 Packages and manifests: a dependency cycle is `E_DEPENDENCY_CYCLE` in every command
+// anywhere: E_DEPENDENCY_CYCLE
+fn main() {
+    println("x");
+}

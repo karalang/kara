@@ -1,0 +1,9 @@
+// promise: design.md §3 C-string literals: `\0`, `\x00` or `\u{0}` inside a `c"..."` is `error[E_INTERIOR_NUL_IN_C_STRING]`, reported at the escape
+// broken: B-2026-12-02-240
+// at: E_INTERIOR_NUL_IN_C_STRING \
+fn main() {
+    let a = c"ab\0cd"; //~ E_INTERIOR_NUL_IN_C_STRING
+    let b = c"ab\x00cd"; //~ E_INTERIOR_NUL_IN_C_STRING
+    let c = c"ab\u{0}cd"; //~ E_INTERIOR_NUL_IN_C_STRING
+    println(f"{a.len()} {b.len()} {c.len()}");
+}

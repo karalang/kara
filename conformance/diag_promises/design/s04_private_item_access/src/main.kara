@@ -1,0 +1,6 @@
+// promise: design.md §4 Visibility: a `private` item is visible to files in the same directory only; an item found but not visible is `E0111 PrivateItemAccess`
+import db.conn.secret; //~ E0111
+
+fn main() {
+    println(f"{secret()}");
+}

@@ -1,0 +1,8 @@
+// promise: design.md §4 Packages and manifests: a test outside a `_test.kara` file is `E_TEST_OUTSIDE_TEST_FILE`, which keeps its help and carries no edit
+fn main() {
+    println("x");
+}
+
+test "adds" { //~ E_TEST_OUTSIDE_TEST_FILE
+    assert(1 + 1 == 2);
+}

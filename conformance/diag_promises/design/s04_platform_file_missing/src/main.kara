@@ -1,0 +1,7 @@
+// promise: design.md §4 Platform files: if platform files cover some operating systems and no shared file exists, importing the module elsewhere is `E0112 UnknownModule` with a note listing the platforms that define it
+// message: macos
+import poller.wait; //~ E0112
+
+fn main() {
+    println(f"{wait()}");
+}

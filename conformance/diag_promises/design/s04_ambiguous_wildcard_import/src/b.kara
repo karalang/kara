@@ -1,0 +1,7 @@
+pub fn both() -> i64 {
+    3
+}
+
+pub fn only_b() -> i64 {
+    4
+}

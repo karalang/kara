@@ -1,0 +1,8 @@
+// promise: design.md §4 Modules: the compiler rejects any cycle in the module graph before name resolution: `E0223 CircularModuleDependency`, listing the cycle
+// message: a → b → a
+// message: lower-layer module
+import a.f;
+
+fn main() {
+    println(f"{f()}");
+}

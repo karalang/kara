@@ -1,0 +1,17 @@
+pub struct Conn {
+    n: i64,
+}
+
+impl Conn {
+    pub fn open() -> Conn {
+        Conn { n: 1 }
+    }
+
+    private fn m(self) -> i64 {
+        self.n
+    }
+
+    private fn f() -> i64 {
+        2
+    }
+}

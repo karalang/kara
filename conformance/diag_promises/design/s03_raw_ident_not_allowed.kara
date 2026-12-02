@@ -1,0 +1,5 @@
+// promise: design.md §3 Raw identifiers: escaping a structural marker (`self`, `Self`, `_`, `super`, `crate`, `pub`, `priv`, `private`, `mut`, `ref`) is `error[E_RAW_IDENT_NOT_ALLOWED]`
+fn main() {
+    let r#self = 1; //~ E_RAW_IDENT_NOT_ALLOWED
+    println("x");
+}
