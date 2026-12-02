@@ -5321,7 +5321,7 @@ fn calculate(x: f64, y: f64) -> f64 { ... }    // no effects
 
 `reads`, `writes`, `sends` and `receives` are the conflict verbs. `allocates` and `panics` are capabilities that never conflict, and both are [default-permitted](#default-permitted-effects). `blocks` is an [execution effect](#blocks): it says where a function may wait, not what it touches.
 
-`suspends` is the second execution effect: the task may yield cooperatively, so its thread runs other tasks while it waits (a socket read, `time.sleep` on the task pool). Like `blocks` it takes no resource, never conflicts, is inferred for private functions and declared on public ones; a declared `blocks` admits a `suspends` effect, never the reverse ([core-semantics.md §11.8](core-semantics.md#11-concurrency-c9)). The channel and socket waits, `join`, `spawn`, `Mutex.lock` and `time.sleep` (`reads(Clock) suspends`) declare `suspends` alone (B-2026-11-27-10, B-2026-11-27-72); a process wait, which also suspends inside a task, declares `blocks` too. (Review-thread rulings 2026-11-16 and 2026-11-27.)
+`suspends` is the second execution effect: the task may yield cooperatively, so its thread runs other tasks while it waits (a socket read, `time.sleep` on the task pool). Like `blocks` it takes no resource, never conflicts, is inferred for private functions and declared on public ones; a declared `blocks` admits a `suspends` effect, never the reverse ([core-semantics.md §11.8](core-semantics.md#11-concurrency-c9)). The channel and socket waits, `join`, `spawn`, `Mutex.lock` and `time.sleep` (`reads(Clock) suspends`) declare `suspends` alone (B-2026-11-27-10, B-2026-11-27-72), and so do the process waits and a child's pipe reads and writes (B-2026-11-27-75). (Review-thread rulings 2026-11-16 and 2026-11-27.)
 
 **Syntax.** An effect clause follows the return type: `fn f(x: T) -> U with reads(A) writes(B)`. Effects are written side by side, and a verb may list several resources: `reads(UserDb, OrderDb)`. Every effect word, `with` excepted, is a contextual keyword: `reads`, `writes`, `sends`, `receives`, `allocates`, `panics`, `blocks` and `suspends` are ordinary identifiers outside an effect clause ([§3](#3-lexical-structure)).
 
@@ -5635,7 +5635,7 @@ The bare form must be the broad one. `panics` and `blocks` take no resource, so 
 
 ### `blocks`
 
-`blocks` means a call may park the OS thread in a kernel wait: while it waits, the thread does no other work. Examples: synchronous file I/O, a process wait, and a foreign function that waits on a condition variable. Sleeping, `Mutex.lock` under contention, channel `send` and `recv`, a join, a spawn waiting for a slot and the socket waits carry `suspends` instead ([Effect verbs](#effect-verbs), [core-semantics.md §11.8](core-semantics.md#11-concurrency-c9)), which a declared `blocks` admits.
+`blocks` means a call may park the OS thread in a kernel wait: while it waits, the thread does no other work. Examples: synchronous file I/O, a buffered reader or writer over a child's pipe, and a foreign function that waits on a condition variable. Sleeping, `Mutex.lock` under contention, channel `send` and `recv`, a join, a spawn waiting for a slot, the socket waits and the process waits carry `suspends` instead ([Effect verbs](#effect-verbs), [core-semantics.md §11.8](core-semantics.md#11-concurrency-c9)), which a declared `blocks` admits.
 
 - **No resource.** A function either may block or it may not.
 - **Never conflicts.** Two blocking branches may run in parallel.
@@ -5643,7 +5643,7 @@ The bare form must be the broad one. `panics` and `blocks` take no resource, so 
 - **Forbidden where waiting is unacceptable**, with `#[no_effect(blocks)]`.
 
 **Where `blocks` comes from:**
-1. **Standard library declarations.** Primitives such as synchronous file reads and process waits declare `blocks`.
+1. **Standard library declarations.** Primitives such as synchronous file reads declare `blocks`.
 2. **`extern` functions.** A foreign function has the effects it declares, or every effect, `blocks` included ([§15](#15-unsafe-ffi-and-layout-control)).
 3. **Nothing else.** A loop that burns CPU is not blocking: it uses the thread rather than parking it.
 
