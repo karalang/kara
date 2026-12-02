@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 828 |
-| false-positive | 423 |
+| false-positive | 425 |
 | missing-feature | 281 |
 | perf | 211 |
 | other | 169 |
@@ -77,7 +77,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | surface | total |
 |---|---|
 | typecheck | 1021 |
-| mir | 364 |
+| mir | 366 |
 | mir-llvm | 346 |
 | cli | 336 |
 | parser | 177 |
@@ -137,6 +137,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-227 | 2026-12-02 | effect | medium | A `for` loop over a library iterator whose `next` has effects (`for x in rx.into_iter()`) charges none of them when the program writes no trait impl: the loop's `next` is charged only through `charge_trait_bound`, which is off unless the program has impls | — |
 | B-2026-12-02-228 | 2026-12-02 | typecheck | medium | A non-`mut` field of a `shared struct` is written by a compound assignment (`n.count += 1`) or a `mut ref self` method call on it (`n.children.push(1)`, `m.names.insert(k, v)`), and check accepts both, though `n.count = n.count + 1` is refused E0269; the field carries no borrow flag, so a write through another handle while it is iterated goes unchecked | — |
 | B-2026-12-02-230 | 2026-12-02 | parser | low | `format!("{:0width$b}", v, width = n)` (a computed width, `width$` or `1$`) is refused with "Kāra has no macros; write an f-string", and `karac fix`, which rewrites every other `format!` in the file, leaves it with no word on why: no f-string holds a computed width in v1, and the message should say so and name the pad by hand | — |
+| B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 
 ### Relocated
 
@@ -2512,6 +2513,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-229 | cli | medium | `karac doc --std` gave `String`, `Str`, `Array` and `Slice` no page: no library source declares the built-in types, so the most looked-up types had n… | 9f0a50dc3b |
 | B-2026-12-02-13 | typecheck | medium | `Log.set_exporter[E: Exporter]` installs a process-wide tracing exporter that every task that logs calls, but its bound does not require `CrossTask`,… | f9674b4556 |
 | B-2026-12-02-14 | typecheck | low | `String.sorted()` and `String.sorted_by(cmp)` exist (the text's chars sorted, a new String) but strings.md has no row for them; keep and document, or… | 2c6ce13858 |
+| B-2026-12-02-232 | mir | medium | A tuple that reads a place rooted in a non-Copy local and then moves that local (`(v[0], v)`, `map(\|row\| (row[k], row))`) was refused with E0516 "can… | ba0858b4ca |
 
 </details>
 
