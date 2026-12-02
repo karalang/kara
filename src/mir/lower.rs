@@ -11025,6 +11025,19 @@ impl<'l, 'a> Bx<'l, 'a> {
                         self.assign(dest, Rvalue::Ref(BorrowKind::Mut, p));
                         return Ok(());
                     }
+                    // `ref v[a..b]` / `ref s[a..b]`: a range index is a
+                    // view, not a place, so the view is made into a
+                    // temporary of the scope and that is borrowed
+                    // (B-2026-12-02-236).
+                    UnaryOp::Ref
+                        if matches!(&operand.kind, ExprKind::Index { object, index }
+                            if self.slices(object, index)) =>
+                    {
+                        let t = self.expr_ty(operand)?;
+                        let l = self.temp_of(operand, t)?;
+                        self.assign(dest, Rvalue::Ref(BorrowKind::Shared, Place::local(l)));
+                        return Ok(());
+                    }
                     _ => return self.unsupported(e.span, "this unary operator"),
                 };
                 let t = self.expr_ty(operand)?;
@@ -30107,6 +30120,13 @@ impl<'l, 'a> Bx<'l, 'a> {
             ExprKind::Binary { left, right, .. } => {
                 go(left, false, out);
                 go(right, false, out);
+            }
+            // `a ?? b` yields the payload of `a` or the value of `b`, as a
+            // branch yields its tail; a write in either operand
+            // (`q.pop() ?? x`) writes the capture (B-2026-12-02-235).
+            ExprKind::NilCoalesce { left, right } => {
+                go(left, ctx, out);
+                go(right, ctx, out);
             }
             ExprKind::Unary { operand, .. } => go(operand, false, out),
             ExprKind::Cast { expr, .. } => go(expr, false, out),

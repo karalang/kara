@@ -1214,6 +1214,30 @@ impl super::Parser {
                 _ => false,
             }
         }
+        // Whether `pattern` binds `name`, and the part of `value` it binds it
+        // to when a tuple pattern lines up with a tuple value: `let (mut ans,
+        // mut cnt) = (1, 1)` binds `ans` to the first `1` (kata 2943, B-2026-12-02-234).
+        fn binds(pattern: &Pattern, name: &str) -> bool {
+            match &pattern.kind {
+                PatternKind::Binding(n) => n == name,
+                PatternKind::Tuple(parts) => parts.iter().any(|p| binds(p, name)),
+                _ => false,
+            }
+        }
+        fn bound_value<'e>(pattern: &Pattern, value: &'e Expr, name: &str) -> Option<&'e Expr> {
+            match (&pattern.kind, &value.kind) {
+                (PatternKind::Binding(n), _) if n == name => Some(value),
+                (PatternKind::Tuple(parts), ExprKind::Tuple(values))
+                    if parts.len() == values.len() =>
+                {
+                    parts
+                        .iter()
+                        .zip(values)
+                        .find_map(|(p, v)| bound_value(p, v, name))
+                }
+                _ => None,
+            }
+        }
         let literal_local = |t: &Expr| {
             let (ExprKind::Identifier(name), ExprKind::Block(b)) = (&t.kind, &body.kind) else {
                 return false;
@@ -1221,12 +1245,23 @@ impl super::Parser {
             b.stmts.iter().rev().find_map(|s| match &s.kind {
                 StmtKind::Let {
                     pattern, ty, value, ..
-                } if matches!(&pattern.kind, PatternKind::Binding(n) if n == name) => {
-                    Some(ty.is_none() && bare_numeral(value))
-                }
+                } if binds(pattern, name) => Some(
+                    ty.is_none() && bound_value(pattern, value, name).is_some_and(bare_numeral),
+                ),
                 _ => None,
             }) == Some(true)
         };
+        // `ans + 1` over such a local takes its type from it too (kata 2943).
+        fn over_local(e: &Expr, literal_local: &dyn Fn(&Expr) -> bool) -> bool {
+            match &e.kind {
+                ExprKind::Identifier(_) => literal_local(e),
+                ExprKind::Binary { left, right, .. } => {
+                    over_local(left, literal_local) || over_local(right, literal_local)
+                }
+                ExprKind::Unary { operand, .. } => over_local(operand, literal_local),
+                _ => false,
+            }
+        }
         // `days[..m - 1].iter().sum::<i32>() + d`: arithmetic over such a
         // call takes its type from it too (kata 2409, B-2026-11-21-41).
         fn typed_by_use(e: &Expr) -> bool {
@@ -1239,7 +1274,7 @@ impl super::Parser {
                 _ => false,
             }
         }
-        if !tail.is_some_and(|t| typed_by_use(t) || literal_local(t)) {
+        if !tail.is_some_and(|t| typed_by_use(t) || over_local(t, &literal_local)) {
             return;
         }
         let Some((_, arrow, ret)) = self.closure_returns[since..]
