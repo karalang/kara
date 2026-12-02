@@ -1,14 +1,8 @@
 fn main() {
-    let f: f64 = 1e22;
-    let w = f as i128;
-    println(f"{w}");
-    let g: f64 = -1e40;
-    println(f"{g as i128} {1e40 as i128} {(0.0 / 0.0) as i128}");
-    let z: f32 = 0.1;
-    println(f"{z}");
-    println(z.to_string());
-    let v: Vec[f32] = vec![0.1, 2.5, 1.0e-7];
-    println(f"{v}");
-    let d: f64 = 0.1;
-    println(f"{d} {z as f64}");
+    let s = "abc".to_string();
+    let t: (Vec[char], i64) = (s.chars().collect(), 1);
+    let mut pairs: Vec[(Vec[char], i64)] = Vec.new();
+    pairs.push((s.chars().collect(), 2));
+    let u: (String, i64) = (s.chars().rev().collect(), 3);
+    println(f"{t.0.len()} {pairs[0].0.len()} {pairs[0].1} {u.0} {u.1}");
 }

@@ -6,8 +6,8 @@ struct Solution {}
 
 impl Solution {
     pub fn range_sum(nums: Vec[i32], n: i32, left: i32, right: i32) -> i32 {
-        let n = n as usize;
-        let mut sums: Vec[i64] = Vec.with_capacity((n * (n + 1) / 2) as i64);
+        let n = n as i64;
+        let mut sums: Vec[i64] = Vec.with_capacity(n * (n + 1) / 2);
         for i in 0..n {
             let mut sum: i64 = 0;
             for j in i..n {
@@ -16,14 +16,14 @@ impl Solution {
             }
         }
         sums.sort();
-        let total: i64 = sums[(left - 1) as usize..right as usize].iter().sum();
+        let total: i64 = sums[(left - 1) as i64..right as i64].iter().sum();
         (total % 1_000_000_007) as i32
     }
 }
 
 fn range_sum(nums: Vec[i64], n: i64, left: i64, right: i64) -> i64 {
     let narrow: Vec[i32] = nums.iter().map(|x| x as i32).collect();
-    Solution.range_sum(narrow, n as i32, left as i32, right as i32) as i64
+    Solution.range_sum(narrow, n as i32, left as i32, right as i32)
 }
 
 // ---- the harness: the same in every arm --------------------------------
@@ -48,8 +48,8 @@ fn batch(count: i64, most: i64, seed: mut ref i64) -> i64 {
             nums.push(next_random(mut seed) % 100 + 1);
         }
         let total = n * (n + 1) / 2;
-        let a = next_random(mut seed) % total + 1;
-        let b = next_random(mut seed) % total + 1;
+        let a = (next_random(mut seed) * 32768 + next_random(mut seed)) % total + 1;
+        let b = (next_random(mut seed) * 32768 + next_random(mut seed)) % total + 1;
         check = mix(check, range_sum(nums, n, a.min(b), a.max(b)));
     }
     check

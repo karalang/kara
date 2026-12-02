@@ -462,7 +462,8 @@ def main() -> int:
             meta["extracted_src"] = prev["extracted_src"]
         if state in ("new", "changed"):
             sp.write_text(e["src"])
-            for f in RECORDED:
+            # The drop model's output and a pre-fix copy describe the old text.
+            for f in RECORDED + ("model.out", "source.orig.kara"):
                 if (dest / f).exists():
                     (dest / f).unlink()
         else:

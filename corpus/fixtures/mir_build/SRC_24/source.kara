@@ -1,17 +1,9 @@
-
-fn first[T: Clone](s: Slice[T]) -> T { s[0].clone() }
-fn count[T](s: Slice[T]) -> i64 { s.len() }
-fn bump[T](s: mut Slice[T], v: own T) { s[0] = v; }
-
 fn main() {
-    let vi: Vec[i64] = [10, 20, 30];
-    println(first(vi));
-    println(count(vi));
-    let vs: Vec[String] = ["a".to_string(), "b".to_string()];
-    println(first(vs));
-    let a: Array[f64, 2] = [1.5, 2.5];
-    println(first(a));
-    let mut w: Vec[i64] = [1, 2];
-    bump(mut w, 7);
-    println(w[0]);
+    let words: Vec[String] = vec!["ab".to_string(), "cd".to_string()];
+    let r: Vec[Vec[char]] = words.iter().map(|w| w.chars().rev().collect()).collect();
+    println(f"{r}");
+    let s: Vec[String] = words.iter().map(|w| w.chars().rev().collect()).collect();
+    println(f"{s}");
+    let t: Vec[String] = words.iter().map(|w| { let n = w.len(); w.chars().take(n - 1).collect() }).collect();
+    println(f"{t}");
 }

@@ -1,8 +1,13 @@
-fn g() -> Option[(Str, Str)] { Some(("a", "b")) }
-fn h() -> Result[(Str, (i64, Str)), String] { Ok(("c", (1, "d"))) }
+import std.path.*;
+import std.encoding.{hex_encode};
+
+fn join(a: Str, b: Str) -> String {
+    f"{a}+{b}"
+}
 
 fn main() {
-    let (x, y) = g().unwrap();
-    let (z, (n, w)) = h().unwrap();
-    println(f"{x}{y}{z}{n}{w}");
+    println(parent("a/b") ?? "none");
+    println(join("x", "y"));
+    println(normalize("a/./b/../c"));
+    println(hex_encode("A".bytes()));
 }

@@ -32,7 +32,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from corpus_lib import ROOT, read_toml, write_toml  # noqa: E402
-from record import matches  # noqa: E402
+
+
+def matches(cand: str, out: str) -> bool:
+    """A literal matches a stdout exactly, trimmed, or line by line (record.py's
+    comparison, which went with the legacy recording at M3)."""
+    return cand == out or cand.strip() == out.strip() or cand.strip().splitlines() == out.strip().splitlines()
 
 SPEC_SOURCES = ("pin", "spec", "mirror", "decision", "oracle")
 

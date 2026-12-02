@@ -1,12 +1,14 @@
-enum NetE { A, B(i32) }
-type OldE = NetE;
-
-fn f(x: i64) -> Result[i64, OldE] {
-    if x > 0 { Ok(x) } else { Err(OldE.B(7)) }
-}
-
 fn main() {
-    match f(0) { Ok(_) => println("ok"), Err(NetE.B(n)) => println(f"b {n}"), Err(_) => println("other") }
-    let u = OldE.A;
-    match u { NetE.A => println("a"), _ => println("x") }
+    let a: u8 = 200u8;
+    let b: u8 = 100u8;
+    println(f"{a.lt(b)} {a.le(b)} {a.gt(b)} {a.ge(b)} {a.eq(b)} {a.ne(b)}");
+    let n: i64 = -5;
+    println(f"{n.lt(3)} {n.gt(3)} {true.lt(false)} {false.lt(true)} {'a'.le('a')}");
+    let s: String = "abc";
+    let t: String = "abd";
+    println(f"{s.lt(t)} {s.ge(t)} {s.eq(t)} {"x".ne("y")}");
+    let m: i32 = 1;
+    println(m.lt(2));
+    println(f"{clamp(-2, 0, 10)} {clamp(7, 0, 10)} {clamp(15u8, 0u8, 10u8)}");
+    println(f"{clamp('z', 'a', 'm')} {clamp(5, 9, 1)} {min(true, false)} {max(true, false)}");
 }

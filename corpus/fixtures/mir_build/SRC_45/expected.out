@@ -1,2 +1,6 @@
-b 7
-a
+false false true true false true
+true false false true true
+true false false true
+true
+0 7 10
+m 9 false true

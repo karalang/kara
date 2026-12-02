@@ -1,12 +1,19 @@
 fn main() {
-    let parts: Vec[String] = vec![String.from("a"), String.from("b"), String.from("c")];
-    let rest = parts[1..].join("/");
-    println(f"{rest}");
-    println(parts.as_slice().join(", "));
-    println(parts[1..].concat());
-    let sep = String.from("-");
-    println(parts[..2].join(sep.as_str()));
-    println(parts.join("|"));
-    let empty: Vec[String] = Vec.new();
-    println(f"[{empty[..].join(",")}]");
+    let text = "3,#,héllo,,wörld,#,";
+    let mut n = 0;
+    let mut hashes = 0;
+    for tok in text.split(",") {
+        n += 1;
+        if tok == "#" { hashes += 1; }
+        print(f"[{tok}]");
+    }
+    println(f" {n} {hashes}");
+    for tok in "a->b->->c".split("->") { print(f"<{tok}>"); }
+    println("");
+    for tok in "αβγ".split("β") { print(f"<{tok}>"); }
+    println("");
+    let s = "héllo wörld";
+    let v = s.as_str();
+    println(f"[{v.slice(0, 1)}] [{v.slice(1, 3)}] [{v.slice(3, 11)}] [{v.slice(5, 5)}] [{v.slice(12, 13)}]");
+    println(f"{"x".split(",").count()} {"".split(",").count()} {",".split(",").count()}");
 }

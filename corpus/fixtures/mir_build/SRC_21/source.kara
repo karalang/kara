@@ -1,36 +1,44 @@
-
-struct User {
-    name: String,
-    age: i64,
+struct Node {
+    val: i64,
+    children: Vec[Node],
 }
 
-struct Node { val: i64, next: Option[Node] }
+fn mk(v: i64) -> Node {
+    Node { val: v, children: vec![Node { val: v + 1, children: Vec.new() }, Node { val: v + 2, children: Vec.new() }] }
+}
 
-struct List { head: Node }
-
-impl List {
-    fn head(self) -> ref Node { ref self.head }
-    fn last(self) -> ref Node {
-        let mut node = ref self.head;
-        while let Some(n) = node.next {
-            node = n;
+fn depth(root: ref Node) -> i64 {
+    let mut level: Vec[ref Node] = Vec.new();
+    level.push(root);
+    let mut d = 0;
+    while level.len() > 0 {
+        d += 1;
+        let mut next: Vec[ref Node] = Vec.new();
+        for node in level {
+            for child in node.children.iter() {
+                next.push(child);
+            }
         }
-        node
+        level = next;
     }
-}
-
-fn name(user: User) -> ref String {
-    ref user.name
+    d
 }
 
 fn main() {
-    let u = User { name: "ada".to_string(), age: 36 };
-    println(f"{name(u)} {u.age}");
-    let h = ref u.name;
-    println(f"{h} {h.len()} {u.age}");
-    let l = List { head: Node { val: 1, next: Some(Node { val: 2, next: Some(Node { val: 3, next: None }) }) } };
-    println(f"{l.head().val} {l.last().val}");
-    let p = (u, 5);
-    let q = ref p.0.name;
-    println(f"{q} {p.1}");
+    let roots = vec![mk(1), mk(10)];
+    let mut v: Vec[ref Node] = Vec.new();
+    for r in roots.iter() {
+        v.push(r);
+    }
+    let mut total = 0;
+    for n in v {
+        total += n.val;
+    }
+    for n in v.iter() {
+        total += n.children.len();
+    }
+    for (i, n) in v.iter().enumerate() {
+        total += i * n.val;
+    }
+    println(f"{total} {depth(roots[0])}");
 }

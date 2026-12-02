@@ -3,7 +3,7 @@ impl Drop for Res {
     fn drop(mut ref self) { println(f"drop {self.id} {self.name}") }
 }
 struct Holder { r: Res }
-fn take(h: Holder) {
+fn take(h: own Holder) {
     let mut h2 = Holder { r: Res { id: 9, name: f"z{9}" } };
     h2 = h;
     println(f"held {h2.r.id}");

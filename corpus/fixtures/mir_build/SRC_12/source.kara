@@ -1,44 +1,17 @@
-struct Node {
-    val: i64,
-    children: Vec[Node],
-}
-
-fn mk(v: i64) -> Node {
-    Node { val: v, children: vec![Node { val: v + 1, children: Vec.new() }, Node { val: v + 2, children: Vec.new() }] }
-}
-
-fn depth(root: ref Node) -> i64 {
-    let mut level: Vec[ref Node] = Vec.new();
-    level.push(root);
-    let mut d = 0;
-    while level.len() > 0 {
-        d += 1;
-        let mut next: Vec[ref Node] = Vec.new();
-        for node in level {
-            for child in node.children.iter() {
-                next.push(child);
-            }
-        }
-        level = next;
-    }
-    d
-}
-
 fn main() {
-    let roots = vec![mk(1), mk(10)];
-    let mut v: Vec[ref Node] = Vec.new();
-    for r in roots.iter() {
-        v.push(r);
+    let mut m: Map[String, i64] = Map.new();
+    m.insert(String.from("a"), 1);
+    m.insert(String.from("b"), 2);
+    match (m.get("a"), m.get("b")) {
+        (Some(i), Some(j)) => println(f"{*i + *j}"),
+        _ => println("none"),
     }
-    let mut total = 0;
-    for n in v {
-        total += n.val;
+    match (m.get("a"), m.get("q")) {
+        (Some(i), None) | (None, Some(i)) => println(f"{*i}"),
+        _ => println("both or none"),
     }
-    for n in v.iter() {
-        total += n.children.len();
+    match ((m.get("b"), 1), 2) {
+        ((Some(i), k), l) => println(f"{*i + k + l}"),
+        _ => println("none"),
     }
-    for (i, n) in v.iter().enumerate() {
-        total += i * n.val;
-    }
-    println(f"{total} {depth(roots[0])}");
 }

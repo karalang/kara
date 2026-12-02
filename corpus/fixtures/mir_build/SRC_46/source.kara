@@ -1,10 +1,13 @@
-const TBL: Array[u8, 3] = [1, 2, 3];
-
+trait Zero { fn zero() -> Self; }
+impl Zero for i64 { fn zero() -> i64 { 41 } }
+impl Zero for u8 { fn zero() -> u8 { 7u8 } }
+trait Two { fn two() -> Self; fn add_to(n: i64) -> i64; }
+impl Two for i64 { fn two() -> i64 { 42 } fn add_to(n: i64) -> i64 { n + 100 } }
+trait Yes { fn yes() -> Self; }
+impl Yes for bool { fn yes() -> bool { true } }
 fn main() {
-    let a: Array[i64, 3] = [4, 5, 6];
-    let mut v = a.to_vec();
-    v.push(7);
-    let s: Array[String, 2] = ["x".to_string(), "yz".to_string()];
-    let t = s.to_vec();
-    println(f"{v} {TBL.to_vec()} {a[0]} {t} {s[1]}");
+    println(i64.zero());
+    println(u8.zero());
+    println(f"{i64.two() + 1} {i64.add_to(5)} {bool.yes()}");
+    println(i64.two().to_string().len());
 }
