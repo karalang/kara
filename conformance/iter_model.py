@@ -56,8 +56,6 @@ def chain(rng):
         kc = f"v.{what}({w}).into_iter().map(|r| sum_run(r)){ki}"
         rc = f"v.{what}({w}).map(|r| r.iter().sum::<i64>()){ri}"
         de, es = True, True
-    if inspect:
-        de = es = False  # the page lists neither for `inspect` (Rust's is both)
     for _ in range(rng.randrange(0, 4)):
         a = rng.randrange(13)
         if a == 0:
@@ -107,7 +105,7 @@ def chain(rng):
             m = rng.randrange(0, 3)
             kc += f".chain(20..{20 + m})"
             rc += f".chain(20i64..{20 + m})"
-            de = es = False  # the page does not list `chain` as double-ended
+            es = False  # double-ended when both halves are; never exact-size
         elif a == 10:
             kc += ".scan(0, |acc, x| if acc + x > 40 { None } else { Some((acc + x, acc + x)) })"
             rc += ".scan(0i64, |acc, x| if *acc + x > 40 { None } else { *acc += x; Some(*acc) })"

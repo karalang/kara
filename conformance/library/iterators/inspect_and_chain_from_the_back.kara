@@ -1,0 +1,20 @@
+// `inspect` is double-ended and exact-size over a source that is, and
+// `chain` double-ended when both halves are, as in Rust.
+fn main() {
+    let v: Vec[i64] = [1, 2, 3];
+    let mut seen: Vec[i64] = Vec.new();
+    let r: Vec[i64] = v.iter().cloned().inspect(|x| { seen.push(x); }).rev().collect();
+    println(r);
+    println(seen);
+    let mut n = 0;
+    println(v.iter().inspect(|x| { n += 1; }).len());
+    let c: Vec[i64] = v.iter().cloned().chain(10..13).rev().collect();
+    println(c);
+    let mut it = (0..3).chain(5..7);
+    println(it.next());
+    println(it.next_back());
+    let rest: Vec[i64] = it.rev().collect();
+    println(rest);
+    let s: Vec[i64] = v.iter().cloned().chain(10..13).map(|x| x * 2).rev().take(4).collect();
+    println(s);
+}

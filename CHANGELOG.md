@@ -635,6 +635,10 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
   Rust's `m.range(prefix.to_string()..)` over `String` keys, which `karac
   fix` now writes as `range_from` (B-2026-11-27-95). `IoError` implements
   `PartialEq`, so `e == IoError.NotFound` compiles (B-2026-11-27-94).
+- `inspect` walks from the back and has a `len` over a source that does,
+  and `a.chain(b)` walks from the back when both halves do, as in Rust:
+  `v.iter().inspect(f).rev()`, `.inspect(f).len()` and `a.chain(b).rev()`
+  were refused (B-2026-12-02-12).
 - `Array[T, N]` implements `Serialize` and `Deserialize`: it is a JSON
   array of its `N` elements, nested arrays nest, and reading wants exactly
   `N`, refusing any other length with both named (`expected an array of 3

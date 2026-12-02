@@ -649,6 +649,19 @@ impl[A: Iterator, B: Iterator[Item = A.Item]] Iterator for IterChain[A, B] {
     }
 }
 
+/// Rust's `Chain` from the back: the back of `b`, then the back of `a`, so
+/// `a.chain(b).rev()` yields `b` reversed and then `a` reversed. A chain has
+/// no `len`, as in Rust: the two lengths' sum could overflow
+/// (B-2026-12-02-12).
+impl[A: DoubleEndedIterator, B: DoubleEndedIterator + Iterator[Item = A.Item]] DoubleEndedIterator for IterChain[A, B] {
+    fn next_back(mut ref self) -> Option[A.Item] {
+        match self.b.next_back() {
+            Some(x) => Some(x),
+            None => if self.a_done { None } else { self.a.next_back() },
+        }
+    }
+}
+
 struct IterZip[A, B] {
     a: A,
     b: B,
@@ -851,6 +864,26 @@ impl[I: Iterator, F: MutFn(I.Item)] Iterator for IterInspect[I, F] {
             }
             None => None,
         }
+    }
+}
+
+/// `f` runs on each item as it is taken from the back, as Rust's `Inspect`
+/// does (B-2026-12-02-12).
+impl[I: DoubleEndedIterator, F: MutFn(I.Item)] DoubleEndedIterator for IterInspect[I, F] {
+    fn next_back(mut ref self) -> Option[I.Item] {
+        match self.it.next_back() {
+            Some(x) => {
+                (self.f)(x);
+                Some(x)
+            }
+            None => None,
+        }
+    }
+}
+
+impl[I: ExactSizeIterator, F: MutFn(I.Item)] ExactSizeIterator for IterInspect[I, F] {
+    fn len(ref self) -> i64 {
+        self.it.len()
     }
 }
 
