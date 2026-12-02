@@ -1,0 +1,6 @@
+// promise: design.md §17 Streaming phase events: the example diagnostic event is a parse error, `"phase":"parse","code":"E0002"`, "Expected expression, found `}`"
+// field: E0002 phase parse
+// message: Expected expression, found `}`
+fn main() {
+    let x =
+} //~ E0002

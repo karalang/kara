@@ -1,0 +1,8 @@
+// promise: design.md §17 Lint levels: an inner attribute is checked against the same registry as an outer one, so an unknown name is `error[E_UNKNOWN_ATTRIBUTE]`
+#![allow(unused_mut)]
+#![frobnicate] //~ E_UNKNOWN_ATTRIBUTE
+
+fn main() {
+    let mut x = 1;
+    println(f"{x}");
+}

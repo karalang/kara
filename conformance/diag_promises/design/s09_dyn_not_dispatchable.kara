@@ -1,0 +1,23 @@
+// promise: design.md §9 `dyn Trait`: a trait with a method that is not dispatchable (here, a type parameter of its own) used as `dyn Trait` is an error that names the first one that is not (`E_DYN_NOT_DISPATCHABLE`)
+// message: pick
+trait Chooser {
+    fn pick[T](self, a: T, b: T) -> T;
+}
+
+struct First {
+    n: i64,
+}
+
+impl Chooser for First {
+    fn pick[T](self, a: T, b: T) -> T {
+        a
+    }
+}
+
+fn use_it(c: dyn Chooser) -> i64 { //~ E_DYN_NOT_DISPATCHABLE
+    1
+}
+
+fn main() {
+    println(f"{use_it(First { n: 1 })}");
+}

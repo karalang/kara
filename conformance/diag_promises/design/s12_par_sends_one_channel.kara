@@ -1,0 +1,17 @@
+// promise: design.md §12 Resources: two `par` branches that both send on one channel conflict: `error[E0418]: both branches have `sends(tx)``
+// broken: B-2026-12-02-261
+// message: both branches have `sends(tx)`
+import std.sync.{Receiver, SendError, Sender};
+
+fn produce(tx: Sender[i64], a: i64, b: i64) -> Result[(), SendError[i64]] {
+    for i in a..b {
+        tx.send(i)?;
+    }
+    Ok(())
+}
+
+fn main() {
+    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(8);
+    let (r1, r2) = par { produce(tx, 0, 4), produce(tx, 4, 8) }; //~ E0418
+    println(f"{r1.is_ok()} {r2.is_ok()} {rx.try_recv().is_some()}");
+}

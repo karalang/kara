@@ -1,0 +1,20 @@
+// promise: design.md §11 Shared types and `sync` types: a `shared` handle never crosses a task boundary (`E_NOT_CROSS_TASK`); the compiler suggests the `sync` conversion as a note showing the declaration before and after
+// message: cannot enter a `par` branch
+// message: sync struct Elevator
+shared struct Elevator {
+    stops: Vec[i64],
+    mut floor: i64,
+}
+
+fn read(e: Elevator) -> i64 {
+    e.floor
+}
+
+fn main() {
+    let state = Elevator { stops: [1], floor: 0 };
+    let (a, b) = par {
+        read(state), //~ E_NOT_CROSS_TASK
+        read(state),
+    };
+    println(f"{a} {b}");
+}

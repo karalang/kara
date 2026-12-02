@@ -1,0 +1,9 @@
+// promise: design.md §17 Lint levels: `#[expect(unfulfilled_lint_expectation)]` is circular and is `error[E_EXPECT_ON_UNFULFILLED]`
+#[expect(unfulfilled_lint_expectation)] //~ E_EXPECT_ON_UNFULFILLED
+fn f() -> i64 {
+    1
+}
+
+fn main() {
+    println(f"{f()}");
+}

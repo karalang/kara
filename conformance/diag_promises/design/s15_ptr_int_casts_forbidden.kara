@@ -1,0 +1,11 @@
+// promise: design.md §15 Raw pointers: `*const T as usize` and `usize as *mut T` are type errors, E_PTR_TO_INT_CAST_FORBIDDEN and E_INT_TO_PTR_CAST_FORBIDDEN
+// broken: B-2026-12-02-256
+// message: cannot cast a pointer to an integer; use ptr.addr(p) for the address bits or ptr.expose(p)
+// message: cannot cast an integer to a pointer; use ptr.with_addr(base_ptr, addr)
+fn main() {
+    let x: i64 = 1;
+    let p = ptr.const(x);
+    let a = p as usize; //~ E_PTR_TO_INT_CAST_FORBIDDEN
+    let q = a as *mut i64; //~ E_INT_TO_PTR_CAST_FORBIDDEN
+    println("x");
+}

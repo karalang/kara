@@ -1,0 +1,10 @@
+// promise: design.md §17 Attributes: `#[no_rc]` with `#[prefer_rc]` on one item is `E_QUERY_RESOLUTION_CONFLICT`
+#[no_rc]
+#[prefer_rc] //~ E_QUERY_RESOLUTION_CONFLICT
+fn f() -> i64 {
+    1
+}
+
+fn main() {
+    println(f"{f()}");
+}

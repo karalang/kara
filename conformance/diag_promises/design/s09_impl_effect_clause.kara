@@ -1,0 +1,19 @@
+// promise: design.md §9 Declarations and impls: `impl From[A] for B with writes(Log) {` is error `E0005`
+struct A {
+    v: i64,
+}
+
+struct B {
+    v: i64,
+}
+
+impl From[A] for B with writes(Log) { //~ E0005
+    fn from(a: A) -> B {
+        B { v: a.v }
+    }
+}
+
+fn main() {
+    let b: B = B.from(A { v: 1 });
+    println(f"{b.v}");
+}

@@ -1,0 +1,38 @@
+// promise: design.md §15 Opaque foreign types: by-value bindings, parameters, returns and fields; field access; method calls; size_of; derive and impl Trait; each rejected at typecheck with its code
+// broken: B-2026-12-02-256
+// message: opaque foreign type 'CFile' has no known size; values of opaque types must appear behind a pointer or reference
+unsafe extern "C" {
+    #[kara_name("CFile")]
+    type FILE;
+
+    fn tmpfile() -> *mut CFile;
+}
+
+struct S {
+    f: CFile, //~ E_OPAQUE_TYPE_REQUIRES_INDIRECTION
+}
+
+fn by_value(x: own CFile) { //~ E_OPAQUE_TYPE_REQUIRES_INDIRECTION
+}
+
+trait Named {
+    fn name(self) -> i64;
+}
+
+impl Named for CFile { //~ E_OPAQUE_TYPE_NO_INHERENT_OR_TRAIT_IMPLS
+    fn name(self) -> i64 {
+        1
+    }
+}
+
+fn main() {
+    // Safety: tmpfile takes no arguments; the check refuses the uses below.
+    let p = unsafe { tmpfile() };
+    // Safety: as above.
+    let f: CFile = unsafe { *p }; //~ E_OPAQUE_TYPE_REQUIRES_INDIRECTION
+    // Safety: as above.
+    let n = unsafe { (*p).fd }; //~ E_OPAQUE_TYPE_NO_FIELDS
+    // Safety: as above.
+    let m = unsafe { (*p).len() }; //~ E_OPAQUE_TYPE_NO_METHODS
+    let s = CFile.size_of(); //~ E_OPAQUE_TYPE_NO_KNOWN_SIZE
+}

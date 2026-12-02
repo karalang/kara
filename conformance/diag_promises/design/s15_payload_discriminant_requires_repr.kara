@@ -1,0 +1,10 @@
+// promise: design.md §15 `#[repr]`: explicit discriminants on a payload-carrying variant on an enum without `#[repr]` are `error[E_PAYLOAD_DISCRIMINANT_REQUIRES_REPR]`
+// message: explicit discriminants on payload variants require
+enum Op {
+    Reset = 1,
+    Connect { addr: u32 } = 5, //~ E_PAYLOAD_DISCRIMINANT_REQUIRES_REPR
+}
+
+fn main() {
+    println("x");
+}

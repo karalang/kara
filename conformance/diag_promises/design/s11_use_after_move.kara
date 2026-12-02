@@ -1,0 +1,11 @@
+// promise: design.md §11 The core rules in brief: using a moved place is error E0500
+fn take(s: own String) -> i64 {
+    s.len()
+}
+
+fn main() {
+    let s = "hi".to_string();
+    let n = take(s);
+    println(s); //~ E0500
+    println(f"{n}");
+}

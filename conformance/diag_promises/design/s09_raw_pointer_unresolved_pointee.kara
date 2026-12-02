@@ -1,0 +1,8 @@
+// promise: design.md §9 Method resolution: a method call on a raw pointer whose pointee is an unresolved inference variable is rejected
+// broken: B-2026-12-02-256
+// message: method 'read' on raw pointer requires a known pointee type
+fn main() {
+    let p = ptr.null();
+    // Safety: never runs; the check refuses the call.
+    unsafe { let v = p.read(); } //~ E_RAW_POINTER_UNRESOLVED_POINTEE
+}

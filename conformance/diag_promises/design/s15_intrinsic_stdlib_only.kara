@@ -1,0 +1,10 @@
+// promise: design.md §15 Intrinsics: the intrinsics the prelude declares for the library (`fence`, `forget`, `ref_eq`, ...) are refused in a program, `E_INTRINSIC_STDLIB_ONLY`, unless it declares its own function of that name
+fn ref_eq(a: i64, b: i64) -> bool {
+    a == b
+}
+
+fn main() {
+    let s = "x".to_string();
+    forget(s); //~ E_INTRINSIC_STDLIB_ONLY
+    println(f"{ref_eq(1, 1)}");
+}

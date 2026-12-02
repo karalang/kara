@@ -1,0 +1,4 @@
+// promise: design.md §13 `par` blocks: two branches that both print conflict; the error, E0418, names both accesses
+fn main() {
+    par { println("a"), println("b") }; //~ E0418
+}

@@ -1,0 +1,10 @@
+// promise: design.md §9 `impl Trait`: naming an associated type the trait does not declare is an error where it is written (`E_UNKNOWN_ASSOC_TYPE_BINDING`)
+fn evens() -> impl Iterator[Elem = i64] { //~ E_UNKNOWN_ASSOC_TYPE_BINDING
+    (0..10).step_by(2)
+}
+
+fn main() {
+    for s in evens() {
+        println(f"{s}");
+    }
+}

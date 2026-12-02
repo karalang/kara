@@ -1,0 +1,15 @@
+// promise: design.md §9 Derive: every field type of `#[derive(Default)]` must implement `Default`; otherwise the derive is rejected at the type with `E_DERIVE_DEFAULT_MISSING_FIELD_DEFAULT`
+// message: cannot #[derive(Default)] for 'Point'
+struct Name {
+    s: String,
+}
+
+#[derive(Default)]
+struct Point { //~ E_DERIVE_DEFAULT_MISSING_FIELD_DEFAULT
+    x: i64,
+    name: Name,
+}
+
+fn main() {
+    println("x");
+}

@@ -14,6 +14,7 @@ package (`kara.toml`: checked as a package from that directory). The
     // anywhere: CODE                (optional: CODE must be reported, at no
                                      particular place: a manifest's diagnostics
                                      carry no line)
+    // field: CODE KEY VALUE          (optional: a CODE record's KEY is VALUE)
     // at: CODE TEXT                 (optional: on each line marked CODE, the
                                      diagnostic's column is TEXT's first one)
 
@@ -61,7 +62,9 @@ def diags(path, flags, cwd=None):
     cmd = [KARAC, "check", "--output=json", *flags] + ([str(path)] if path else [])
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
     try:
-        return json.loads(r.stdout).get("diagnostics", [])
+        out = json.loads(r.stdout)
+        # `--target=` / `--targets=` reports one record per target.
+        return out.get("diagnostics", []) + [d for t in out.get("targets", []) for d in t.get("diagnostics", [])]
     except json.JSONDecodeError:
         return [{"severity": "error", "code": "-", "line": 0, "message": "no JSON: " + (r.stdout + r.stderr)[-300:]}]
 
@@ -127,6 +130,11 @@ def main():
                     problems.append(f"`// at:` text {text!r} is not on {f}:{n}")
                 elif cols and col not in cols:
                     problems.append(f"{c} at {f}:{n} is at column {cols}, want {col} ({text!r})")
+        for fl in header(src, "field"):
+            code, key, val = fl.split(" ", 2)
+            vals = [str(x.get(key)) for x in ds if x.get("code") == code]
+            if val not in vals:
+                problems.append(f"no {code} record has {key} = {val!r} (got {vals})")
         texts = [" ".join([x.get("message", ""), str(x.get("help", "")), " ".join(map(str, x.get("notes", []) or []))]
                           + [str(h.get("description", "")) for h in x.get("hints", []) or []])
                  for x in ds if x.get("code") in codes]

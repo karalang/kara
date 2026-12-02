@@ -1,0 +1,6 @@
+// promise: design.md §17 Lint levels: `unused_variable` (allowed by default, W0324)
+// flags: -W unused_variable
+fn main() {
+    let x = 5; //~ W0324
+    println("done");
+}

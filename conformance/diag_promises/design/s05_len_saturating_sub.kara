@@ -1,0 +1,6 @@
+// promise: design.md §5 Integer methods: the `len_saturating_sub` lint (warn by default, W0322) says so on a `len()` or `count()` receiver
+fn main() {
+    let v = [1, 2];
+    println(f"{v.len().saturating_sub(5)}"); //~ W0322
+    println(f"{v.iter().count().saturating_sub(5)}"); //~ W0322
+}

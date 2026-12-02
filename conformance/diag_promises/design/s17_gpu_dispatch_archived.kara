@@ -1,0 +1,10 @@
+// promise: design.md §17 Attributes: `#[gpu]` is on the later track: the kernel draws a later-track note and its dispatch is `E_ARCHIVED`
+#[gpu]
+fn double(x: i64) -> i64 {
+    x * 2
+}
+
+fn main() {
+    let out = gpu.dispatch(double, [1, 2, 3]); //~ E_ARCHIVED
+    println(f"{double(2)}");
+}

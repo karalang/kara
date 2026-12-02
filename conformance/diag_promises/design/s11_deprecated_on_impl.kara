@@ -1,0 +1,15 @@
+// promise: design.md §11 `#[deprecated]`: rejected on an `impl` block (`error[E_DEPRECATED_ON_IMPL]`; deprecate the methods instead) and on a struct field
+#[deprecated(note: "old")] //~ E_DEPRECATED_ON_IMPL
+impl P {
+    fn get(self) -> i64 {
+        self.x
+    }
+}
+
+struct P {
+    x: i64,
+}
+
+fn main() {
+    println(f"{P { x: 1 }.get()}");
+}

@@ -1,0 +1,22 @@
+// promise: design.md §9 `dyn Trait`: a method that returns `impl Trait` has its own code, `E_RPITIT_INCOMPATIBLE_WITH_DYN`
+trait Source {
+    fn items(self) -> impl Iterator[Item = i64];
+}
+
+struct R {
+    n: i64,
+}
+
+impl Source for R {
+    fn items(self) -> impl Iterator[Item = i64] {
+        0..self.n
+    }
+}
+
+fn total(s: dyn Source) -> i64 { //~ E_RPITIT_INCOMPATIBLE_WITH_DYN
+    1
+}
+
+fn main() {
+    println(f"{total(R { n: 3 })}");
+}

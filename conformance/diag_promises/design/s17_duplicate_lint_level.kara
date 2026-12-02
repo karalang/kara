@@ -1,0 +1,10 @@
+// promise: design.md §17 Lint levels: naming the same lint twice in one scope is `error[E_DUPLICATE_LINT_LEVEL]`
+#[allow(unused_mut, unused_mut)] //~ E_DUPLICATE_LINT_LEVEL
+fn f() -> i64 {
+    let mut x = 1;
+    x
+}
+
+fn main() {
+    println(f"{f()}");
+}

@@ -1,0 +1,12 @@
+// promise: design.md §5 Casts: an integer other than `u8` cast to `char` is rejected: `error[E_INT_AS_CHAR]`
+// broken: B-2026-12-02-256
+// message: cannot cast integer to char via 'as': not every integer is a Unicode scalar value
+fn main() {
+    let n: u32 = 65;
+    let m: i64 = 66;
+    let b: u8 = 67;
+    let x = n as char; //~ E_INT_AS_CHAR
+    let y = m as char; //~ E_INT_AS_CHAR
+    let z = b as char;
+    println(f"{x}{y}{z}");
+}

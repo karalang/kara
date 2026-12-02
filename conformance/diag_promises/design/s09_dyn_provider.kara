@@ -1,0 +1,41 @@
+// promise: design.md §9 `dyn Trait`: coercing a type whose methods reach a program-rooted resource that a `with_provider` overrides at the coercion is an error in v1 (`E_DYN_PROVIDER`); the diagnostic names the resource
+// message: Clock
+import std.time.{ClockProvider};
+
+struct FakeClock {
+    s: i64,
+}
+
+impl ClockProvider for FakeClock {
+    fn now(ref self) -> i64 {
+        self.s
+    }
+    fn monotonic_ns(ref self) -> i64 {
+        self.s
+    }
+    fn wall_ns(ref self) -> i64 {
+        self.s
+    }
+}
+
+trait Stamp {
+    fn stamp(self) -> i64;
+}
+
+struct Wall {
+    k: i64,
+}
+
+impl Stamp for Wall {
+    fn stamp(self) -> i64 {
+        Clock.now() + self.k
+    }
+}
+
+fn main() {
+    let n = with_provider[Clock](FakeClock { s: 5 }, || {
+        let d: dyn Stamp = Wall { k: 1 }; //~ E_DYN_PROVIDER
+        d.stamp()
+    });
+    println(f"{n}");
+}

@@ -1,0 +1,9 @@
+// promise: design.md §17 Attributes: a bare-name attribute that is not in the registry is `error[E_UNKNOWN_ATTRIBUTE]`
+#[frobnicate] //~ E_UNKNOWN_ATTRIBUTE
+fn f() -> i64 {
+    1
+}
+
+fn main() {
+    println(f"{f()}");
+}

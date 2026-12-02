@@ -1,0 +1,9 @@
+// promise: design.md §9 Marker traits: `type Item;` or `const SIZE: i64;` in the body is `E_MARKER_TRAIT_HAS_ITEM`
+marker trait Pod {
+    type Item; //~ E_MARKER_TRAIT_HAS_ITEM
+    const SIZE: i64; //~ E_MARKER_TRAIT_HAS_ITEM
+}
+
+fn main() {
+    println("x");
+}

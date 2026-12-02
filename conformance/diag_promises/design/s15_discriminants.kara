@@ -1,0 +1,18 @@
+// promise: design.md §15 `#[repr]`: a value outside the repr type's range is `error[E_DISCRIMINANT_OUT_OF_RANGE]`, naming the repr type and the value; a duplicate value is `error[E_DUPLICATE_DISCRIMINANT]`, naming both variants
+// message: 300
+// message: Two
+#[repr(u8)]
+enum Op {
+    Reset = 1,
+    Big = 300, //~ E_DISCRIMINANT_OUT_OF_RANGE
+}
+
+#[repr(u8)]
+enum Dup {
+    One = 1,
+    Two = 1, //~ E_DUPLICATE_DISCRIMINANT
+}
+
+fn main() {
+    println("x");
+}

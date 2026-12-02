@@ -1,0 +1,10 @@
+// promise: design.md §5 Slices: a list literal that fills a `Slice` slot inside a tuple literal is lent for the length of a call; the same literal bound by a `let` is refused, because the view would outlive the temporary (`E0516`)
+fn count(attrs: Slice[(Str, Slice[Str])]) -> i64 {
+    attrs.len()
+}
+
+fn main() {
+    let n = count([("objectClass", ["top", "domain"]), ("dc", ["kara"])]);
+    let t: (Str, Slice[Str]) = ("dc", ["kara"]); //~ E0516
+    println(f"{n} {t.0}");
+}

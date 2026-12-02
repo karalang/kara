@@ -1,0 +1,6 @@
+// promise: design.md §17 Lint levels: `self_rebinding` (warn by default, W0323) flags a `let` that binds names to themselves and nothing else
+fn main() {
+    let n = 3;
+    let n = n; //~ W0323
+    println(f"{n}");
+}

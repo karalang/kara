@@ -1,0 +1,14 @@
+// promise: design.md §13 Automatic parallelism: `#[par_order_free]` (or `#[par_unordered]`) on a `fn` or any other item is `E_UNKNOWN_ATTRIBUTE`
+#[par_order_free] //~ E_UNKNOWN_ATTRIBUTE
+fn f() -> i64 {
+    1
+}
+
+#[par_unordered] //~ E_UNKNOWN_ATTRIBUTE
+struct P {
+    x: i64,
+}
+
+fn main() {
+    println(f"{f()} {P { x: 1 }.x}");
+}

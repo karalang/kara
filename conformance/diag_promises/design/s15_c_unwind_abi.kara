@@ -1,0 +1,8 @@
+// promise: design.md §15 `extern "C"`: every 0.8 build aborts, so each `"C-unwind"` import or export is refused (E0415) with `"C"` as the fix
+unsafe extern "C-unwind" {
+    fn abs(n: i32) -> i32; //~ E0415
+}
+
+fn main() {
+    println("x");
+}

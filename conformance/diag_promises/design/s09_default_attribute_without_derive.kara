@@ -1,0 +1,10 @@
+// promise: design.md §9 Derive: `#[default]` on a variant of an enum without `#[derive(Default)]` is `E_DEFAULT_ATTRIBUTE_WITHOUT_DERIVE`
+enum Status {
+    #[default] //~ E_DEFAULT_ATTRIBUTE_WITHOUT_DERIVE
+    Pending,
+    Active,
+}
+
+fn main() {
+    println("x");
+}

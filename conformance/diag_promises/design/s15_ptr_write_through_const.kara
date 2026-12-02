@@ -1,0 +1,12 @@
+// promise: design.md §15 Raw pointers: an assignment through a `*const T` (`*p = v`, `*p += v`) and its `write` methods are `error[E_PTR_WRITE_THROUGH_CONST]`
+fn main() {
+    let mut x: i64 = 1;
+    let p = ptr.const(x);
+    // Safety: p is the address of a live i64.
+    unsafe {
+        *p = 2; //~ E_PTR_WRITE_THROUGH_CONST
+        *p += 1; //~ E_PTR_WRITE_THROUGH_CONST
+        p.write(3); //~ E_PTR_WRITE_THROUGH_CONST
+    }
+    println(f"{x}");
+}

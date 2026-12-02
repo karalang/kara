@@ -1,0 +1,9 @@
+// promise: design.md §12 `#[no_effect]`: functions only; anywhere else it is `error[E_NO_EFFECT_INVALID_TARGET]`
+#[no_effect(panics)] //~ E_NO_EFFECT_INVALID_TARGET
+struct P {
+    x: i64,
+}
+
+fn main() {
+    println(f"{P { x: 1 }.x}");
+}

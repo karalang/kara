@@ -1,0 +1,13 @@
+// promise: design.md §15 Raw pointers: the cast `r as *const T`, where `r` is a `ref T`, is a type error at the `as` operator
+// broken: B-2026-12-02-260
+// message: cannot cast a reference to a raw pointer; use ptr.const(...) or ptr.mut(...)
+// at: E_REF_TO_RAW_PTR_CAST_FORBIDDEN as
+fn addr(r: ref i64) -> *const i64 {
+    r as *const i64 //~ E_REF_TO_RAW_PTR_CAST_FORBIDDEN
+}
+
+fn main() {
+    let x: i64 = 1;
+    let p = addr(x);
+    println("x");
+}

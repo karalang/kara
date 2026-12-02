@@ -1,0 +1,8 @@
+// promise: design.md §15 Opaque foreign types: generics (`type Foo[T];`) are a parse error, `error[E_OPAQUE_TYPE_GENERIC_FORBIDDEN]`
+unsafe extern "C" {
+    type Foo[T]; //~ E_OPAQUE_TYPE_GENERIC_FORBIDDEN
+}
+
+fn main() {
+    println("x");
+}

@@ -1,0 +1,17 @@
+// promise: design.md §17 Structured compiler output: each typecheck lint is one number in the `W03xx` band, and the same lint escalated by `-D` or `#[deny]` is the matching `E03xx`: `redundant_clone` is `W0300` / `E0300`; the code it shared before 0.8.2 (`W0295` / `E0295`) is its `parent_code`, and `lint_name` names the lint
+// field: W0300 parent_code W0295
+// field: W0300 lint_name redundant_clone
+// field: E0300 parent_code E0295
+fn size(v: Vec[i64]) -> i64 {
+    v.len()
+}
+
+#[deny(redundant_clone)]
+fn denied(v: Vec[i64]) -> i64 {
+    size(v.clone()) //~ E0300
+}
+
+fn main() {
+    let v = [1, 2];
+    println(f"{size(v.clone())} {denied(v)}"); //~ W0300
+}

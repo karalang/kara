@@ -1,0 +1,12 @@
+// promise: design.md §14 Test blocks: a `test "..." { }` inside a function body is `E_TEST_BLOCK_NOT_TOP_LEVEL`
+// file: main_test.kara
+fn helper() -> i64 {
+    test "inner" { //~ E_TEST_BLOCK_NOT_TOP_LEVEL
+        assert(true);
+    }
+    1
+}
+
+test "outer" {
+    assert(helper() == 1);
+}

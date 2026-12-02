@@ -1,0 +1,13 @@
+// promise: design.md §16 Targets: a function reachable from an entry point that uses a resource the target lacks is error `E0411`, which shows the chain from the entry point to the resource use
+// flags: --target=wasm_wasi
+// message: run_tool
+import std.process.{Command};
+
+fn run_tool() -> i64 {
+    let out = Command.new("true").output().unwrap(); //~ E0411
+    out.stdout.len()
+}
+
+fn main() {
+    println(f"{run_tool()}");
+}

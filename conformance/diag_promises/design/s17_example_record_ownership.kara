@@ -1,0 +1,12 @@
+// promise: design.md §17 Structured compiler output: the example record of a use after move carries `"code": "E0500", "category": "ownership"`
+// field: E0500 category ownership
+fn take(user: own String) -> i64 {
+    user.len()
+}
+
+fn main() {
+    let user = "ann".to_string();
+    let n = take(user);
+    println(user); //~ E0500
+    println(f"{n}");
+}

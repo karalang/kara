@@ -1,0 +1,24 @@
+// promise: design.md §15 `#[repr(transparent)]`: more than one non-zero-sized field, no fields, an enum, or another repr beside it are each an error
+#[repr(transparent)]
+struct Two { //~ E_REPR_TRANSPARENT_REQUIRES_SINGLE_FIELD
+    a: i64,
+    b: i64,
+}
+
+#[repr(transparent)]
+struct NoField {} //~ E_REPR_TRANSPARENT_REQUIRES_FIELD
+
+#[repr(transparent)]
+enum Wrap { //~ E_REPR_TRANSPARENT_ON_ENUM
+    One(i64),
+}
+
+#[repr(transparent)]
+#[repr(C)]
+struct Both { //~ E_REPR_TRANSPARENT_EXCLUSIVE
+    a: i64,
+}
+
+fn main() {
+    println("x");
+}

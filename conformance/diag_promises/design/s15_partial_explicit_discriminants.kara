@@ -1,0 +1,11 @@
+// promise: design.md §15 `#[repr]`: within one enum, either every variant declares an explicit discriminant or none does
+// message: enum 'Op' mixes explicit and implicit discriminants
+#[repr(u8)]
+enum Op {
+    Reset = 1, //~ E_PARTIAL_EXPLICIT_DISCRIMINANTS
+    Connect,
+}
+
+fn main() {
+    println("x");
+}

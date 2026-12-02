@@ -1,0 +1,15 @@
+// promise: design.md §17 Attributes: an attribute that deferred.md specifies and 0.8 does not have is `error[E_ATTRIBUTE_DEFERRED]`, naming its section
+// message: deferred.md
+#[tailrec] //~ E_ATTRIBUTE_DEFERRED
+fn f(n: i64) -> i64 {
+    if n == 0 { 0 } else { f(n - 1) }
+}
+
+#[should_panic] //~ E_ATTRIBUTE_DEFERRED
+fn g() {
+}
+
+fn main() {
+    println(f"{f(3)}");
+    g();
+}

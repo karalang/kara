@@ -1,0 +1,13 @@
+// promise: design.md §9 `impl Trait`: an existential with two distinct witnesses is an error (`E_IMPL_TRAIT_MULTIPLE_WITNESSES`)
+fn nums(flag: bool) -> impl Iterator[Item = i64] {
+    if flag {
+        return 0..3;
+    }
+    [1, 2].into_iter() //~ E_IMPL_TRAIT_MULTIPLE_WITNESSES
+}
+
+fn main() {
+    for n in nums(true) {
+        println(f"{n}");
+    }
+}

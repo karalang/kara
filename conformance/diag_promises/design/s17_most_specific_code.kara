@@ -1,0 +1,7 @@
+// promise: design.md §17 Structured compiler output: a `char` cast to `u8` is in the cast family `E0210` and is `E_CHAR_AS_NARROW_INT`; the record's `code` is the symbolic code and `parent_code` the family's
+// field: E_CHAR_AS_NARROW_INT parent_code E0210
+fn main() {
+    let c = 'a';
+    let b = c as u8; //~ E_CHAR_AS_NARROW_INT
+    println(f"{b}");
+}

@@ -1,0 +1,9 @@
+// promise: design.md §17 Attributes: `#[test]` and `#[with_provider]` configure a test block; on a `fn` either is `error[E_TEST_ATTR_INVALID_TARGET]`
+#[test] //~ E_TEST_ATTR_INVALID_TARGET
+fn check_it() {
+    assert(true);
+}
+
+fn main() {
+    check_it();
+}

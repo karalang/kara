@@ -1,0 +1,8 @@
+// promise: design.md §15 Raw pointers: the strengthening cast `*const T as *mut T` and every pointee-changing cast need an `unsafe { }` block: `error[E_PTR_CAST_REQUIRES_UNSAFE]`
+fn main() {
+    let x: i64 = 1;
+    let p = ptr.const(x);
+    let q = p as *mut i64; //~ E_PTR_CAST_REQUIRES_UNSAFE
+    let r = p as *const u8; //~ E_PTR_CAST_REQUIRES_UNSAFE
+    println("x");
+}

@@ -1,0 +1,9 @@
+// promise: design.md §17 Attributes: `#[observability]` marks a library function transparent to effects; standard library only, `E0115` in a program
+#[observability] //~ E0115
+fn trace(s: Str) {
+    println(s);
+}
+
+fn main() {
+    trace("x");
+}

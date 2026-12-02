@@ -1,0 +1,8 @@
+// promise: design.md §15 Raw pointers: `ptr.mut` requires the place to be mutably reachable: `error[E_PTR_MUT_REQUIRES_MUTABLE_PLACE]`
+// broken: B-2026-12-02-256
+// message: ptr.mut requires a mutably-reachable place
+fn main() {
+    let x: i64 = 1;
+    let p = ptr.mut(x); //~ E_PTR_MUT_REQUIRES_MUTABLE_PLACE
+    println("x");
+}

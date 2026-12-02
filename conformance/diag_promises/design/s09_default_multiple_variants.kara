@@ -1,0 +1,12 @@
+// promise: design.md §9 Derive: several variants marked `#[default]` is `E_DEFAULT_MULTIPLE_VARIANTS`, reported at the type
+#[derive(Default)]
+enum Status { //~ E_DEFAULT_MULTIPLE_VARIANTS
+    #[default]
+    Pending,
+    #[default]
+    Active,
+}
+
+fn main() {
+    println("x");
+}

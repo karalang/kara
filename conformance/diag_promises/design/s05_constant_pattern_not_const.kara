@@ -1,0 +1,13 @@
+// promise: design.md §5 Constant patterns: a Const-class path that does not resolve to a module-level integer or char constant is refused with E0263's diagnostic, naming the pattern rather than a range bound
+// broken: B-2026-12-02-257
+const SQLITE_ROW: i64 = 100;
+
+fn main() {
+    let rc = 101;
+    let s = match rc {
+        SQLITE_ROW => "row",
+        SQLITE_DONE => "done", //~ E0263
+        _ => "other",
+    };
+    println(s);
+}

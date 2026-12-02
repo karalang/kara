@@ -1,0 +1,23 @@
+// promise: design.md §11 Typestate: a state cannot be forked; once `connect` consumes the `Connection[Disconnected]`, using the old value is E0500
+struct Disconnected {
+    n: i64,
+}
+
+struct Connected {
+    n: i64,
+}
+
+struct Connection[S] {
+    state: S,
+}
+
+fn connect(c: own Connection[Disconnected]) -> Connection[Connected] {
+    Connection { state: Connected { n: c.state.n } }
+}
+
+fn main() {
+    let c = Connection { state: Disconnected { n: 1 } };
+    let a = connect(c);
+    let b = connect(c); //~ E0500
+    println(f"{a.state.n} {b.state.n}");
+}

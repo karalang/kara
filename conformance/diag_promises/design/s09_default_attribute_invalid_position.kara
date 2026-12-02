@@ -1,0 +1,15 @@
+// promise: design.md §9 Derive: `#[default]` anywhere but a unit variant (a struct, field, function, ...) is `E_DEFAULT_ATTRIBUTE_INVALID_POSITION`
+#[default] //~ E_DEFAULT_ATTRIBUTE_INVALID_POSITION
+struct P {
+    #[default] //~ E_DEFAULT_ATTRIBUTE_INVALID_POSITION
+    x: i64,
+}
+
+#[default] //~ E_DEFAULT_ATTRIBUTE_INVALID_POSITION
+fn f() -> i64 {
+    1
+}
+
+fn main() {
+    println(f"{f()} {P { x: 1 }.x}");
+}

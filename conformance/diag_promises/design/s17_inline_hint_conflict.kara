@@ -1,0 +1,10 @@
+// promise: design.md §17 Attributes: `#[inline]`, `#[inline(always)]`, `#[inline(never)]`, `#[cold]` are checked for placement and conflicts; a conflicting pair is `E_INLINE_HINT_CONFLICT`
+#[inline(always)]
+#[inline(never)] //~ E_INLINE_HINT_CONFLICT
+fn f() -> i64 {
+    1
+}
+
+fn main() {
+    println(f"{f()}");
+}

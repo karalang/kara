@@ -1,0 +1,8 @@
+// promise: design.md §9 Marker traits: a method in a marker trait body is `E_MARKER_TRAIT_HAS_METHOD`
+marker trait Pod {
+    fn size(self) -> i64; //~ E_MARKER_TRAIT_HAS_METHOD
+}
+
+fn main() {
+    println("x");
+}

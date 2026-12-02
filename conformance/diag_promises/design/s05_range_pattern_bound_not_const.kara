@@ -1,0 +1,12 @@
+// promise: design.md §5 Range patterns: a bound path that does not resolve to a module-level integer or char const is E0263 RangePatternBoundNotConst, saying whether the path was not found, not a const, of the wrong type, or not module-level
+// message: range pattern bound
+const MIN_AGE: i64 = 18;
+
+fn main() {
+    let age = 30;
+    let s = match age {
+        MIN_AGE..=MAX_AGE => "working age", //~ E0263
+        _ => "other",
+    };
+    println(s);
+}

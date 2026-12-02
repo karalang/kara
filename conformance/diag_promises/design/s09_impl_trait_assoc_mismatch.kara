@@ -1,0 +1,10 @@
+// promise: design.md §9 `impl Trait`: the concrete type's own `Item` must equal the bound type; otherwise the return site is rejected (`E_IMPL_TRAIT_ASSOC_MISMATCH`)
+fn evens() -> impl Iterator[Item = String] {
+    (0..10).step_by(2) //~ E_IMPL_TRAIT_ASSOC_MISMATCH
+}
+
+fn main() {
+    for s in evens() {
+        println(s);
+    }
+}

@@ -1,0 +1,12 @@
+// promise: design.md §9 Marker traits: impls are empty; methods or items in the impl body are `E_MARKER_IMPL_HAS_METHOD`
+marker trait Pod;
+
+impl Pod for u8 { //~ E_MARKER_IMPL_HAS_METHOD
+    fn size(self) -> i64 {
+        1
+    }
+}
+
+fn main() {
+    println("x");
+}

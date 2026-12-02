@@ -1,0 +1,8 @@
+// promise: design.md §9 Associated types: when two bounds declare the name (`T: Add + Mul` both declare `Output`), `T.Name` is ambiguous and an error where it is written (`E_AMBIGUOUS_ASSOC_TYPE`)
+fn f[T: Add + Mul](a: T, b: T) -> T.Output { //~ E_AMBIGUOUS_ASSOC_TYPE
+    a + b
+}
+
+fn main() {
+    println(f"{f(1, 2)}");
+}

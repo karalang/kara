@@ -1,0 +1,8 @@
+// promise: design.md §9 Declarations and impls: parameter names are required in trait methods too; `fn visit(self, i32);` is error `E_TRAIT_METHOD_ANONYMOUS_PARAM`
+trait Visitor {
+    fn visit(self, i32); //~ E_TRAIT_METHOD_ANONYMOUS_PARAM
+}
+
+fn main() {
+    println("x");
+}

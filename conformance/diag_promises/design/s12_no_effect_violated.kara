@@ -1,0 +1,19 @@
+// promise: design.md §12 `#[no_effect]`: the check is transitive and applies to a declared set; a violation is `error[E_NO_EFFECT_VIOLATED]`
+fn helper() -> Vec[i64] {
+    [1, 2, 3]
+}
+
+#[no_effect(allocates)]
+fn f() -> i64 { //~ E_NO_EFFECT_VIOLATED
+    helper().len()
+}
+
+#[no_effect(panics)]
+pub fn g() with panics { //~ E_NO_EFFECT_VIOLATED
+    panic("x");
+}
+
+fn main() {
+    println(f"{f()}");
+    g();
+}
