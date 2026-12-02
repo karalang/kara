@@ -10156,7 +10156,14 @@ impl<'l, 'a> Bx<'l, 'a> {
                 .collect(),
             _ => return,
         };
-        let Some(last_effect) = ops.iter().rposition(|o| !self.plain_operand(o)) else {
+        // A bare name of a type that is not `Copy` moves its local: an
+        // earlier place rooted in it (`(row[k], row)`, `(v.len, v)`) must
+        // be read before the move, as an operand that runs code would make
+        // it (kata 2545, B-2026-12-02-232).
+        let Some(last_effect) = ops
+            .iter()
+            .rposition(|o| !self.plain_operand(o) || self.moves_a_local(o))
+        else {
             return;
         };
         for (i, o) in ops[..last_effect].iter().enumerate() {
@@ -10228,6 +10235,19 @@ impl<'l, 'a> Bx<'l, 'a> {
                 _ => {}
             });
             hit
+        })
+    }
+
+    /// Whether `e` is a bare local name whose value moves when read as an
+    /// operand: its type is neither `Copy` nor a reference.
+    fn moves_a_local(&mut self, e: &Expr) -> bool {
+        if !matches!(e.kind, ExprKind::Identifier(_))
+            || !matches!(self.lcx.res.get(&e.id), Some(Res::Local(_)))
+        {
+            return false;
+        }
+        self.expr_ty(e).is_ok_and(|t| {
+            !self.is_copy(t) && !matches!(self.tys().tcx().kind(t), HK::Ref(_) | HK::MutRef(_))
         })
     }
 
