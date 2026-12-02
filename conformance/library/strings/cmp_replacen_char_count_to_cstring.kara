@@ -1,0 +1,25 @@
+// strings.md rows `char_count`, `cmp`, `replacen` and `to_cstring`.
+fn main() {
+    let s = "banana".to_string();
+    println(s.replacen("a", "o", 2));
+    println(s.replacen("a", "o", 0));
+    println(s.replacen("a", "o", -1));
+    println(s.replacen("a", "o", 9));
+    println(s.replacen("", "-", 2));
+    println("héllo wörld".char_count());
+    println("".char_count());
+    println("héllo".char_count() == "héllo".chars().count());
+    println("abc".cmp("abd") == Ordering.Less);
+    println("b".cmp("a") == Ordering.Greater);
+    println("a".cmp("a") == Ordering.Equal);
+    println("Z".cmp("a") == Ordering.Less);
+    println(("Z" < "a") == ("Z".cmp("a") == Ordering.Less));
+    match "ab\0c".to_string().to_cstring() {
+        Ok(_) => println("ok"),
+        Err(e) => println(f"err {e}"),
+    }
+    match "abc".to_cstring() {
+        Ok(c) => println(c.len()),
+        Err(e) => println(f"err {e}"),
+    }
+}

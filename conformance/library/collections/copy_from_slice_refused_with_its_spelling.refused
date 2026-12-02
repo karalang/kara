@@ -1,0 +1,1 @@
+no method `copy_from_slice`: Rust's slice copy is a range assignment: `a[1..3] = b` in Kāra

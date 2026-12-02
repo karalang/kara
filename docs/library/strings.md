@@ -44,6 +44,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `len` | `fn len(self) -> i64` | Length in bytes. O(1) |
 | `is_empty` | `fn is_empty(self) -> bool` | `self.len() == 0` |
 | `chars` | `fn chars(self) -> impl DoubleEndedIterator[Item = char]` | Unicode scalar values, decoded from UTF-8. `s.chars().count()` is the number of scalars; `s.chars().rev()` walks them back to front; the iterator's `as_str()` is the text it has not yet read, as Rust's `Chars::as_str` |
+| `char_count` | `fn char_count(self) -> i64` | The number of Unicode scalar values, the same as `s.chars().count()`. O(n), since UTF-8 is decoded to count; `len` is the O(1) byte count |
 | `char_indices` | `fn char_indices(self) -> impl DoubleEndedIterator[Item = (i64, char)]` | Each scalar value with its byte offset, a valid place to cut with `s[a..b]` (B-2026-11-09-57) |
 | `bytes` | `fn bytes(self) -> Slice[u8]` | The raw UTF-8 bytes. `s.bytes()[i]` is a `u8` and panics if out of bounds. Use it for protocols and binary formats, not text |
 | `char_at` | `fn char_at(self, i: i64) -> Option[char]` | The `i`-th scalar value. O(n); `None` if out of range. For many indexed reads, collect once (`let cs: Vec[char] = s.chars().collect();`) and index the `Vec`, where indexing really is O(1). For a pass over every character, `for c in s.chars()` is O(n) in total |
@@ -51,6 +52,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `starts_with` | `fn starts_with(self, pat: Str) -> bool` | `true` for an empty `pat` |
 | `ends_with` | `fn ends_with(self, pat: Str) -> bool` | `true` for an empty `pat` |
 | `eq_ignore_ascii_case` | `fn eq_ignore_ascii_case(self, other: Str) -> bool` | Rust's: the same byte length, and each byte equal once ASCII letters are put in lower case, so `"Content-Type"` matches `"content-type"` and `"É"` does not match `"é"`. For HTTP header names and other ASCII tokens (B-2026-11-25-81) |
+| `cmp` | `fn cmp(self, other: Str) -> Ordering` | The order of the bytes, compared lexicographically, which is the order `<` and `>` use and `Vec[String].sort` sorts by. It is not a locale's collation: `"Z".cmp("a")` is `Ordering.Less` |
 | `find` | `fn find(self, pat: Str) -> Option[i64]` | Byte offset of the first match. A valid place to cut with `s[a..b]`. An empty `pat` is found at the start: `"abc".find("")` is `Some(0)` |
 | `rfind` | `fn rfind(self, pat: Str) -> Option[i64]` | Byte offset of the last match. An empty `pat` is found at the end: `"abc".rfind("")` is `Some(3)` |
 | `match_indices` | `fn match_indices(self, pat: Str) -> impl Iterator[Item = (i64, Str)]` | Every non-overlapping match, left to right, with its byte offset; the `Str` is a view into `self`. An empty `pat` matches at every char boundary, the end included (B-2026-11-09-57) |
@@ -68,6 +70,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `trim_start` | `fn trim_start(self) -> Str` | Strips leading whitespace only; a view into `self` |
 | `trim_end` | `fn trim_end(self) -> Str` | Strips trailing whitespace only; a view into `self` |
 | `replace` | `fn replace(self, from: Str, to: Str) -> String` | Replaces every non-overlapping occurrence, left to right. An empty `from` matches at every char boundary, so `to` is inserted before each char and at the end: `"abc".replace("", "<>")` is `"<>a<>b<>c<>"` |
+| `replacen` | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | As `replace`, for the first `n` occurrences only, as Rust's `str::replacen`: `"banana".replacen("a", "o", 2)` is `"bonona"`. A count of zero or less replaces nothing. An empty `from` matches at char boundaries as for `replace`, so `"banana".replacen("", "-", 2)` is `"-b-anana"` |
 | `to_uppercase` | `fn to_uppercase(self) -> String` | Unicode uppercasing |
 | `repeat` | `fn repeat(self, n: i64) -> String` | The text `n` times over, a new `String`: `"ab".repeat(3)` is `"ababab"`; a count of zero or less returns the empty string. A length the allocator cannot hold is an allocation failure, as for any `String` |
 | `to_lowercase` | `fn to_lowercase(self) -> String` | Unicode lowercasing |
@@ -76,6 +79,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `normalize` | `fn normalize(self, form: NormalizationForm) -> String` | See [Equality and normalization](#equality-and-normalization) |
 | `to_string` | `fn to_string(self) -> String` | An owned copy of a `Str`. For a `String`, use `clone()` |
 | `clone` | `fn clone(self) -> String` | The same owned copy as `to_string()`. A `Str` is a view, so `clone()` copies the text it views, not the view |
+| `to_cstring` | `fn to_cstring(self) -> Result[CString, NulError]` | A NUL-terminated copy for FFI, or `Err` when the text holds a NUL. See [C strings](#c-strings-cstr-and-cstring) |
 | `[]` | `s[a..b]` | A `Str` over the byte range `[a, b)`, through `Index` ([design.md §5](../design.md#5-types)). Panics if either end falls inside a multi-byte code point (`byte index 2 is not a char boundary`), or if a bound is negative or past the end or the range is inverted (`string slice bounds 4..2 out of range (len 6)`); unlike `substring`, nothing saturates |
 | `substring` | `fn substring(self, start: i64) -> String` / `fn substring(self, start: i64, end: i64) -> String` | An owned copy of the bytes from `start` to the end, or of the byte range `[start, end)`. Out-of-range, negative or inverted bounds saturate, so the result may be empty. An end that falls inside a multi-byte code point panics, as `s[a..b]` does, including both ends of an empty range there |
 | `slice` | `fn slice(self, start: i64, end: i64) -> Str` | **Deprecated**: a second spelling of `s[a..b]`. `karac check` warns and `karac fix` rewrites `s.slice(a, b)` to `s[a..b]`; it is removed in the 0.9 cycle. Until then it is exactly `s[a..b]`: the same bounds and code-point-boundary checks, and the same panic messages (B-2026-11-25-63, B-2026-11-26-67) |

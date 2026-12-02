@@ -1,0 +1,12 @@
+// collections.md `copy_from_slice` row: not a method; the refusal names the
+// range assignment for a `Copy` element and `clone_from_slice` for the rest.
+fn main() {
+    let mut a: Vec[i64] = [1, 2, 3, 4];
+    let b: Vec[i64] = [9, 8];
+    a[1..3].copy_from_slice(b);
+    println(a);
+    let mut s: Vec[String] = ["x".to_string(), "y".to_string()];
+    let t: Vec[String] = ["p".to_string(), "q".to_string()];
+    s.copy_from_slice(t);
+    println(s);
+}

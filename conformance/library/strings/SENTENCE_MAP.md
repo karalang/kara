@@ -104,3 +104,7 @@ One row per normative unit of docs/library/strings.md (each prose sentence, each
 | str.97 | C strings: `CStr` and `CString` | `CString.from_bytes(bytes: Slice[u8]) -> Result[CString, NulError]` borrows the bytes, copies them and fails the same way. | cstring_from_text_and_bytes (non-UTF-8 bytes accepted, a NUL refused); str_str2 |
 | str.98 | C strings: `CStr` and `CString` | A `CString` has the reading surface of the table above. | cstring_from_text_and_bytes |
 | str.99 | C strings: `CStr` and `CString` | It drops normally, and its `as_ptr()` returns the `*const u8` to pass to C. | cstring_drops_normally (10,000 built and dropped; leaks are the ASan lane's), cstring_from_text_and_bytes (as_ptr) |
+| str.100 | Reading: `Str` and `String` | row: `char_count` / `fn char_count(self) -> i64` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |
+| str.101 | Reading: `Str` and `String` | row: `cmp` / `fn cmp(self, other: Str) -> Ordering` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |
+| str.102 | Reading: `Str` and `String` | row: `replacen` / `fn replacen(self, from: Str, to: Str, n: i64) -> String` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |
+| str.103 | Reading: `Str` and `String` | row: `to_cstring` / `fn to_cstring(self) -> Result[CString, NulError]` (added 2026-12-02) | cmp_replacen_char_count_to_cstring |

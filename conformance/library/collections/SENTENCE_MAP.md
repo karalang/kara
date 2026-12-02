@@ -434,3 +434,4 @@ One row per normative unit of docs/library/collections.md (each prose sentence, 
 | col.425 | Hashing | Its general hash for new designs is BLAKE3, which has not shipped yet ([deferred.md](../deferred.md)). | rationale, no cell (std.crypto: conformance/crypto) |
 | col.426 | Hashing | **There is no `xxh3`.** A fast digest for content addressing is better served by BLAKE3, which is in the same speed class and also collision | hashing_no_xxh3_refused |
 | col.427 | Hashing | A third stable-hash option that resists neither flooding nor collisions would add a choice every user must get right, for no new capability. | hashing_no_xxh3_refused |
+| col.428 | `Slice[T]` | row: `copy_from_slice` / none / Not a method: a range assignment or `clone_from_slice`, refused with a `karac fix` (added 2026-12-02) | copy_from_slice_refused_with_its_spelling |
