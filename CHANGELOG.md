@@ -2733,6 +2733,12 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Performance
 
+- `karac check` no longer slows with the cube of the number of borrowing
+  loops in one function. 800 blocks that each run a
+  `for (i, m) in s.match_indices(",")` loop took 36 s and now take 0.7 s
+  (3200 take 4.5 s). The borrow check's dataflow visits blocks in reverse
+  postorder, so each loop settles before the code after it is visited, and
+  the move check keeps its initialization states as bits (B-2026-11-27-71).
 - A loop that moves a vector's elements one place along from a place the
   same vector was just indexed at (`let x = p[at]; let mut i = at; while
   i > 0 { p[i] = p[i - 1]; i -= 1; }`) checks no index against the length

@@ -85,35 +85,73 @@ impl MovePaths {
     }
 }
 
+/// One bit per move path, packed: a function's states are blocks times
+/// paths, and as one byte each a function of N blocks in sequence spent most
+/// of its check joining them (B-2026-11-27-71).
+#[derive(Clone, PartialEq)]
+pub(super) struct Bits(Vec<u64>);
+
+impl Bits {
+    fn new(n: usize, on: bool) -> Bits {
+        let mut b = Bits(vec![if on { !0 } else { 0 }; n.div_ceil(64)]);
+        if on && !n.is_multiple_of(64) {
+            if let Some(last) = b.0.last_mut() {
+                *last = (1u64 << (n % 64)) - 1;
+            }
+        }
+        b
+    }
+
+    pub(super) fn set(&mut self, i: usize, v: bool) {
+        let m = 1u64 << (i % 64);
+        if v {
+            self.0[i / 64] |= m;
+        } else {
+            self.0[i / 64] &= !m;
+        }
+    }
+
+    /// Adds `other`'s bits; whether any was new.
+    fn join(&mut self, other: &Bits) -> bool {
+        let mut changed = false;
+        for (a, b) in self.0.iter_mut().zip(&other.0) {
+            let v = *a | b;
+            changed |= v != *a;
+            *a = v;
+        }
+        changed
+    }
+}
+
+impl std::ops::Index<usize> for Bits {
+    type Output = bool;
+    fn index(&self, i: usize) -> &bool {
+        if self.0[i / 64] >> (i % 64) & 1 != 0 {
+            &true
+        } else {
+            &false
+        }
+    }
+}
+
 /// Maybe-initialized and maybe-uninitialized, one bit per move path.
 #[derive(Clone, PartialEq)]
 pub(super) struct State {
-    pub(super) init: Vec<bool>,
-    pub(super) uninit: Vec<bool>,
+    pub(super) init: Bits,
+    pub(super) uninit: Bits,
 }
 
 impl State {
     fn bottom(n: usize) -> State {
         State {
-            init: vec![false; n],
-            uninit: vec![false; n],
+            init: Bits::new(n, false),
+            uninit: Bits::new(n, false),
         }
     }
 
     fn join(&mut self, other: &State) -> bool {
-        let mut changed = false;
-        for (a, b) in self
-            .init
-            .iter_mut()
-            .chain(self.uninit.iter_mut())
-            .zip(other.init.iter().chain(other.uninit.iter()))
-        {
-            if *b && !*a {
-                *a = true;
-                changed = true;
-            }
-        }
-        changed
+        let a = self.init.join(&other.init);
+        self.uninit.join(&other.uninit) | a
     }
 }
 
@@ -455,8 +493,8 @@ pub(super) fn apply(paths: &MovePaths, st: &mut State, effs: &[Effect]) {
             Effect::Uninit(p) => (p, false),
         };
         for q in paths.subtree(p) {
-            st.init[q] = init;
-            st.uninit[q] = !init;
+            st.init.set(q, init);
+            st.uninit.set(q, !init);
         }
     }
 }
@@ -465,8 +503,8 @@ pub(super) fn apply(paths: &MovePaths, st: &mut State, effs: &[Effect]) {
 pub(super) fn entry_state(body: &Body, paths: &MovePaths) -> State {
     let n = paths.paths.len();
     let mut st = State {
-        init: vec![false; n],
-        uninit: vec![true; n],
+        init: Bits::new(n, false),
+        uninit: Bits::new(n, true),
     };
     for a in body.args() {
         if let Some(p) = paths.lookup(&Place::local(a)) {

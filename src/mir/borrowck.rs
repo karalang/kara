@@ -1202,20 +1202,19 @@ fn stored_view(
 /// B-2026-10-19-43).
 fn view_into_shared_errors(body: &Body, tys: &TyInterner) -> Vec<BorrowError> {
     let mut errs = Vec::new();
-    // What a `mut ref` temporary lends: the place of its one `&mut`.
-    let lent = |l: Local| {
-        body.blocks
-            .iter()
-            .flat_map(|b| &b.statements)
-            .find_map(|s| match &s.kind {
-                StatementKind::Assign(d, Rvalue::Ref(BorrowKind::Mut, p))
-                    if d.local == l && d.projection.is_empty() =>
-                {
-                    Some(p.clone())
-                }
-                _ => None,
-            })
-    };
+    // What a `mut ref` temporary lends: the place of its one `&mut`, the
+    // first in block order. Found once for the body: searched per call, a
+    // function of N calls and N statements took N squared
+    // (B-2026-11-27-71).
+    let mut lends: std::collections::HashMap<Local, Place> = std::collections::HashMap::new();
+    for s in body.blocks.iter().flat_map(|b| &b.statements) {
+        if let StatementKind::Assign(d, Rvalue::Ref(BorrowKind::Mut, p)) = &s.kind {
+            if d.projection.is_empty() {
+                lends.entry(d.local).or_insert_with(|| p.clone());
+            }
+        }
+    }
+    let lent = |l: Local| lends.get(&l).cloned();
     // A generic instance is named, as §5.8 does: its body is the generic
     // one, which stores no view until a view type fills its parameter.
     let subject = |t: Ty, inside: &str| {
@@ -3092,12 +3091,52 @@ fn is_task_group(tys: &TyInterner, ty: Ty) -> bool {
     matches!(tys.kind(ty), TyKind::Adt(a) if tys.adt(a).name == "TaskGroup")
 }
 
+/// The blocks a forward dataflow has yet to revisit, taken in reverse
+/// postorder: a loop's blocks settle before the blocks after it are
+/// visited, so each loop's back edge re-runs only the loop. A stack sent
+/// the state on past every loop's exit before the loop had settled, then
+/// again for each round of it, so a function of N loops in sequence
+/// revisited the blocks after each one N times (B-2026-11-27-71).
+struct Worklist {
+    rank: Vec<usize>,
+    queued: Vec<bool>,
+    heap: std::collections::BinaryHeap<std::cmp::Reverse<(usize, usize)>>,
+}
+
+impl Worklist {
+    fn new(body: &Body) -> Self {
+        let n = body.blocks.len();
+        let mut rank = vec![0; n];
+        for (r, b) in postorder(body).into_iter().rev().enumerate() {
+            rank[b] = r;
+        }
+        Worklist {
+            rank,
+            queued: vec![false; n],
+            heap: Default::default(),
+        }
+    }
+
+    fn push(&mut self, b: usize) {
+        if !std::mem::replace(&mut self.queued[b], true) {
+            self.heap.push(std::cmp::Reverse((self.rank[b], b)));
+        }
+    }
+
+    fn pop(&mut self) -> Option<usize> {
+        let std::cmp::Reverse((_, b)) = self.heap.pop()?;
+        self.queued[b] = false;
+        Some(b)
+    }
+}
+
 /// Forward dataflow of origins; `None` for an unreachable block.
 fn origins_dataflow(cx: &Cx, entry: Origins) -> Vec<Option<Origins>> {
     let body = cx.body;
     let mut states: Vec<Option<Origins>> = vec![None; body.blocks.len()];
     states[0] = Some(entry);
-    let mut work = vec![0usize];
+    let mut work = Worklist::new(body);
+    work.push(0);
     while let Some(bi) = work.pop() {
         let mut o = states[bi].clone().expect("queued blocks have a state");
         let block = &body.blocks[bi];
@@ -3122,7 +3161,7 @@ fn origins_dataflow(cx: &Cx, entry: Origins) -> Vec<Option<Origins>> {
                 }
                 Some(cur) => cur.join(&o),
             };
-            if changed && !work.contains(&si) {
+            if changed {
                 work.push(si);
             }
         }
@@ -3146,7 +3185,8 @@ fn scope_dataflow(body: &Body, loans: &[Loan]) -> Vec<Option<LoanSet>> {
     states[0] = Some(LoanSet::default());
     let at: std::collections::HashMap<(usize, usize), usize> =
         loans.iter().enumerate().map(|(li, l)| (l.at, li)).collect();
-    let mut work = vec![0usize];
+    let mut work = Worklist::new(body);
+    work.push(0);
     while let Some(bi) = work.pop() {
         let mut o = states[bi].clone().expect("queued blocks have a state");
         let block = &body.blocks[bi];
@@ -3165,7 +3205,7 @@ fn scope_dataflow(body: &Body, loans: &[Loan]) -> Vec<Option<LoanSet>> {
                 }
                 Some(cur) => cur.union(&o),
             };
-            if changed && !work.contains(&si) {
+            if changed {
                 work.push(si);
             }
         }
