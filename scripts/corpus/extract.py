@@ -38,7 +38,12 @@ edits the corpus copy on purpose; the run lists such entries in
 or kata text changed since it was extracted (meta.toml's `extracted_src`, an
 md5 prefix of that text, differs or is missing) is replaced and loses its
 recorded files. Directories no source produces any more are reported (removed
-with --prune).
+with --prune), except an entry whose meta.toml has `source_gone`: its holder
+was reordered or lost the program, so the entry keeps its text and baseline and
+is never paired with another program by name. A holder's second and later
+programs are named by a hash of their text (`<name>_<hash8>`), so reordering
+the holder renames nothing; entries named `<name>_<n>` by position before
+that keep their names.
 """
 
 import argparse
@@ -322,6 +327,32 @@ def main() -> int:
     taken: set[str] = set()
     raw = {"core": 0, "drop-matrix": 0, "fixture": 0, "kata": 0, "example": 0}
 
+    gone_cache: dict[str, bool] = {}
+
+    def gone(d: str) -> bool:
+        """An entry marked `source_gone`: its holder no longer has this program
+        (a reorder or a removal), so nothing is paired with it by name again."""
+        if d not in gone_cache:
+            mp = corpus / d / "meta.toml"
+            gone_cache[d] = mp.exists() and "source_gone" in read_toml(mp)
+        return gone_cache[d]
+
+    texts: dict[str, dict[str, str]] = {}
+
+    def same_text(rel_dir: str, base: str, src: str):
+        if rel_dir not in texts:
+            texts[rel_dir] = {}
+            root = corpus / rel_dir
+            if root.is_dir():
+                for c in root.iterdir():
+                    for f in ("source.orig.kara", "source.kara"):
+                        if (c / f).exists():
+                            texts[rel_dir].setdefault((c / f).read_text(), f"{rel_dir}/{c.name}")
+        d = texts[rel_dir].get(src)
+        if d is not None and d.rsplit("/", 1)[1].startswith(base + "_") and d not in taken and not gone(d):
+            return d
+        return None
+
     def add(rel_dir: str, name: str, source: str, src: str, kind: str, extra: dict) -> None:
         raw[kind] += 1
         h = hashlib.sha256(src.encode()).hexdigest()
@@ -330,9 +361,18 @@ def main() -> int:
             entries[h]["candidates"] += [c for c in extra.get("candidates", []) if c not in entries[h]["candidates"]]
             return
         base = slug(name)
-        d, n = f"{rel_dir}/{base}", 2
-        while d in taken:
-            d, n = f"{rel_dir}/{base}_{n}", n + 1
+        d = f"{rel_dir}/{base}"
+        if d in taken or gone(d):
+            # A second program in one holder (an array of programs, or a test
+            # with several). Pair it with the existing entry that holds the
+            # same text; a new one is named by its text's hash, not its
+            # position, so reordering the holder renames nothing. (Entries
+            # named `<base>_<n>` by position before this stay as they are.)
+            d = same_text(rel_dir, base, src)
+            if d is None:
+                d = f"{rel_dir}/{base}_{h[:8]}"
+                while d in taken or gone(d):
+                    d += "x"
         taken.add(d)
         meta = {"source": source, "dedup_of": [], "tags": list(extra.get("tags", []))}
         meta.update(extra.get("meta", {}))
@@ -490,8 +530,10 @@ def main() -> int:
     work.mkdir(parents=True, exist_ok=True)
     (work / "manifest.json").write_text(json.dumps(manifest))
     # corpus/apps/ is copied from kara-katas apps/ by sync_apps, not this walk.
+    # A `source_gone` entry keeps its program and baseline; --prune leaves it.
     stale = sorted(p.parent for p in corpus.rglob("source.kara")
-                   if p.parent not in written and not p.parent.relative_to(corpus).parts[0] == "apps")
+                   if p.parent not in written and not p.parent.relative_to(corpus).parts[0] == "apps"
+                   and not gone(str(p.parent.relative_to(corpus))))
     if args.prune:
         for p in stale:
             shutil.rmtree(p)

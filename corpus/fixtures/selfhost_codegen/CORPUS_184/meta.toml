@@ -17,4 +17,5 @@ model_note = "move out of a ref place (C3): a reference returned where an owned 
 model_rev = "3acf4472"
 model_src = "7ef9e61c"
 model_verdict = "V2-REJECT"
+source_gone = "tests/selfhost_codegen.rs:CORPUS no longer matches (reordered/removed by unknown; found by the 2026-12-02 re-extract)"
 v2_reject = "core-semantics §4.1, §4.6: a borrowed value cannot be moved out. karac check: expected 'String', found 'ref String': a borrowed value cannot be moved out of what it borrows. Take an owned copy with `.clone()`"

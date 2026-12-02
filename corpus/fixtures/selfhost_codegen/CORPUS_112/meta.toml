@@ -17,4 +17,5 @@ model_exit = 0
 model_rev = "3acf4472"
 model_src = "6ca95f80"
 model_verdict = "SAME"
+source_gone = "tests/selfhost_codegen.rs:CORPUS no longer matches (reordered/removed by unknown; found by the 2026-12-02 re-extract)"
 v2_reject = "core-semantics §4.1: assignment does not write through a `mut ref` binding. karac check: `n` is a `mut ref i64`, and plain `=` does not write through it: write `*n = ...` to store into the value it borrows (design.md § Auto-deref)"
