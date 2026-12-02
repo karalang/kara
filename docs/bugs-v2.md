@@ -58,15 +58,15 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 810 |
-| false-positive | 412 |
+| diagnostics | 812 |
+| false-positive | 414 |
 | missing-feature | 272 |
 | perf | 207 |
 | other | 166 |
 | soundness | 145 |
 | miscompile | 114 |
-| run-vs-build | 80 |
-| crash | 73 |
+| run-vs-build | 81 |
+| crash | 74 |
 | codegen-gap | 49 |
 | use-after-free | 14 |
 | leak | 5 |
@@ -76,14 +76,14 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 989 |
-| mir | 359 |
+| typecheck | 993 |
+| mir | 360 |
 | mir-llvm | 342 |
 | cli | 329 |
 | parser | 170 |
 | ownership | 148 |
 | runtime | 122 |
-| interp | 119 |
+| interp | 120 |
 | effect | 74 |
 | resolver | 60 |
 | other | 59 |
@@ -118,13 +118,18 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-6 | 2026-11-27 | typecheck | medium | a `fold` closure with its accumulator pattern annotated, `|(prev, total): (i64, i64), x| (x, total + x.max(prev))` over `nums.iter()`, is refused "expected 'i64', found 'ref i64'" at the tuple's `x`, where the same closure unannotated and `let p: (i64, i64) = (x, 1)` pass | — |
 | B-2026-11-27-21 | 2026-11-27 | effect | low | cs.951 says a call through an escaping function value with no effect clause has every effect, but a direct call through an `escaping Fn` PARAMETER is charged its argument's effects at the call site (as cs.948 does for a non-escaping one): sound, but not the sentence; needs a ruling on which is meant | — |
 | B-2026-11-27-52 | 2026-11-27 | typecheck | low | E0509 for a generic instance that stores a view where a view may not go is reported at the generic body's line only; core-semantics §5.8 puts it at the instantiation site with a note at the body | — |
-| B-2026-11-27-61 | 2026-11-27 | mir | medium | A closure that suspends (a `Mutex.lock`, `recv`, `send` or `join` in it) passed to a native that calls it synchronously (`sort_by`, `sort_by_key`, `retain`, `Map.entry(k).or_insert_with`) passes `karac check`; `karac run` and `karac build` then stop with a bare 'error[mir]: ... main.c0 suspends and is passed to `Vec[i64].sort_by`, which calls it where it cannot wait', with no code, no span and no fix | — |
 | B-2026-11-27-66 | 2026-11-27 | typecheck+mir | medium | A move into a closure nested in another closure's body, followed by a use of the place in the outer closure's body, passes `karac check`; run and build stop in the MIR move check (`use of _2, which may have been moved or never initialized`), with no E0500 and no span | — |
 | B-2026-11-27-67 | 2026-11-27 | mir | medium | MIR lowering moves every capture of a closure assigned to an existing function-typed local (`f = || s.len()`), even a place declared before `f` that outlives it, so `println(s)` afterwards passes `karac check` and stops every lane in the MIR move check | — |
 | B-2026-11-27-68 | 2026-11-27 | typecheck | medium | A closure handed to a generic parameter that its callee stores into the call's own result (`fn hold[F](f: own F) -> Hold[F] { Hold { f: f } }`) is treated as escaping, so its captures move: `let h = hold(|| s.len() + t); println((h.f)()); println(s);` is refused E0500, where the cs.670 ruling makes `h` borrow `s` | — |
 | B-2026-11-27-69 | 2026-11-27 | typecheck | low | Passing an `OnceFn` closure to an `own MutFn()` slot is refused with "cannot pass once-callable closure where 'Fn()' is expected": the message names the slot `Fn()` because the resolved function type carries no `MutFn` kind | — |
 | B-2026-11-27-71 | 2026-11-27 | mir | medium | `karac check` time grows as the cube of the number of borrowing loops in one function: 200 blocks of `for (i, m) in s.match_indices(",") { out.push_str(m); }` check in 0.9 s, 400 in 5.4 s, 800 in 43 s, all in borrowck's origins_dataflow / LoanSet.union | — |
 | B-2026-12-02-1 | 2026-12-02 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` is refused E0236 "no method 'floor' on type 'SortedSet'" with no hint toward `range(a, b + 1).rev().next()` | — |
+| B-2026-12-02-201 | 2026-12-02 | typecheck | low | A computed width in an f-string hole, `f"{low:0>{n}}"` (Rust's `{:0>width$}`), is refused as "unsupported type `{` (expected one of x, X, o, b, d)", which misreads the nested hole as a type letter; design.md §3 allows only a literal width, and the message should say so and name the v1 way to pad | — |
+| B-2026-12-02-202 | 2026-12-02 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; .. set.insert(i); .. set.iter().sum()` with `k: i32`) gets only the bare `as i32` advice and no fix, where the push-and-read-back machinery of B-2026-11-20-11 names the literal and offers `i: i32` | — |
+| B-2026-12-02-203 | 2026-12-02 | typecheck | low | A tuple literal holding an indexed place beside a number literal, lent to a bare tuple parameter of `ref` elements (`g((a[0], 2))` for `p: (ref i64, ref i64)`), is refused "expected '(ref i64, ref i64)', found '(i64, i64)'" while `g((x, 2))` with `x: i64` and `g((a[0], b[0]))` are accepted | — |
+| B-2026-12-02-204 | 2026-12-02 | typecheck | medium | Remainder of B-2026-11-22-3: a `fold` seed `(0, 0)` whose open literal the closure body settles before its tail, `let r: i64 = p; (x, r + q)` with `x: ref i64`, still refuses the item "expected 'i64', found 'ref i64'", where the same tail without the settling `let` checks | — |
+| B-2026-12-02-2 | 2026-12-02 | interp | medium | `Map.retain` / `Set.retain` with a predicate that suspends (it takes a `Mutex.lock`) is refused by the MIR interpreter with 'invalid MIR: main#resume: bb5[5]: assigning mut ref Map[i64, i64] to (*_1).5.1 of type mut ref Map[i64, i64]'; `karac build`, `karac run` and the ASan lane run it and print the right answer | — |
+| B-2026-12-02-3 | 2026-12-02 | mir | medium | `Pool.new` with a factory that suspends (it takes a `Mutex.lock`, or calls `TcpStream.connect`) passes `karac check` and then fails at run: the MIR interpreter stops with 'no body for main.c0' and the compiled program prints 'runtime error: a suspending function value was called where it cannot wait' | — |
 
 ### Relocated
 
@@ -2448,6 +2453,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-56 | other | low | Go-to-definition on a library type went to the `import` line (or nowhere on the import itself, or for a prelude type), and hover on an imported name… | 0ba7490af3 |
 | B-2026-11-27-57 | parser | medium | `for P { x, y } in ps { . | 49e265ce46 |
 | B-2026-11-27-60 | parser | low | `karac fix` had no group for a Rust `thread::spawn` inside a loop: `handles.push(thread::spawn(move \|\| serve(conn, shared)))` in an accept loop kept… | 57bea61001 |
+| B-2026-11-27-61 | mir | medium | A closure that suspends (a `Mutex.lock`, `recv`, `send` or `join` in it) passed to a native that calls it synchronously (`sort_by`, `sort_by_key`, `r… | 95b4adebba |
 | B-2026-11-27-62 | mir-llvm | high | A compiled extern "C" call passes zeros for a struct that goes on the stack after the registers (skb6(1, 2, 3, 4, 5, 6, B { a: 1, b: 2, c: 3 }) gives… | 7d6d3c0bb9 |
 | B-2026-11-27-63 | cli | medium | kara-lsp's quick fix made a different change from `karac fix` on the same diagnostic: the trait-locked `own` and a literal's annotation were written… | 04016a8aab |
 | B-2026-11-27-64 | cli | low | `karac fix` left a library import behind after its fix removed the import's last use: the deprecated MemoryOrdering fix kept `import std.sync.{Memory… | 04016a8aab |
