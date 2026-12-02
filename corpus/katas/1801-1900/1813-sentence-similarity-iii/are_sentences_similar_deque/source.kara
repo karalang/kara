@@ -1,0 +1,82 @@
+// LeetCode #1813: Sentence Similarity III -- both sentences' words in a
+// `VecDeque`, equal first words popped from the fronts and equal last words
+// from the backs while both have words, and the sentences similar when one
+// of them runs out.
+// O(n)
+
+fn are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+    let mut a: VecDeque[Str] = sentence1.split(" ").collect();
+    let mut b: VecDeque[Str] = sentence2.split(" ").collect();
+    while not a.is_empty() and not b.is_empty() and a.front() == b.front() {
+        a.pop_front();
+        b.pop_front();
+    }
+    while not a.is_empty() and not b.is_empty() and a.back() == b.back() {
+        a.pop_back();
+        b.pop_back();
+    }
+    a.is_empty() or b.is_empty()
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn similar(a: Str, b: Str) -> bool {
+    are_sentences_similar(a.to_string(), b.to_string())
+}
+
+fn main() {
+    // LeetCode's three examples
+    println(f"{similar("My name is Haley", "My Haley")} {similar("of", "A lot of words")} {similar("Eating right now", "Eating")}");
+    // the edges: the same sentence; a word inserted beside its own copy;
+    // a word taken out of the middle; one word each, different; letters in
+    // another case; the shorter sentence's words found only in the wrong
+    // order; a front and a back that would overlap
+    println(f"{similar("Hello World", "Hello World")} {similar("a", "a a")} {similar("A B C", "A C")} {similar("A", "B")} {similar("a", "A")} {similar("B A", "A B")} {similar("a b a", "a")} {similar("c h p Ny", "c BDQ r h p Ny")}");
+    // the constraints' most: two sentences of 100 characters, alike but
+    // for a word in the middle, and one that keeps only the ends
+    let left = "ab ".repeat(16);
+    let right = " cd".repeat(16);
+    let a = left + "x" + right;
+    let b = left + "yz" + right;
+    let c = "ab " + "zz" + right;
+    println(f"the most: {a.len()} {similar(a, b)} {similar(c, a)}");
+    // 3000 random pairs: a sentence of 1 to 8 words from a, b and A, and a
+    // second one cut from it with a run of words taken out, changed in one
+    // word half the time
+    let words: Vec[Str] = ["a", "b", "A"];
+    let mut seed = 1813;
+    let mut check = 0;
+    let mut alike = 0;
+    for _ in 0..3000 {
+        let n = 1 + next_random(mut seed) % 8;
+        let long: Vec[Str] = (0..n).map(|_| words[next_random(mut seed) % 3]).collect();
+        let cut = next_random(mut seed) % n;
+        let taken = 1 + next_random(mut seed) % (n - cut);
+        let mut short: Vec[Str] = Vec.new();
+        for k in 0..n {
+            if k < cut or k >= cut + taken {
+                short.push(long[k]);
+            }
+        }
+        if short.is_empty() {
+            short.push(long[0]);
+        }
+        if next_random(mut seed) % 2 == 0 {
+            let at = next_random(mut seed) % short.len();
+            short[at] = words[next_random(mut seed) % 3];
+        }
+        let s1 = short.join(" ");
+        let s2 = long.join(" ");
+        let answer = if next_random(mut seed) % 2 == 0 { similar(s1, s2) } else { similar(s2, s1) };
+        if answer {
+            alike += 1;
+        }
+        check = (check * 3 + if answer { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"3000 random pairs: {alike} similar, checksum {check}");
+}

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1801-1900/1807-evaluate-the-bracket-pairs-of-a-string/bench/evaluate.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:set", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1801-1900/1807-evaluate-the-bracket-pairs-of-a-string/bench/evaluate.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "7a64e1d63"
+extracted_src = "04ac3992"

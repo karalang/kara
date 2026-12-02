@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1801-1900/1832-check-if-the-sentence-is-pangram/bench/check_if_pangram.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1801-1900/1832-check-if-the-sentence-is-pangram/bench/check_if_pangram.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "7a64e1d63"
+extracted_src = "bd8103e2"

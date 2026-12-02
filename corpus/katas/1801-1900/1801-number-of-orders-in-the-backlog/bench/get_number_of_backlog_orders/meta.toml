@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1801-1900/1801-number-of-orders-in-the-backlog/bench/get_number_of_backlog_orders.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1801-1900/1801-number-of-orders-in-the-backlog/bench/get_number_of_backlog_orders.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "7a64e1d63"
+extracted_src = "8b8622f1"

@@ -1,0 +1,240 @@
+// LeetCode #1813: Sentence Similarity III --
+// differential test of the five arms against the statement read literally,
+// with five more properties.
+
+// ---- are_sentences_similar.kara ----
+fn a0_are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+    let mut short: Vec[Str] = sentence1.split(" ").collect();
+    let mut long: Vec[Str] = sentence2.split(" ").collect();
+    if short.len() > long.len() {
+        let swap = short;
+        short = long;
+        long = swap;
+    }
+    let mut front = 0;
+    while front < short.len() and short[front] == long[front] {
+        front += 1;
+    }
+    let mut back = 0;
+    while back < short.len() - front and short[short.len() - 1 - back] == long[long.len() - 1 - back] {
+        back += 1;
+    }
+    front + back == short.len()
+}
+
+// ---- are_sentences_similar_deque.kara ----
+fn a1_are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+    let mut a: VecDeque[Str] = sentence1.split(" ").collect();
+    let mut b: VecDeque[Str] = sentence2.split(" ").collect();
+    while not a.is_empty() and not b.is_empty() and a.front() == b.front() {
+        a.pop_front();
+        b.pop_front();
+    }
+    while not a.is_empty() and not b.is_empty() and a.back() == b.back() {
+        a.pop_back();
+        b.pop_back();
+    }
+    a.is_empty() or b.is_empty()
+}
+
+// ---- are_sentences_similar_splits.kara ----
+fn a2_are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+    let a: Vec[Str] = sentence1.split(" ").collect();
+    let b: Vec[Str] = sentence2.split(" ").collect();
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let gap = long.len() - short.len();
+    for k in 0..short.len() + 1 {
+        if short[..k] == long[..k] and short[k..] == long[k + gap..] {
+            return true;
+        }
+    }
+    false
+}
+
+// ---- are_sentences_similar_recursive.kara ----
+fn a3_similar_words(a: Slice[Str], b: Slice[Str]) -> bool {
+    if a.is_empty() or b.is_empty() {
+        return true;
+    }
+    if a[0] == b[0] {
+        return a3_similar_words(a[1..], b[1..]);
+    }
+    if a[a.len() - 1] == b[b.len() - 1] {
+        return a3_similar_words(a[..a.len() - 1], b[..b.len() - 1]);
+    }
+    false
+}
+
+fn a3_are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+    let a: Vec[Str] = sentence1.split(" ").collect();
+    let b: Vec[Str] = sentence2.split(" ").collect();
+    a3_similar_words(a[..], b[..])
+}
+
+// ---- are_sentences_similar_solution.kara ----
+struct A4Solution {}
+
+impl A4Solution {
+    pub fn are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+        let mut a: Vec[Str] = sentence1.split_whitespace().collect();
+        let mut b: Vec[Str] = sentence2.split_whitespace().collect();
+        if a.len() > b.len() {
+            swap(mut a, mut b);
+        }
+        let mut i = 0;
+        while i < a.len() and a[i] == b[i] {
+            i += 1;
+        }
+        let mut j = 0;
+        while j < a.len() - i and a[a.len() - 1 - j] == b[b.len() - 1 - j] {
+            j += 1;
+        }
+        i + j == a.len()
+    }
+}
+// ---- the differential -------------------------------------------------------
+
+// the statement read literally: one sentence becomes the other when a
+// sentence, perhaps empty, is put in among its words, so for each place k
+// in the shorter one, the longer one's words there are put in and the
+// sentence built is compared with the longer one, word for word
+fn literal(sentence1: Str, sentence2: Str) -> bool {
+    let one: Vec[Str] = sentence1.split(" ").collect();
+    let two: Vec[Str] = sentence2.split(" ").collect();
+    let (short, long) = if one.len() <= two.len() { (one, two) } else { (two, one) };
+    let put = long.len() - short.len();
+    for k in 0..short.len() + 1 {
+        let mut built: Vec[Str] = Vec.new();
+        for w in short[0..k].iter() {
+            built.push(w);
+        }
+        for w in long[k..k + put].iter() {
+            built.push(w);
+        }
+        for w in short[k..].iter() {
+            built.push(w);
+        }
+        if built.join(" ") == long.join(" ") {
+            return true;
+        }
+    }
+    false
+}
+
+fn arm(i: i64, a: Str, b: Str) -> bool {
+    match i {
+        0 => a0_are_sentences_similar(a.to_string(), b.to_string()),
+        1 => a1_are_sentences_similar(a.to_string(), b.to_string()),
+        2 => a2_are_sentences_similar(a.to_string(), b.to_string()),
+        3 => a3_are_sentences_similar(a.to_string(), b.to_string()),
+        _ => A4Solution.are_sentences_similar(a.to_string(), b.to_string()),
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool, what: Str) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+        if t.failures <= 5 {
+            println(f"FAIL {what}");
+        }
+    }
+}
+
+fn check_case(t: mut ref Tally, a: Str, b: Str) {
+    t.cases += 1;
+    let star = arm(0, a, b);
+    t.check = (t.check * 31 + if star { 1 } else { 2 }) % 1000000007;
+    let want = literal(a, b);
+    let first_a = a.split(" ").next().unwrap();
+    let first_b = b.split(" ").next().unwrap();
+    let last_a = a.split(" ").last().unwrap();
+    let last_b = b.split(" ").last().unwrap();
+    for i in 0..5 {
+        let what = f"arm {i} on '{a}' and '{b}'";
+        let got = arm(i, a, b);
+        // P1: the statement read literally
+        expect(mut t, 1, got == want, f"P1 {what}");
+        // P2: the answer does not depend on which sentence comes first
+        expect(mut t, 2, arm(i, b, a) == got, f"P2 {what}");
+        // P3: a sentence is like itself, and like itself with the other's
+        // first word put at its end
+        expect(mut t, 3, arm(i, a, a) and arm(i, a, f"{a} {first_b}"), f"P3 {what}");
+        // P4: a word put in front of both sentences keeps the answer
+        expect(mut t, 4, arm(i, f"q {a}", f"q {b}") == got, f"P4 {what}");
+        // P5: sentences alike share their first word or their last
+        expect(mut t, 5, not got or first_a == first_b or last_a == last_b, f"P5 {what}");
+        // P6: the ★ arm's answer
+        expect(mut t, 6, got == star, f"P6 {what}");
+    }
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: Vec.filled(7, 0) };
+    let words: Array[Str, 3] = ["a", "b", "A"];
+    // every sentence of one to three words from a, b and A, against every
+    // other
+    let mut all: Vec[String] = Vec.new();
+    for n in 1..4 {
+        let mut count = 1;
+        for _ in 0..n {
+            count *= 3;
+        }
+        for code in 0..count {
+            let mut c = code;
+            let mut s: Vec[Str] = Vec.new();
+            for _ in 0..n {
+                s.push(words[c % 3]);
+                c /= 3;
+            }
+            all.push(s.join(" "));
+        }
+    }
+    for a in all.iter() {
+        for b in all.iter() {
+            check_case(mut t, a, b);
+        }
+    }
+    // 500 random pairs of up to 10 words, the second cut from the first
+    // with a run of words taken out, changed in one word half the time
+    let mut seed = 1813;
+    for _ in 0..500 {
+        let n = 1 + next_random(mut seed) % 10;
+        let long: Vec[Str] = (0..n).map(|_| words[next_random(mut seed) % 3]).collect();
+        let cut = next_random(mut seed) % n;
+        let taken = next_random(mut seed) % (n - cut + 1);
+        let mut short: Vec[Str] = Vec.new();
+        for k in 0..n {
+            if k < cut or k >= cut + taken {
+                short.push(long[k]);
+            }
+        }
+        if short.is_empty() {
+            short.push(long[0]);
+        }
+        if next_random(mut seed) % 2 == 0 {
+            let at = next_random(mut seed) % short.len();
+            short[at] = words[next_random(mut seed) % 3];
+        }
+        check_case(mut t, short.join(" "), long.join(" "));
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 5 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

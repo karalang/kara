@@ -1,0 +1,60 @@
+// LeetCode #1813: Sentence Similarity III -- the bench in Kāra: the ★ arm
+// over 5 * 10^6 calls on 1000 pairs of sentences of up to 20 words, built
+// once and drawn from the checksum so far.
+
+fn are_sentences_similar(sentence1: String, sentence2: String) -> bool {
+    let mut short: Vec[Str] = sentence1.split(" ").collect();
+    let mut long: Vec[Str] = sentence2.split(" ").collect();
+    if short.len() > long.len() {
+        let swap = short;
+        short = long;
+        long = swap;
+    }
+    let mut front = 0;
+    while front < short.len() and short[front] == long[front] {
+        front += 1;
+    }
+    let mut back = 0;
+    while back < short.len() - front and short[short.len() - 1 - back] == long[long.len() - 1 - back] {
+        back += 1;
+    }
+    front + back == short.len()
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let words: Array[Str, 3] = ["a", "b", "A"];
+    let mut seed = 1813;
+    let mut pairs: Vec[(String, String)] = Vec.new();
+    for _ in 0..1000 {
+        let n = 1 + next_random(mut seed) % 20;
+        let long: Vec[Str] = (0..n).map(|_| words[next_random(mut seed) % 3]).collect();
+        let cut = next_random(mut seed) % n;
+        let taken = next_random(mut seed) % (n - cut + 1);
+        let mut short: Vec[Str] = Vec.new();
+        for k in 0..n {
+            if k < cut or k >= cut + taken {
+                short.push(long[k]);
+            }
+        }
+        if short.is_empty() {
+            short.push(long[0]);
+        }
+        if next_random(mut seed) % 2 == 0 {
+            let at = next_random(mut seed) % short.len();
+            short[at] = words[next_random(mut seed) % 3];
+        }
+        pairs.push((short.join(" "), long.join(" ")));
+    }
+    let mut check = 0;
+    for call in 0..5000000 {
+        let (a, b) = ref pairs[(check + call) % 1000];
+        let answer = if call % 2 == 0 { are_sentences_similar(a, b) } else { are_sentences_similar(b, a) };
+        check = (check * 3 + if answer { 1 } else { 2 }) % 1000000007;
+    }
+    println(f"5000000 calls: checksum {check}");
+}
