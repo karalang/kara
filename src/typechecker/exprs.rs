@@ -9266,7 +9266,7 @@ impl<'a> super::TypeChecker<'a> {
         if let Type::Named { name, args } = t {
             if matches!(
                 name.as_str(),
-                "Vec" | "VecDeque" | "Map" | "Set" | "SortedMap" | "SortedSet"
+                "Vec" | "VecDeque" | "Map" | "Set" | "SortedMap" | "SortedSet" | "PriorityQueue"
             ) {
                 for a in args {
                     if let Type::TypeVar(id) = a {
@@ -9339,7 +9339,13 @@ impl<'a> super::TypeChecker<'a> {
             if self.collection_vars.contains(id) && self.env.substitutions.contains_key(id) {
                 let solved = self.resolved_now(slot);
                 let value = self.resolved_now(value);
-                return matches!(&value, Type::Ref(inner) if **inner == solved);
+                return match &value {
+                    Type::Ref(inner) => **inner == solved,
+                    Type::Tuple(_) => self
+                        .tuple_parts_by_value(&value)
+                        .is_some_and(|by_value| by_value == solved),
+                    _ => false,
+                };
             }
         }
         let Type::TypeVar(id) =
@@ -9351,6 +9357,18 @@ impl<'a> super::TypeChecker<'a> {
             return false;
         }
         let value = self.resolved_now(value);
+        // A tuple holding such a reference, `push((w, i))` with `w` a
+        // `for` item, is its parts' values too, as the reference pushed
+        // alone is: solved to `(ref i32, i64)`, the collection kept a borrow
+        // of every later tuple's part, so `free.push((k, 5)); k += 1` was
+        // refused (kata 1882).
+        if matches!(value, Type::Tuple(_)) {
+            let Some(by_value) = self.tuple_parts_by_value(&value) else {
+                return false;
+            };
+            self.env.substitutions.insert(id, by_value);
+            return true;
+        }
         let Type::Ref(inner) = &value else {
             return false;
         };
@@ -9359,6 +9377,34 @@ impl<'a> super::TypeChecker<'a> {
         }
         self.env.substitutions.insert(id, inner.as_ref().clone());
         true
+    }
+
+    /// A tuple type with each part that is a `ref` of a `Copy` type, through
+    /// nested tuples, replaced by that type: `(ref i32, i64)` is
+    /// `(i32, i64)`. `None` when no part is such a reference, or when a part
+    /// is a reference to anything else, which the tuple keeps borrowing.
+    fn tuple_parts_by_value(&self, ty: &Type) -> Option<Type> {
+        fn walk(this: &super::TypeChecker<'_>, ty: &Type, changed: &mut bool) -> Option<Type> {
+            match ty {
+                Type::Tuple(parts) => parts
+                    .iter()
+                    .map(|p| walk(this, &this.resolved_now(p), changed))
+                    .collect::<Option<Vec<_>>>()
+                    .map(Type::Tuple),
+                Type::MutRef(_) => None,
+                Type::Ref(inner) => {
+                    if contains_type_var(inner) || !this.is_copy_type_during_check(inner) {
+                        return None;
+                    }
+                    *changed = true;
+                    Some(inner.as_ref().clone())
+                }
+                other => Some(other.clone()),
+            }
+        }
+        let mut changed = false;
+        let by_value = walk(self, ty, &mut changed)?;
+        changed.then_some(by_value)
     }
 
     /// The type variable in the hasher slot of the `Map` / `Set` a call at
