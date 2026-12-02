@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2301-2400/2353-design-a-food-rating-system/bench/ratings.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2301-2400/2353-design-a-food-rating-system/bench/ratings.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "539fb0af6"
+extracted_src = "ed89a894"

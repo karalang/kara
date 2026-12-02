@@ -1,0 +1,9 @@
+[1,5,3,null,4,10,6,9,2] from 3 -> 4
+[1] from 1 -> 0
+[1,2,3] from 1 -> 1
+[1,2,3] from 2 -> 2
+[1,2,null,3,null,4] from 4 -> 3
+[1,null,2,null,3,null,4,null,5] from 3 -> 2
+[1,2,3,null,null,4,null,5,null,6] from 2 -> 5
+2000 trees: 18570 minutes, checksum 646430450
+10^5 nodes: 57 45; chain: 1000

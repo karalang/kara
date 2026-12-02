@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2301-2400/2311-longest-binary-subsequence-less-than-or-equal-to-k/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "539fb0af6"
+extracted_src = "c4f7d37b"

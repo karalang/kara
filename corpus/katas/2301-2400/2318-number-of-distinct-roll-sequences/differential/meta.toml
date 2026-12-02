@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2301-2400/2318-number-of-distinct-roll-sequences/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "539fb0af6"
+extracted_src = "e6a5afba"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

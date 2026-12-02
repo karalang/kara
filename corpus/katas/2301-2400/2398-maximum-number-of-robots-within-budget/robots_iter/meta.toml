@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2301-2400/2398-maximum-number-of-robots-within-budget/robots_iter.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2301-2400/2398-maximum-number-of-robots-within-budget/robots.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "539fb0af6"
+extracted_src = "8334d761"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

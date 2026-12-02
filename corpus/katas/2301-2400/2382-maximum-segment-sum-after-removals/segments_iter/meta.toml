@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2301-2400/2382-maximum-segment-sum-after-removals/segments_iter.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2301-2400/2382-maximum-segment-sum-after-removals/segments.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "539fb0af6"
+extracted_src = "29ed10c0"

@@ -1,0 +1,6 @@
+[2, 3, 4]
+[0]
+[0, 3, 3]
+[0, 1, 1, 2, 3, 3, 4, 4]
+1000 queries: checksum 15089647
+3000 arrays: checksum 336955091, lengths summing to 158541

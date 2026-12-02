@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2301-2400/2400-number-of-ways-to-reach-a-position-after-exactly-k-steps/ways_pascal.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2301-2400/2400-number-of-ways-to-reach-a-position-after-exactly-k-steps/ways.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "539fb0af6"
+extracted_src = "f45d942f"

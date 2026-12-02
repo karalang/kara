@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2301-2400/2373-largest-local-values-in-a-matrix/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:vecdeque"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "539fb0af6"
+extracted_src = "9afcbbcc"
