@@ -70,6 +70,8 @@ mod fn_env_cross_task;
 mod pointer_ints;
 mod provider_share;
 pub(crate) use expr_method_call::STRING_BUILTIN_METHODS;
+pub(crate) use method_user_impl::ARRAY_SLICE_METHODS;
+pub(crate) use stdlib_seq::STRING_BUILDING_METHODS;
 mod cross_task_params;
 mod dyn_dispatchable;
 mod dyn_trait;

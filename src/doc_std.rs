@@ -203,6 +203,16 @@ pub fn std_tree() -> ProgramTree {
                 .push(with_doc(item.clone()));
         }
     }
+    // The built-in types no source declares.
+    for (i, b) in BUILTIN_TYPES.iter().enumerate() {
+        if home.contains_key(b.name) {
+            continue;
+        }
+        if let Some(item) = builtin_item(b, usize::MAX / 16 + i * (1 << 16)) {
+            home.insert(b.name.to_string(), PRELUDE.to_string());
+            modules.entry(PRELUDE.to_string()).or_default().push(item);
+        }
+    }
     // An impl goes beside its type, so the type's page lists its methods.
     for imp in impls {
         if let Some(module) = impl_target(&imp).and_then(|t| home.get(t)) {
@@ -255,6 +265,284 @@ pub fn std_tree() -> ProgramTree {
         dependency_scope: Default::default(),
         dependency_packages: Default::default(),
     }
+}
+
+/// An `Array[T, N]`'s own methods, before the `Slice[T]` ones it reaches
+/// through a view ([`crate::typechecker::ARRAY_SLICE_METHODS`]): its read
+/// arm and the view constructors. tests/doc_std_builtin_2026_12_02.rs checks
+/// each against the typechecker.
+pub const ARRAY_OWN_METHODS: &[&str] = &[
+    "len",
+    "is_empty",
+    "get",
+    "first",
+    "last",
+    "contains",
+    "iter",
+    "iter_mut",
+    "into_iter",
+    "as_slice",
+    "as_slice_mut",
+];
+
+/// A built-in type: declared by no library source, so its page is a
+/// declaration stub whose methods come from the typechecker's tables
+/// (B-2026-12-02-229).
+pub struct BuiltinType {
+    pub name: &'static str,
+    /// The stub the page's signature renders from.
+    pub decl: &'static str,
+    /// The type a library source writes `impl X` for (`Str` is `StringSlice`).
+    pub source_name: &'static str,
+    /// The library page and section whose opening prose the page shows.
+    pub doc: (&'static str, &'static str),
+}
+
+pub const BUILTIN_TYPES: &[BuiltinType] = &[
+    BuiltinType {
+        name: "String",
+        decl: "struct String {}",
+        source_name: "String",
+        doc: ("strings.md", "## `Str` and `String`"),
+    },
+    BuiltinType {
+        name: "Str",
+        decl: "struct Str {}",
+        source_name: "StringSlice",
+        doc: ("strings.md", "## `Str` and `String`"),
+    },
+    BuiltinType {
+        name: "Array",
+        decl: "struct Array[T, const N: usize] {}",
+        source_name: "Slice",
+        doc: ("collections.md", "## `Array[T, N]`"),
+    },
+    BuiltinType {
+        name: "Slice",
+        decl: "struct Slice[T] {}",
+        source_name: "Slice",
+        doc: ("collections.md", "## `Slice[T]`"),
+    },
+];
+
+const STRINGS_MD: &str = include_str!("../docs/library/strings.md");
+const COLLECTIONS_MD: &str = include_str!("../docs/library/collections.md");
+
+fn library_page(file: &str) -> &'static str {
+    match file {
+        "strings.md" => STRINGS_MD,
+        _ => COLLECTIONS_MD,
+    }
+}
+
+/// The text of `heading`'s section, up to the next `## `.
+fn section<'a>(page: &'a str, heading: &str) -> &'a str {
+    let Some(start) = page.find(&format!("\n{heading}\n")) else {
+        return "";
+    };
+    let body = &page[start + heading.len() + 2..];
+    &body[..body.find("\n## ").unwrap_or(body.len())]
+}
+
+/// Each `| \`name\` | \`signature\` | notes |` row of a method table in
+/// `text`: name -> (signature, notes).
+fn method_rows(text: &str) -> HashMap<String, (String, String)> {
+    let mut out = HashMap::new();
+    for line in text.lines() {
+        let cells: Vec<&str> = line.split(" | ").collect();
+        if cells.len() < 3 || !line.starts_with("| `") {
+            continue;
+        }
+        let name = cells[0].trim_start_matches("| ").trim_matches('`');
+        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        let notes = cells[2..].join(" | ");
+        out.entry(name.to_string()).or_insert((
+            cells[1].to_string(),
+            notes
+                .trim_end_matches(" |")
+                .trim_end_matches('|')
+                .trim()
+                .to_string(),
+        ));
+    }
+    out
+}
+
+/// Prose copied from `docs/library/` keeps its links working: a relative
+/// target (`../design.md#x`, `strings.md`) becomes the repository's URL,
+/// since the doc site has no page at that path.
+fn absolute_links(text: &str) -> String {
+    const BASE: &str = "https://github.com/karalang/kara/blob/main/docs/";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("](") {
+        out.push_str(&rest[..at + 2]);
+        rest = &rest[at + 2..];
+        let target_end = rest.find(')').unwrap_or(rest.len());
+        let target = &rest[..target_end];
+        if target.starts_with("http") || target.starts_with('#') || target.is_empty() {
+            out.push_str(target);
+        } else if let Some(up) = target.strip_prefix("../") {
+            out.push_str(BASE);
+            out.push_str(up);
+        } else {
+            out.push_str(BASE);
+            out.push_str("library/");
+            out.push_str(target);
+        }
+        rest = &rest[target_end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The methods the typechecker answers on a built-in type, from its own
+/// tables, and the ones a library source's `impl` adds.
+pub fn builtin_methods(name: &str) -> Vec<String> {
+    use crate::typechecker as tc;
+    let mut names: Vec<&str> = match name {
+        "String" => tc::STRING_BUILTIN_METHODS
+            .iter()
+            .chain(tc::STRING_BUILDING_METHODS)
+            .copied()
+            .collect(),
+        "Str" => tc::STRING_BUILTIN_METHODS
+            .iter()
+            .filter(|m| !tc::STRING_BUILDING_METHODS.contains(m))
+            .copied()
+            .collect(),
+        "Array" => ARRAY_OWN_METHODS
+            .iter()
+            .chain(tc::ARRAY_SLICE_METHODS)
+            .copied()
+            .collect(),
+        "Slice" => tc::SLICE_BUILTIN_METHODS
+            .iter()
+            .chain(tc::SLICE_MUTATING_METHODS)
+            .copied()
+            .collect(),
+        _ => Vec::new(),
+    };
+    let source = BUILTIN_TYPES
+        .iter()
+        .find(|b| b.name == name)
+        .map(|b| b.source_name);
+    let mut from_source: Vec<String> = Vec::new();
+    if let Some(source) = source {
+        for (_, program) in library_programs() {
+            for item in &program.items {
+                if impl_target(item) != Some(source) {
+                    continue;
+                }
+                if let Item::ImplBlock(imp) = item {
+                    if imp.trait_name.is_some() {
+                        continue;
+                    }
+                    for m in imp.items.iter().filter_map(|i| match i {
+                        crate::ast::ImplItem::Method(m) => Some(m),
+                        _ => None,
+                    }) {
+                        if is_program_name(&m.name) {
+                            from_source.push(m.name.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // An Array reaches a source `impl Slice` method through its view only
+    // where the typechecker routes it; keep the Array list to its tables.
+    if name != "Array" {
+        names.extend(from_source.iter().map(String::as_str));
+    }
+    let mut out: Vec<String> = names.into_iter().map(str::to_string).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The library's Kāra-bodied methods ([`crate::prelude::LIBRARY_SOURCES`]),
+/// parsed once.
+fn library_programs() -> &'static [(&'static str, crate::ast::Program)] {
+    static PROGRAMS: std::sync::LazyLock<Vec<(&'static str, crate::ast::Program)>> =
+        std::sync::LazyLock::new(|| {
+            crate::prelude::LIBRARY_SOURCES
+                .iter()
+                .enumerate()
+                .map(|(i, (name, src))| {
+                    (
+                        *name,
+                        crate::parse_at_offset(src, usize::MAX / 8 + i * (1 << 24)).program,
+                    )
+                })
+                .collect()
+        });
+    &PROGRAMS
+}
+
+/// The signature a source `impl` gives `method` on `source`, if any.
+fn source_signature(source: &str, method: &str) -> Option<String> {
+    for (_, program) in library_programs() {
+        for item in &program.items {
+            if impl_target(item) != Some(source) {
+                continue;
+            }
+            if let Item::ImplBlock(imp) = item {
+                if let Some(m) = imp.items.iter().find_map(|i| match i {
+                    crate::ast::ImplItem::Method(m) if m.name == method => Some(m),
+                    _ => None,
+                }) {
+                    return Some(crate::formatter::render_fn_head(m));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// A built-in type's page: its stub, the opening prose of its library
+/// section, and a table of every method the typechecker answers on it.
+fn builtin_item(b: &BuiltinType, base: usize) -> Option<Item> {
+    let parsed = crate::parse_at_offset(b.decl, base);
+    let mut item = parsed.program.items.into_iter().next()?;
+    let page = library_page(b.doc.0);
+    let text = section(page, b.doc.1);
+    let intro: String = text
+        .trim_start()
+        .split("\n\n")
+        .take_while(|p| !p.starts_with('|') && !p.starts_with("**"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let rows = if b.doc.0 == "strings.md" {
+        method_rows(STRINGS_MD)
+    } else {
+        let mut rows = method_rows(section(COLLECTIONS_MD, "## `Slice[T]`"));
+        rows.extend(method_rows(text));
+        rows
+    };
+    let mut doc = format!(
+        "{intro}\n\nThe library reference is `docs/library/{}` § {}.\n\n## Methods\n\n| Method | Signature | Notes |\n|---|---|---|\n",
+        b.doc.0,
+        b.doc.1.trim_start_matches("## ")
+    );
+    for m in builtin_methods(b.name) {
+        let (sig, notes) = match rows.get(&m) {
+            Some((sig, notes)) => (sig.clone(), notes.clone()),
+            None => (
+                source_signature(b.source_name, &m)
+                    .map(|s| format!("`{s}`"))
+                    .unwrap_or_default(),
+                String::new(),
+            ),
+        };
+        doc.push_str(&format!("| `{m}` | {sig} | {notes} |\n"));
+    }
+    if let Item::StructDef(s) = &mut item {
+        s.doc_comment = Some(absolute_links(&doc));
+    }
+    Some(item)
 }
 
 fn item_target_or_name(item: &Item) -> Option<&str> {
@@ -317,6 +605,77 @@ mod tests {
         assert_eq!(
             table.get("Vec").map(String::as_str),
             Some("prelude/Vec.html")
+        );
+    }
+
+    /// Every method the typechecker's tables give a built-in type is a row
+    /// of that type's page, so a method added to a table cannot go
+    /// undocumented (B-2026-12-02-229).
+    #[test]
+    fn every_builtin_method_the_typechecker_knows_is_on_its_page() {
+        use crate::typechecker as tc;
+        let tree = std_tree();
+        let prelude = tree
+            .modules
+            .iter()
+            .find(|m| m.path == [PRELUDE])
+            .expect("prelude module");
+        let page = |name: &str| -> String {
+            prelude
+                .items
+                .iter()
+                .find_map(|i| match i {
+                    Item::StructDef(s) if s.name == name => s.doc_comment.clone(),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("no page for {name}"))
+        };
+        let tables: [(&str, Vec<&str>); 4] = [
+            (
+                "String",
+                tc::STRING_BUILTIN_METHODS
+                    .iter()
+                    .chain(tc::STRING_BUILDING_METHODS)
+                    .copied()
+                    .collect(),
+            ),
+            (
+                "Str",
+                tc::STRING_BUILTIN_METHODS
+                    .iter()
+                    .filter(|m| !tc::STRING_BUILDING_METHODS.contains(m))
+                    .copied()
+                    .collect(),
+            ),
+            ("Array", tc::ARRAY_SLICE_METHODS.to_vec()),
+            (
+                "Slice",
+                tc::SLICE_BUILTIN_METHODS
+                    .iter()
+                    .chain(tc::SLICE_MUTATING_METHODS)
+                    .copied()
+                    .collect(),
+            ),
+        ];
+        for (ty, methods) in tables {
+            let doc = page(ty);
+            for m in methods {
+                assert!(
+                    doc.contains(&format!("| `{m}` |")),
+                    "`{ty}.{m}` is not on {ty}'s page"
+                );
+            }
+        }
+        // A building method is not offered on the read-only view.
+        assert!(!page("Str").contains("| `push_str` |"));
+    }
+
+    #[test]
+    fn copied_prose_links_to_the_repository() {
+        assert_eq!(
+            absolute_links("see [§9](../design.md#9-traits) and [s](strings.md), [x](#here)"),
+            "see [§9](https://github.com/karalang/kara/blob/main/docs/design.md#9-traits) and \
+             [s](https://github.com/karalang/kara/blob/main/docs/library/strings.md), [x](#here)"
         );
     }
 

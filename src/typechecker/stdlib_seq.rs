@@ -36,7 +36,7 @@ pub(super) fn is_str_like(ty: &Type) -> bool {
 
 /// `String`'s building methods (docs/library/strings.md § Building: `String`
 /// only), which a `Str` view does not have (B-2026-11-06-31).
-const STRING_BUILDING_METHODS: &[&str] = &[
+pub(crate) const STRING_BUILDING_METHODS: &[&str] = &[
     "clear", "extend", "pop", "push", "push_str", "reserve", "truncate",
 ];
 impl<'a> super::TypeChecker<'a> {
