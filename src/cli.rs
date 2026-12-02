@@ -39,6 +39,7 @@ pub(crate) mod editor_signature;
 pub mod explain;
 mod explain_item;
 mod fix_cmds;
+mod fix_test_module;
 mod help;
 mod maintenance_cmds;
 mod pkg_cmds;

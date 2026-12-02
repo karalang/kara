@@ -1,0 +1,6 @@
+[package]
+name = "kvlog_demo"
+version = "0.1.0"
+
+[dependencies]
+kvlog = { path = "../kvlog" }

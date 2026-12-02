@@ -1,0 +1,8 @@
+test "check value" {
+    // The standard check value for "123456789".
+    assert_eq(Crc32.new().checksum(b"123456789"), 0xCBF4_3926);
+}
+
+test "empty input" {
+    assert_eq(Crc32.new().checksum(b""), 0);
+}

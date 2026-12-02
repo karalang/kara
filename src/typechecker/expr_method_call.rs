@@ -3717,6 +3717,41 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
         }
+        // `e.kind() == io::ErrorKind::NotFound`: Rust's `io::Error` carries
+        // its kind, and Kāra's `IoError` is the kind itself, so the fix
+        // drops the `.kind()` (B-2026-11-27-94).
+        let io_error = matches!(
+            &crate::typechecker::peel_probe_ref(&obj_ty),
+            Type::Named { name, .. } if name == "IoError"
+        );
+        if io_error
+            && method == "kind"
+            && args.is_empty()
+            && self
+                .env
+                .find_methods_with_args("IoError", &[], method)
+                .is_empty()
+        {
+            let from = object.span.offset + object.span.length;
+            let end = span.offset + span.length;
+            self.type_error_with_fix_it(
+                "no method 'kind' on type 'IoError': Kāra's `IoError` is the kind itself \
+                 (`IoError.NotFound`), so compare the error: drop the `.kind()` \
+                 (library/io.md § Errors)"
+                    .to_string(),
+                *span,
+                TypeErrorKind::NoMethodFound,
+                super::FixIt {
+                    span: Span {
+                        offset: from,
+                        length: end - from,
+                        ..*span
+                    },
+                    replacement: String::new(),
+                },
+            );
+            return crate::typechecker::peel_probe_ref(&obj_ty);
+        }
         // `b[..2].try_into().unwrap()` for a `u16.from_le_bytes(..)`: Rust's
         // `TryFrom<&[T]> for [T; N]` (B-2026-11-15-76). Kāra's is
         // `try_into_array()`, an `Option` (B-2026-11-15-77), so the fix
@@ -8261,7 +8296,25 @@ impl super::TypeChecker<'_> {
         {
             let mut advice = Self::open_range_advice(receiver, &args[0].value)?;
             let mut replacement = edit.replacement.clone();
-            if replacement != "iter()" {
+            // `range(a..)` over any other type is `range_from(a)`
+            // (B-2026-11-27-95).
+            let from = replacement
+                .strip_prefix("range_inclusive(")
+                .and_then(|r| r.strip_suffix(&format!(", {max})")))
+                .filter(|a| !a.contains(min) && !a.contains(max))
+                .filter(|_| !elem.is_some_and(|t| matches!(t, Type::Int(_) | Type::UInt(_))))
+                .map(str::to_string);
+            if let Some(a) = from {
+                replacement = format!("range_from({a})");
+                advice = format!(
+                    "{advice}; `{replacement}` is every {} from `{a}` on",
+                    if receiver == "SortedMap" {
+                        "entry"
+                    } else {
+                        "element"
+                    }
+                );
+            } else if replacement != "iter()" {
                 let Some(ty) = elem.filter(|t| matches!(t, Type::Int(_) | Type::UInt(_))) else {
                     return Some((advice, None));
                 };

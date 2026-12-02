@@ -919,6 +919,13 @@ impl[T: Ord] SortedSet[T] {
         SortedSetIter { s: self, front, back: if back < front { front } else { back } }
     }
 
+    /// The elements `>= from`, ascending, each borrowed: Rust's
+    /// `range(from..)` (B-2026-11-27-95).
+    fn range_from(ref self, from: T) -> SortedSetIter[T] {
+        let front = self.bound_index(from, false);
+        SortedSetIter { s: self, front, back: self.len() }
+    }
+
     /// The index of the first element `>= x` (`> x` when `past` is set):
     /// one search of the tree, where a binary search over positions paid a
     /// walk per probe (B-2026-11-14-16).
@@ -1275,6 +1282,14 @@ impl[K: Ord, V] SortedMap[K, V] {
         let front = self.bound_index(from, false);
         let back = self.bound_index(to, true);
         SortedMapIter { m: self, front, back: if back < front { front } else { back } }
+    }
+
+    /// The entries with keys `>= from`, ascending: Rust's `range(from..)`,
+    /// which a prefix scan over string keys is written with
+    /// (B-2026-11-27-95).
+    fn range_from(ref self, from: K) -> SortedMapIter[K, V] {
+        let front = self.bound_index(from, false);
+        SortedMapIter { m: self, front, back: self.len() }
     }
 
     /// The index of the first key `>= key` (`> key` when `past` is set):

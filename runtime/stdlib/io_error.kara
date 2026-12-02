@@ -18,7 +18,7 @@
 // variant by NAME, so the order here is the documented one, not a runtime
 // code.
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 enum IoError {
     NotFound,
     PermissionDenied,

@@ -1,0 +1,232 @@
+// The store: a sorted map in memory, every change logged before it is
+// applied, and recovery on open (snapshot first, then the log after it).
+
+import crc.Crc32;
+import record.{Op, Record};
+import snapshot;
+import wal.{Wal};
+import wal;
+
+#[derive(Debug)]
+pub enum Error {
+    Io(IoError),
+    Corrupt(String),
+    EmptyKey,
+}
+
+impl Display for Error {
+    fn to_string(self) -> String {
+        match self {
+            Error.Io(e) => f"i/o error: {e}",
+            Error.Corrupt(why) => f"corrupt store: {why}",
+            Error.EmptyKey => f"a key may not be empty",
+        }
+    }
+}
+
+impl From[IoError] for Error {
+    fn from(e: own IoError) -> Error {
+        Error.Io(e)
+    }
+}
+
+// What opening the store found and did.
+#[derive(Debug, Default)]
+pub struct Recovery {
+    pub snapshot_entries: i64,
+    pub snapshot_seq: u64,
+    pub replayed: i64,
+    pub skipped: i64,
+    pub dropped_bytes: i64,
+    pub stop: Option[String],
+    pub removed_tmp: bool,
+}
+
+impl Display for Recovery {
+    fn to_string(self) -> String {
+        let mut out = String.new();
+        out.push_str(f"snapshot {self.snapshot_entries} entries at seq {self.snapshot_seq}, replayed {self.replayed}, skipped {self.skipped}");
+        if self.dropped_bytes > 0 {
+            out.push_str(f", dropped {self.dropped_bytes} bytes");
+        }
+        if let Some(why) = ref self.stop {
+            out.push_str(f" ({why})");
+        }
+        if self.removed_tmp {
+            out.push_str(f", removed an unfinished snapshot");
+        }
+        out
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Stats {
+    pub puts: u64,
+    pub deletes: u64,
+    pub batches: u64,
+    pub compactions: u64,
+    pub log_bytes: u64,
+}
+
+pub struct Db {
+    dir: String,
+    crc: Crc32,
+    wal: Wal,
+    map: SortedMap[String, Vec[u8]],
+    seq: u64,
+    recovery: Recovery,
+    stats: Stats,
+}
+
+fn apply(map: mut ref SortedMap[String, Vec[u8]], op: ref Op) {
+    match op {
+        Op.Put(k, v) => {
+            map.insert(k.clone(), v.clone());
+        }
+        Op.Delete(k) => {
+            map.remove(k);
+        }
+    }
+}
+
+impl Db {
+    pub fn open(dir: Str) -> Result[Db, Error] with blocks reads(FileSystem) writes(FileSystem) {
+        fs.create_dir_all(dir)?;
+        let crc = Crc32.new();
+        let mut recovery = Recovery.default();
+        let tmp = f"{dir}/snapshot.tmp";
+        if fs.metadata(tmp).is_ok() {
+            fs.remove_file(tmp)?;
+            recovery.removed_tmp = true;
+        }
+        let mut map = SortedMap.new();
+        let mut seq: u64 = 0;
+        if let Some(snap) = snapshot.read(crc, dir).map_err(|a0| Error.Corrupt(a0))? {
+            recovery.snapshot_entries = snap.entries.len();
+            recovery.snapshot_seq = snap.seq;
+            seq = snap.seq;
+            map = snap.entries;
+        }
+        let path = f"{dir}/wal";
+        let replay = wal.replay(crc, path.clone())?;
+        for (s, rec) in ref replay.records {
+            if s <= recovery.snapshot_seq {
+                recovery.skipped += 1;
+                continue;
+            }
+            match rec {
+                Record.Single(op) => apply(mut map, op),
+                Record.Batch(ops) => {
+                    for op in ops {
+                        apply(mut map, op);
+                    }
+                }
+            }
+            seq = s;
+            recovery.replayed += 1;
+        }
+        if replay.valid < replay.total {
+            wal.truncate(path.clone(), replay.valid)?;
+            recovery.dropped_bytes = replay.total - replay.valid;
+            recovery.stop = replay.stop.clone();
+        }
+        let wal = Wal.open(path)?;
+        Ok(Db { dir: dir.to_string(), crc, wal, map, seq, recovery, stats: Stats.default() })
+    }
+
+    pub fn recovery(self) -> ref Recovery {
+        ref self.recovery
+    }
+
+    pub fn stats(self) -> Stats {
+        let mut s = self.stats;
+        s.log_bytes = self.wal.size();
+        s
+    }
+
+    pub fn len(self) -> i64 {
+        self.map.len()
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub fn seq(self) -> u64 {
+        self.seq
+    }
+
+    pub fn get(self, key: Str) -> Option[Slice[u8]] {
+        self.map.get(key).map(|v| v.as_slice())
+    }
+
+    fn log(mut ref self, rec: Record) -> Result[u64, Error] {
+        let seq = self.seq + 1;
+        self.wal.append(self.crc, seq, rec)?;
+        self.seq = seq;
+        match ref rec {
+            Record.Single(op) => apply(mut self.map, op),
+            Record.Batch(ops) => {
+                for op in ops {
+                    apply(mut self.map, op);
+                }
+            }
+        }
+        Ok(seq)
+    }
+
+    pub fn put(mut ref self, key: Str, value: Slice[u8]) -> Result[u64, Error] with blocks writes(FileSystem) {
+        if key.is_empty() {
+            return Err(Error.EmptyKey);
+        }
+        self.stats.puts += 1;
+        self.log(Record.Single(Op.Put(key.to_string(), value.to_vec())))
+    }
+
+    // Deletes `key`, and says whether it was there. A missing key logs
+    // nothing.
+    pub fn delete(mut ref self, key: Str) -> Result[bool, Error] with blocks writes(FileSystem) {
+        if not self.map.contains_key(key) {
+            return Ok(false);
+        }
+        self.stats.deletes += 1;
+        self.log(Record.Single(Op.Delete(key.to_string())))?;
+        Ok(true)
+    }
+
+    // Applies every op or none: the batch is one record under one checksum.
+    pub fn write_batch(mut ref self, ops: own Vec[Op]) -> Result[u64, Error] with blocks writes(FileSystem) {
+        for op in ref ops {
+            let key = match op {
+                Op.Put(k, _) => k,
+                Op.Delete(k) => k,
+            };
+            if key.is_empty() {
+                return Err(Error.EmptyKey);
+            }
+        }
+        self.stats.batches += 1;
+        self.log(Record.Batch(ops))
+    }
+
+    pub fn scan_prefix(self, prefix: Str) -> Vec[(String, Vec[u8])] {
+        self.map
+            .range_from(prefix.to_string())
+            .take_while(|(k, _)| k.starts_with(prefix))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    }
+
+    // Writes a snapshot of every live key and empties the log. Returns the
+    // snapshot's size in bytes.
+    pub fn compact(mut ref self) -> Result[i64, Error] with blocks writes(FileSystem) {
+        let n = snapshot.write(self.crc, self.dir, self.seq, self.map)?;
+        self.wal.reset()?;
+        self.stats.compactions += 1;
+        Ok(n)
+    }
+
+    pub fn log_path(self) -> Str {
+        self.wal.path()
+    }
+}

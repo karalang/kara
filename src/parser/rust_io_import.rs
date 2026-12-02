@@ -184,6 +184,88 @@ impl super::Parser {
         false
     }
 
+    /// `use std::fs;` / `use std::io;`, with the cursor at the keyword:
+    /// Kāra's path functions are
+    /// reached through the `fs` alias with no import, and a Rust program's
+    /// `io::Error` / `io::Result<T>` are the prelude's `IoError` and
+    /// `Result[T, IoError]`, which those paths' own fixes write. So the fix
+    /// deletes the line, the statement is skipped, and the answer is `true`
+    /// (B-2026-11-27-94). `use std::fs::{File, OpenOptions};` names types
+    /// Kāra keeps in `std.io`: the fix renames the module, and the import
+    /// parses on (`false`); a group of lowercase names is left to the
+    /// resolver. `false`, consuming nothing, for anything else.
+    pub(crate) fn reject_rust_fs_io_import(&mut self) -> bool {
+        let at = self.pos;
+        let token = |i: usize| self.tokens.get(i).map(|t| &t.token);
+        let ident = |i: usize| match token(i) {
+            Some(Token::Identifier { name, .. }) => Some(name.as_str()),
+            _ => None,
+        };
+        let sep = |i: usize| matches!(token(i), Some(Token::ColonColon | Token::Dot));
+        let module = match ident(at + 3) {
+            Some(m @ ("fs" | "io")) => m.to_string(),
+            _ => return false,
+        };
+        if ident(at + 1) != Some("std") || !sep(at + 2) {
+            return false;
+        }
+        // The module alone is Rust's only with `::`: Kāra's own
+        // `import std.io;` imports a module, and `karac fmt` reads
+        // `import std.fs;` as written.
+        let rust = matches!(token(at + 2), Some(Token::ColonColon));
+        if rust && matches!(token(at + 4), Some(Token::Semicolon)) {
+            let first = self.tokens[at].span;
+            let end = self.tokens[at + 4].span;
+            let whole = Span {
+                length: end.offset + end.length - first.offset,
+                ..first
+            };
+            let message = if module == "fs" {
+                "`std::fs` is Rust's module -- Kāra reaches its path functions through the `fs` \
+                 alias, with no import (`fs.read_bytes(path)`): delete the line"
+            } else {
+                "`std::io` is Rust's module -- Kāra's `io::Error` is the prelude's `IoError`, and \
+                 `io::Result<T>` is `Result[T, IoError]`: delete the line"
+            };
+            self.error_at(message, whole);
+            let length = self.rust_use_line_length(whole);
+            self.fix_diffs.insert(
+                crate::resolver::SpanKey::from_span(&whole),
+                vec![TextEdit {
+                    offset: whole.offset,
+                    length,
+                    replacement: String::new(),
+                }],
+            );
+            self.pos = at + 5;
+            return true;
+        }
+        let types_follow = sep(at + 4)
+            && (ident(at + 5).is_some_and(super::starts_upper)
+                || matches!(token(at + 5), Some(Token::LeftBrace))
+                    && ident(at + 6).is_some_and(super::starts_upper));
+        if module == "fs" && types_follow {
+            let span = self.tokens[at + 3].span;
+            self.error_at(
+                "Rust's `std::fs` types (`File`, `OpenOptions`, `Metadata`) are Kāra's `std.io`",
+                span,
+            );
+            self.fix_edits.insert(
+                crate::resolver::SpanKey::from_span(&span),
+                TextEdit {
+                    offset: span.offset,
+                    length: span.length,
+                    replacement: "io".to_string(),
+                },
+            );
+            self.tokens[at + 3].token = Token::Identifier {
+                name: "io".to_string(),
+                raw: false,
+            };
+        }
+        false
+    }
+
     /// `stream.shutdown(Shutdown::Write)` (or `Shutdown.Write`), with the
     /// cursor just past the method name `shutdown`: the diagnostic, its fix
     /// to `shutdown_write()`, and `true`, so the caller drops the argument

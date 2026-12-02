@@ -229,13 +229,37 @@ impl<'a> super::TypeChecker<'a> {
                         }
                         return Some(sig.return_type);
                     }
-                    for (arg, param_ty) in args.iter().zip(sig.params.iter()) {
+                    for (k, (arg, param_ty)) in args.iter().zip(sig.params.iter()).enumerate() {
                         let at = self.infer_expr(&arg.value);
                         // design.md § Strings: a `String` passes as a `Str`
                         // parameter at a call boundary (`fs.write(path, text)`
                         // with `String`s, B-2026-10-14-44).
                         let str_view = super::exprs::is_str_view(param_ty)
                             && super::exprs::is_string_place_type(&at);
+                        // Rust's `fs::write(path, bytes)` takes any bytes;
+                        // Kāra's `fs.write` takes text, and bytes go through
+                        // `fs.write_bytes` (B-2026-11-27-94).
+                        if mod_name == "fs" && method == "write" && k == 1 && is_bytes(&at) {
+                            let from = object.span.offset + object.span.length + 1;
+                            self.type_error_with_fix_it(
+                                format!(
+                                    "`fs.write` writes text (a `Str`), and this is `{}`: \
+                                     Rust's `fs::write` of bytes is `fs.write_bytes`",
+                                    type_display(&at)
+                                ),
+                                arg.value.span,
+                                TypeErrorKind::TypeMismatch,
+                                super::FixIt {
+                                    span: Span {
+                                        offset: from,
+                                        length: method.len(),
+                                        ..*span
+                                    },
+                                    replacement: "write_bytes".to_string(),
+                                },
+                            );
+                            continue;
+                        }
                         if !str_view {
                             self.check_assignable(param_ty, &at, arg.value.span);
                         }
@@ -250,11 +274,42 @@ impl<'a> super::TypeChecker<'a> {
                     for arg in args {
                         self.infer_expr(&arg.value);
                     }
-                    self.type_error(
-                        format!("no method '{method}' on '{resource}' (the `{mod_name}` resource)"),
-                        *span,
-                        TypeErrorKind::NoMethodFound,
-                    );
+                    // Rust's `fs::read(path)` reads the file's bytes, which
+                    // Kāra's `fs.read_bytes` does (B-2026-11-27-94).
+                    let twin = match (mod_name.as_str(), method) {
+                        ("fs", "read") => Some("read_bytes"),
+                        _ => None,
+                    };
+                    let from = object.span.offset + object.span.length + 1;
+                    let contiguous = args
+                        .first()
+                        .is_some_and(|a| a.value.span.offset == from + method.len() + 1);
+                    match twin.filter(|_| contiguous) {
+                        Some(twin) => self.type_error_with_fix_it(
+                            format!(
+                                "no method '{method}' on '{resource}' (the `{mod_name}` \
+                                 resource): Rust's `fs::read` is `{mod_name}.{twin}`, which \
+                                 returns the file's bytes as a `Vec[u8]`"
+                            ),
+                            *span,
+                            TypeErrorKind::NoMethodFound,
+                            super::FixIt {
+                                span: Span {
+                                    offset: from,
+                                    length: method.len(),
+                                    ..*span
+                                },
+                                replacement: twin.to_string(),
+                            },
+                        ),
+                        None => self.type_error(
+                            format!(
+                                "no method '{method}' on '{resource}' (the `{mod_name}` resource)"
+                            ),
+                            *span,
+                            TypeErrorKind::NoMethodFound,
+                        ),
+                    }
                     return Some(Type::Error);
                 }
             }
@@ -1710,5 +1765,20 @@ fn repeat_element_text(arg: &Expr, elem: &Type) -> Option<String> {
             Some(n.clone())
         }
         _ => None,
+    }
+}
+
+/// `Vec[u8]`, `Array[u8, N]` or `Slice[u8]`, through any references: bytes
+/// a Rust `fs::write` would take.
+fn is_bytes(t: &Type) -> bool {
+    let mut t = t;
+    while let Type::Ref(inner) | Type::MutRef(inner) = t {
+        t = inner;
+    }
+    let byte = |e: &Type| matches!(e, Type::UInt(UIntSize::U8));
+    match t {
+        Type::Named { name, args } if name == "Vec" && args.len() == 1 => byte(&args[0]),
+        Type::Array { element, .. } | Type::Slice { element, .. } => byte(element),
+        _ => false,
     }
 }

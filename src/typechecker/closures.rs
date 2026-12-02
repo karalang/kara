@@ -19,6 +19,17 @@ use super::types::Type;
 use super::{CaptureWalkMode, OnceReason};
 
 impl<'a> super::TypeChecker<'a> {
+    /// The type each of a closure's parameter bindings has in its scope,
+    /// in `names`' order: a tuple parameter `|(k, v)|` binds two names to
+    /// the parts of one parameter's type, so the parameters' own types do
+    /// not line up with the names (B-2026-11-27-96).
+    pub(super) fn closure_binding_types(&self, names: &[String]) -> Vec<Type> {
+        names
+            .iter()
+            .map(|n| self.local_scope.lookup(n).cloned().unwrap_or(Type::Error))
+            .collect()
+    }
+
     pub(super) fn flatten_local_scope_snapshot(&self) -> HashMap<String, Type> {
         let mut out: HashMap<String, Type> = HashMap::new();
         for scope in &self.local_scope.scopes {
@@ -196,6 +207,7 @@ impl<'a> super::TypeChecker<'a> {
         closure_span: &Span,
         capture_mode: Option<CaptureMode>,
         closure_param_names: &[String],
+        binding_types: &[Type],
         body: &Expr,
         outer_bindings: &HashMap<String, Type>,
         param_types: Vec<Type>,
@@ -225,7 +237,7 @@ impl<'a> super::TypeChecker<'a> {
             self.closure_consumes_captured_non_copy(
                 body,
                 closure_param_names,
-                &param_types,
+                binding_types,
                 outer_bindings,
             )
         };
@@ -278,7 +290,7 @@ impl<'a> super::TypeChecker<'a> {
         &self,
         body: &Expr,
         closure_param_names: &[String],
-        closure_param_types: &[Type],
+        closure_binding_types: &[Type],
         outer_bindings: &HashMap<String, Type>,
     ) -> Option<OnceReason> {
         let mut shadow_stack: Vec<HashSet<String>> = Vec::new();
@@ -299,7 +311,7 @@ impl<'a> super::TypeChecker<'a> {
         // is in the shadow stack pushed above — so a param can never reach that
         // lookup, and this only ever feeds the receiver typing.
         let mut env = outer_bindings.clone();
-        for (n, t) in closure_param_names.iter().zip(closure_param_types) {
+        for (n, t) in closure_param_names.iter().zip(closure_binding_types) {
             env.insert(n.clone(), t.clone());
         }
         let outer_bindings = &env;

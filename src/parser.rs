@@ -420,6 +420,50 @@ fn is_path_colons(chars: &[char], at: usize) -> bool {
 }
 
 /// `arg` with each path `::` outside a quote written as Kāra's `.`.
+/// `Path::new(p).exists()` (also under `std::path::`) in a format
+/// argument's text, as `fs.exists(p)`: the rewrite the parser makes of the
+/// same call in code (B-2026-11-27-94).
+fn path_exists_as_fs(arg: &str) -> String {
+    let mut out = String::new();
+    let mut rest = arg;
+    while let Some(at) = rest.find("Path::new(") {
+        let head = &rest[..at];
+        let head = head.strip_suffix("std::path::").unwrap_or(head);
+        let open = at + "Path::new(".len();
+        let mut depth = 1usize;
+        let mut close = None;
+        for (i, c) in rest[open..].char_indices() {
+            match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(open + i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let starts_path = !head.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':');
+        match close.filter(|c| starts_path && rest[c + 1..].starts_with(".exists()")) {
+            Some(close) => {
+                out.push_str(head);
+                out.push_str("fs.exists(");
+                out.push_str(&rest[open..close]);
+                out.push(')');
+                rest = &rest[close + 1 + ".exists()".len()..];
+            }
+            None => {
+                out.push_str(&rest[..open]);
+                rest = &rest[open..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn path_colons_as_dots(arg: &str, inline_mods: &[String]) -> String {
     let chars: Vec<char> = arg.chars().collect();
     let mut out = String::with_capacity(arg.len());
@@ -872,6 +916,13 @@ pub struct Parser {
     /// The offsets of import names [`Self::reject_rust_io_trait_import`]
     /// reported as Rust's alone (`Shutdown`), which the import drops.
     pub(crate) rust_only_import_leaves: Vec<usize>,
+    /// Whether the import statement being parsed is `pub import`: a
+    /// `{self, ..}` group's fix writes the module's own import with the
+    /// same visibility.
+    pub(crate) import_is_pub: bool,
+    /// Set by the fix of Rust's `io::Result<T>`: the error type the type's
+    /// bracketed list gains, as `Result[T, IoError]` (B-2026-11-27-94).
+    pub(crate) rust_result_error: Option<&'static str>,
     /// Each turbofish rejected so far (`collect::<Vec<char>>`): the
     /// diagnostic's span, the method's name, the index of the token after
     /// the list, and the list's Kāra spelling when it is one type a binding
@@ -1036,6 +1087,8 @@ impl Parser {
             item_start: None,
             deleted_use_lines: Vec::new(),
             rust_only_import_leaves: Vec::new(),
+            import_is_pub: false,
+            rust_result_error: None,
             turbofishes: Vec::new(),
             from_iter_ends: Vec::new(),
             closure_returns: Vec::new(),
@@ -2726,12 +2779,21 @@ impl Parser {
     /// being the token at `lit_at` and its format arguments the rest up to
     /// the close; the edit spans from the macro's name to the close.
     fn format_rewrite_from(&self, lit_at: usize) -> Option<crate::resolver::TextEdit> {
+        self.format_rewrite_at(self.pos, lit_at)
+    }
+
+    /// `format_rewrite_from` for the macro whose `!` is at `bang`.
+    pub(crate) fn format_rewrite_at(
+        &self,
+        bang: usize,
+        lit_at: usize,
+    ) -> Option<crate::resolver::TextEdit> {
         let (source, base) = self.source.as_ref()?;
         let text = |span: &Span| {
             source.get(span.offset.checked_sub(*base)?..span.offset - base + span.length)
         };
-        let name = &self.tokens.get(self.pos.checked_sub(1)?)?.span;
-        if !matches!(self.tokens.get(self.pos + 1)?.token, Token::LeftParen) {
+        let name = &self.tokens.get(bang.checked_sub(1)?)?.span;
+        if !matches!(self.tokens.get(bang + 1)?.token, Token::LeftParen) {
             return None;
         }
         let lit = self.tokens.get(lit_at)?;
@@ -2800,6 +2862,7 @@ impl Parser {
                     None => a,
                 }
             });
+            let arg = path_exists_as_fs(&arg);
             format_arg_fits_hole(&arg).then(|| path_colons_as_dots(&arg, &self.inline_mods))
         });
         let mut out = String::from("f\"");
@@ -3565,6 +3628,148 @@ impl Parser {
     /// Like [`error`], but anchors the diagnostic at an explicit `span`
     /// rather than the current token — for cases where the offending
     /// construct was already consumed (e.g. a bad `extern "ABI"` string).
+    /// Rust's `Path::new(p).exists()` (also under `std::path::`) is Kāra's
+    /// `fs.exists(p)`: Kāra's paths are `Str`s (B-2026-11-27-94). The fix rewrites the whole call, the tokens
+    /// before the argument read as `fs.exists`, and the answer is whether it
+    /// did.
+    fn rewrite_rust_path_exists(&mut self, segments: &[usize], names: &[String]) -> bool {
+        let n = names.len();
+        let rooted = n == 2 || (n == 4 && names[0] == "std" && names[1] == "path");
+        if !rooted || names[n - 2] != "Path" || names[n - 1] != "new" {
+            return false;
+        }
+        let tok = |i: usize| self.tokens.get(i).map(|t| &t.token);
+        let open = segments[n - 1] + 1;
+        if !matches!(tok(open), Some(Token::LeftParen)) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut close = None;
+        for i in open..self.tokens.len() {
+            match tok(i) {
+                Some(Token::LeftParen | Token::LeftBracket | Token::LeftBrace) => depth += 1,
+                Some(Token::RightParen | Token::RightBracket | Token::RightBrace) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(i);
+                        break;
+                    }
+                }
+                Some(Token::EOF) | None => break,
+                _ => {}
+            }
+        }
+        let Some(close) = close else {
+            return false;
+        };
+        if !matches!(tok(close + 2), Some(Token::Identifier { name, .. }) if name == "exists")
+            || !matches!(tok(close + 1), Some(Token::Dot))
+            || !matches!(tok(close + 3), Some(Token::LeftParen))
+            || !matches!(tok(close + 4), Some(Token::RightParen))
+        {
+            return false;
+        }
+        let kara = "fs.exists";
+        let first = self.tokens[segments[0]].span;
+        let paren = self.tokens[open].span;
+        let shut = self.tokens[close].span;
+        let end = self.tokens[close + 4].span;
+        let whole = Span {
+            length: end.offset + end.length - first.offset,
+            ..first
+        };
+        self.error_at(
+            &format!(
+                "`Path::new(p).exists()` is Rust's -- a Kāra path is a `Str`, and the file \
+                 system answers for it: write `{kara}(p)`"
+            ),
+            whole,
+        );
+        self.fix_diffs.insert(
+            crate::resolver::SpanKey::from_span(&whole),
+            vec![
+                crate::resolver::TextEdit {
+                    offset: first.offset,
+                    length: paren.offset - first.offset,
+                    replacement: kara.to_string(),
+                },
+                crate::resolver::TextEdit {
+                    offset: shut.offset + shut.length,
+                    length: end.offset + end.length - (shut.offset + shut.length),
+                    replacement: String::new(),
+                },
+            ],
+        );
+        for &seg in &segments[..n - 1] {
+            self.tokens[seg + 1].token = Token::Dot;
+        }
+        true
+    }
+
+    /// Rust's `io::Error`, `io::ErrorKind::NotFound` and `io::Result<T>`
+    /// (each also under `std::`), the segments at token indices `segments`:
+    /// Kāra's are the prelude's `IoError`, `IoError.NotFound` and
+    /// `Result[T, IoError]` (B-2026-11-27-94). The fix writes the Kāra name,
+    /// the last segment's token takes it, and the answer is how many leading
+    /// segments the parse steps past; `None` for any other path.
+    fn rewrite_rust_io_path(&mut self, segments: &[usize], names: &[String]) -> Option<usize> {
+        let k = match names {
+            [io, ..] if io == "io" => 1,
+            [std, io, ..] if std == "std" && io == "io" => 2,
+            _ => return None,
+        };
+        let rest: Vec<&str> = names[k..].iter().map(String::as_str).collect();
+        let (kara, last) = match rest.as_slice() {
+            ["Error"] => ("IoError".to_string(), "IoError".to_string()),
+            ["ErrorKind", v] if starts_upper(v) => (format!("IoError.{v}"), v.to_string()),
+            ["Result"] => ("Result".to_string(), "Result".to_string()),
+            _ => return None,
+        };
+        let n = segments.len();
+        let first = self.tokens[segments[0]].span;
+        let end = self.tokens[segments[n - 1]].span;
+        let whole = Span {
+            length: end.offset + end.length - first.offset,
+            ..first
+        };
+        let written = names.join("::");
+        let message = if rest == ["Result"] {
+            format!(
+                "`{written}<T>` is Rust's -- Kāra writes `Result[T, IoError]`, with the \
+                 prelude's `IoError`"
+            )
+        } else {
+            format!("`{written}` is Rust's -- Kāra's is the prelude's `{kara}`")
+        };
+        self.error_at(&message, whole);
+        self.fix_edits.insert(
+            crate::resolver::SpanKey::from_span(&whole),
+            crate::resolver::TextEdit {
+                offset: whole.offset,
+                length: whole.length,
+                replacement: kara,
+            },
+        );
+        if rest == ["Result"] {
+            self.rust_result_error = Some("IoError");
+        }
+        // `io::ErrorKind::NotFound` parses on as `IoError.NotFound`: the
+        // segment before the variant becomes the type.
+        let keep = if rest.len() == 2 { n - 2 } else { n - 1 };
+        if rest.len() == 2 {
+            self.tokens[segments[n - 2]].token = Token::Identifier {
+                name: "IoError".to_string(),
+                raw: false,
+            };
+            self.tokens[segments[n - 2] + 1].token = Token::Dot;
+        }
+        self.tokens[segments[n - 1]].token = Token::Identifier {
+            name: last,
+            raw: false,
+        };
+        Some(keep)
+    }
+
     /// `Vec::new()`, `i64::MAX`, `Dir::Up =>`, `std::cmp::max(a, b)`: Rust's
     /// `::` paths. Kāra writes a path with `.`, and its free functions
     /// (`max`, `min`, `swap`, `replace`) and types need no `std::` module
@@ -3608,6 +3813,12 @@ impl Parser {
             _ => String::new(),
         };
         let names: Vec<String> = segments.iter().map(|&i| name(i)).collect();
+        if let Some(dropped) = self.rewrite_rust_io_path(&segments, &names) {
+            return dropped;
+        }
+        if self.rewrite_rust_path_exists(&segments, &names) {
+            return 0;
+        }
         // A `std::` / `core::` path, or one through a module Rust code
         // imports by name (`cmp::max` after `use std::cmp;`), loses its
         // module segments: every lowercase one before the first type
@@ -4736,19 +4947,46 @@ impl Parser {
             length: last.offset + last.length - first.offset,
             ..first
         };
-        let edits: Vec<crate::resolver::TextEdit> = colons
-            .iter()
-            .map(|&i| crate::resolver::TextEdit {
-                offset: self.tokens[i].span.offset,
-                length: self.tokens[i].span.length,
-                replacement: ".".to_string(),
-            })
-            .collect();
+        // `crate::` goes: an import path already starts at the package
+        // root (B-2026-11-27-91).
+        let from_crate = colons.first() == Some(&(at + 1))
+            && matches!(&self.tokens[at].token, Token::Identifier { name, .. } if name == "crate")
+            && end > at + 2;
+        let mut edits: Vec<crate::resolver::TextEdit> = Vec::new();
+        if from_crate {
+            edits.push(crate::resolver::TextEdit {
+                offset: first.offset,
+                length: self.tokens[at + 2].span.offset - first.offset,
+                replacement: String::new(),
+            });
+        }
+        edits.extend(
+            colons
+                .iter()
+                .filter(|&&i| !(from_crate && i == at + 1))
+                .map(|&i| crate::resolver::TextEdit {
+                    offset: self.tokens[i].span.offset,
+                    length: self.tokens[i].span.length,
+                    replacement: ".".to_string(),
+                }),
+        );
         let message = match self.source_at(whole.offset, whole.length) {
-            Some(written) => format!(
-                "`{written}` is Rust's `::` path -- Kāra writes an import path with `.`: `{}`",
-                written.replace("::", ".")
-            ),
+            Some(written) => {
+                let kara = written.replace("::", ".");
+                let kara = if from_crate {
+                    kara.strip_prefix("crate.").unwrap_or(&kara).to_string()
+                } else {
+                    kara
+                };
+                format!(
+                    "`{written}` is Rust's `::` path -- Kāra writes an import path with `.`{}: `{kara}`",
+                    if from_crate {
+                        ", from the package root without `crate`"
+                    } else {
+                        ""
+                    }
+                )
+            }
             None => "Rust's `::` path -- Kāra writes an import path with `.`".to_string(),
         };
         self.error_at(&message, whole);
@@ -4757,6 +4995,48 @@ impl Parser {
         for &i in &colons {
             self.tokens[i].token = Token::Dot;
         }
+        if from_crate {
+            self.pos = at + 2;
+        }
+    }
+
+    /// `import crate.a.B;`: the path already starts at the package root, so
+    /// `crate.` goes (B-2026-11-27-91). The cursor sits on the path's first
+    /// token, and is left past `crate.`.
+    pub(crate) fn reject_crate_import_root(&mut self) {
+        let at = self.pos;
+        let is_crate = matches!(
+            self.tokens.get(at).map(|t| &t.token),
+            Some(Token::Identifier { name, .. }) if name == "crate"
+        );
+        if !is_crate
+            || !matches!(self.tokens.get(at + 1).map(|t| &t.token), Some(Token::Dot))
+            || !matches!(
+                self.tokens.get(at + 2).map(|t| &t.token),
+                Some(Token::Identifier { .. })
+            )
+        {
+            return;
+        }
+        let first = self.tokens[at].span;
+        let span = Span {
+            length: self.tokens[at + 1].span.offset + 1 - first.offset,
+            ..first
+        };
+        self.error_at(
+            "an import path starts at the package root -- Kāra has no `crate.`; write the path \
+             without it",
+            span,
+        );
+        self.fix_edits.insert(
+            crate::resolver::SpanKey::from_span(&span),
+            crate::resolver::TextEdit {
+                offset: first.offset,
+                length: self.tokens[at + 2].span.offset - first.offset,
+                replacement: String::new(),
+            },
+        );
+        self.pos = at + 2;
     }
 
     fn error_at(&mut self, message: &str, span: Span) {

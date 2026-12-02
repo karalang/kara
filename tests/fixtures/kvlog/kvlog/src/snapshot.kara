@@ -1,0 +1,76 @@
+// A snapshot: every live key at one sequence number, so the log can be
+// emptied. It is written to `snapshot.tmp`, synced, and renamed over
+// `snapshot`, so a crash leaves either the old snapshot or the new one,
+// never half of one.
+//
+//     "KVSNAP1\n", seq: u64, count: u32, then key and value per entry,
+//     and a CRC-32 of everything before it.
+
+import crc.Crc32;
+import std.io.{File};
+
+const MAGIC: Array[u8, 8] = b"KVSNAP1\n";
+
+pub struct Snapshot {
+    pub seq: u64,
+    pub entries: SortedMap[String, Vec[u8]],
+}
+
+pub fn write(crc: ref Crc32, dir: Str, seq: u64, entries: ref SortedMap[String, Vec[u8]]) -> Result[i64, IoError] with blocks writes(FileSystem) {
+    let mut out = Vec.new();
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(seq.to_le_bytes());
+    out.extend_from_slice((entries.len() as u32).to_le_bytes());
+    for (k, v) in entries {
+        out.extend_from_slice((k.len() as u32).to_le_bytes());
+        out.extend_from_slice(k.bytes());
+        out.extend_from_slice((v.len() as u32).to_le_bytes());
+        out.extend_from_slice(v);
+    }
+    let sum = crc.checksum(out.clone());
+    out.extend_from_slice(sum.to_le_bytes());
+    let tmp = f"{dir}/snapshot.tmp";
+    let f = File.create(tmp)?;
+    f.write_all(out)?;
+    f.sync_all()?;
+    fs.rename(tmp, f"{dir}/snapshot")?;
+    Ok(out.len())
+}
+
+fn le32(b: Slice[u8], at: i64) -> u32 {
+    u32.from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+}
+
+// The snapshot in `dir`, `None` when there is none, or why it is unusable.
+pub fn read(crc: ref Crc32, dir: Str) -> Result[Option[Snapshot], String] with blocks reads(FileSystem) {
+    let data = match fs.read_bytes(f"{dir}/snapshot") {
+        Ok(d) => d,
+        Err(e) if e == IoError.NotFound => return Ok(None),
+        Err(e) => return Err(f"snapshot: {e}"),
+    };
+    if data.len() < MAGIC.len() + 16 or data[..MAGIC.len()] != MAGIC {
+        return Err("snapshot: not a snapshot file".to_string());
+    }
+    let end = data.len() - 4;
+    if le32(data, end) != crc.checksum(data[..end]) {
+        return Err("snapshot: checksum mismatch".to_string());
+    }
+    let mut at = MAGIC.len();
+    let mut seq_bytes = [0u8; 8];
+    seq_bytes.clone_from_slice(data[at..at + 8]);
+    let seq = u64.from_le_bytes(seq_bytes);
+    at += 8;
+    let count = le32(data, at);
+    at += 4;
+    let mut entries = SortedMap.new();
+    for _ in 0..count {
+        let kl = le32(data, at) as i64;
+        let key = String.from_utf8(data[at + 4..at + 4 + kl].to_vec())
+            .map_err(|_| "snapshot: a key is not UTF-8".to_string())?;
+        at += 4 + kl;
+        let vl = le32(data, at) as i64;
+        entries.insert(key, data[at + 4..at + 4 + vl].to_vec());
+        at += 4 + vl;
+    }
+    Ok(Some(Snapshot { seq, entries }))
+}

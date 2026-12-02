@@ -27,6 +27,10 @@ use crate::ast::{ImportDecl, Item};
 use crate::module::ProgramTree;
 use std::collections::HashMap;
 
+/// A stretch of a module's copy in the combined source that reads as the
+/// module does: (start in the copy, start in the file, length).
+type Run = (usize, usize, usize);
+
 /// The combined source of a package, and where each of its lines came from.
 pub(super) struct Amalgam {
     pub text: String,
@@ -58,6 +62,11 @@ pub(super) struct Amalgam {
     /// `(start, end, dotted module path)` of each copied file of a module
     /// other than a package's root.
     module_ranges: Vec<(usize, usize, String)>,
+    /// Each copied file's stretches of text the copy left as they were, as
+    /// `(start in the copy, start in the file, length)`, ascending: a rename
+    /// that takes more room than the name shifts every offset after it
+    /// (B-2026-11-27-93).
+    runs: HashMap<String, Vec<Run>>,
 }
 
 impl Amalgam {
@@ -88,14 +97,25 @@ impl Amalgam {
             .map(|(first, _, file)| (file.as_str(), offset - first))
     }
 
-    /// How many bytes of the combined text were copied from `file`. When
-    /// that is the file's own length, every offset into its copy is the same
-    /// offset into the file: no rename in it took more room than the name.
-    pub fn copied_len(&self, file: &str) -> Option<usize> {
-        self.bytes
+    /// The file and offset in it of the `length` bytes of the combined
+    /// text at `offset`, when they were copied from a file unchanged, so
+    /// that the same edit can be made to the file itself.
+    pub fn locate_original(&self, offset: usize, length: usize) -> Option<(&str, usize)> {
+        // Where one copy ends the next begins: an offset there is the start
+        // of the later file (an import inserted at a test file's top) before
+        // it is the end of the earlier one.
+        let starts_here = self.bytes.iter().filter(|(first, _, _)| *first == offset);
+        let inside = self
+            .bytes
             .iter()
-            .find(|(_, _, f)| f == file)
-            .map(|(_, len, _)| *len)
+            .filter(|(first, len, _)| *first != offset && (*first..=first + len).contains(&offset));
+        starts_here.chain(inside).find_map(|(first, _, file)| {
+            let at = offset - first;
+            let (copy, orig, _) = self.runs.get(file)?.iter().find(|(copy, _, len)| {
+                (*copy..=copy + len).contains(&at) && at + length <= copy + len
+            })?;
+            Some((file.as_str(), orig + (at - copy)))
+        })
     }
 
     /// Give `config`, the root package's, what holds each dependency's
@@ -756,7 +776,7 @@ pub(super) fn amalgamate(
     names.dedup();
     let mut header: Vec<(String, String, usize)> = Vec::new();
     let mut seen_std: std::collections::HashSet<(Vec<String>, String)> = Default::default();
-    let mut bodies: Vec<String> = Vec::new();
+    let mut bodies: Vec<(String, Vec<Run>)> = Vec::new();
     for (index, f) in files.iter().enumerate() {
         let mut edits = Vec::new();
         // The names this file's text must read differently in the flat
@@ -841,7 +861,7 @@ pub(super) fn amalgamate(
             edits.extend(flat_names(tree, &renames, f, &subst, quals)?);
         }
         edits.extend(extra(index, f));
-        bodies.push(apply(&f.text, edits)?);
+        bodies.push(apply_mapped(&f.text, edits)?);
     }
 
     let mut text = String::new();
@@ -862,7 +882,9 @@ pub(super) fn amalgamate(
     };
     let mut package_effects = Vec::new();
     let mut inferred_imports: Vec<crate::manifest::InferredImport> = Vec::new();
-    for (f, body) in files.iter().zip(bodies) {
+    let mut runs = HashMap::new();
+    for (f, (body, file_runs)) in files.iter().zip(bodies) {
+        runs.insert(shown(f.path), file_runs);
         lines.push((line, shown(f.path), 1));
         bytes.push((text.len(), body.len(), shown(f.path)));
         if !f.module.path.is_empty() {
@@ -932,6 +954,7 @@ pub(super) fn amalgamate(
         package_effects,
         inferred_imports,
         module_ranges,
+        runs,
     })
 }
 
@@ -954,9 +977,13 @@ pub(super) fn shown(path: &std::path::Path) -> String {
 }
 
 /// Apply non-overlapping edits to `src`.
-fn apply(src: &str, mut edits: Vec<Edit>) -> Result<String, String> {
+/// `src` with `edits` made, and the stretches of it they left as they
+/// were, as `(start in the result, start in src, length)`.
+#[allow(clippy::type_complexity)]
+fn apply_mapped(src: &str, mut edits: Vec<Edit>) -> Result<(String, Vec<Run>), String> {
     edits.sort_by_key(|e| e.start);
     let mut out = String::with_capacity(src.len());
+    let mut runs = Vec::new();
     let mut at = 0;
     for e in edits {
         if e.start < at {
@@ -967,12 +994,14 @@ fn apply(src: &str, mut edits: Vec<Edit>) -> Result<String, String> {
             }
             continue;
         }
+        runs.push((out.len(), at, e.start - at));
         out.push_str(&src[at..e.start]);
         out.push_str(&e.text);
         at = e.end;
     }
+    runs.push((out.len(), at, src.len() - at));
     out.push_str(&src[at..]);
-    Ok(out)
+    Ok((out, runs))
 }
 
 /// Where an import statement starts: its span, after the `pub` of a

@@ -1,0 +1,84 @@
+// The write-ahead log: records appended to one file and synced before a
+// write returns. Replay reads records from the start until the first one
+// that does not decode, which after a crash is a torn tail (a record cut
+// short) or a damaged one; what follows it is not trusted.
+
+import crc.Crc32;
+import record.{decode, encode, Record};
+import std.io.{File};
+
+pub struct Wal {
+    path: String,
+    file: File,
+    size: u64,
+}
+
+pub struct Replay {
+    pub records: Vec[(u64, Record)],
+    pub valid: i64,
+    pub total: i64,
+    pub stop: Option[String],
+}
+
+impl Wal {
+    pub fn open(path: Str) -> Result[Wal, IoError] with blocks reads(FileSystem) writes(FileSystem) {
+        let file = File.options().create(true).append(true).open(path)?;
+        let size = fs.metadata(path)?.len as u64;
+        Ok(Wal { path: path.to_string(), file, size })
+    }
+
+    pub fn size(self) -> u64 {
+        self.size
+    }
+
+    pub fn append(mut ref self, crc: ref Crc32, seq: u64, rec: ref Record) -> Result[i64, IoError] with blocks writes(FileSystem) {
+        let bytes = encode(crc, seq, rec);
+        self.file.write_all(bytes)?;
+        self.file.sync_data()?;
+        self.size += bytes.len() as u64;
+        Ok(bytes.len())
+    }
+
+    // Empties the log once a snapshot holds everything in it.
+    pub fn reset(mut ref self) -> Result[(), IoError] with blocks writes(FileSystem) {
+        self.file.set_len(0)?;
+        self.file.sync_all()?;
+        self.size = 0;
+        Ok(())
+    }
+
+    pub fn path(self) -> Str {
+        self.path.as_str()
+    }
+}
+
+pub fn replay(crc: ref Crc32, path: Str) -> Result[Replay, IoError] with blocks reads(FileSystem) {
+    let data = match fs.read_bytes(path) {
+        Ok(d) => d,
+        Err(e) if e == IoError.NotFound => Vec.new(),
+        Err(e) => return Err(e),
+    };
+    let mut records = Vec.new();
+    let mut at = 0;
+    let mut stop = None;
+    while at < data.len() {
+        match decode(crc, data[at..]) {
+            Ok((seq, rec, used)) => {
+                records.push((seq, rec));
+                at += used;
+            }
+            Err(e) => {
+                stop = Some(f"at byte {at}: {e}");
+                break;
+            }
+        }
+    }
+    Ok(Replay { records, valid: at, total: data.len(), stop })
+}
+
+// Cuts the log back to its last good record.
+pub fn truncate(path: Str, len: i64) -> Result[(), IoError] with blocks reads(FileSystem) writes(FileSystem) {
+    let file = File.options().write(true).open(path)?;
+    file.set_len(len)?;
+    file.sync_all()
+}

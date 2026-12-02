@@ -1217,6 +1217,13 @@ impl super::Parser {
             return;
         }
         let mut edits = Vec::new();
+        // Rust's `io::Result<T>` gains its error type as the list closes
+        // (B-2026-11-27-94).
+        let error_arg = if name == "Result" {
+            self.rust_result_error.take()
+        } else {
+            None
+        };
         for &i in angles.iter().rev() {
             let span = self.tokens[i].span;
             let (bracket, text) = match self.tokens[i].token {
@@ -1224,10 +1231,15 @@ impl super::Parser {
                 Token::GreaterThan => (Token::RightBracket, "]"),
                 _ => (Token::RightBracket, "]]"),
             };
+            let replacement = match error_arg {
+                Some(e) if Some(i) == end && text == "]" => format!(", {e}]"),
+                Some(e) if Some(i) == end => format!("], {e}]"),
+                _ => text.to_string(),
+            };
             edits.push(crate::resolver::TextEdit {
                 offset: span.offset,
                 length: span.length,
-                replacement: text.to_string(),
+                replacement,
             });
             self.tokens[i].token = bracket;
             if text == "]]" {
@@ -1261,11 +1273,15 @@ impl super::Parser {
         // (`HashSet` to `Set`, `<char>` to `[char]`) apply (B-2026-11-19-34).
         let dropped = self.rewrite_rust_path();
         self.pos += 2 * dropped;
+        let result_error = self.rust_result_error.is_some();
         let start = self.current_span();
         let segments = self.parse_path_segments()?;
         if self.check(&Token::LessThan) && !self.cast_type {
             let name = segments.last().map_or("", |s| s.as_str()).to_string();
             self.angle_generic_args(&name);
+        }
+        if result_error {
+            self.rust_result_error = None;
         }
 
         // Check for generic args [T, U] — unambiguous in type position. The

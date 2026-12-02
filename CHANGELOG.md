@@ -630,6 +630,11 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Added
 
+- `SortedMap.range_from(from)` and `SortedSet.range_from(from)` walk the
+  entries from `from` to the end, for a key type no open range can name:
+  Rust's `m.range(prefix.to_string()..)` over `String` keys, which `karac
+  fix` now writes as `range_from` (B-2026-11-27-95). `IoError` implements
+  `PartialEq`, so `e == IoError.NotFound` compiles (B-2026-11-27-94).
 - `Array[T, N]` implements `Serialize` and `Deserialize`: it is a JSON
   array of its `N` elements, nested arrays nest, and reading wants exactly
   `N`, refusing any other length with both named (`expected an array of 3
@@ -3056,6 +3061,13 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
   a help line naming the generic body's line (`file:line` in a package). It
   named only the body's line, which did not say which call was at fault
   (B-2026-11-27-52).
+- A `const` of type `Slice[u8]` holding a byte-string literal, Rust's
+  `const MAGIC: &[u8] = b".."`, is refused at check with a fix to
+  `Array[u8, N]`: it passed check and stopped in MIR with "a constant used
+  at another type is not lowered yet" (B-2026-11-27-98).
+- A closure whose parameter is a tuple pattern, `|(k, _)| k.starts_with(p)`,
+  is no longer made `OnceFn`: the capture walk paired each bound name with
+  the whole tuple's type (B-2026-11-27-96).
 - A use after move of a type whose `.clone()` is its own `impl Clone`
   suggests cloning at the move site, and `karac fix` writes it. It said
   "add `#[derive(Clone)]`" for a program's type that already had the impl,
@@ -4178,6 +4190,18 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Tooling
 
+- `karac fix` mends a Rust-shaped package: a
+  `Display` built from `write!(f, ..)?` calls becomes a `String` builder;
+  `mod x;` lines go; `crate::` and `{self, ..}` imports are rewritten;
+  `#[cfg(test)] mod tests { .. }` moves to the file's `_test.kara` with each
+  `#[test] fn` a `test "name"` block; `io::Error`, `io::ErrorKind::V`,
+  `io::Result[T]`, `fs::read`, `fs::write` of bytes, `OpenOptions::new()`,
+  `Path::new(p).exists()`, `e.kind()`, a same-type cast and
+  `Metadata.len()` each get a fix. In a package, fixes inside test files are
+  found, a rename no longer drops a fix as outside its file, and the files
+  are visited again while a round changes any of them, so one run settles
+  (B-2026-11-27-90, B-2026-11-27-91, B-2026-11-27-92, B-2026-11-27-93,
+  B-2026-11-27-94, B-2026-11-27-97).
 - `karac check --output=json` keys `public_function_effects` by each
   function's source path: in a package, a module's `make` is `a.make`, not
   the `make__a` the combined source named it. A standard-library function

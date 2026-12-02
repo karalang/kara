@@ -269,12 +269,39 @@ pub(super) fn cmd_fix_project(dry_run: bool, lints: &crate::lints::CliLintOverri
         process::exit(1);
     }
     FIXING_PACKAGE.store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut moved = false;
+    for path in &files {
+        let shown = path.strip_prefix(&cwd).unwrap_or(path);
+        moved |= move_test_module(&shown.to_string_lossy(), dry_run).is_some();
+    }
+    // A moved test module is a new `_test.kara` file to fix.
+    let files = if moved && !dry_run {
+        kara_files_under(&root.join("src"))
+    } else {
+        files
+    };
+    // A fix in one file can uncover one in another that was visited first
+    // (a module's import fixed, its users' calls then typed), so the files
+    // are visited again while a round changes any of them (B-2026-11-27-93).
+    let read_all = |files: &[std::path::PathBuf]| -> Vec<Option<String>> {
+        files
+            .iter()
+            .map(|p| std::fs::read_to_string(p).ok())
+            .collect()
+    };
     let mut stuck = false;
-    for path in files {
-        // Shown as the user would name it: relative to the working
-        // directory when the package is under it.
-        let shown = path.strip_prefix(&cwd).unwrap_or(&path);
-        stuck |= !fix_file(&shown.to_string_lossy(), dry_run, lints);
+    for round in 0..PACKAGE_FIX_ROUNDS {
+        let before = read_all(&files);
+        stuck = false;
+        for path in &files {
+            // Shown as the user would name it: relative to the working
+            // directory when the package is under it.
+            let shown = path.strip_prefix(&cwd).unwrap_or(path);
+            stuck |= !fix_file(&shown.to_string_lossy(), dry_run, lints);
+        }
+        if dry_run || read_all(&files) == before || round + 1 == PACKAGE_FIX_ROUNDS {
+            break;
+        }
     }
     if stuck {
         process::exit(1);
@@ -287,6 +314,9 @@ pub(super) fn cmd_fix_project(dry_run: bool, lints: &crate::lints::CliLintOverri
 /// (B-2026-11-15-131). The cap stops two fixes that undo each other.
 const FIX_PASSES: usize = 10;
 
+/// How many times a package-wide `karac fix` visits every file at most.
+const PACKAGE_FIX_ROUNDS: usize = 4;
+
 /// `karac fix <file>`. It fails when the file still has an error once
 /// every fix is in, so a fix loop can tell a clean file from one only a
 /// person can finish (B-2026-11-16-287).
@@ -297,9 +327,45 @@ pub(super) fn cmd_fix(filename: &str, dry_run: bool, lints: &crate::lints::CliLi
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(std::path::Path::new("."));
     fix_toolchain_pin(file_dir, dry_run);
-    if !fix_file(filename, dry_run, lints) {
+    let tests = move_test_module(filename, dry_run);
+    let mut clean = fix_file(filename, dry_run, lints);
+    if let Some(tests) = tests.filter(|_| !dry_run) {
+        clean &= fix_file(&tests, dry_run, lints);
+    }
+    if !clean {
         process::exit(1);
     }
+}
+
+/// Moves the file's Rust `#[cfg(test)] mod tests { .. }` into its
+/// `_test.kara` sibling (B-2026-11-27-92), and names the sibling. A dry run
+/// only says it would.
+fn move_test_module(filename: &str, dry_run: bool) -> Option<String> {
+    let stem = filename.strip_suffix(".kara")?;
+    if stem.ends_with("_test") {
+        return None;
+    }
+    let source = std::fs::read_to_string(filename).ok()?;
+    let moved = super::fix_test_module::split_rust_test_module(&source)?;
+    let sibling = format!("{stem}_test.kara");
+    if dry_run {
+        println!("would move the test module of {filename} to {sibling}");
+        return Some(sibling);
+    }
+    let tests = match std::fs::read_to_string(&sibling) {
+        Ok(old) if !old.trim().is_empty() => format!("{}\n\n{}", old.trim_end(), moved.tests),
+        _ => moved.tests,
+    };
+    if let Err(e) = std::fs::write(&sibling, tests) {
+        eprintln!("error: could not write {sibling}: {e}");
+        return None;
+    }
+    if let Err(e) = std::fs::write(filename, moved.source) {
+        eprintln!("error: could not write {filename}: {e}");
+        return None;
+    }
+    println!("moved the test module of {filename} to {sibling}");
+    Some(sibling)
 }
 
 /// [`cmd_fix`]'s work: whether the file checks without an error afterwards.
@@ -542,9 +608,9 @@ fn fix_pass(
     // whole set parses worse, each fix (a multi-edit envelope as a unit) is
     // tried alone and the ones that break the parse by themselves are left
     // out. The rest are applied only if they, together, still parse no worse.
-    let before = pipeline.parsed.errors.len();
+    let before = ParseCount::of(&pipeline.parsed);
     let mut applied = deduped.len();
-    if crate::parse(&rewritten).errors.len() > before {
+    if before.worse(&rewritten) {
         match drop_unparseable_fixes(&source, before, &deduped) {
             Some((r, kept, skipped)) => {
                 for edit in skipped {
@@ -804,7 +870,14 @@ fn package_member_fixes(
     }
     fixes.singles(pc.boundary_type_fixes_of(this));
     let files = super::project_v2::source_files(&pc.tree, tests).ok()?;
-    let a = super::project_v2::amalgamate(&pc.tree, &files, |_, _| Vec::new(), "").ok()?;
+    // A test case's body is checked as `karac test` checks it, as a
+    // function, so its fixes are found: the cases are otherwise not resolved
+    // at all (B-2026-11-27-93).
+    let cases = |_: usize, f: &super::project_v2::SourceFile<'_>| match tests {
+        true => super::test_v2::test_cases_as_functions(f),
+        false => Vec::new(),
+    };
+    let a = super::project_v2::amalgamate(&pc.tree, &files, cases, "").ok()?;
     // With the companions merged in, the check is named as the test file
     // it fixes, so its `test` blocks are where `karac test` reads them.
     let entry = if tests {
@@ -827,24 +900,18 @@ fn package_member_fixes(
 
     let canonical = std::fs::canonicalize(this).ok()?;
     let is_this = |file: &str| std::fs::canonicalize(file).is_ok_and(|f| f == canonical);
-    // The edit at the same place in this file, when it lands inside the
-    // file's copy and the copy there reads as the file does.
-    let exact = files
-        .iter()
-        .find(|f| std::fs::canonicalize(f.path).is_ok_and(|p| p == canonical))
-        .and_then(|f| a.copied_len(&super::project_v2::shown(f.path)))
-        == Some(source.len());
+    // The edit at the same place in this file, when it lands inside a
+    // stretch of the file's copy that reads as the file does: a rename
+    // earlier in the copy shifts the place, not the text (B-2026-11-27-93).
     let map = |e: &crate::resolver::TextEdit| {
-        let (file, offset) = a.locate_offset(e.offset)?;
+        let (file, offset) = a.locate_original(e.offset, e.length)?;
         let end = offset.checked_add(e.length)?;
-        (exact
-            && is_this(file)
-            && a.text.get(e.offset..e.offset + e.length) == source.get(offset..end))
-        .then(|| crate::resolver::TextEdit {
-            offset,
-            length: e.length,
-            replacement: e.replacement.clone(),
-        })
+        (is_this(file) && a.text.get(e.offset..e.offset + e.length) == source.get(offset..end))
+            .then(|| crate::resolver::TextEdit {
+                offset,
+                length: e.length,
+                replacement: e.replacement.clone(),
+            })
     };
     let mut elsewhere = std::collections::BTreeSet::new();
     let mut ids: Vec<usize> = all.edits.iter().map(|(id, _)| *id).collect();
@@ -1141,9 +1208,43 @@ fn dedupe_fixes(
 /// themselves, and return the rewrite from the rest with the number of edits
 /// kept and the edits skipped, in source order. `None` when nothing is left
 /// or the rest still parse worse.
+/// A parse's errors, and how many of them no fix covers. A text parses
+/// worse than another when it has more errors AND more errors with no fix:
+/// a fix that uncovers fixable diagnostics (`matches!(x, E::V { .. })`
+/// rewritten into a `match` whose `E::V` paths each report their `::`) makes
+/// progress, while a corrupting edit leaves errors nothing fixes
+/// (B-2026-11-27-93).
+#[derive(Clone, Copy)]
+struct ParseCount {
+    errors: usize,
+    unfixed: usize,
+}
+
+impl ParseCount {
+    fn of(parsed: &crate::parser::ParseResult) -> ParseCount {
+        let unfixed = parsed
+            .errors
+            .iter()
+            .filter(|e| {
+                let key = crate::resolver::SpanKey::from_span(&e.span);
+                !parsed.fix_edits.contains_key(&key) && !parsed.fix_diffs.contains_key(&key)
+            })
+            .count();
+        ParseCount {
+            errors: parsed.errors.len(),
+            unfixed,
+        }
+    }
+
+    fn worse(self, text: &str) -> bool {
+        let after = ParseCount::of(&crate::parse(text));
+        after.errors > self.errors && after.unfixed > self.unfixed
+    }
+}
+
 fn drop_unparseable_fixes<'e>(
     source: &str,
-    before: usize,
+    before: ParseCount,
     edits: &'e [(usize, crate::resolver::TextEdit)],
 ) -> Option<(String, usize, Vec<&'e crate::resolver::TextEdit>)> {
     let bad: std::collections::HashSet<usize> = edits
@@ -1154,7 +1255,7 @@ fn drop_unparseable_fixes<'e>(
                 source,
                 edits.iter().filter(|(f, _)| f == id).map(|(_, e)| e),
             )
-            .is_none_or(|alone| crate::parse(&alone).errors.len() > before)
+            .is_none_or(|alone| before.worse(&alone))
         })
         .collect();
     let kept: Vec<_> = edits.iter().filter(|(f, _)| !bad.contains(f)).collect();
@@ -1162,7 +1263,7 @@ fn drop_unparseable_fixes<'e>(
         return None;
     }
     let rewritten = apply_edits(source, kept.iter().map(|(_, e)| e))?;
-    if crate::parse(&rewritten).errors.len() > before {
+    if before.worse(&rewritten) {
         return None;
     }
     let skipped = edits
@@ -1903,7 +2004,15 @@ mod tests {
             (1, edit(one_at, 0, "-")),
             (2, edit(11, 0, " }")),
         ];
-        let (out, kept, skipped) = drop_unparseable_fixes(src, 0, &edits).expect("kept");
+        let (out, kept, skipped) = drop_unparseable_fixes(
+            src,
+            ParseCount {
+                errors: 0,
+                unfixed: 0,
+            },
+            &edits,
+        )
+        .expect("kept");
         assert_eq!(out, "fn main() { let a = -1; let c = a; }");
         assert_eq!(kept, 2);
         assert_eq!(skipped.len(), 1);
@@ -1920,7 +2029,15 @@ mod tests {
             (7, edit(one_at, 0, "(")),
             (8, edit(11, 0, " }")),
         ];
-        let (out, kept, skipped) = drop_unparseable_fixes(src, 0, &edits).expect("kept");
+        let (out, kept, skipped) = drop_unparseable_fixes(
+            src,
+            ParseCount {
+                errors: 0,
+                unfixed: 0,
+            },
+            &edits,
+        )
+        .expect("kept");
         assert_eq!(out, "fn main() { let a = (1); }");
         assert_eq!(kept, 2);
         assert_eq!(skipped.len(), 1);
@@ -1930,6 +2047,14 @@ mod tests {
     fn nothing_parseable_left_refuses() {
         let src = "fn main() { let a = 1; }";
         let edits = vec![(0, edit(11, 0, " }"))];
-        assert!(drop_unparseable_fixes(src, 0, &edits).is_none());
+        assert!(drop_unparseable_fixes(
+            src,
+            ParseCount {
+                errors: 0,
+                unfixed: 0
+            },
+            &edits
+        )
+        .is_none());
     }
 }

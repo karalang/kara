@@ -230,6 +230,14 @@ def sync_apps(aroot: Path, dest_root: Path, overwrite_changed: bool, prune: bool
     for app in sorted(aroot.glob("*/*/app.toml")):
         d = app.parent
         kind, name = d.parent.name, d.name
+        # A package app (kara.toml packages, a library and the program using
+        # it) is more than one corpus entry holds: its app.toml names the
+        # kara test that pins it instead (`package = "tests/<file>.rs"`).
+        pinned = read_toml(app).get("package")
+        if pinned:
+            print(f"corpus-extract: {d} is a package app, pinned by {pinned}; not a corpus entry",
+                  file=sys.stderr)
+            continue
         main_src = d / f"{name}.kara"
         if not main_src.exists():
             print(f"corpus-extract: {d} has app.toml but no {name}.kara; skipped", file=sys.stderr)

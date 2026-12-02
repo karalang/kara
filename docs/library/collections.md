@@ -228,6 +228,7 @@ A B-tree map, `K: Ord`. Every operation is O(log n), and iteration is in ascendi
 | `values` | `fn values(self) -> impl Iterator[Item = ref V]` | In key order |
 | `range` | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to)`, half-open like `from..to`. Empty if `from >= to` |
 | `range_inclusive` | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to]`, like `from..=to`. Empty if `from > to` |
+| `range_from` | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys `>= from`, ascending, like Rust's `range(from..)`: a prefix scan is `range_from(prefix).take_while(\|(k, _)\| k.starts_with(prefix))` |
 | `floor` | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `<= key` |
 | `ceiling` | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | The entry with the smallest key `>= key` |
 | `lower` | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `< key`. Rust's `range(..k).next_back()` |
@@ -264,6 +265,7 @@ A B-tree set, `T: Ord`. Every operation is O(log n), and iteration is in ascendi
 | `retain` | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Keeps the elements satisfying `pred`, in ascending order |
 | `range` | `fn range(self, from: T, to: T) -> impl Iterator[Item = ref T]` | Elements in `[from, to)`, ascending, half-open like `from..to`. Empty if `from >= to` |
 | `range_inclusive` | `fn range_inclusive(self, from: T, to: T) -> impl Iterator[Item = ref T]` | Elements in `[from, to]`, ascending, like `from..=to`. Empty if `from > to` |
+| `range_from` | `fn range_from(self, from: T) -> impl Iterator[Item = ref T]` | Elements `>= from`, ascending, like Rust's `range(from..)` |
 | `len` | `fn len(self) -> i64` | |
 | `is_empty` | `fn is_empty(self) -> bool` | |
 | `union` | `fn union(self, other: SortedSet[T]) -> SortedSet[T]` | |

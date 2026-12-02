@@ -1,0 +1,170 @@
+// One log record: a put, a delete, or a batch of them that applies as a
+// whole. On disk a record is
+//
+//     crc: u32   CRC-32 of everything after the length
+//     len: u32   bytes after the length
+//     seq: u64
+//     kind: u8   1 put, 2 delete, 3 batch
+//     ...        put: key, value; delete: key; batch: count, then ops
+//
+// with every integer little-endian, and a key or value as a u32 length and
+// its bytes.
+
+import crc.Crc32;
+
+pub const HEADER: i64 = 8;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    Put(String, Vec[u8]),
+    Delete(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Record {
+    Single(Op),
+    Batch(Vec[Op]),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum DecodeError {
+    Truncated { need: i64, have: i64 },
+    BadChecksum { stored: u32, computed: u32 },
+    BadKind(u8),
+    BadText,
+}
+
+impl Display for DecodeError {
+    fn to_string(self) -> String {
+        match self {
+            DecodeError.Truncated { need, have } => {
+                f"truncated record ({have} of {need} bytes)"
+            }
+            DecodeError.BadChecksum { stored, computed } => {
+                f"checksum {stored:08x} does not match {computed:08x}"
+            }
+            DecodeError.BadKind(k) => f"unknown record kind {k}",
+            DecodeError.BadText => f"a key is not UTF-8",
+        }
+    }
+}
+
+fn put_bytes(out: mut ref Vec[u8], b: Slice[u8]) {
+    out.extend_from_slice((b.len() as u32).to_le_bytes());
+    out.extend_from_slice(b);
+}
+
+fn put_op(out: mut ref Vec[u8], op: ref Op) {
+    match op {
+        Op.Put(k, v) => {
+            out.push(1);
+            put_bytes(mut out, k.bytes());
+            put_bytes(mut out, v);
+        }
+        Op.Delete(k) => {
+            out.push(2);
+            put_bytes(mut out, k.bytes());
+        }
+    }
+}
+
+pub fn encode(crc: ref Crc32, seq: u64, rec: ref Record) -> Vec[u8] {
+    let mut body = Vec.new();
+    body.extend_from_slice(seq.to_le_bytes());
+    match rec {
+        Record.Single(op) => put_op(mut body, op),
+        Record.Batch(ops) => {
+            body.push(3);
+            body.extend_from_slice((ops.len() as u32).to_le_bytes());
+            for op in ops {
+                put_op(mut body, op);
+            }
+        }
+    }
+    let mut out = Vec.with_capacity(HEADER + body.len());
+    out.extend_from_slice(crc.checksum(body.clone()).to_le_bytes());
+    out.extend_from_slice((body.len() as u32).to_le_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+struct Reader {
+    data: Slice[u8],
+    at: i64,
+}
+
+impl Reader {
+    fn take(mut ref self, n: i64) -> Result[Slice[u8], DecodeError] {
+        if self.at + n > self.data.len() {
+            return Err(DecodeError.Truncated { need: self.at + n, have: self.data.len() });
+        }
+        let s = self.data[self.at..self.at + n];
+        self.at += n;
+        Ok(s)
+    }
+
+    fn u8(mut ref self) -> Result[u8, DecodeError] {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u32(mut ref self) -> Result[u32, DecodeError] {
+        let b = self.take(4)?;
+        Ok(u32.from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn u64(mut ref self) -> Result[u64, DecodeError] {
+        let b = self.take(8)?;
+        let mut a = [0u8; 8];
+        a.clone_from_slice(b);
+        Ok(u64.from_le_bytes(a))
+    }
+
+    fn bytes(mut ref self) -> Result[Vec[u8], DecodeError] {
+        let n = self.u32()? as i64;
+        Ok(self.take(n)?.to_vec())
+    }
+
+    fn text(mut ref self) -> Result[String, DecodeError] {
+        String.from_utf8(self.bytes()?).map_err(|_| DecodeError.BadText)
+    }
+
+    fn op(mut ref self, kind: u8) -> Result[Op, DecodeError] {
+        match kind {
+            1 => {
+                let k = self.text()?;
+                let v = self.bytes()?;
+                Ok(Op.Put(k, v))
+            }
+            2 => Ok(Op.Delete(self.text()?)),
+            k => Err(DecodeError.BadKind(k)),
+        }
+    }
+}
+
+// Decodes the record at the start of `data`: its sequence number, the
+// record, and how many bytes it took.
+pub fn decode(crc: ref Crc32, data: Slice[u8]) -> Result[(u64, Record, i64), DecodeError] {
+    let mut head = Reader { data, at: 0 };
+    let stored = head.u32()?;
+    let len = head.u32()? as i64;
+    let body = head.take(len)?;
+    let computed = crc.checksum(body);
+    if stored != computed {
+        return Err(DecodeError.BadChecksum { stored, computed });
+    }
+    let mut r = Reader { data: body, at: 0 };
+    let seq = r.u64()?;
+    let kind = r.u8()?;
+    let rec = if kind == 3 {
+        let n = r.u32()?;
+        let mut ops = Vec.new();
+        for _ in 0..n {
+            let k = r.u8()?;
+            ops.push(r.op(k)?);
+        }
+        Record.Batch(ops)
+    } else {
+        Record.Single(r.op(kind)?)
+    };
+    Ok((seq, rec, HEADER + len))
+}

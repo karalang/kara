@@ -1,0 +1,14 @@
+test "write then read" {
+    let dir = "kvlog-test-snap";
+    let _ = fs.remove_dir_all(dir);
+    fs.create_dir_all(dir).unwrap();
+    let crc = Crc32.new();
+    let mut m = SortedMap.new();
+    m.insert("x".to_string(), b"1".to_vec());
+    m.insert("y".to_string(), Vec.new());
+    write(crc, dir, 9, m).unwrap();
+    let s = read(crc, dir).unwrap().unwrap();
+    assert_eq(s.seq, 9);
+    assert_eq(s.entries, m);
+    assert(not fs.exists(f"{dir}/snapshot.tmp"));
+}

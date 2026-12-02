@@ -475,6 +475,7 @@ impl super::Parser {
                     || self.reject_rust_thread_import()
                     || self.reject_rust_fmt_import()
                     || self.reject_rust_io_trait_import()
+                    || self.reject_rust_fs_io_import()
                 {
                     return None;
                 }
@@ -501,6 +502,7 @@ impl super::Parser {
                     || self.reject_rust_thread_import()
                     || self.reject_rust_fmt_import()
                     || self.reject_rust_io_trait_import()
+                    || self.reject_rust_fs_io_import()
                 {
                     return None;
                 }
@@ -3793,10 +3795,11 @@ impl super::Parser {
                         // canonical `name ;` form (e.g. `mod foo { ... }`), the resync below
                         // will stop at the next item-starting token via the outer
                         // `synchronize_to_item` pass.
-        if let Token::Identifier { .. } = self.peek_token_ref() {
+        let named = matches!(self.peek_token_ref(), Token::Identifier { .. });
+        if named {
             self.advance();
         }
-        let _ = self.eat(&Token::Semicolon);
+        let closed = named && self.eat(&Token::Semicolon);
         let span = self.span_from(&start);
         self.errors.push(ParseError {
             kind: crate::parser::ParseErrorKind::Syntax,
@@ -3804,6 +3807,25 @@ impl super::Parser {
                 .to_string(),
             span,
         });
+        // `mod wal;` names a file that is already a module, so the fix
+        // deletes the line, with its `pub` and attributes (B-2026-11-27-91).
+        if closed {
+            let from = self.item_start.unwrap_or(start.offset).min(start.offset);
+            let whole = Span {
+                offset: from,
+                length: span.offset + span.length - from,
+                ..span
+            };
+            let length = self.rust_use_line_length(whole);
+            self.fix_edits.insert(
+                crate::resolver::SpanKey::from_span(&span),
+                crate::resolver::TextEdit {
+                    offset: from,
+                    length,
+                    replacement: String::new(),
+                },
+            );
+        }
     }
 
     /// An `import` declaration as an item. The cursor sits on `import` (or on
@@ -3850,7 +3872,9 @@ impl super::Parser {
     fn parse_import_decl(&mut self, is_pub: bool) -> Option<Vec<ImportDecl>> {
         let start = self.current_span();
         self.advance(); // `import` (or a diagnosed `use`)
+        self.import_is_pub = is_pub;
         self.rewrite_rust_import_path();
+        self.reject_crate_import_root();
 
         let first_span = self.current_span();
         let first_name = self.expect_identifier()?;
@@ -3934,6 +3958,22 @@ impl super::Parser {
                         out.push(ImportLeaf::Wildcard {
                             path: prefix.clone(),
                         });
+                    } else if self.check(&Token::SelfValue) {
+                        // Rust's `{self, ..}`: the module itself. It binds
+                        // the prefix's last segment, and the fix gives it an
+                        // import of its own.
+                        self.reject_self_in_import_group(&prefix);
+                        self.advance();
+                        let mut path = prefix.clone();
+                        let (name, span) = path.pop().expect("a group follows a segment");
+                        out.push(ImportLeaf::Item {
+                            path,
+                            item: ImportItem {
+                                span,
+                                name,
+                                alias: None,
+                            },
+                        });
                     } else {
                         let seg_span = self.current_span();
                         let seg = self.expect_identifier()?;
@@ -3960,6 +4000,79 @@ impl super::Parser {
             let seg_span = self.current_span();
             let seg = self.expect_identifier()?;
             prefix.push((seg, seg_span));
+        }
+    }
+
+    /// `a.b.{self, C}` is Rust's way to import the module `b` alongside its
+    /// items; Kāra imports the module on its own line, `import a.b;`
+    /// (B-2026-11-27-91). The cursor sits on the `self`.
+    fn reject_self_in_import_group(&mut self, prefix: &[(String, Span)]) {
+        let at = self.pos;
+        let span = self.tokens[at].span;
+        let tok = |i: usize| self.tokens.get(i).map(|t| &t.token);
+        let path: Vec<&str> = prefix.iter().map(|(n, _)| n.as_str()).collect();
+        let path = path.join(".");
+        let message = format!(
+            "`self` in an import group is Rust's -- Kāra imports the module on its own line: \
+             `import {path};`"
+        );
+        // The group's `{` is the token before the `self`, or before a
+        // `, self` at the end.
+        let alone = matches!(tok(at.wrapping_sub(1)), Some(Token::LeftBrace))
+            && matches!(tok(at + 1), Some(Token::RightBrace));
+        let semi = (at..self.tokens.len())
+            .find(|&i| matches!(self.tokens[i].token, Token::Semicolon | Token::EOF));
+        let mut edits = Vec::new();
+        if alone {
+            // `a.b.{self}` is `a.b`.
+            let dot = self.tokens[at - 2].span;
+            let close = self.tokens[at + 1].span;
+            edits.push(crate::resolver::TextEdit {
+                offset: dot.offset,
+                length: close.offset + close.length - dot.offset,
+                replacement: String::new(),
+            });
+        } else if let Some(semi) = semi.filter(|&i| self.tokens[i].token == Token::Semicolon) {
+            if matches!(tok(at + 1), Some(Token::Comma)) {
+                edits.push(crate::resolver::TextEdit {
+                    offset: span.offset,
+                    length: self.tokens[at + 2].span.offset - span.offset,
+                    replacement: String::new(),
+                });
+            } else if matches!(tok(at - 1), Some(Token::Comma)) {
+                let comma = self.tokens[at - 1].span;
+                edits.push(crate::resolver::TextEdit {
+                    offset: comma.offset,
+                    length: span.offset + span.length - comma.offset,
+                    replacement: String::new(),
+                });
+            }
+            // The line's own indent, for the new line after it.
+            let semi_span = self.tokens[semi].span;
+            let indent = self
+                .source
+                .as_ref()
+                .and_then(|(source, base)| {
+                    let line = source.get(..semi_span.offset.checked_sub(*base)?)?;
+                    let line = &line[line.rfind('\n').map_or(0, |p| p + 1)..];
+                    Some(line[..line.len() - line.trim_start().len()].to_string())
+                })
+                .unwrap_or_default();
+            // `std::fs` / `std::io` alone is no import in Kāra (see
+            // `reject_rust_fs_io_import`): the `self` just goes.
+            if !edits.is_empty() && !matches!(path.as_str(), "std.fs" | "std.io") {
+                let vis = if self.import_is_pub { "pub " } else { "" };
+                edits.push(crate::resolver::TextEdit {
+                    offset: semi_span.offset + semi_span.length,
+                    length: 0,
+                    replacement: format!("\n{indent}{vis}import {path};"),
+                });
+            }
+        }
+        self.error_at(&message, span);
+        if !edits.is_empty() {
+            self.fix_diffs
+                .insert(crate::resolver::SpanKey::from_span(&span), edits);
         }
     }
 

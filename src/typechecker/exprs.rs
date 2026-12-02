@@ -5686,12 +5686,14 @@ impl<'a> super::TypeChecker<'a> {
                 if ((number(&want) && number(&body_ty)) || tuple_widens) && body_ty != want {
                     body_ty = want;
                 }
+                let binding_types = self.closure_binding_types(&closure_param_names);
                 self.leave_closure_d5_params(saved_d5);
                 self.local_scope.pop();
                 let actual = self.closure_type_with_capture_inference(
                     &expr.span,
                     *capture_mode,
                     &closure_param_names,
+                    &binding_types,
                     body,
                     &outer_bindings,
                     param_types,
@@ -17800,6 +17802,40 @@ impl<'a> super::TypeChecker<'a> {
                 return;
             }
         }
+        // `f.set_len(len as u64)`: Rust's width, cast to where Kāra's slot
+        // already takes the operand's own type (an `i64` length), so the fix
+        // drops the cast (B-2026-11-27-97).
+        if let ExprKind::Cast { expr: inner, .. } = &expr.kind {
+            let operand = self
+                .node_types
+                .get(&inner.id)
+                .map(|(t, _)| resolve_type_var_top(t, &self.env.substitutions));
+            if operand.as_ref() == Some(&target) {
+                let from = inner.span.offset + inner.span.length;
+                let end = expr.span.offset + expr.span.length;
+                self.type_error_with_fix_it(
+                    format!(
+                        "implicit coercion from '{}' to '{}' would narrow or change sign: the \
+                         value is an '{}' before its cast, which is what is wanted here, so \
+                         drop the cast",
+                        type_display(&source),
+                        type_display(&target),
+                        type_display(&target),
+                    ),
+                    expr.span,
+                    TypeErrorKind::TypeMismatch,
+                    FixIt {
+                        span: Span {
+                            offset: from,
+                            length: end - from,
+                            ..expr.span
+                        },
+                        replacement: String::new(),
+                    },
+                );
+                return;
+            }
+        }
         self.type_error(
             format!(
                 "implicit coercion from '{}' to '{}' would narrow or change sign; \
@@ -21194,6 +21230,7 @@ impl<'a> super::TypeChecker<'a> {
                     .pop()
                     .expect("closure return collector pushed above");
                 self.d5_closure_tail_gives_away(params, body);
+                let binding_types = self.closure_binding_types(&closure_param_names);
                 self.leave_closure_d5_params(saved_d5);
                 self.local_scope.pop();
                 self.break_value_types = saved_break_values;
@@ -21336,6 +21373,7 @@ impl<'a> super::TypeChecker<'a> {
                     &expr.span,
                     *capture_mode,
                     &closure_param_names,
+                    &binding_types,
                     body,
                     &outer_bindings,
                     param_types,

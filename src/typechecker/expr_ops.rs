@@ -2088,6 +2088,27 @@ impl<'a> super::TypeChecker<'a> {
                 // `max_first_from(v)`, is `from(v)`, which is already
                 // smallest first (B-2026-11-18-83); `min_first()` itself is
                 // named with the other constructor guesses above.
+                // Rust's `OpenOptions::new()` is Kāra's `File.options()`, the
+                // same options with nothing set (B-2026-11-27-94).
+                if type_name == "OpenOptions" && member == "new" {
+                    let path = Span {
+                        length: span.length.min(type_name.len() + 1 + member.len()),
+                        ..*span
+                    };
+                    self.type_error_with_fix_it(
+                        "no associated function 'new' on type 'OpenOptions': Kāra starts the \
+                         options with `File.options()`, nothing set, as Rust's \
+                         `OpenOptions::new()` does"
+                            .to_string(),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
+                        super::FixIt {
+                            span: path,
+                            replacement: "File.options".to_string(),
+                        },
+                    );
+                    return Type::Error;
+                }
                 let smallest = match (type_name.as_str(), member.as_str()) {
                     ("PriorityQueue", "min_first_from") => Some(("from", "max_first_from")),
                     _ => None,

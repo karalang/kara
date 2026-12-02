@@ -1,0 +1,14 @@
+// kvlog: an embedded key-value store. Keys are strings and values bytes;
+// every write goes to a checksummed write-ahead log and is synced before it
+// returns, and `compact` folds the log into a snapshot. Opening a store
+// recovers it: the snapshot, then every whole record of the log after it,
+// cutting off a torn or damaged tail.
+
+pub import crc.Crc32;
+pub import db.{Db, Error, Recovery, Stats};
+pub import record.Op;
+
+// The CRC-32 of `data`, the checksum the log and snapshot use.
+pub fn checksum(data: Slice[u8]) -> u32 {
+    Crc32.new().checksum(data)
+}

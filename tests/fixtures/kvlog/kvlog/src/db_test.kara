@@ -1,0 +1,54 @@
+fn scratch(name: Str) -> String {
+    let dir = f"kvlog-test-db-{name}";
+    let _ = fs.remove_dir_all(dir);
+    dir
+}
+
+test "reopen replays the log" {
+    let dir = scratch("reopen");
+    {
+        let mut db = Db.open(dir).unwrap();
+        db.put("a", b"1").unwrap();
+        db.put("b", b"2").unwrap();
+        assert(db.delete("a").unwrap());
+        assert(not db.delete("zz").unwrap());
+    }
+    let db = Db.open(dir).unwrap();
+    assert_eq(db.recovery().replayed, 3);
+    assert_eq(db.get("a"), None);
+    assert_eq(db.get("b"), Some(b"2"[..]));
+    assert_eq(db.seq(), 3);
+}
+
+test "compact then reopen" {
+    let dir = scratch("compact");
+    {
+        let mut db = Db.open(dir).unwrap();
+        for i in 0..10 {
+            db.put(f"k{i}", [i as u8]).unwrap();
+        }
+        db.compact().unwrap();
+        db.put("after", b"x").unwrap();
+    }
+    let db = Db.open(dir).unwrap();
+    assert_eq(db.recovery().snapshot_entries, 10);
+    assert_eq(db.recovery().replayed, 1);
+    assert_eq(db.len(), 11);
+}
+
+test "an empty key is refused" {
+    let mut db = Db.open(scratch("empty")).unwrap();
+    assert(match db.put("", b"v") { Err(Error.EmptyKey) => true, _ => false });
+    let batch = [Op.Put("ok".to_string(), Vec.new()), Op.Delete(String.new())];
+    assert(match db.write_batch(batch) { Err(Error.EmptyKey) => true, _ => false });
+    assert(db.is_empty());
+}
+
+test "scan prefix is in key order" {
+    let mut db = Db.open(scratch("scan")).unwrap();
+    for k in ["user:2", "item:1", "user:10", "user:1"] {
+        db.put(k, k.bytes()).unwrap();
+    }
+    let keys: Vec[String] = db.scan_prefix("user:").into_iter().map(|(k, _)| k).collect();
+    assert_eq(keys, ["user:1", "user:10", "user:2"]);
+}

@@ -2328,6 +2328,52 @@ impl<'a> super::TypeChecker<'a> {
                         return Type::Error;
                     }
                     let mut msg = format!("no method '{}' on type '{}'", method, type_name);
+                    // Rust's `meta.len()`: a getter whose Kāra twin is the
+                    // field itself (`Metadata.len`), so the fix drops the
+                    // `()` (B-2026-11-27-97).
+                    let field = args
+                        .is_empty()
+                        .then(|| self.env.structs.get(&type_name))
+                        .flatten()
+                        .and_then(|info| {
+                            info.fields
+                                .iter()
+                                .find(|(n, _, _)| n == method)
+                                .map(|f| f.1.clone())
+                        });
+                    let name_end = object.span.offset + object.span.length + 1 + method.len();
+                    let end = span.offset + span.length;
+                    if let Some(ty) = field.filter(|_| end == name_end + 2) {
+                        // Rust's `Metadata::len()` is a `u64`, and Kāra's
+                        // field an `i64`: the fix keeps the program's width.
+                        let rust_u64 = type_name == "Metadata" && method == "len";
+                        self.type_error_with_fix_it(
+                            format!(
+                                "{msg}: `{method}` is a field of `{type_name}`, read without \
+                                 parentheses: write `.{method}`{}",
+                                if rust_u64 {
+                                    ", an `i64` (`.len as u64` is Rust's `u64`)"
+                                } else {
+                                    ""
+                                }
+                            ),
+                            *span,
+                            TypeErrorKind::NoMethodFound,
+                            FixIt {
+                                span: Span {
+                                    offset: name_end,
+                                    length: 2,
+                                    ..*span
+                                },
+                                replacement: if rust_u64 { " as u64" } else { "" }.to_string(),
+                            },
+                        );
+                        return if rust_u64 {
+                            Type::UInt(super::types::UIntSize::U64)
+                        } else {
+                            ty
+                        };
+                    }
                     // A dependency trait the file does not import has it
                     // (design.md § Method resolution, B-2026-11-16-180).
                     let hidden = self.env.hidden_trait_providers(&type_name, method);

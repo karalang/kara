@@ -1,0 +1,53 @@
+== a fresh store
+open: snapshot 0 entries at seq 0, replayed 0, skipped 0
+put user:1 = "alice" -> seq 1
+put user:2 = "bob" -> seq 2
+put user:10 = "carol" -> seq 3
+put item:7 = [00 ff 10] -> seq 4
+delete user:2 -> true
+delete user:99 -> false
+batch of 3 -> seq 6
+put "" = "nothing" -> error: a key may not be empty
+scan "user:": 2 key(s): user:1="alice", user:10="carol"
+get user:2 -> none
+seq 6, 4 keys, log 244 bytes; puts 4, deletes 1, batches 1, compactions 0
+== reopen
+open: snapshot 0 entries at seq 0, replayed 6, skipped 0
+scan "": 4 key(s): cart:1="3 apples", cart:2="1 pear", user:1="alice", user:10="carol"
+seq 6, 4 keys, log 244 bytes; puts 0, deletes 0, batches 0, compactions 0
+== a write cut short
+open: snapshot 0 entries at seq 0, replayed 6, skipped 0
+put note = "this write is cut short by a crash" -> seq 7
+cut the log to 302 bytes
+open: snapshot 0 entries at seq 0, replayed 6, skipped 0, dropped 58 bytes (at byte 244: truncated record (58 of 63 bytes))
+get note -> none
+seq 6, 4 keys, log 244 bytes; puts 0, deletes 0, batches 0, compactions 0
+== a damaged record
+flipped a bit at byte 84 of 6 records
+open: snapshot 0 entries at seq 0, replayed 2, skipped 0, dropped 174 bytes (at byte 70: checksum 29888b06 does not match b2fb61d2)
+scan "": 2 key(s): user:1="alice", user:2="bob"
+put user:2 = "bob again" -> seq 3
+seq 3, 2 keys, log 110 bytes; puts 1, deletes 0, batches 0, compactions 0
+== a compaction that dies before its rename
+open: snapshot 0 entries at seq 0, replayed 3, skipped 0
+put job:1 = "queued 10" -> seq 4
+put job:2 = "queued 20" -> seq 5
+put job:3 = "queued 30" -> seq 6
+compact -> snapshot of 132 bytes
+seq 6, 5 keys, log 0 bytes; puts 3, deletes 0, batches 0, compactions 1
+put job:4 = "queued 40" -> seq 7
+open: snapshot 5 entries at seq 6, replayed 1, skipped 0, removed an unfinished snapshot
+scan "job:": 4 key(s): job:1="queued 10", job:2="queued 20", job:3="queued 30", job:4="queued 40"
+== a compaction that dies before the log is emptied
+open: snapshot 5 entries at seq 6, replayed 1, skipped 0
+put job:5 = "queued 50" -> seq 8
+compact -> snapshot of 176 bytes
+put back 78 bytes of log
+open: snapshot 7 entries at seq 8, replayed 0, skipped 2
+scan "job:": 4 key(s): job:2="queued 20", job:3="queued 30", job:4="queued 40", job:5="queued 50"
+seq 9, 6 keys, log 104 bytes; puts 0, deletes 1, batches 0, compactions 0
+== everything
+open: snapshot 7 entries at seq 8, replayed 1, skipped 2
+scan "": 6 key(s): job:2="queued 20", job:3="queued 30", job:4="queued 40", job:5="queued 50", user:1="alice", user:2="bob again"
+seq 9, 6 keys, log 104 bytes; puts 0, deletes 0, batches 0, compactions 0
+checksum("123456789") = cbf43926

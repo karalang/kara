@@ -1,0 +1,36 @@
+import record.Op;
+
+fn scratch(name: Str) -> String {
+    let dir = f"kvlog-test-wal-{name}";
+    let _ = fs.remove_dir_all(dir);
+    fs.create_dir_all(dir).unwrap();
+    f"{dir}/wal"
+}
+
+test "replay reads back what was appended" {
+    let crc = Crc32.new();
+    let path = scratch("back");
+    let mut wal = Wal.open(path).unwrap();
+    for i in 1..=3u64 {
+        let op = Op.Put(f"k{i}", Vec.filled(i as i64, i as u8));
+        wal.append(crc, i, Record.Single(op)).unwrap();
+    }
+    let r = replay(crc, path).unwrap();
+    assert_eq(r.records.len(), 3);
+    assert_eq(r.valid, r.total);
+    assert(r.stop.is_none());
+}
+
+test "replay stops at a torn tail" {
+    let crc = Crc32.new();
+    let path = scratch("torn");
+    let mut wal = Wal.open(path).unwrap();
+    wal.append(crc, 1, Record.Single(Op.Delete("a".to_string()))).unwrap();
+    let first = wal.size() as i64;
+    wal.append(crc, 2, Record.Single(Op.Delete("b".to_string()))).unwrap();
+    truncate(path, wal.size() as i64 - 3).unwrap();
+    let r = replay(crc, path).unwrap();
+    assert_eq(r.records.len(), 1);
+    assert_eq(r.valid, first);
+    assert(r.stop.unwrap().contains("truncated"));
+}

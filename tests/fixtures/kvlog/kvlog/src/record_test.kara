@@ -1,0 +1,29 @@
+fn sample() -> Record {
+    Record.Batch([
+        Op.Put("a".to_string(), b"one".to_vec()),
+        Op.Delete("b".to_string()),
+    ])
+}
+
+test "round trip" {
+    let crc = Crc32.new();
+    let bytes = encode(crc, 7, sample());
+    let (seq, rec, used) = decode(crc, bytes).unwrap();
+    assert_eq(seq, 7);
+    assert_eq(rec, sample());
+    assert_eq(used, bytes.len());
+}
+
+test "a cut record is truncated" {
+    let crc = Crc32.new();
+    let bytes = encode(crc, 1, Record.Single(Op.Delete("key".to_string())));
+    let cut = bytes[..bytes.len() - 2];
+    assert(match decode(crc, cut) { Err(DecodeError.Truncated { .. }) => true, _ => false });
+}
+
+test "a flipped byte fails the checksum" {
+    let crc = Crc32.new();
+    let mut bytes = encode(crc, 1, sample());
+    bytes[12] ^= 0x40;
+    assert(match decode(crc, bytes) { Err(DecodeError.BadChecksum { .. }) => true, _ => false });
+}

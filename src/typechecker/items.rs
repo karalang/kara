@@ -6975,9 +6975,14 @@ impl<'a> super::TypeChecker<'a> {
         match const_slice_literal_type(&c.ty, &c.value) {
             ConstSliceType::Same(_) => {}
             ConstSliceType::Array(array) => {
+                let what = if matches!(c.value.kind, ExprKind::ByteStringLit(_)) {
+                    "byte-string"
+                } else {
+                    "list"
+                };
                 self.type_error_with_fix_it(
                     format!(
-                        "a constant's list literal is an `Array`, not a `Slice` (design.md \
+                        "a constant's {what} literal is an `Array`, not a `Slice` (design.md \
                          § Constants): each use builds the value, and a `Slice` only views \
                          one; write `{array}`"
                     ),
@@ -16653,6 +16658,20 @@ enum ConstSliceType {
 
 fn const_slice_literal_type(ty: &TypeExpr, value: &Expr) -> ConstSliceType {
     let written = crate::formatter::render_type_expr(ty);
+    // Rust's `const MAGIC: &[u8] = b"KV\n"`, which `karac fix` writes
+    // `Slice[u8] = b".."`: a byte-string literal is an `Array[u8, N]`
+    // (design.md § Byte and byte-string literals), so the constant is one
+    // too (B-2026-11-27-98).
+    if let ExprKind::ByteStringLit(bytes) = &value.kind {
+        let byte_slice = matches!(&ty.kind, TypeKind::Path(p) if p.segments.len() == 1
+            && p.segments[0] == "Slice"
+            && matches!(p.generic_args.as_deref(), Some([GenericArg::Type(e)])
+                if crate::formatter::render_type_expr(e) == "u8"));
+        if byte_slice {
+            return ConstSliceType::Array(format!("Array[u8, {}]", bytes.len()));
+        }
+        return ConstSliceType::Same(written);
+    }
     let ExprKind::ArrayLiteral(items) = &value.kind else {
         return ConstSliceType::Same(written);
     };

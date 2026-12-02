@@ -903,6 +903,12 @@ impl super::Parser {
             replacement: format!("{new_name}(self) -> String"),
         }];
         let mut fixable = true;
+        // Each write to the formatter: `write!(f, ..)` (the `write` token,
+        // its closing paren, and whether a `?` follows) or
+        // `f.write_str("..")` (the `f` token, its literal and closing paren,
+        // and whether a `?` follows).
+        let mut writes: Vec<(usize, usize, bool)> = Vec::new();
+        let mut write_strs: Vec<(usize, usize, usize, bool)> = Vec::new();
         {
             let f = &formatter;
             for i in body_open + 1..body_close {
@@ -915,41 +921,121 @@ impl super::Parser {
                     && matches!(tok(i - 1), Some(Token::LeftParen))
                     && matches!(tok(i + 1), Some(Token::Comma));
                 if write {
-                    let returned = matching(i - 1)
-                        .is_some_and(|c| !matches!(tok(c + 1), Some(Token::Question)));
-                    fixable &= returned;
-                    let from = toks[i - 3].span.offset;
-                    edits.push(crate::resolver::TextEdit {
-                        offset: from,
-                        length: toks[i + 2].span.offset - from,
-                        replacement: "format!(".to_string(),
-                    });
+                    match matching(i - 1) {
+                        Some(c) => writes.push((i, c, matches!(tok(c + 1), Some(Token::Question)))),
+                        None => fixable = false,
+                    }
                     continue;
                 }
                 let write_str = matches!(tok(i + 1), Some(Token::Dot))
                     && is_ident(i + 2, "write_str")
                     && matches!(tok(i + 3), Some(Token::LeftParen))
                     && matches!(tok(i + 4), Some(Token::StringLiteral(_)))
-                    && matches!(tok(i + 5), Some(Token::RightParen))
-                    && !matches!(tok(i + 6), Some(Token::Question));
+                    && matches!(tok(i + 5), Some(Token::RightParen));
                 if write_str {
-                    let from = toks[i].span.offset;
-                    let lit = toks[i + 4].span;
-                    let end = toks[i + 5].span;
-                    edits.push(crate::resolver::TextEdit {
-                        offset: from,
-                        length: lit.offset - from,
-                        replacement: String::new(),
-                    });
-                    edits.push(crate::resolver::TextEdit {
-                        offset: end.offset,
-                        length: end.length,
-                        replacement: ".to_string()".to_string(),
-                    });
+                    write_strs.push((i, i + 4, i + 5, matches!(tok(i + 6), Some(Token::Question))));
                     continue;
                 }
                 fixable = false;
             }
+        }
+        let questioned =
+            writes.iter().filter(|w| w.2).count() + write_strs.iter().filter(|w| w.3).count();
+        let total = writes.len() + write_strs.len();
+        // A body that writes piece by piece (`write!(f, ..)?;` statements,
+        // and `if`s around some) and ends in `Ok(())` builds the text in a
+        // `String` instead: each write pushes onto it, and the `Ok(())`
+        // becomes the text (B-2026-11-27-90).
+        let tail_ok = body_close >= 5
+            && is_ident(body_close - 5, "Ok")
+            && matches!(tok(body_close - 4), Some(Token::LeftParen))
+            && matches!(tok(body_close - 3), Some(Token::LeftParen))
+            && matches!(tok(body_close - 2), Some(Token::RightParen))
+            && matches!(tok(body_close - 1), Some(Token::RightParen));
+        let builder = fixable && total > 0 && questioned == total && tail_ok;
+        if builder {
+            let first = toks[body_open + 1].span.offset;
+            let indent = self
+                .source
+                .as_ref()
+                .and_then(|(source, base)| {
+                    let line = source.get(..first.checked_sub(*base)?)?;
+                    let indent = &line[line.rfind('\n').map_or(0, |p| p + 1)..];
+                    indent
+                        .chars()
+                        .all(char::is_whitespace)
+                        .then(|| indent.to_string())
+                })
+                .unwrap_or_else(|| "        ".to_string());
+            // After the `{`, so the insert never shares an offset with the
+            // first write's own edit.
+            let brace = toks[body_open].span;
+            edits.push(crate::resolver::TextEdit {
+                offset: brace.offset + brace.length,
+                length: 0,
+                replacement: format!("\n{indent}let mut out = String.new();"),
+            });
+            // Each `write!(f, "..", args)?` becomes `out.push_str(f"..")`
+            // directly: a `format!` per write would leave more errors than
+            // the one diagnostic it fixes.
+            for &(i, c, _) in &writes {
+                let Some(fstr) = self.format_rewrite_at(i - 2, i + 2) else {
+                    fixable = false;
+                    continue;
+                };
+                let q = toks[c + 1].span;
+                edits.push(crate::resolver::TextEdit {
+                    offset: fstr.offset,
+                    length: q.offset + q.length - fstr.offset,
+                    replacement: format!("out.push_str({})", fstr.replacement),
+                });
+            }
+            for &(i, lit, c, _) in &write_strs {
+                let from = toks[i].span.offset;
+                edits.push(crate::resolver::TextEdit {
+                    offset: from,
+                    length: toks[lit].span.offset - from,
+                    replacement: "out.push_str(".to_string(),
+                });
+                let q = toks[c + 1].span;
+                edits.push(crate::resolver::TextEdit {
+                    offset: toks[c].span.offset,
+                    length: q.offset + q.length - toks[c].span.offset,
+                    replacement: ")".to_string(),
+                });
+            }
+            let ok = toks[body_close - 5].span;
+            let shut = toks[body_close - 1].span;
+            edits.push(crate::resolver::TextEdit {
+                offset: ok.offset,
+                length: shut.offset + shut.length - ok.offset,
+                replacement: "out".to_string(),
+            });
+        } else if fixable && questioned == 0 {
+            for &(i, _, _) in &writes {
+                let from = toks[i - 3].span.offset;
+                edits.push(crate::resolver::TextEdit {
+                    offset: from,
+                    length: toks[i + 2].span.offset - from,
+                    replacement: "format!(".to_string(),
+                });
+            }
+            for &(i, lit, c, _) in &write_strs {
+                let from = toks[i].span.offset;
+                let end = toks[c].span;
+                edits.push(crate::resolver::TextEdit {
+                    offset: from,
+                    length: toks[lit].span.offset - from,
+                    replacement: String::new(),
+                });
+                edits.push(crate::resolver::TextEdit {
+                    offset: end.offset,
+                    length: end.length,
+                    replacement: ".to_string()".to_string(),
+                });
+            }
+        } else {
+            fixable = false;
         }
         let message = format!(
             "`fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result` is Rust's -- Kāra's \

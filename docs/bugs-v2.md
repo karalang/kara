@@ -58,9 +58,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 819 |
-| false-positive | 419 |
-| missing-feature | 274 |
+| diagnostics | 824 |
+| false-positive | 421 |
+| missing-feature | 278 |
 | perf | 207 |
 | other | 168 |
 | soundness | 145 |
@@ -76,11 +76,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1004 |
+| typecheck | 1011 |
 | mir | 363 |
 | mir-llvm | 342 |
-| cli | 329 |
-| parser | 172 |
+| cli | 331 |
+| parser | 175 |
 | ownership | 148 |
 | runtime | 124 |
 | interp | 120 |
@@ -120,6 +120,17 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-69 | 2026-11-27 | typecheck | low | Passing an `OnceFn` closure to an `own MutFn()` slot is refused with "cannot pass once-callable closure where 'Fn()' is expected": the message names the slot `Fn()` because the resolved function type carries no `MutFn` kind | — |
 | B-2026-11-27-71 | 2026-11-27 | mir | medium | `karac check` time grows as the cube of the number of borrowing loops in one function: 200 blocks of `for (i, m) in s.match_indices(",") { out.push_str(m); }` check in 0.9 s, 400 in 5.4 s, 800 in 43 s, all in borrowck's origins_dataflow / LoanSet.union | — |
 | B-2026-11-27-76 | 2026-11-27 | runtime | low | A `BufReader` over a child's stdout or stderr and a `BufWriter` over its stdin hold the worker inside a task while the pipe is empty or full, where the pipe's own reads and writes park (B-2026-11-27-75) | — |
+| B-2026-11-27-90 | 2026-11-27 | parser | low | Rust's `impl fmt::Display` built from several `write!(f, ..)?` calls and `f.write_str(..)?`, ending in `Ok(())`, had no fix: each questioned write was refused with no edit, where a body of one unquestioned `write!` already mended | — |
+| B-2026-11-27-91 | 2026-11-27 | parser | medium | A Rust-shaped package's module plumbing had no fix: `mod wal;` lines, `use crate::a::B` / `pub use crate::a::{B, C}` and `use a::b::{self, C}` were each refused with no edit, so a package draft could not mend past its lib.kara | — |
+| B-2026-11-27-92 | 2026-11-27 | cli | medium | `karac fix` had no way to move Rust's inline `#[cfg(test)] mod tests { use super::*; #[test] fn name() {..} }`: Kāra keeps a file's tests in its `_test.kara` sibling as `test "name" {..}` blocks (design.md § 14), and no edit inside one file can say that | — |
+| B-2026-11-27-93 | 2026-11-27 | cli | medium | In a package, `karac fix` lost fixes three ways: a fix after an earlier rename in the combined source was dropped as outside its file, fixes inside `_test.kara` files were never found (test cases were not lowered before checking), and a fix that uncovered another file's needed a further run; a fix whose result has more parse errors that are all themselves fixable was refused | — |
+| B-2026-11-27-94 | 2026-11-27 | parser+typecheck | medium | Rust's std::io / std::fs spellings had no fix: `use std::fs;` / `use std::io;`, `std::fs::File`, `io::Error`, `io::ErrorKind::NotFound`, `io::Result<T>`, `fs::read`, `fs::write` of bytes, `OpenOptions::new()`, `Path::new(p).exists()` and `e.kind()`; and `e == IoError.NotFound` was refused, as IoError did not implement PartialEq | — |
+| B-2026-11-27-95 | 2026-11-27 | typecheck | low | `SortedMap.range` has no form for 'from this key to the end' over a non-integer key: Rust's `m.range(prefix.to_string()..)` (a prefix scan over String keys) had no fix, since the open-range fix wrote an integer bound | — |
+| B-2026-11-27-96 | 2026-11-27 | typecheck | medium | A closure whose parameter is a tuple pattern, `|(k, _)| k.starts_with(p)`, was typed `OnceFn` and refused where an `Fn` was wanted (`take_while`): the capture walk gave each bound name the whole tuple's type | — |
+| B-2026-11-27-97 | 2026-11-27 | typecheck | low | Two Rust habits were refused with no fix: a cast to the type the value already has (`n as u64` with `n: u64`, refused as a narrowing coercion) and `Metadata.len()` (Kāra's `len` is a field) | — |
+| B-2026-11-27-98 | 2026-11-27 | typecheck | low | Rust's `const MAGIC: &[u8] = b".."`, which `karac fix` writes `Slice[u8] = b".."`, passed check and stopped in MIR ("a constant used at another type is not lowered yet"); a byte-string literal is an `Array[u8, N]` | — |
+| B-2026-11-27-99 | 2026-11-27 | typecheck | low | `File` has no `metadata()`: Rust's `file.metadata()?.len()` on an open file has no Kāra form, only `fs.metadata(path)` | — |
+| B-2026-11-27-100 | 2026-11-27 | typecheck | low | The standard library has no temporary directory and no process id (Rust's `std::env::temp_dir()` and `std::process::id()`), so a library's file tests have nowhere unique to write | — |
 | B-2026-12-02-1 | 2026-12-02 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` is refused E0236 "no method 'floor' on type 'SortedSet'" with no hint toward `range(a, b + 1).rev().next()` | — |
 | B-2026-12-02-201 | 2026-12-02 | typecheck | low | A computed width in an f-string hole, `f"{low:0>{n}}"` (Rust's `{:0>width$}`), is refused as "unsupported type `{` (expected one of x, X, o, b, d)", which misreads the nested hole as a type letter; design.md §3 allows only a literal width, and the message should say so and name the v1 way to pad | — |
 | B-2026-12-02-202 | 2026-12-02 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; .. set.insert(i); .. set.iter().sum()` with `k: i32`) gets only the bare `as i32` advice and no fix, where the push-and-read-back machinery of B-2026-11-20-11 names the literal and offers `i: i32` | — |

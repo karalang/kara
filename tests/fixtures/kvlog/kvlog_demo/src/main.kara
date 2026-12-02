@@ -1,0 +1,154 @@
+// A program that uses kvlog the way an application would, then crashes it
+// on purpose: a write cut short, a damaged record, a compaction that dies
+// before its rename, and one that dies before the log is emptied. Each
+// reopen prints what recovery found.
+
+import kvlog.{checksum, Db, Op, Stats};
+
+const DIR: Str = "kvlog-demo-data";
+
+fn show(v: Slice[u8]) -> String {
+    if not v.is_empty() and v.iter().all(|b| (0x20..0x7f).contains(b)) {
+        f"\"{String.from_utf8_lossy(v)}\""
+    } else {
+        let hex: Vec[String] = v.iter().map(|b| f"{b:02x}").collect();
+        f"[{hex.join(" ")}]"
+    }
+}
+
+fn open(label: Str) -> Db {
+    match Db.open(DIR) {
+        Ok(db) => {
+            println(f"{label}: {db.recovery()}");
+            db
+        }
+        Err(e) => panic(f"open failed: {e}"),
+    }
+}
+
+fn put(db: mut ref Db, key: Str, value: Slice[u8]) {
+    match db.put(key, value) {
+        Ok(seq) => println(f"put {key} = {show(value)} -> seq {seq}"),
+        Err(e) => println(f"put \"{key}\" = {show(value)} -> error: {e}"),
+    }
+}
+
+fn dump(db: ref Db, prefix: Str) {
+    let rows = db.scan_prefix(prefix);
+    let shown: Vec[String] = rows.iter().map(|(k, v)| f"{k}={show(v)}").collect();
+    println(f"scan \"{prefix}\": {rows.len()} key(s): {shown.join(", ")}");
+}
+
+fn print_stats(db: ref Db) {
+    let Stats { puts, deletes, batches, compactions, log_bytes } = db.stats();
+    println(f"seq {db.seq()}, {db.len()} keys, log {log_bytes} bytes; puts {puts}, deletes {deletes}, batches {batches}, compactions {compactions}");
+}
+
+// The byte offset of each record in the log.
+fn record_offsets(log: Slice[u8]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    let mut at = 0;
+    while at + 8 <= log.len() {
+        out.push(at);
+        let len = u32.from_le_bytes([log[at + 4], log[at + 5], log[at + 6], log[at + 7]]) as i64;
+        at += 8 + len;
+    }
+    out
+}
+
+fn main() {
+    let _ = fs.remove_dir_all(DIR);
+
+    println("== a fresh store");
+    let mut db = open("open");
+    put(mut db, "user:1", b"alice");
+    put(mut db, "user:2", b"bob");
+    put(mut db, "user:10", b"carol");
+    put(mut db, "item:7", [0x00, 0xff, 0x10]);
+    println(f"delete user:2 -> {db.delete("user:2").unwrap()}");
+    println(f"delete user:99 -> {db.delete("user:99").unwrap()}");
+    let batch = [
+        Op.Put("cart:1".to_string(), b"3 apples".to_vec()),
+        Op.Put("cart:2".to_string(), b"1 pear".to_vec()),
+        Op.Delete("item:7".to_string()),
+    ];
+    println(f"batch of {batch.len()} -> seq {db.write_batch(batch).unwrap()}");
+    put(mut db, "", b"nothing");
+    dump(db, "user:");
+    match db.get("user:2") {
+        Some(v) => println(f"get user:2 -> {show(v)}"),
+        None => println("get user:2 -> none"),
+    }
+    print_stats(db);
+    let log = db.log_path().to_string();
+    drop(db);
+
+    println("== reopen");
+    let db = open("open");
+    dump(db, "");
+    print_stats(db);
+    drop(db);
+
+    println("== a write cut short");
+    let mut db = open("open");
+    put(mut db, "note", b"this write is cut short by a crash");
+    drop(db);
+    let mut bytes = fs.read_bytes(log.clone()).unwrap();
+    let cut = bytes.len() - 5;
+    bytes.truncate(cut);
+    fs.write_bytes(log, bytes).unwrap();
+    println(f"cut the log to {cut} bytes");
+    let db = open("open");
+    println(f"get note -> {db.get("note").map(show).unwrap_or("none".to_string())}");
+    print_stats(db);
+    drop(db);
+
+    println("== a damaged record");
+    let mut bytes = fs.read_bytes(log.clone()).unwrap();
+    let offsets = record_offsets(bytes);
+    let at = offsets[2] + 14;
+    bytes[at] ^= 0x01;
+    fs.write_bytes(log, bytes).unwrap();
+    println(f"flipped a bit at byte {at} of {offsets.len()} records");
+    let mut db = open("open");
+    dump(db, "");
+    put(mut db, "user:2", b"bob again");
+    print_stats(db);
+    drop(db);
+
+    println("== a compaction that dies before its rename");
+    let mut db = open("open");
+    for i in 1..=3 {
+        put(mut db, f"job:{i}", f"queued {i * 10}".bytes());
+    }
+    println(f"compact -> snapshot of {db.compact().unwrap()} bytes");
+    print_stats(db);
+    put(mut db, "job:4", b"queued 40");
+    drop(db);
+    fs.write_bytes(f"{DIR}/snapshot.tmp", b"half a snapshot").unwrap();
+    let db = open("open");
+    dump(db, "job:");
+    drop(db);
+
+    println("== a compaction that dies before the log is emptied");
+    let mut db = open("open");
+    put(mut db, "job:5", b"queued 50");
+    let before = fs.read_bytes(log.clone()).unwrap();
+    println(f"compact -> snapshot of {db.compact().unwrap()} bytes");
+    drop(db);
+    fs.write_bytes(log, before).unwrap();
+    println(f"put back {before.len()} bytes of log");
+    let mut db = open("open");
+    db.delete("job:1").unwrap();
+    dump(db, "job:");
+    print_stats(db);
+    drop(db);
+
+    println("== everything");
+    let db = open("open");
+    dump(db, "");
+    print_stats(db);
+    println(f"checksum(\"123456789\") = {checksum(b"123456789"):08x}");
+    drop(db);
+    let _ = fs.remove_dir_all(DIR);
+}
