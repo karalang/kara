@@ -529,13 +529,15 @@ fn pool_close_is_clean_under_asan() {
 /// `PoolError.CreateFailed(e)` with nothing kept and nothing counted toward
 /// `max_connections` (so the third attempt mints under a bound of one);
 /// `acquire` takes a `Duration`; `with_health_check` takes the pool and
-/// gives it back, so the pool drops once.
+/// gives it back, so the pool drops once. The factory counts its tries in
+/// a `sync` value, as a factory is `+ CrossTask` (B-2026-12-02-11).
 const POOL_FALLIBLE: &str = r#"import std.pool.{Pool, PoolError, PooledConnection};
+import std.sync.{Atomic};
 import std.time.{Duration};
 struct Conn { id: i64 }
 impl Drop for Conn { fn drop(mut ref self) { println(f"close {self.id}"); } }
 enum ConnectError { Refused(String), AuthFailed }
-shared struct Tries { mut n: i64 }
+sync struct Tries { n: Atomic[i64] }
 fn show(r: Result[PooledConnection[Conn], PoolError[ConnectError]]) -> String {
     match r {
         Ok(c) => f"got {c.val.id}",
@@ -548,15 +550,15 @@ fn show(r: Result[PooledConnection[Conn], PoolError[ConnectError]]) -> String {
     }
 }
 fn main() {
-    let tries = Tries { n: 0 };
+    let tries = Tries { n: Atomic.new(0) };
     let pool: Pool[Conn, ConnectError] = Pool.new(|| {
-        tries.n = tries.n + 1;
-        if tries.n == 1 {
-            Err(ConnectError.Refused(f"try {tries.n}"))
-        } else if tries.n == 2 {
+        let n = tries.n.fetch_add(1) + 1;
+        if n == 1 {
+            Err(ConnectError.Refused(f"try {n}"))
+        } else if n == 2 {
             Err(ConnectError.AuthFailed)
         } else {
-            Ok(Conn { id: tries.n })
+            Ok(Conn { id: n })
         }
     }, 1, 4).with_health_check(|c| c.id != 3);
     println(show(pool.acquire(Duration.ms(10))));

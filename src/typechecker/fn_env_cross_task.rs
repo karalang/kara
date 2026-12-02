@@ -239,15 +239,40 @@ impl<'a> super::TypeChecker<'a> {
                 continue;
             }
             if let Some(leak) = &c.taint.leak {
-                let lead = format!(
-                    "the function passed to `{}` runs in another task, and its environment \
-                     captures `{}` (type `{}`), which cannot cross a task boundary \
-                     (core semantics §6.3)",
-                    c.callee,
-                    leak.name,
-                    type_display(&leak.ty)
-                );
-                errors.push((c.span, leak_message(&lead, leak), None));
+                // A pool keeps its factory and health check and calls them
+                // from every task that acquires from it (B-2026-12-02-11).
+                let pooled = match c.callee.as_str() {
+                    "Pool.new" => Some("factory"),
+                    "Pool.with_health_check" => Some("health check"),
+                    _ => None,
+                };
+                let lead = match pooled {
+                    Some(what) => format!(
+                        "the {what} passed to `{}` is called by every task that acquires \
+                         from the pool, and its environment captures `{}` (type `{}`), \
+                         which cannot cross a task boundary (core semantics §6.3)",
+                        c.callee,
+                        leak.name,
+                        type_display(&leak.ty)
+                    ),
+                    None => format!(
+                        "the function passed to `{}` runs in another task, and its \
+                         environment captures `{}` (type `{}`), which cannot cross a task \
+                         boundary (core semantics §6.3)",
+                        c.callee,
+                        leak.name,
+                        type_display(&leak.ty)
+                    ),
+                };
+                let mut message = leak_message(&lead, leak);
+                if let Some(what) = pooled {
+                    message.push_str(&format!(
+                        "; or capture a plain value the {what} needs (a copy of a field, a \
+                         configuration string) rather than `{}`",
+                        leak.name
+                    ));
+                }
+                errors.push((c.span, message, None));
             } else if c.taint.opaque {
                 errors.push((
                     c.span,
