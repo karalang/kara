@@ -140,21 +140,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-237 | 2026-12-02 | typecheck | low | `items.last() == Some(None)` over a `Vec[Option[i32]]` is refused (E0208, cannot compare `Option[ref Option[i32]]` and `Option[Option[i32]]`), while `v.last() == Some(2)` over `Vec[i32]` checks; accepted before 5fdf9d7035 (B-2026-11-19-65) | — |
 | B-2026-12-02-239 | 2026-12-02 | interp+mir-llvm | medium | A `TlsStream.write` (and a `BufWriter` over a `TlsStream`) larger than the send buffer holds the worker after its first readiness: the readiness ask parks only until the socket is writable, then the write blocks for the rest | — |
 | B-2026-12-02-240 | 2026-12-02 | lexer | low | `E_INTERIOR_NUL_IN_C_STRING` is reported at the start of the `c"..."` literal, not at the escape as design.md § C-string literals says | — |
-| B-2026-12-02-241 | 2026-12-02 | typecheck | medium | A module-level constant's path was no pattern: `match rc { ffi.SQLITE_ROW => .., ffi.SQLITE_DONE => .., _ => .. }`, the natural way to match a C return code against its named constants, bound or failed to resolve instead of comparing | — |
-| B-2026-12-02-242 | 2026-12-02 | resolver | medium | `pub type Result[T] = Result[T, DbError];` was refused as an alias cycle (E0104): an alias could not reuse the outer name it narrows, the shape every Rust library's error module has | — |
-| B-2026-12-02-243 | 2026-12-02 | typecheck+interp+mir-llvm | medium | No way to read C memory into Kāra values: no `Vec.copy_from_raw(p, n)` for Rust's `slice::from_raw_parts(p, n).to_vec()` and no `CStr.to_string_lossy()`, which an SQLite binding needs for every blob and every column name | — |
-| B-2026-12-02-244 | 2026-12-02 | parser+cli | medium | Rust's FFI declarations had no fixes: `use std::os::raw::{c_char, c_int}` and their uses, `#[link(name = "sqlite3")]`, `extern "C" { .. }` without `unsafe`, `pub enum sqlite3 {}` opaque handles, and `std::slice::from_raw_parts(p, n).to_vec()` | — |
-| B-2026-12-02-245 | 2026-12-02 | parser | low | Rust's closure bound `fn transaction[T, F](self, body: F) -> Result[T] where F: FnOnce(&Connection) -> Result[T]` and a `fmt::Display` impl whose arms `write!(f, ..)` had no fix | — |
-| B-2026-12-02-246 | 2026-12-02 | typecheck | medium | Rust's FFI calls had no fixes: `CString::new(s)` was E0236 with no edit, `&mut db` handed to a `*mut *mut Sqlite3` out-pointer was mended to a plain `db` that then failed as E0200, and a `*mut u8` handed to `CStr.from_ptr` had no ` as *const u8` | — |
-| B-2026-12-02-247 | 2026-12-02 | typecheck | medium | `Value.Text(s) => Some(s)` in a `fn as_text(self) -> Option[Str]` was refused (borrow_projection_copy: "cannot move 's'"): a String payload lent into an Option[Str] result is a view, not a move | — |
-| B-2026-12-02-248 | 2026-12-02 | cli | high | `karac fix` of a module while another file of its package did not parse wrote wrong edits: a `with writes(Stdout)` clause the package's `public_effects = "inferred"` owes nothing, and it deleted every match arm naming a variant of an enum from another module | — |
-| B-2026-12-02-249 | 2026-12-02 | resolver | medium | A test companion's import was a cycle edge: `stmt_test.kara` importing `conn.Conn` while conn.kara imports stmt was refused as E0223 circular module dependency | — |
-| B-2026-12-02-250 | 2026-12-02 | typecheck | medium | A test companion did not see its sibling's imports in the package build: `Result[()]` in conn_test.kara, where conn.kara imports error's `Result[T]` alias, was refused as E0200 | — |
-| B-2026-12-02-251 | 2026-12-02 | typecheck+mir | high | `Value.from("lit")` with `impl From[i64]` and `impl From[Str]` was refused ("no impl From[String]"), and once checked it ran `From[i64]`'s body on the string, printing a garbage integer | — |
-| B-2026-12-02-252 | 2026-12-02 | mir-llvm | high | An empty `Vec`'s or `Str`'s `as_ptr()` was null when compiled and non-null on the interpreter, so `sqlite3_bind_blob` stored an empty blob as NULL in a built program only | — |
-| B-2026-12-02-253 | 2026-12-02 | mir-llvm | medium | `s.to_cstring()` on a `Str` view did not compile: "native `str.to_cstring` is not lowered yet" (it ran on the interpreter) | — |
-| B-2026-12-02-254 | 2026-12-02 | cli+mir-llvm | high | A dependency's `[link]` table was ignored: a program using litesql (whose kara.toml names `sqlite3`) failed on every backend with `sqlite3_open_v2` in no library the program links | — |
-| B-2026-12-02-255 | 2026-12-02 | interp | medium | The interpreter could not run an SQLite binding: `CStr.from_ptr` of an address C returned (`sqlite3_errmsg`), an out-pointer to a pointer (`*mut *mut Sqlite3`), and an empty Vec's pointer handed to C each failed | — |
 
 ### Relocated
 
@@ -2538,6 +2523,21 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-236 | mir | medium | `ref v[a..b]` / `ref s[a..b]` checks clean and every lane stops with E0516 "this unary operator is not lowered yet": lowering borrows only places, an… | 3ea6d677fa |
 | B-2026-12-02-238 | interp+mir-llvm | medium | A `BufWriter` over a `TcpStream` holds the worker inside a task while the send buffer is full, though its write, `write_all` and `flush` carry `suspe… | 4e11b07df7 |
 | B-2026-12-02-15 | typecheck | medium | A `par {}` branch's value and a `par for` iteration's value are not checked for `CrossTask`: `par { Count { n: 1 }, 2 }` and `par for i in 0..3 { Cou… | ef76cdf968 |
+| B-2026-12-02-241 | typecheck | medium | A module-level constant's path was no pattern: `match rc { ffi.SQLITE_ROW => .., ffi.SQLITE_DONE => .., _ => . | f2a9c66daf |
+| B-2026-12-02-242 | resolver | medium | `pub type Result[T] = Result[T, DbError];` was refused as an alias cycle (E0104): an alias could not reuse the outer name it narrows, the shape every… | f2a9c66daf |
+| B-2026-12-02-243 | typecheck+interp+mir-llvm | medium | No way to read C memory into Kāra values: no `Vec.copy_from_raw(p, n)` for Rust's `slice::from_raw_parts(p, n).to_vec()` and no `CStr.to_string_lossy… | f2a9c66daf |
+| B-2026-12-02-244 | parser+cli | medium | Rust's FFI declarations had no fixes: `use std::os::raw::{c_char, c_int}` and their uses, `#[link(name = "sqlite3")]`, `extern "C" { . | f2a9c66daf |
+| B-2026-12-02-245 | parser | low | Rust's closure bound `fn transaction[T, F](self, body: F) -> Result[T] where F: FnOnce(&Connection) -> Result[T]` and a `fmt::Display` impl whose arm… | f2a9c66daf |
+| B-2026-12-02-246 | typecheck | medium | Rust's FFI calls had no fixes: `CString::new(s)` was E0236 with no edit, `&mut db` handed to a `*mut *mut Sqlite3` out-pointer was mended to a plain… | f2a9c66daf |
+| B-2026-12-02-247 | typecheck | medium | `Value.Text(s) => Some(s)` in a `fn as_text(self) -> Option[Str]` was refused (borrow_projection_copy: "cannot move 's'"): a String payload lent into… | f2a9c66daf |
+| B-2026-12-02-248 | cli | high | `karac fix` of a module while another file of its package did not parse wrote wrong edits: a `with writes(Stdout)` clause the package's `public_effec… | f2a9c66daf |
+| B-2026-12-02-249 | resolver | medium | A test companion's import was a cycle edge: `stmt_test.kara` importing `conn.Conn` while conn.kara imports stmt was refused as E0223 circular module… | f2a9c66daf |
+| B-2026-12-02-250 | typecheck | medium | A test companion did not see its sibling's imports in the package build: `Result[()]` in conn_test.kara, where conn.kara imports error's `Result[T]`… | f2a9c66daf |
+| B-2026-12-02-251 | typecheck+mir | high | `Value.from("lit")` with `impl From[i64]` and `impl From[Str]` was refused ("no impl From[String]"), and once checked it ran `From[i64]`'s body on th… | f2a9c66daf |
+| B-2026-12-02-252 | mir-llvm | high | An empty `Vec`'s or `Str`'s `as_ptr()` was null when compiled and non-null on the interpreter, so `sqlite3_bind_blob` stored an empty blob as NULL in… | f2a9c66daf |
+| B-2026-12-02-253 | mir-llvm | medium | `s.to_cstring()` on a `Str` view did not compile: "native `str.to_cstring` is not lowered yet" (it ran on the interpreter) | f2a9c66daf |
+| B-2026-12-02-254 | cli+mir-llvm | high | A dependency's `[link]` table was ignored: a program using litesql (whose kara.toml names `sqlite3`) failed on every backend with `sqlite3_open_v2` i… | f2a9c66daf |
+| B-2026-12-02-255 | interp | medium | The interpreter could not run an SQLite binding: `CStr.from_ptr` of an address C returned (`sqlite3_errmsg`), an out-pointer to a pointer (`*mut *mut… | f2a9c66daf |
 
 </details>
 
