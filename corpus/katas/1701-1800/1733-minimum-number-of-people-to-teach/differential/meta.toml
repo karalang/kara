@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1701-1800/1733-minimum-number-of-people-to-teach/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:set"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "61d36c6be"
+extracted_src = "4f64cbbf"

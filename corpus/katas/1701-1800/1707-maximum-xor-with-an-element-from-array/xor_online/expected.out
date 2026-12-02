@@ -1,0 +1,7 @@
+[3, 3, 7]
+[15, -1, 5]
+[-1, -1]
+[610612735]
+3000 problems of up to 8 values below 16: answers sum to 105281, checksum 275379831
+300 problems of up to 1000 values below 1000000000: answers sum to 111506949462541, checksum 888836732
+3 problems of up to 100000 values below 1000000000: answers sum to 130822038185179, checksum 760327025

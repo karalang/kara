@@ -1,0 +1,8 @@
+5
+8
+7
+14
+1000000000
+3000 arrays of up to 8 values within 5: answers add to 22598, checksum 586896597
+300 arrays of up to 1000 values within 10000: answers add to 213688316, checksum 289601489
+10 arrays of up to 100000 values within 10000: answers add to 870796534, checksum 149706256

@@ -1,0 +1,8 @@
+true
+false
+true
+true
+true
+3000 strings of up to 12 letters: 1567 alike, checksum 152609975
+300 strings of up to 100 letters: 105 alike, checksum 438924033
+3000 strings of up to 1000 letters: 695 alike, checksum 478330873

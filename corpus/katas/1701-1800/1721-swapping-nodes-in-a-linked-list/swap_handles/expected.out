@@ -1,0 +1,8 @@
+[1,4,3,2,5]
+[7,9,6,6,8,7,3,0,9,5]
+[1]
+[2,1]
+[1,2,3]
+3000 lists of up to 12 nodes: 19570 nodes, checksum 505811868
+300 lists of up to 1000 nodes: 153493 nodes, checksum 50249123
+10 lists of up to 100000 nodes: 413592 nodes, checksum 320492239

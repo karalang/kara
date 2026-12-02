@@ -1,0 +1,5 @@
+[3, 6, 2, 2]
+[1, 1]
+[4, 4, 1, 2]
+3000 queues of up to 6 values, 6 fetches each: fetched values add to 41204, checksum 284964321
+100 queues of up to 2000 values, 2000 fetches each: fetched values add to 88040910, checksum 961670300

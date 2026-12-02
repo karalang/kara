@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1701-1800/1737-change-minimum-characters-to-satisfy-one-of-three-conditions/minimum_scan.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1701-1800/1737-change-minimum-characters-to-satisfy-one-of-three-conditions/minimum.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "61d36c6be"
+extracted_src = "0fa33b3f"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

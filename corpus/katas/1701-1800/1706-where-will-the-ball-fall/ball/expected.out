@@ -1,0 +1,8 @@
+[1, -1, -1, -1, -1]
+[-1]
+[0, 1, 2, 3, 4, -1]
+[-1, -1]
+[-1, 0, 3, -1]
+3000 boxes of up to 6 by 6: 1712 balls out, checksum 739217342
+300 boxes of up to 30 by 30: 432 balls out, checksum 308680371
+100 boxes of up to 100 by 100: 305 balls out, checksum 63946310

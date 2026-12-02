@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1701-1800/1765-map-of-highest-peak/bench/highest_peak.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:vecdeque", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1701-1800/1765-map-of-highest-peak/bench/highest_peak.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "61d36c6be"
+extracted_src = "11bdd6be"

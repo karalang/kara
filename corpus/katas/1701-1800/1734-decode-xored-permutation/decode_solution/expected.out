@@ -1,0 +1,7 @@
+[1, 2, 3]
+[2, 4, 1, 5, 3]
+[3, 2, 1]
+[1, 2, 3, 4, 5, 6, 7, 8, 9]
+3000 permutations of up to 9: values sum to 69513, checksum 475658714
+300 permutations of up to 1001: values sum to 47311212, checksum 995344112
+10 permutations of up to 99999: values sum to 24991124653, checksum 558206077

@@ -1,0 +1,9 @@
+4
+0
+15
+100
+5050
+0
+3000 arrays of up to 10 values from 1 to 5: unique sums add to 15430, checksum 981362218
+1000 arrays of up to 100 values from 1 to 50: unique sums add to 397818, checksum 388041418
+1000 arrays of up to 100 values from 1 to 100: unique sums add to 1354511, checksum 561022795

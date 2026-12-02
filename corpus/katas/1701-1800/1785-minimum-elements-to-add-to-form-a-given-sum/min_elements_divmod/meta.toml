@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1701-1800/1785-minimum-elements-to-add-to-form-a-given-sum/min_elements_divmod.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1701-1800/1785-minimum-elements-to-add-to-form-a-given-sum/min_elements.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "61d36c6be"
+extracted_src = "eb4a4853"

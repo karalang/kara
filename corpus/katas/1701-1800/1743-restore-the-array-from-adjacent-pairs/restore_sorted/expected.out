@@ -1,0 +1,7 @@
+[1, 2, 3, 4]
+[-3, 1, 4, -2]
+[-100000, 100000]
+[1, 2, 3]
+3000 arrays of up to 8 values: first values sum to -100277987, checksum 629592475
+300 arrays of up to 1000 values: first values sum to -8834556, checksum 91205841
+10 arrays of up to 100000 values: first values sum to -552095, checksum 627184340

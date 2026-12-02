@@ -1,0 +1,11 @@
+3
+3
+6
+1
+2
+10
+11
+1650467
+every count from 1 to 2000: floors sum to 304108
+3000 counts up to 1000: floors sum to 284746, checksum 237575868
+3000 counts up to 1000000000: floors sum to 2764284474, checksum 19520311

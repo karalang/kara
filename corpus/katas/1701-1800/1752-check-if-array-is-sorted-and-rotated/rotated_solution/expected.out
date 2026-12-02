@@ -1,0 +1,9 @@
+true
+false
+true
+true
+true
+true
+false
+3000 arrays of up to 6 values from 1 to 3: 2442 sorted and rotated, checksum 221338880
+3000 arrays of up to 100 values from 1 to 100: 860 sorted and rotated, checksum 247826205

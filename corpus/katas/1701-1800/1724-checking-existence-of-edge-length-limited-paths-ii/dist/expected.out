@@ -1,0 +1,9 @@
+true
+false
+true
+false
+false
+true
+3000 graphs of up to 8 nodes and 10 edges, 10 queries each: 11307 paths, checksum 337852457
+100 graphs of up to 1000 nodes and 1500 edges, 100 queries each: 4067 paths, checksum 725066428
+4 graphs of up to 3000 nodes and 10000 edges, 1000 queries each: 1278 paths, checksum 888140900

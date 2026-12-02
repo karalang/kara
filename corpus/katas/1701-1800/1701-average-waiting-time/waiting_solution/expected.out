@@ -1,0 +1,7 @@
+5.00000
+3.25000
+4.00000
+2.00000
+3000 lists of up to 12 customers: answers sum to 15853.93745, checksum 152792606
+300 lists of up to 1000 customers: answers sum to 169152.24822, checksum 684800238
+10 lists of up to 100000 customers: answers sum to 4316746.21163, checksum 707919495

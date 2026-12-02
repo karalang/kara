@@ -1,0 +1,6 @@
+[4, 1, 50734910]
+[1, 2, 3, 10, 5]
+[418224726, 10000, 83600675, 1]
+3000 lists of up to 5 queries up to 36: ways sum to 87378299, checksum 837563803
+300 lists of up to 100 queries up to 10000: ways sum to 4403328270924, checksum 430466689
+3 lists of up to 10000 queries up to 10000: ways sum to 2951372544091, checksum 515182543

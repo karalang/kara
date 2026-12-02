@@ -1,0 +1,8 @@
+3
+-1
+6
+-1
+10
+3000 grids of up to 5 by 5: food reached 1334 times, steps sum to 2667, checksum 832992328
+300 grids of up to 50 by 50: food reached 282 times, steps sum to 718, checksum 29865440
+5 grids of up to 200 by 200: food reached 5 times, steps sum to 11, checksum 963916245

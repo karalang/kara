@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1701-1800/1792-maximum-average-pass-ratio/bench/max_average_ratio.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1701-1800/1792-maximum-average-pass-ratio/bench/max_average_ratio.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "61d36c6be"
+extracted_src = "517b1f42"

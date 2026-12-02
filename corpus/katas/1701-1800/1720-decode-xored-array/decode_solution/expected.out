@@ -1,0 +1,8 @@
+[1, 0, 2, 1]
+[4, 2, 0, 7, 4]
+[0, 5]
+[7, 7, 7]
+[100000, 0, 1, 100001]
+3000 arrays of up to 12 codes up to 15: values sum to 167519, checksum 652475663
+300 arrays of up to 1000 codes up to 100000: values sum to 9346361291, checksum 589450278
+10 arrays of up to 10000 codes up to 100000: values sum to 2940997728, checksum 916239648

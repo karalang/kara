@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1701-1800/1742-maximum-number-of-balls-in-a-box/balls_map.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1701-1800/1742-maximum-number-of-balls-in-a-box/balls.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "61d36c6be"
+extracted_src = "6bd08617"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

@@ -1,0 +1,9 @@
+true
+false
+true
+true
+false
+false
+3000 strings of up to 10 letters from 2: 2912 split, checksum 486592630
+1000 strings of up to 40 letters from 3: 572 split, checksum 181545620
+20 strings of up to 2000 letters from 26: 10 split, checksum 30062948

@@ -1,0 +1,8 @@
+[5, 2, 3]
+[4, 5, 2, 3]
+[5]
+[3, 1, 2]
+[2, 9]
+3000 arrays of up to 10 values: first values sum to 157711, checksum 757585065
+300 arrays of up to 1000 values: first values sum to 1459432, checksum 166434442
+10 arrays of up to 100000 values: first values sum to 6518304, checksum 346461742

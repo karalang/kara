@@ -1,0 +1,7 @@
+[true, false, true]
+[false, true, true, false, false]
+[true, false]
+[false, false, true, true, false]
+3000 problems of up to 6 types of up to 5 candies, 6 queries each: 8904 yes, checksum 2713288
+100 problems of up to 1000 types of up to 100000 candies, 1000 queries each: 40672 yes, checksum 945250564
+2 problems of up to 100000 types of up to 100000 candies, 100000 queries each: 129447 yes, checksum 955044815

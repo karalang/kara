@@ -1,0 +1,8 @@
+[9, 18, 10]
+[303]
+[5, 5]
+[2, 3]
+[999650007, 999825007, 1000000000]
+3000 problems of up to 12 values and 6 queries: answers sum to 89004, checksum 336317862
+300 problems of up to 1000 values and 300 queries: answers sum to 22366090318403, checksum 59913571
+10 problems of up to 50000 values and 1000 queries: answers sum to 2242329422722, checksum 541677063

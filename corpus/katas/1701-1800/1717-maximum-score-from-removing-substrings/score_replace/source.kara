@@ -1,0 +1,75 @@
+// LeetCode #1717: Maximum Score From Removing Substrings -- the pairs
+// removed with `replace` until none is left.
+//
+// The dearer pair is replaced by nothing, the string shrinking two letters
+// a pair, until it holds none; then the other pair the same way. The
+// letters lost, halved, count the pairs. A pass takes every pair that is
+// whole at its start, so a nest of pairs takes a pass a level. O(n^2) at
+// worst.
+
+fn take_all(s: own String, pair: Str) -> (String, i64) {
+    let mut s = s;
+    let mut pairs = 0;
+    while s.contains(pair) {
+        let shorter = s.replace(pair, "");
+        pairs += (s.len() - shorter.len()) / 2;
+        s = shorter;
+    }
+    (s, pairs)
+}
+
+fn maximum_gain(s: own String, x: i32, y: i32) -> i32 {
+    let (dear, cheap, more, less) = if x >= y { ("ab", "ba", x, y) } else { ("ba", "ab", y, x) };
+    let (rest, many) = take_all(s, dear);
+    let (_, few) = take_all(rest, cheap);
+    (many * more + few * less) as i32
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// `count` random strings of 1 to `most` letters, each `a` or `b` but one
+// in `other` from the rest of the alphabet, and points from 1 to `top`;
+// the answers summed, and a checksum
+fn batch(count: i64, most: i64, other: i64, top: i64, seed: mut ref i64) {
+    let mut sum = 0;
+    let mut check = 0;
+    for _ in 0..count {
+        let n = (next_random(mut seed) * 32768 + next_random(mut seed)) % most + 1;
+        let mut s = String.new();
+        for _ in 0..n {
+            let c = if next_random(mut seed) % other == 0 {
+                (b'c' + (next_random(mut seed) % 24) as u8) as char
+            } else if next_random(mut seed) % 2 == 0 {
+                'a'
+            } else {
+                'b'
+            };
+            s.push(c);
+        }
+        let x = (next_random(mut seed) % top + 1) as i32;
+        let y = (next_random(mut seed) % top + 1) as i32;
+        let answer = maximum_gain(s, x, y) as i64;
+        sum += answer;
+        check = (check * 31 + answer + n) % 1000000007;
+    }
+    println(f"{count} strings of up to {most} letters: answers sum to {sum}, checksum {check}");
+}
+
+fn main() {
+    // LeetCode's two examples, then no pair, equal points, and pairs that
+    // only appear once others are gone
+    println(maximum_gain("cdbcbbaaabab", 4, 5));
+    println(maximum_gain("aabbaaxybbaabb", 5, 4));
+    println(maximum_gain("xyz", 1, 1));
+    println(maximum_gain("abab", 3, 3));
+    println(maximum_gain("aabbba", 1, 10));
+    let mut seed = 1717;
+    batch(3000, 12, 6, 5, mut seed);
+    batch(300, 1000, 20, 10000, mut seed);
+    batch(10, 100000, 1000, 10000, mut seed);
+}

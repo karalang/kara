@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1701-1800/1716-calculate-money-in-leetcode-bank/bench/money.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1701-1800/1716-calculate-money-in-leetcode-bank/bench/money.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "61d36c6be"
+extracted_src = "40e83294"

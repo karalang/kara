@@ -1,0 +1,129 @@
+// LeetCode #1721: Swapping Nodes in a Linked List -- a Rust solution as
+// LeetCode's Rust users write it (`Option<Box<ListNode>>` with `i32`
+// values): the values walked out through `&node.next` into a vector,
+// swapped there, and a new list built behind a dummy head with
+// `tail.next.as_mut().unwrap()`, carried to Kāra by `karac fix`. The
+// harness converts its `i64` values at `build` and `values_of`.
+
+// Definition for singly-linked list.
+// #[derive(PartialEq, Eq, Clone, Debug)]
+// pub struct ListNode {
+//   pub val: i32,
+//   pub next: Option<Box<ListNode>>
+// }
+//
+// impl ListNode {
+//   #[inline]
+//   fn new(val: i32) -> Self {
+//     ListNode {
+//       next: None,
+//       val
+//     }
+//   }
+// }
+#[derive(PartialEq, Eq, Clone, Debug)]
+pub struct ListNode {
+    pub val: i32,
+    pub next: Option[ListNode],
+}
+
+impl ListNode {
+    #[inline]
+    fn new(val: i32) -> Self {
+        ListNode { next: None, val }
+    }
+}
+
+struct Solution {}
+
+impl Solution {
+    pub fn swap_nodes(head: Option[ListNode], k: i32) -> Option[ListNode] {
+        let mut vals = Vec.new();
+        let mut cur = ref head;
+        while let Some(node) = cur {
+            vals.push(node.val);
+            cur = ref node.next;
+        }
+        let n = vals.len();
+        let k = k as i64;
+        vals.swap(k - 1, n - k);
+        let mut dummy = ListNode.new(0);
+        let mut tail = mut ref dummy;
+        for v in vals {
+            tail.next = Some(ListNode.new(v));
+            tail = tail.next.as_mut().unwrap();
+        }
+        dummy.next
+    }
+}
+
+fn swap_nodes(head: Option[ListNode], k: i64) -> Option[ListNode] {
+    Solution.swap_nodes(head, k as i32)
+}
+
+// ---- the harness: the same in every arm --------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn build(values: Slice[i64]) -> Option[ListNode] {
+    let mut head: Option[ListNode] = None;
+    for v in values.iter().rev() {
+        head = Some(ListNode { val: v as i32, next: head });
+    }
+    head
+}
+
+fn values_of(head: Option[ListNode]) -> Vec[i64] {
+    let mut out = Vec.new();
+    let mut cur = head;
+    while let Some(node) = cur {
+        out.push(node.val as i64);
+        cur = ref node.next;
+    }
+    out
+}
+
+fn show(values: Slice[i64]) -> String {
+    let parts: Vec[String] = values.iter().map(|v| f"{v}").collect();
+    f"[{parts.join(",")}]"
+}
+
+fn swapped(values: Slice[i64], k: i64) -> Vec[i64] {
+    values_of(swap_nodes(build(values), k))
+}
+
+// `count` lists of 1 to `longest` nodes of values up to 100, and a k from
+// 1 to the length; the lists' lengths summed, and a checksum of every
+// list swapped
+fn batch(count: i64, longest: i64, seed: mut ref i64) {
+    let mut nodes = 0;
+    let mut check = 0;
+    for _ in 0..count {
+        let n = (next_random(mut seed) * 32768 + next_random(mut seed)) % longest + 1;
+        let k = next_random(mut seed) % n + 1;
+        let values: Vec[i64] = (0..n).map(|_| next_random(mut seed) % 101).collect();
+        let got = swapped(values, k);
+        nodes += got.len();
+        for v in got.iter() {
+            check = (check * 31 + v + 1) % 1000000007;
+        }
+    }
+    println(f"{count} lists of up to {longest} nodes: {nodes} nodes, checksum {check}");
+}
+
+fn main() {
+    // LeetCode's two examples, then one node, two nodes, and the middle
+    // node of an odd list swapped with itself
+    println(show(swapped([1, 2, 3, 4, 5], 2)));
+    println(show(swapped([7, 9, 6, 6, 7, 8, 3, 0, 9, 5], 5)));
+    println(show(swapped([1], 1)));
+    println(show(swapped([1, 2], 1)));
+    println(show(swapped([1, 2, 3], 2)));
+    let mut seed = 1721;
+    batch(3000, 12, mut seed);
+    batch(300, 1000, mut seed);
+    batch(10, 100000, mut seed);
+}
