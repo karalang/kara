@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 824 |
 | false-positive | 421 |
-| missing-feature | 279 |
+| missing-feature | 280 |
 | perf | 207 |
 | other | 168 |
 | soundness | 146 |
@@ -79,7 +79,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | typecheck | 1013 |
 | mir | 363 |
 | mir-llvm | 342 |
-| cli | 331 |
+| cli | 332 |
 | parser | 175 |
 | ownership | 148 |
 | runtime | 124 |
@@ -2492,6 +2492,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-9 | typecheck | low | Rust's `scan` closure `\|acc, row\| { *acc = acc.iter().zip(row.iter()).map(..).collect(); Some(acc.clone()) }` gets four unrelated errors and no fix:… | 705a2ec559 |
 | B-2026-12-02-10 | typecheck | medium | `qs.push(match s { 0 => [a, b], _ => [b, a] })` (or an `if` of list literals) into a `Vec[Array[i64, 2]]` is refused "expected 'Array[i64, 2]', found… | 705a2ec559 |
 | B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
+| B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
 
 </details>
 
