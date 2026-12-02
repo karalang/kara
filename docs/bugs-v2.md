@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 827 |
 | false-positive | 423 |
-| missing-feature | 280 |
+| missing-feature | 281 |
 | perf | 211 |
 | other | 168 |
 | soundness | 150 |
@@ -79,7 +79,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | typecheck | 1019 |
 | mir | 364 |
 | mir-llvm | 346 |
-| cli | 335 |
+| cli | 336 |
 | parser | 176 |
 | ownership | 148 |
 | runtime | 125 |
@@ -2508,6 +2508,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-221 | typecheck | medium | `karac fix` on a `fold` whose annotated accumulator is rebound, written and handed back (`\|adj: Vec[Vec[i64]], e\| { let mut adj = adj; adj[e[0]].push… | 8a46c665c8 |
 | B-2026-12-02-225 | effect | medium | `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged no effect by the effect checker: a public function that reads the clock through them checks… | b6e55b0459 |
 | B-2026-12-02-226 | effect | medium | A receiver iterator's `next` (`rx.into_iter()`, then `it.next()`) is charged no effect: `ReceiverIter.next` has no clause and its library body, which… | b6e55b0459 |
+| B-2026-12-02-229 | cli | medium | `karac doc --std` gave `String`, `Str`, `Array` and `Slice` no page: no library source declares the built-in types, so the most looked-up types had n… | 9f0a50dc3b |
 
 </details>
 
