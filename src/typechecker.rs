@@ -10575,6 +10575,17 @@ impl<'a> TypeChecker<'a> {
             &self.env.const_substitutions,
             &std::collections::HashMap::new(),
         );
+        // A slot whose variables are all solved already is that type: a
+        // `fold((0, 0), ..)` accumulator part a use fixed as `i64` takes an
+        // element `x: ref i64` of the closure's tail as its value, as a
+        // `(i64, i64)` slot does (B-2026-11-27-6). Read as the variable, the
+        // scalar `ref` met a slot no longer a literal and was refused.
+        if exprs::contains_type_var(expected) && !types::contains_type_param(expected) {
+            let solved = self.resolved_now(expected);
+            if !exprs::contains_type_var(&solved) && solved != *expected {
+                return self.check_assignable(&solved, found, span);
+            }
+        }
         if exprs::contains_type_var(expected)
             && !exprs::contains_type_var(&found_now)
             && !types::contains_type_param(&found_now)
