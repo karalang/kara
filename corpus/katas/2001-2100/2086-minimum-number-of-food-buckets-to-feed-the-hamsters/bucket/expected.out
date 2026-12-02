@@ -1,0 +1,10 @@
+H..H -> 2
+.H.H. -> 1
+.HHH. -> -1
+H -> -1
+. -> 0
+H.H.H -> 2
+HH.HH.H -> -1
+2000 streets: sum 2909, 733 impossible, checksum 58286970
+10^5 cells, served: 27786
+10^5 cells, H.H.: 25000

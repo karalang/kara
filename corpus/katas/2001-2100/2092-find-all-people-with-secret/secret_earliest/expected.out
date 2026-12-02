@@ -1,0 +1,10 @@
+6 people, first 1, 3 meetings -> [0,1,2,3,5]
+4 people, first 3, 3 meetings -> [0,1,3]
+5 people, first 1, 3 meetings -> [0,1,2,3,4]
+2 people, first 1, 0 meetings -> [0,1]
+3 people, first 1, 1 meetings -> [0,1,2]
+4 people, first 1, 2 meetings -> [0,1,2]
+5 people, first 2, 2 meetings -> [0,1,2,4]
+2000 gatherings: 23689 people, checksum 450663276
+100000 people: 26 know, checksum 157165120
+rising chain: 100000 know; falling chain: 3 know

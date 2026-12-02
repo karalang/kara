@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2001-2100/2063-vowels-of-all-substrings/vowels_each.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2063-vowels-of-all-substrings/vowels.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "d2a923135"
+extracted_src = "3924546c"

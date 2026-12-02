@@ -1,0 +1,10 @@
+5 cities, 5 highways, 1 discounts -> 9
+4 cities, 5 highways, 20 discounts -> 8
+4 cities, 2 highways, 0 discounts -> -1
+2 cities, 1 highways, 0 discounts -> 7
+2 cities, 1 highways, 1 discounts -> 3
+3 cities, 3 highways, 1 discounts -> 1
+4 cities, 4 highways, 2 discounts -> 17
+2000 maps: sum 26178751, checksum 749966365
+1000 cities: 394610 with none, 288536 with 3, 197302 with 500
+a road of 999: 99900000 with none, 74900000 with 500

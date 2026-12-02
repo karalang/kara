@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2001-2100/2067-number-of-equal-count-substrings/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map", "lib:sortedset"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "d2a923135"
+extracted_src = "3578ce78"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

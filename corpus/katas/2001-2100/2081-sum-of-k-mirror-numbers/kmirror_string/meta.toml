@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2001-2100/2081-sum-of-k-mirror-numbers/kmirror_string.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2081-sum-of-k-mirror-numbers/kmirror.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "d2a923135"
+extracted_src = "07f82fa5"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

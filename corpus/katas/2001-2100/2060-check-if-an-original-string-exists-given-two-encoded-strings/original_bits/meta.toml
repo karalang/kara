@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2001-2100/2060-check-if-an-original-string-exists-given-two-encoded-strings/original_bits.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2060-check-if-an-original-string-exists-given-two-encoded-strings/original.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "d2a923135"
+extracted_src = "a62b3557"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

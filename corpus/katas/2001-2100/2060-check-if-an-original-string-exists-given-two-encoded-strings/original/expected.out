@@ -1,0 +1,9 @@
+internationalization, i18n -> true
+l123e, 44 -> true
+a5b, c5b -> false
+112s, g841 -> true
+ab, a2 -> false
+1, z -> true
+a, b -> false
+98u8v8v8v89u888u998v88u98v88u9v99u989v8u, 9v898u98v888v89v998u98v9v888u9v899v998u9 -> false
+3000 pairs: 1538 possible, checksum 69839715

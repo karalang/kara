@@ -1,0 +1,9 @@
+n = 3, [[0,1]], [[0,2],[2,1]] -> [true,false]
+n = 3, [[0,1]], [[1,2],[0,2]] -> [true,false]
+n = 5, [[0,1],[1,2],[2,3]], [[0,4],[1,2],[3,1],[3,4]] -> [true,false,true,false]
+n = 2, [], [[0,1],[1,0]] -> [true,true]
+n = 2, [[1,0]], [[0,1],[0,1]] -> [false,false]
+n = 4, [[0,3]], [[0,1],[2,3],[1,2],[0,2],[1,3]] -> [true,true,false,false,false]
+n = 6, [[0,5],[1,4]], [[0,1],[4,5],[2,3],[1,2],[3,4],[0,3],[2,5]] -> [true,true,true,true,false,true,false]
+300 problems: 7360 accepted, checksum 41545194
+1000 people: 820 accepted, checksum 614476091

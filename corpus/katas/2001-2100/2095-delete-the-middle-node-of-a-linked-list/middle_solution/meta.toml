@@ -1,0 +1,10 @@
+source = "kara-katas/leetcode/2001-2100/2095-delete-the-middle-node-of-a-linked-list/middle_solution.kara"
+dedup_of = []
+expect = "error:E0200"
+tags = []
+class = "e"
+expected_from = "spec"
+note = "LeetCode's Rust template as the kata records it, before `karac fix`: check refuses it (E0200, a by-value take out of a `ref Option[ListNode]`). `karac fix` carries it to a program whose mir-llvm output matches the kata's Python mirror (probe re-extract 2026-12-02; a Mend input, review ruling 2026-12-02)"
+bucket = "check-refuses:E0200"
+classified_with = "d2a923135"
+extracted_src = "5fa14151"

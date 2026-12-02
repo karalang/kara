@@ -1,0 +1,9 @@
+aaaa bccb -> false
+abcdeef abaaacc -> true
+cccddabba babababab -> true
+a b -> true
+aaa bbb -> true
+aaaa aaab -> true
+zzzzzzzz zzzzaaaa -> false
+abc cba -> true
+1000 pairs: 592 almost equivalent, checksum 953225105

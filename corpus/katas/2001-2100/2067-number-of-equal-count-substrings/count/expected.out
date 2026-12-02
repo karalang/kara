@@ -1,0 +1,11 @@
+aaabcbbcc 3 -> 3
+abcd 2 -> 0
+a 5 -> 0
+a 1 -> 1
+abcabc 2 -> 1
+aabbccab 2 -> 7
+zzzz 2 -> 3
+abab 1 -> 7
+500 texts: sum 52550, checksum 816849773
+30000 letters, 4 kinds, 5 -> 15008
+30000 letters, 26 kinds, 3 -> 66086

@@ -1,0 +1,4 @@
+6 x 3: null null [4, 0] East null null null [1, 2] West
+5 x 4: East null [0, 0] South null [0, 1] South null [0, 0] South
+300 robots: checksum 25417113
+100 x 100, 10000 calls: checksum 254861578, last North null

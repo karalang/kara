@@ -1,0 +1,9 @@
+[leetcode is amazing as is] [amazing leetcode is] -> 2
+[b bb bbb] [a aa aaa] -> 0
+[a ab] [a a a ab] -> 1
+[x] [x] -> 1
+[x x] [x] -> 0
+[one two three] [three two one] -> 3
+[a b c d] [d d c b b a] -> 2
+300 pairs: sum 617, checksum 731519085
+1000 words a side: 158

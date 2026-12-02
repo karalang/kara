@@ -1,0 +1,11 @@
+[2, 1, 3, 3] k=2 -> [3, 3]
+[-1, -2, 3, 4] k=3 -> [-1, 3, 4]
+[3, 4, 3, 3] k=2 -> [3, 4]
+[5] k=1 -> [5]
+[-5, -1, -3] k=2 -> [-1, -3]
+[1, 2, 3, 4, 5] k=5 -> [1, 2, 3, 4, 5]
+[7, -7, 7, -7, 0] k=3 -> [7, 7, 0]
+3000 lists: 3000 valid, checksum 75217139
+1000 numbers from -23173: k=1 sum 99462 valid true, k=500 sum 25883566 valid true, k=1000 sum 978805 valid true
+1000 numbers from -7: k=1 sum -7 valid true, k=500 sum -3500 valid true, k=1000 sum -7000 valid true
+1000 numbers from 100000: k=1 sum 100000 valid true, k=500 sum 25050000 valid true, k=1000 sum 100000 valid true

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2001-2100/2095-delete-the-middle-node-of-a-linked-list/bench/middle.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2095-delete-the-middle-node-of-a-linked-list/bench/middle.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "d2a923135"
+extracted_src = "4eb5e59c"

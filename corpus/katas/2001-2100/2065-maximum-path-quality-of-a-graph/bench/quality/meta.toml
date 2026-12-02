@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2001-2100/2065-maximum-path-quality-of-a-graph/bench/quality.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:set", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2065-maximum-path-quality-of-a-graph/bench/quality.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "d2a923135"
+extracted_src = "bc2b78ad"

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2001-2100/2097-valid-arrangement-of-pairs/bench/arrangement.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:set", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2097-valid-arrangement-of-pairs/bench/arrangement.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "d2a923135"
+extracted_src = "d7b8828b"

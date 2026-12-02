@@ -1,0 +1,9 @@
+"ch   ie   pr", rows = 3 -> "cipher"
+"iveo    eed   l te   olc", rows = 4 -> "i love leetcode"
+"coding", rows = 1 -> "coding"
+" b  ac", rows = 2 -> " abc"
+"", rows = 5 -> ""
+"a  b  c ", rows = 2 -> "a  c  b"
+"abcd", rows = 4 -> "a"
+400 grids: 21814 characters, checksum 331291897
+1000 rows of 1000: 500500 characters, checksum 742753301

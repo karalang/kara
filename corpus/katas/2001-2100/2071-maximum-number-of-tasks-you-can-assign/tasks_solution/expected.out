@@ -1,0 +1,10 @@
+3 tasks, 3 workers, 1 pills of 1 -> 3
+2 tasks, 3 workers, 1 pills of 5 -> 1
+3 tasks, 5 workers, 3 pills of 10 -> 2
+5 tasks, 5 workers, 1 pills of 5 -> 3
+1 tasks, 1 workers, 0 pills of 5 -> 0
+1 tasks, 1 workers, 1 pills of 1 -> 1
+3 tasks, 5 workers, 2 pills of 2 -> 3
+1 tasks, 2 workers, 1 pills of 1 -> 1
+300 problems: sum 4326, checksum 628769763
+50000 tasks, 50000 workers, 1000 pills of 10000000 -> 49938

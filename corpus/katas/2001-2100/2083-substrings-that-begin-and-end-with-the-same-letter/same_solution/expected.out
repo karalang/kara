@@ -1,0 +1,9 @@
+abcba -> 7
+abacad -> 9
+a -> 1
+aaaa -> 10
+abcdefghijklmnopqrstuvwxyz -> 26
+zzazz -> 11
+mississippi -> 24
+2000 strings: sum 6007624, checksum 665043801
+100000 letters: 1666729957
