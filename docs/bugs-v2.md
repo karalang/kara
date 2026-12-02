@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 830 |
-| false-positive | 426 |
+| false-positive | 427 |
 | missing-feature | 281 |
 | perf | 211 |
 | other | 169 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1022 |
+| typecheck | 1023 |
 | mir | 368 |
 | mir-llvm | 346 |
 | cli | 336 |
@@ -139,6 +139,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-230 | 2026-12-02 | parser | low | `format!("{:0width$b}", v, width = n)` (a computed width, `width$` or `1$`) is refused with "Kāra has no macros; write an f-string", and `karac fix`, which rewrites every other `format!` in the file, leaves it with no word on why: no f-string holds a computed width in v1, and the message should say so and name the pad by hand | — |
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-02-233 | 2026-12-02 | typecheck | low | `concat()` on a list whose element type is still being inferred (`let v = [1, 2, 3]; v.concat()`) gets no `deprecated` warning and no `join("")` fix; the annotated `let v: Vec[i64]` gets both | — |
+| B-2026-12-02-237 | 2026-12-02 | typecheck | low | `items.last() == Some(None)` over a `Vec[Option[i32]]` is refused (E0208, cannot compare `Option[ref Option[i32]]` and `Option[Option[i32]]`), while `v.last() == Some(2)` over `Vec[i32]` checks; accepted before 5fdf9d7035 (B-2026-11-19-65) | — |
 
 ### Relocated
 
