@@ -1,0 +1,5 @@
+& is an HTML entity but &ambassador; is not.
+and I quote: "..."
+&gt; | &> | x / y <> 'z' | &quot"; | &
+10^5 characters, 20000 pieces: 50000 50225 618446309
+2000 random texts: 77274 characters, checksum 538567255

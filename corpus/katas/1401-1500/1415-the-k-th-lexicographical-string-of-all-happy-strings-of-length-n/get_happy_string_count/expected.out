@@ -1,0 +1,3 @@
+c - cab - a cb cbcb
+n = 10: abacbabacb ababababab | n = 3: aba abc aca acb bab bac bca bcb cab cac cba cbc -
+2000 random cases: 846 empty, checksum 461317632

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1401-1500/1455-check-if-a-word-occurs-as-a-prefix-of-any-word-in-a-sentence/bench/is_prefix_of_word.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1401-1500/1455-check-if-a-word-occurs-as-a-prefix-of-any-word-in-a-sentence/bench/is_prefix_of_word.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "a3dbce3af"
+extracted_src = "1d6ae757"

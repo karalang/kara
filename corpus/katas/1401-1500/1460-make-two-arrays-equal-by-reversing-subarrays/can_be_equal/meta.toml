@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1401-1500/1460-make-two-arrays-equal-by-reversing-subarrays/can_be_equal.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1401-1500/1460-make-two-arrays-equal-by-reversing-subarrays/can_be_equal.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "a3dbce3af"
+extracted_src = "0175d192"

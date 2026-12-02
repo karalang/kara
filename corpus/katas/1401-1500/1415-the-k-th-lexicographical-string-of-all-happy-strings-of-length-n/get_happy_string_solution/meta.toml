@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1401-1500/1415-the-k-th-lexicographical-string-of-all-happy-strings-of-length-n/get_happy_string_solution.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1401-1500/1415-the-k-th-lexicographical-string-of-all-happy-strings-of-length-n/get_happy_string.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "a3dbce3af"
+extracted_src = "1e66ca45"

@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1401-1500/1423-maximum-points-you-can-obtain-from-cards/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:vecdeque"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "a3dbce3af"
+extracted_src = "da577195"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

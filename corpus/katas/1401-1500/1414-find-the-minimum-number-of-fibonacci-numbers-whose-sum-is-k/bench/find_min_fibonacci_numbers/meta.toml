@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1401-1500/1414-find-the-minimum-number-of-fibonacci-numbers-whose-sum-is-k/bench/find_min_fibonacci_numbers.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1401-1500/1414-find-the-minimum-number-of-fibonacci-numbers-whose-sum-is-k/bench/find_min_fibonacci_numbers.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "a3dbce3af"
+extracted_src = "aa0ff9de"

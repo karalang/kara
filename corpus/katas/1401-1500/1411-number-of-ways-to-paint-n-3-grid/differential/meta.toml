@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/1401-1500/1411-number-of-ways-to-paint-n-3-grid/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "a3dbce3af"
+extracted_src = "eaeee3e9"
+interp_skip = "timeout >60s on mir-interp at a3dbce3afa (probe re-extract 2026-12-02)"

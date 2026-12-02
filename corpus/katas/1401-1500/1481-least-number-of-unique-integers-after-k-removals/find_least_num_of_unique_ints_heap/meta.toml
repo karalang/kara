@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/1401-1500/1481-least-number-of-unique-integers-after-k-removals/find_least_num_of_unique_ints_heap.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/1401-1500/1481-least-number-of-unique-integers-after-k-removals/find_least_num_of_unique_ints.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "a3dbce3af"
+extracted_src = "4f1d59d8"

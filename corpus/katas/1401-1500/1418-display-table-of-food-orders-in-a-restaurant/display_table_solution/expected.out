@@ -1,0 +1,6 @@
+Table,Beef Burrito,Ceviche,Fried Chicken,Water|3,0,2,1,0|5,0,1,0,1|10,1,0,0,0
+Table,Canadian Waffles,Fried Chicken|1,2,0|12,0,3
+Table,Bean Burrito,Beef Burrito,Soda|2,1,1,1
+Table,Ab,a b,ab|1,0,1,2|500,1,0,1
+5 * 10^4 orders: 501 rows of 21 cells, checksum 373420811
+2000 random cases: 26869 rows, checksum 700126093

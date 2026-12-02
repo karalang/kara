@@ -1,0 +1,4 @@
+[false,true] [false,false] [true,true]
+chain: 99 of 198, checksum 645250627; none: 0 of 198, checksum 896462126
+100 courses, 269 prerequisites, 10^4 queries: 1741 true, checksum 729912752
+1000 random cases: 5173 true, checksum 279826554
