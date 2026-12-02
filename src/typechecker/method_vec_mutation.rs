@@ -774,8 +774,19 @@ impl<'a> super::TypeChecker<'a> {
             ExprKind::StructLiteral { .. } => true,
             // The library's `collect` (on the MIR pipeline) is
             // generic in its target; the legacy one makes a `Vec`.
-            ExprKind::MethodCall { method, args, .. } => {
-                self.library_methods_from_source && method == "collect" && args.is_empty()
+            // And `[1, 2].to_vec()`, whose list literal the slot types as
+            // an annotated `let` or a function's parameter does: into a
+            // `Vec[Vec[i32]]` it builds a `Vec[i32]` (B-2026-11-26-6).
+            ExprKind::MethodCall {
+                object,
+                method,
+                args,
+                ..
+            } => {
+                (self.library_methods_from_source && method == "collect" && args.is_empty())
+                    || (method == "to_vec"
+                        && args.is_empty()
+                        && matches!(&object.kind, ExprKind::ArrayLiteral(es) if !es.is_empty()))
             }
             // B-2026-10-14-19 — and a tuple literal holding one.
             ExprKind::Tuple(es) => {
