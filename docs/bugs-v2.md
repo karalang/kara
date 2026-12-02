@@ -139,7 +139,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-217 | 2026-12-02 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench takes 1.42 s with `isqrt` against 0.61 s hand-corrected (C 0.56 s), its correction always three 128-bit multiplies | — |
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
-| B-2026-12-02-220 | 2026-12-02 | typecheck | medium | A bare `collect()` handed straight to a set's `insert` or `contains`, `all.insert(d.iter().collect())` on a `Set[String]`, is refused "the method call `.collect` with no resolved callee is not lowered yet" (E0516), where `Vec.push`, `Vec.insert`, `VecDeque.push_back` and `Map.insert` take the target from their slot | — |
 
 ### Relocated
 
@@ -2500,6 +2499,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-10 | typecheck | medium | `qs.push(match s { 0 => [a, b], _ => [b, a] })` (or an `if` of list literals) into a `Vec[Array[i64, 2]]` is refused "expected 'Array[i64, 2]', found… | 705a2ec559 |
 | B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
 | B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
+| B-2026-12-02-220 | typecheck | medium | A bare `collect()` handed straight to a set's `insert` or `contains`, `all.insert(d.iter().collect())` on a `Set[String]`, is refused "the method cal… | bcbddfc9da |
 
 </details>
 
