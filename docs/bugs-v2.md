@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 816 |
+| diagnostics | 817 |
 | false-positive | 416 |
 | missing-feature | 273 |
 | perf | 207 |
@@ -85,7 +85,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | runtime | 122 |
 | interp | 120 |
 | effect | 74 |
-| resolver | 60 |
+| resolver | 61 |
 | other | 59 |
 | codegen | 22 |
 | autopar | 7 |
@@ -2470,6 +2470,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-5 | mir | medium | A `Vec[Str]` collected from a `map` whose closure writes a counter, `let v: Vec[Str] = (0..n).map(\|_\| words[next(mut seed) % 3]).collect();`, is take… | 481dcce23d |
 | B-2026-12-02-6 | typecheck | low | An element of an unannotated `let words = ["a", "b", "A"];` put in a `Str` slot (`short[at] = words[i];`) or gathered into a `Vec[Str]` (`(0..n).map(… | 34a1ff238a |
 | B-2026-12-02-7 | mir | medium | `skip(n)` with `n < 0` kept the negative count, so its `len` was the wrapped length plus `-n`, and an `advance_by` through it (`nth`, `step_by`) adva… | 4f8059bcf7 |
+| B-2026-12-02-209 | resolver | low | `Duration` named without `import std.time.{Duration}` was refused as plain "undefined name 'Duration'", with no module and no fix: `std.time` and `st… | 2812f19853 |
 
 </details>
 
