@@ -198,6 +198,12 @@ struct Walk<'t, 'a> {
     /// The callee of each call of an `OnceFn` value, for the ownership
     /// pass's E0500 wording (§9.6).
     once_calls: FxHashSet<SpanKey>,
+    /// The body of the function being walked.
+    fn_body: Option<&'a Block>,
+    /// Each bare `for` in scope over an owned local collection: the scope its
+    /// elements are bound in, the collection's name, the loop's span and
+    /// where `.into_iter()` goes (B-2026-12-02-208).
+    owned_walks: Vec<(usize, String, Span, Span)>,
 }
 
 /// A place a `for` loop borrows for its whole body, or a `ref` pattern
@@ -293,6 +299,10 @@ enum Origin {
     /// the loop's `.iter_mut()`, which would change the collection
     /// (kata 1125, B-2026-11-11-84).
     ForElemCopy,
+    /// [`Origin::ForElemCopy`] where the loop iterates an owned local that
+    /// nothing uses in or after it, so `.into_iter()` makes the element
+    /// owned rather than a `.clone()` copying it (B-2026-12-02-208).
+    ForElemInto,
     /// The key of a `for (k, v) in m.iter_mut()` over a map: only the
     /// value is lent mutably (collections.md; B-2026-11-03-17).
     MapKey,
@@ -412,6 +422,8 @@ impl<'a> TypeChecker<'a> {
             moved_fn_uses: Vec::new(),
             prefix_errors: Vec::new(),
             once_calls: FxHashSet::default(),
+            fn_body: None,
+            owned_walks: Vec::new(),
             removed_calls: Vec::new(),
             handler_shapes: Vec::new(),
             written_pattern_bindings: FxHashSet::default(),
@@ -419,6 +431,8 @@ impl<'a> TypeChecker<'a> {
             params_by_fix: FxHashMap::default(),
         };
         for f in fns.into_iter().filter(|f| !f.stdlib_origin) {
+            w.fn_body = Some(&f.body);
+            w.owned_walks.clear();
             w.self_read_only = matches!(f.self_param, Some(SelfParam::Ref));
             w.self_fix = match &f.self_span {
                 Some(sp) if w.self_read_only && !f.self_is_frozen => Some(FixIt {
@@ -1297,6 +1311,28 @@ impl Walk<'_, '_> {
         self.lookup(name).map_or(Origin::Owned, |b| b.1)
     }
 
+    /// Where `.into_iter()` makes the bare `for` element `name` owned: its
+    /// loop iterates an owned local that nothing names inside the loop's
+    /// body or after it (B-2026-12-02-208).
+    fn owned_walk_into_iter(&self, name: &str) -> Option<Span> {
+        let Some(Root::Local(i, _)) = self.binding_root(name) else {
+            return None;
+        };
+        let (_, root, lp, at) = self.owned_walks.iter().rev().find(|w| w.0 == i)?;
+        let body = self.fn_body?;
+        let inside = (at.offset, lp.offset + lp.length);
+        let mut named_inside = false;
+        crate::span_visitor::for_each_expr_in_block(body, &mut |e| {
+            if matches!(&e.kind, ExprKind::Identifier(n) if n == root)
+                && e.span.offset >= inside.0
+                && e.span.offset < inside.1
+            {
+                named_inside = true;
+            }
+        });
+        (!named_inside && super::items::consumable_after(body, root, None, lp)).then_some(*at)
+    }
+
     fn stmt(&mut self, s: &Stmt) {
         match &s.kind {
             StmtKind::Let {
@@ -1336,15 +1372,27 @@ impl Walk<'_, '_> {
                     ExprKind::Identifier(n)
                         if *is_mut && matches!(self.origin_of(n), Origin::ForElem) =>
                     {
-                        let fix = FixIt {
-                            span: Span {
-                                offset: value.span.offset + value.span.length,
-                                length: 0,
-                                ..value.span
-                            },
-                            replacement: ".clone()".to_string(),
-                        };
-                        (Origin::ForElemCopy, Some(fix))
+                        // Over an owned local the loop can move its elements
+                        // out instead, when nothing uses the collection in
+                        // or after it: the copy is then for nothing
+                        // (B-2026-12-02-208).
+                        if let Some(at) = self.owned_walk_into_iter(n) {
+                            let fix = FixIt {
+                                span: at,
+                                replacement: ".into_iter()".to_string(),
+                            };
+                            (Origin::ForElemInto, Some(fix))
+                        } else {
+                            let fix = FixIt {
+                                span: Span {
+                                    offset: value.span.offset + value.span.length,
+                                    length: 0,
+                                    ..value.span
+                                },
+                                replacement: ".clone()".to_string(),
+                            };
+                            (Origin::ForElemCopy, Some(fix))
+                        }
                     }
                     ExprKind::Identifier(n) => self
                         .lookup(n)
@@ -1677,6 +1725,34 @@ impl Walk<'_, '_> {
                 }
                 self.scopes.push(Vec::new());
                 self.for_item_scopes.push(self.scopes.len() - 1);
+                let walks = self.owned_walks.len();
+                if matches!(origin, Origin::ForElem) {
+                    if let ExprKind::Identifier(root) = &iterable.kind {
+                        let owned_type = self.node_types.get(&iterable.id).is_some_and(|(t, _)| {
+                            !matches!(t, Type::Ref(_) | Type::MutRef(_))
+                                && TypeChecker::for_iterable_is_core_collection(t)
+                        });
+                        if owned_type
+                            && self.lookup(root).is_some()
+                            && matches!(
+                                self.origin_of(root),
+                                Origin::Owned | Origin::OwnedPattern(_)
+                            )
+                        {
+                            let at = Span {
+                                offset: iterable.span.offset + iterable.span.length,
+                                length: 0,
+                                ..iterable.span
+                            };
+                            self.owned_walks.push((
+                                self.scopes.len() - 1,
+                                root.clone(),
+                                e.span,
+                                at,
+                            ));
+                        }
+                    }
+                }
                 match &pattern.kind {
                     PatternKind::Tuple(kv) if kv.len() == 2 && self.map_iter_mut(iterable) => {
                         self.bind(&kv[0], Origin::MapKey, None);
@@ -1685,6 +1761,7 @@ impl Walk<'_, '_> {
                     _ => self.bind(pattern, origin, fix),
                 }
                 self.block(body);
+                self.owned_walks.truncate(walks);
                 self.for_item_scopes.pop();
                 self.scopes.pop();
                 self.borrowed.truncate(before);
@@ -3329,6 +3406,13 @@ impl Walk<'_, '_> {
                  (core-semantics.md §5.9). Write `.clone()` where it is bound to change a \
                  copy of its own"
             ),
+            Origin::ForElemInto => format!(
+                "`{name}` is bound from a `ref` to an element of the collection the `for` \
+                 iterates (§4.6), so it is that `ref` too, and {action} cannot modify it \
+                 (core-semantics.md §5.9). The collection is not used in or after the \
+                 loop, so the fix iterates it with `.into_iter()`, which makes each \
+                 element owned"
+            ),
             Origin::MapKey => format!(
                 "`{name}` is a `ref` to a key of the map the `for` iterates: `iter_mut()` \
                  lends only the values (collections.md), so {action} cannot modify it \
@@ -3360,7 +3444,7 @@ impl Walk<'_, '_> {
         // ref v`) typed it `mut ref`, and `*x += 1` was accepted and changed
         // nothing (B-2026-11-20-14).
         let for_item = matches!(&e.kind, ExprKind::Identifier(n)
-            if matches!(self.origin_of(n), Origin::ForElem | Origin::ForElemCopy));
+            if matches!(self.origin_of(n), Origin::ForElem | Origin::ForElemCopy | Origin::ForElemInto));
         let named_read_only = match &e.kind {
             ExprKind::SelfValue => self.self_read_only,
             ExprKind::Identifier(n) if n == "self" => self.self_read_only,

@@ -16203,7 +16203,7 @@ fn derive_backers(items: &[Item]) -> HashSet<String> {
 /// A use of another field of `root` is no use of `field`, and a use past
 /// the end of a block that holds the loop and ends in `return` is not
 /// reached from it.
-fn consumable_after(body: &Block, root: &str, field: Option<&str>, lp: &Span) -> bool {
+pub(super) fn consumable_after(body: &Block, root: &str, field: Option<&str>, lp: &Span) -> bool {
     use crate::index_disjoint::{for_each_block_child, for_each_child_public, Child};
     struct Scan<'a> {
         root: &'a str,
