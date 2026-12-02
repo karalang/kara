@@ -472,7 +472,7 @@ let s5 = f"{n:+}";        // "+42"
 let s6 = f"{name:*^9}";   // "**world**"
 ```
 
-`{x:?}` and `{x:#?}` are reserved for the `Debug` form and its pretty-printed variant ([§9](#9-traits)). They are not yet implemented, and the compiler says so rather than reporting a syntax error.
+`{x:?}` and `{x:#?}` are reserved for the `Debug` form and its pretty-printed variant ([§9](#9-traits)). They are not yet implemented, and the compiler says so rather than reporting a syntax error. Rust's `{:?}` / `{x:?}` hole in a format macro (`println!`, `format!`, `panic!`, `unreachable!` and the rest) has a machine-applicable fix to `{x.fmt_debug()}`, which keeps Rust's Debug output, strings quoted; a value whose type lacks `Debug` then gets the `#[derive(Debug)]` suggestion. `{:#?}` has no fix (review-thread ruling 2026-12-02, apps rv32; supersedes B-2026-11-20-18's message-only remedy).
 
 ### Byte and byte-string literals
 
