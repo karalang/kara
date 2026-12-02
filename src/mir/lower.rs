@@ -35204,6 +35204,7 @@ fn suspending_callback_errors(lowered: &Lowered, user_lines: usize) -> Vec<Sourc
                 temporary: None,
                 view_field: None,
             },
+            instance_body: None,
         });
     }
     out
@@ -35313,6 +35314,33 @@ fn borrow_errors_of(src: &str, mut lowered: Lowered) -> Vec<SourceBorrowError> {
             out.push(e);
         }
     };
+    // Core semantics §5.8: an error in a generic instance's body is
+    // reported where the program instantiates it, with a note at the
+    // body's line (B-2026-11-27-52). Each instance's call sites, by the
+    // calling instance, are read before the checks change any body.
+    let mut callers: CallersOf = FxHashMap::default();
+    for body in lowered.program.bodies.values() {
+        for block in &body.blocks {
+            if let crate::mir::TerminatorKind::Call {
+                func:
+                    crate::mir::Operand::Const(crate::mir::Const {
+                        kind: crate::mir::ConstKind::FnDef(callee),
+                        ..
+                    }),
+                ..
+            } = &block.terminator.kind
+            {
+                let span = block.terminator.source_info.span;
+                if !callee.args.is_empty() && span.line > 0 {
+                    callers
+                        .entry(callee.clone())
+                        .or_default()
+                        .push((body.instance.clone(), (span.line, span.column)));
+                }
+            }
+        }
+    }
+    let instantiated_at = |inst: &InstanceId| instantiation_site(&callers, inst, user_lines);
     for body in lowered.program.bodies.values_mut() {
         if let Err(errs) = crate::mir::check_moves(body, &lowered.tys) {
             for text in errs {
@@ -35335,17 +35363,64 @@ fn borrow_errors_of(src: &str, mut lowered: Lowered) -> Vec<SourceBorrowError> {
             &opaque_results,
             &escaping_args,
         ) {
+            // A view a generic instance stores where none may go is the
+            // instantiation's error: it is reported at the call that made
+            // the instance, and the body's own line becomes the note,
+            // whether the generic is the program's or the library's.
+            let mut body_at = None;
+            if e.code == "E0509" && !body.instance.args.is_empty() {
+                if let Some(site) = instantiated_at(&body.instance) {
+                    body_at = Some((
+                        body.instance.name.clone(),
+                        e.at.filter(|_| in_program(e.at)),
+                    ));
+                    e.at = Some(site);
+                }
+            }
             if !in_program(e.at) {
                 continue;
             }
             for (new, old) in &renames {
                 e.text = e.text.replace(new.as_str(), old);
             }
-            push(SourceBorrowError { error: e });
+            push(SourceBorrowError {
+                error: e,
+                instance_body: body_at,
+            });
         }
     }
     out.sort_by_key(|e| e.error.at);
     out
+}
+
+/// Each generic instance's callers, with the call's line and column.
+type CallersOf = FxHashMap<InstanceId, Vec<(InstanceId, (usize, usize))>>;
+
+/// Where the program instantiates `inst` (core semantics §5.8): the first
+/// call of it, in source order, from a body that is not itself a generic
+/// instance, following a call from one generic instance to the call that
+/// made that one. `None` when no call in the program's text makes it.
+fn instantiation_site(
+    callers: &CallersOf,
+    inst: &InstanceId,
+    user_lines: usize,
+) -> Option<(usize, usize)> {
+    let mut seen: Vec<&InstanceId> = vec![inst];
+    let mut frontier = vec![inst];
+    let mut best: Option<(usize, usize)> = None;
+    while let Some(i) = frontier.pop() {
+        for (caller, at) in callers.get(i).into_iter().flatten() {
+            if caller.args.is_empty() {
+                if at.0 <= user_lines && best.is_none_or(|b| *at < b) {
+                    best = Some(*at);
+                }
+            } else if !seen.contains(&caller) {
+                seen.push(caller);
+                frontier.push(caller);
+            }
+        }
+    }
+    best
 }
 
 /// Each closure's signature (by `DefId`), for the borrow check's §5.3 rule
@@ -35374,6 +35449,11 @@ fn closure_sigs(
 #[derive(Clone, Debug)]
 pub struct SourceBorrowError {
     pub error: crate::mir::BorrowError,
+    /// For an error in a generic instance's body that is reported at its
+    /// instantiation (§5.8): the instance's name, and the body's own
+    /// `line:column` when it is the program's (a library body has none to
+    /// show).
+    pub instance_body: Option<(String, Option<(usize, usize)>)>,
 }
 
 impl SourceBorrowError {
@@ -35392,6 +35472,7 @@ impl SourceBorrowError {
                 temporary: None,
                 view_field: None,
             },
+            instance_body: None,
         }
     }
 }

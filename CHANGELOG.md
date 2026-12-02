@@ -3051,6 +3051,11 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Diagnostics
 
+- E0509 for a generic instance that stores a view where a view may not go
+  (core semantics §5.8) is reported at the call that makes the instance, with
+  a help line naming the generic body's line (`file:line` in a package). It
+  named only the body's line, which did not say which call was at fault
+  (B-2026-11-27-52).
 - A use after move of a type whose `.clone()` is its own `impl Clone`
   suggests cloning at the move site, and `karac fix` writes it. It said
   "add `#[derive(Clone)]`" for a program's type that already had the impl,

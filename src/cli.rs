@@ -3198,6 +3198,7 @@ impl Pipeline {
         // E0426 is an effect diagnostic (B-2026-11-27-61), reported with them.
         let mut callbacks: Vec<(crate::token::Span, String)> = Vec::new();
         for e in found {
+            let instance_body = e.instance_body;
             let e = e.error;
             let Some(span) = source_span_at(&src, e.at) else {
                 continue;
@@ -3206,6 +3207,19 @@ impl Pipeline {
                 callbacks.push((span, e.text));
                 continue;
             }
+            // Core semantics §5.8: an instance's error stands at the call
+            // that made the instance, and the note names the generic body's
+            // line (B-2026-11-27-52).
+            let help = instance_body.map(|(name, at)| match at {
+                Some((l, c)) => format!(
+                    "the instance `{name}` comes from this call; its generic body stores the \
+                     view at line {l}:{c}"
+                ),
+                None => format!(
+                    "the instance `{name}` comes from this call; the library's generic body \
+                     stores the view"
+                ),
+            });
             let kind = match e.code {
                 "E0517" => crate::typechecker::TypeErrorKind::WriteThroughSharedRef,
                 "E0509" => crate::typechecker::TypeErrorKind::BorrowOutlivesOwner,
@@ -3220,6 +3234,8 @@ impl Pipeline {
                     .or_else(|| arg_borrow_clone_fix(&src, typed, &e))
                     .or_else(|| moved_arg_clone_fix(&src, typed, &e))
                     .or_else(|| temporary_arg_hoist_fix(&src, typed, &e))
+            } else if e.code == "E0509" && self.renames.is_empty() && help.is_some() {
+                view_field_owned_fix(&src, &e)
             } else if e.code == "E0509" && self.renames.is_empty() {
                 view_field_owned_fix(&src, &e).or_else(|| for_into_iter_fix(&src, typed, &e))
             } else {
@@ -3267,7 +3283,7 @@ impl Pipeline {
                 class,
                 expected: None,
                 got: None,
-                help: None,
+                help,
             });
         }
         if !typed.errors.is_empty() {
