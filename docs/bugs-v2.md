@@ -58,9 +58,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 812 |
-| false-positive | 414 |
-| missing-feature | 272 |
+| diagnostics | 813 |
+| false-positive | 415 |
+| missing-feature | 273 |
 | perf | 207 |
 | other | 166 |
 | soundness | 145 |
@@ -76,8 +76,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 993 |
-| mir | 360 |
+| typecheck | 995 |
+| mir | 361 |
 | mir-llvm | 342 |
 | cli | 329 |
 | parser | 170 |
@@ -129,6 +129,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-204 | 2026-12-02 | typecheck | medium | Remainder of B-2026-11-22-3: a `fold` seed `(0, 0)` whose open literal the closure body settles before its tail, `let r: i64 = p; (x, r + q)` with `x: ref i64`, still refuses the item "expected 'i64', found 'ref i64'", where the same tail without the settling `let` checks | — |
 | B-2026-12-02-2 | 2026-12-02 | interp | medium | `Map.retain` / `Set.retain` with a predicate that suspends (it takes a `Mutex.lock`) is refused by the MIR interpreter with 'invalid MIR: main#resume: bb5[5]: assigning mut ref Map[i64, i64] to (*_1).5.1 of type mut ref Map[i64, i64]'; `karac build`, `karac run` and the ASan lane run it and print the right answer | — |
 | B-2026-12-02-3 | 2026-12-02 | mir | medium | `Pool.new` with a factory that suspends (it takes a `Mutex.lock`, or calls `TcpStream.connect`) passes `karac check` and then fails at run: the MIR interpreter stops with 'no body for main.c0' and the compiled program prints 'runtime error: a suspending function value was called where it cannot wait' | — |
+| B-2026-12-02-205 | 2026-12-02 | typecheck | low | `times[x] = times.get(x) ?? 0 + 1;`, the count idiom written as Python's `d.get(x, 0) + 1`, checks clean and counts 1 forever: `??` binds loosest (design.md § operator precedence), so the `+ 1` lands on the fallback, and nothing says so | — |
+| B-2026-12-02-206 | 2026-12-02 | mir | medium | A `map` closure that returns a `Str` view of a captured `String`, `(0..n).map(|i| s[i..i + 2])`, checks clean and then stops every lane in the MIR borrow check of the library's `IterMap.next` (E0509 "the result borrows (*_1).1, which the receiver owns") once the adapter is walked by `for`, `min` or a `filter` before it; `.collect()` straight off the `map` runs | — |
+| B-2026-12-02-4 | 2026-12-02 | typecheck | low | A `Vec` or slice has `split` and `split_at_mut` but no `split_mut`, so Rust's `for stretch in row.split_mut(|c| *c == '*') { stretch.sort_by(..) }` is refused "no method 'split_mut' on type 'Vec', did you mean 'split_at'?", a suggestion that cannot write through the runs | — |
 
 ### Relocated
 
