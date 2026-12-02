@@ -2163,8 +2163,11 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ("Vector", _) => vec![PANICS],
         ("compiler", "error") => vec![PANICS],
         // Leaving a critical section and returning a pooled connection
-        // release what the program held.
-        ("CriticalSectionGuard", "drop") | ("PooledConnection", _) => vec![],
+        // release what the program held; so does a pool slot giving its
+        // count back.
+        ("CriticalSectionGuard", "drop") | ("PooledConnection", _) | ("PoolSlot", _) => {
+            vec![]
+        }
         // A closure handed to `get_or_init` is charged as every native's
         // closure argument is; the first caller may wait for it.
         ("LazyLock", "new") => vec![HEAP],

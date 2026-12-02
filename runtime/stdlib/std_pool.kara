@@ -2,7 +2,7 @@
 // bounded set of reusable values, made by a factory that fails with `E`,
 // and lends them out one at a time.
 //
-// The methods are `#[compiler_builtin]`: `pool_method` in
+// The methods but `acquire` are `#[compiler_builtin]`: `pool_method` in
 // src/mir/interp.rs on the interpreter, and src/backend/mir/pool.rs over
 // the runtime's `karac_mir_pool_*` compiled. A `Pool` holds a handle to
 // the pool's state (the factory, the health check, the idle values and the
@@ -14,6 +14,15 @@
 // callers already wait (B-2026-10-21-44). Both backends' executors park
 // the waiting task; outside a task nothing can give a value back, so the
 // call waits its whole timeout.
+//
+// `acquire` is Kāra over four builtins, so that the factory is an
+// ordinary call in it, through the reference `__factory` gives: a factory
+// that waits (it opens a socket, takes a lock) suspends the calling task as
+// any call does (B-2026-12-02-3). `__acquire_step` does the rest of the
+// work and, when a new value is wanted, counts it toward `max_connections`
+// in a `PoolSlot`; `__lend` records the factory's value as a loan, and a
+// slot that drops instead (the factory failed, or its task was cancelled
+// while it ran) gives the count back.
 
 import std.time.{Duration};
 
@@ -51,6 +60,19 @@ pub struct Pool[=T, =E] {
     handle_id: i64,
 }
 
+/// A value `acquire` has counted toward `max_connections` before the
+/// factory makes it. `__lend` takes it; dropped instead, it gives the count
+/// back.
+struct PoolSlot {
+    handle_id: i64,
+}
+
+/// What `__acquire_step` came to: the answer, or a slot for a new value.
+enum AcquireStep[=T, =E] {
+    Done(Result[PooledConnection[T], PoolError[E]]),
+    Mint(PoolSlot),
+}
+
 /// One value lent out by a pool; `val` is the value itself. It goes back to
 /// its pool when it drops, once per loan, whether or not `release` was
 /// called first.
@@ -72,10 +94,41 @@ impl[T, E] Pool[T, E] {
 
     /// Lends out a value: an idle one that passes the health check first,
     /// else, below `max_connections`, one from `create_fn` (whose `Err(e)`
-    /// is `CreateFailed(e)`), else `Timeout`.
-    #[compiler_builtin]
+    /// is `CreateFailed(e)`), else `Timeout`. A factory that waits suspends
+    /// the calling task while it does.
     pub fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]] {
-        Err(PoolError.Timeout)
+        match self.__acquire_step(timeout) {
+            AcquireStep.Done(r) => r,
+            AcquireStep.Mint(slot) => match (self.__factory())() {
+                Ok(v) => Ok(PooledConnection {
+                    pool_handle_id: self.handle_id,
+                    conn_id: self.__lend(slot),
+                    val: v,
+                }),
+                // The slot drops: the failed attempt counts nothing.
+                Err(e) => Err(PoolError.CreateFailed(e)),
+            },
+        }
+    }
+
+    /// An idle value that passes the health check, a refusal, or a slot
+    /// counted for a new value.
+    #[compiler_builtin]
+    fn __acquire_step(ref self, timeout: Duration) -> AcquireStep[T, E] {
+        AcquireStep.Done(Err(PoolError.Timeout))
+    }
+
+    /// The pool's factory, held where its state is.
+    #[compiler_builtin]
+    fn __factory(ref self) -> ref Fn() -> Result[T, E] {
+        self.__factory()
+    }
+
+    /// Records a loan of the factory's value in the slot counted for it,
+    /// and gives its id. The loan holds a reference on the pool.
+    #[compiler_builtin]
+    fn __lend(ref self, slot: own PoolSlot) -> i64 {
+        0
     }
 
     /// Gives `conn` back now rather than when it drops. A value lent out by
@@ -109,6 +162,18 @@ impl[T, E] Pool[T, E] {
 // from the type system; this destructor only runs cleanup (design.md § Drop
 // > Destructors are NOT soundness mechanisms).
 impl[T] Drop for PooledConnection[T] {
+    #[compiler_builtin]
+    fn drop(mut ref self) {}
+}
+
+// A slot counted for a value the factory did not make gives its count back.
+//
+// Drop-skip-sound: if this Drop never runs, the pool keeps counting a value
+// that does not exist, so it lends one fewer at once: lost capacity, never UB
+// or a type-system violation. Soundness derives from the type system; this
+// destructor only gives a count back (design.md § Drop > Destructors are NOT
+// soundness mechanisms).
+impl Drop for PoolSlot {
     #[compiler_builtin]
     fn drop(mut ref self) {}
 }

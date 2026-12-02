@@ -385,6 +385,21 @@ impl<'ctx> Cx<'ctx, '_> {
                         self.if_then(live, |cx| cx.rt("pool_close", &[h.into()]))?;
                         return self.rt("pool_drop", &[h.into()]);
                     }
+                    // A slot `__acquire_step` counted for a value the
+                    // factory did not make (it failed, or its task was
+                    // cancelled while it ran) gives the count back.
+                    "PoolSlot" => {
+                        let h = self.load_ptr(p)?;
+                        let live = self
+                            .builder
+                            .build_is_not_null(h, "")
+                            .map_err(|e| e.to_string())?;
+                        return self.if_then(live, |cx| {
+                            let back = cx.llcx.i64_type().const_int(u64::MAX, false);
+                            cx.rt_int("pool_count", &[h.into(), back.into()], 8)?;
+                            Ok(())
+                        });
+                    }
                     "PooledConnection" => {
                         let null = self.ptr_ty().const_null();
                         return self.pool_conn_return(p, ty, null);

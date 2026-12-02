@@ -3432,7 +3432,7 @@ impl<'a> Interp<'a> {
             }
             ("OnceLock" | "OnceCell", _) => self.once_method(name, method, args, arg_tys, ret),
             ("Arena", _) => self.arena_method(name, method, args, arg_tys),
-            ("Pool" | "PooledConnection", _) => {
+            ("Pool" | "PooledConnection" | "PoolSlot", _) => {
                 self.pool_method(name, base, method, args, arg_tys, ret)
             }
             ("Semaphore", _) => self.semaphore_method(name, method, args, ret),
@@ -6219,6 +6219,18 @@ impl<'a> Interp<'a> {
             }
             return self.return_conn(handle, true, conn, val, name);
         }
+        // A slot `__acquire_step` counted for a value the factory did not
+        // make gives its count back (B-2026-12-02-3).
+        if base == "PoolSlot" {
+            if method != "drop" {
+                return err(format!("call of unknown function {name}"));
+            }
+            let id = self.handle_field(args.next().as_ref(), name)?;
+            if let Some(p) = self.pool(id) {
+                p.active = (p.active - 1).max(0);
+            }
+            return Ok(Value::Unit);
+        }
         match method {
             "new" => {
                 let (Some(create), Some(Value::Int(max)), waiters) =
@@ -6314,12 +6326,32 @@ impl<'a> Interp<'a> {
                 }
                 Ok(Value::Agg(vec![Value::Int(id)]))
             }
-            "acquire" => {
+            // `acquire`'s builtin half (B-2026-12-02-3): `Done` of what an
+            // idle value, a closed pool or a full one comes to, or `Mint` of
+            // a slot counted for a new value, which `acquire` asks the
+            // factory for.
+            "__acquire_step" => {
                 let recv = args.next();
                 let id = self.handle_field(recv.as_ref(), name)?;
+                let done = match self.tys.kind(ret) {
+                    TyKind::Adt(a) => self
+                        .tys
+                        .adt(a)
+                        .variants
+                        .iter()
+                        .position(|v| v.name == "Done"),
+                    _ => None,
+                }
+                .ok_or_else(|| Stop::Error(format!("{name} returns no `Done`")))?;
+                let res = self
+                    .tys
+                    .field_ty(ret, Some(done as u32), 0)
+                    .ok_or_else(|| Stop::Error(format!("{name}: a `Done` with no payload")))?;
+                let finish = |me: &Self, r: Value| me.variant_named(ret, None, "Done", vec![r]);
                 let fail = |me: &Self, why: &str| -> R<Value> {
-                    let e = me.variant_named(ret, Some("Err"), why, vec![])?;
-                    me.variant_named(ret, None, "Err", vec![e])
+                    let e = me.variant_named(res, Some("Err"), why, vec![])?;
+                    let r = me.variant_named(res, None, "Err", vec![e])?;
+                    finish(me, r)
                 };
                 let elem = match self.pool(id) {
                     Some(p) if !p.closed => p.elem,
@@ -6334,11 +6366,19 @@ impl<'a> Interp<'a> {
                         break;
                     };
                     match p.check.clone() {
-                        None => return self.check_out(id, val, ret),
+                        None => {
+                            let conn = self.check_out(id);
+                            let c = Value::Agg(vec![Value::Int(id), Value::Int(conn), val]);
+                            let r = self.variant_named(res, None, "Ok", vec![c])?;
+                            return finish(self, r);
+                        }
                         Some(Value::Box(f)) => {
                             let (healthy, val) = self.pool_check(f, val, elem, name)?;
                             if healthy {
-                                return self.check_out(id, val, ret);
+                                let conn = self.check_out(id);
+                                let c = Value::Agg(vec![Value::Int(id), Value::Int(conn), val]);
+                                let r = self.variant_named(res, None, "Ok", vec![c])?;
+                                return finish(self, r);
                             }
                             // A failing connection is evicted, freeing its
                             // place for a fresh one.
@@ -6377,36 +6417,32 @@ impl<'a> Interp<'a> {
                     }
                     return fail(self, "Timeout");
                 }
-                let Value::Box(f) = p.create.clone() else {
-                    return err(format!("{name}: a factory held as {:?}", p.create));
-                };
-                // The factory's `Err(e)` is `CreateFailed(e)`; the failed
-                // attempt holds nothing and does not count (B-2026-10-21-41).
-                let ok = match self.tys.kind(ret) {
-                    TyKind::Adt(a) => self.tys.adt(a).variants.iter().position(|v| v.name == "Ok"),
-                    _ => None,
+                // The new value counts from now; the slot gives the count
+                // back unless `__lend` takes it.
+                p.active += 1;
+                self.variant_named(ret, None, "Mint", vec![Value::Agg(vec![Value::Int(id)])])
+            }
+            // A reference to the factory, which `acquire` calls, so that a
+            // factory that waits suspends its task (B-2026-12-02-3).
+            "__factory" => {
+                let id = self.handle_field(args.next().as_ref(), name)?;
+                match self.pool(id).map(|p| p.create.clone()) {
+                    Some(Value::Box(f)) => Ok(Value::Ref(Addr {
+                        root: Root::Heap(f),
+                        path: Path::new(),
+                    })),
+                    other => err(format!("{name}: a factory held as {other:?}")),
                 }
-                .ok_or_else(|| Stop::Error(format!("{name} returns no `Ok`")))?;
-                let minted = match self.call_held(f, vec![], name)? {
-                    Value::Variant(k, mut fs) if fs.len() == 1 => {
-                        let v = fs.pop().expect("one payload");
-                        if k as usize != ok {
-                            let e =
-                                self.variant_named(ret, Some("Err"), "CreateFailed", vec![v])?;
-                            return self.variant_named(ret, None, "Err", vec![e]);
-                        }
-                        v
-                    }
-                    other => return err(format!("{name}: a factory returned {other:?}")),
-                };
-                match self.pool(id) {
-                    Some(p) => p.active += 1,
-                    None => {
-                        self.drop_value(minted, elem)?;
-                        return fail(self, "PoolClosed");
-                    }
+            }
+            // A loan of the factory's value, in the slot counted for it: its
+            // id. A pool closed while the factory ran takes the value back
+            // when the loan drops, which drops it.
+            "__lend" => {
+                let id = self.handle_field(args.next().as_ref(), name)?;
+                if self.pool(id).is_none() {
+                    return err(format!("{name}: no pool {id}"));
                 }
-                self.check_out(id, minted, ret)
+                Ok(Value::Int(self.check_out(id)))
             }
             "release" => {
                 let recv = args.next();
@@ -6450,15 +6486,14 @@ impl<'a> Interp<'a> {
             .and_then(|i| self.pools.get_mut(i))
     }
 
-    /// `Ok` of a `PooledConnection` for `val`, recorded as checked out.
-    fn check_out(&mut self, id: i128, val: Value, ret: Ty) -> R<Value> {
+    /// A new loan's id, recorded as checked out.
+    fn check_out(&mut self, id: i128) -> i128 {
         let p = self.pool(id).expect("checked by the caller");
         let conn = p.next_conn;
         p.next_conn += 1;
         p.out.insert(conn);
         p.refs += 1;
-        let c = Value::Agg(vec![Value::Int(id), Value::Int(conn), val]);
-        self.variant_named(ret, None, "Ok", vec![c])
+        conn
     }
 
     /// Puts a checked-out connection's value back in its pool (`keep`
@@ -19351,7 +19386,7 @@ impl<'a> Interp<'a> {
                 Some(Wait::PipeIn(id, bytes))
             }
             ("Mutex", "acquire", [m, ..]) => Some(Wait::Lock(self.atomic_cell(m, &callee)?)),
-            ("Pool", "acquire", [p, d, ..]) => self.ready_pool(p, d, &callee)?,
+            ("Pool", "__acquire_step", [p, d, ..]) => self.ready_pool(p, d, &callee)?,
             ("Semaphore", "acquire", [sem, Value::Int(ms), ..]) => {
                 self.ready_sem(sem, *ms, &callee)?
             }

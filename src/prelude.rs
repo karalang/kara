@@ -4335,6 +4335,7 @@ mod tests {
             "HmacSha384",
             "HmacSha512",
             "Pool",
+            "PoolSlot",
             "PooledConnection",
             "RateLimiter",
             "Request",

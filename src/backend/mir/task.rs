@@ -218,7 +218,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 )?
             }
             // A value to lend, by the timeout (B-2026-10-21-44).
-            ("Pool", "acquire", [p, d, ..]) => {
+            ("Pool", "__acquire_step", [p, d, ..]) => {
                 let h = self.pool_handle(p)?;
                 let ns = self.duration_ns(d)?;
                 self.rt_flag("ready_pool", &[h.into(), ns.into()])?

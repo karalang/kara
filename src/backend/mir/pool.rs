@@ -1,10 +1,13 @@
-//! `Pool[T, E]` and `PooledConnection[T]`, with the interpreter's
-//! `pool_method` semantics (`src/mir/interp.rs`). A `Pool` holds a pointer
-//! to the runtime's pool (`karac_mir_pool_*`, null for a hand-built
-//! literal, which every `acquire` answers `PoolClosed`); the pool keeps
-//! the factory, the health check and the idle values as bytes, and
-//! codegen calls the functions it holds. A checked-out connection holds a
-//! reference on its pool, so a pool outlives every connection it lent.
+//! `Pool[T, E]`, `PooledConnection[T]` and `PoolSlot`, with the
+//! interpreter's `pool_method` semantics (`src/mir/interp.rs`). A `Pool`
+//! holds a pointer to the runtime's pool (`karac_mir_pool_*`, null for a
+//! hand-built literal, which every `acquire` answers `PoolClosed`); the
+//! pool keeps the factory, the health check and the idle values as bytes.
+//! Codegen calls the check; `acquire` (Kāra, runtime/stdlib/std_pool.kara)
+//! calls the factory through the reference `__factory` gives, so that a
+//! factory that waits suspends its task (B-2026-12-02-3). A checked-out
+//! connection holds a reference on its pool, so a pool outlives every
+//! connection it lent.
 
 use inkwell::values::{IntValue, PointerValue};
 use inkwell::IntPredicate;
@@ -101,7 +104,23 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.builder.build_unconditional_branch(done).map_err(e)?;
                 self.builder.position_at_end(done);
             }
-            ("acquire", [recv, timeout]) => self.pool_acquire(recv, timeout, dest)?,
+            ("__acquire_step", [recv, timeout]) => self.pool_acquire(recv, timeout, dest)?,
+            // Where the pool holds its factory, which `acquire` calls.
+            ("__factory", [recv]) => {
+                let h = self.pool_handle(recv)?;
+                let zero = self.llcx.i8_type().const_zero();
+                let cp = self.mrt_ptr("pool_fn", &[h.into(), zero.into()])?;
+                let d = self.place_ptr(dest)?;
+                self.store(d, cp.into())?;
+            }
+            // A loan of the factory's value in the slot counted for it
+            // (moved in, so its drop does not give the count back): its id.
+            ("__lend", [recv, _slot]) => {
+                let h = self.pool_handle(recv)?;
+                let id = self.mrt_i64("pool_check_out", &[h.into()])?;
+                let d = self.place_ptr(dest)?;
+                self.store(d, id.into())?;
+            }
             // B-2026-10-21-45: a hand-built pool has nothing to close.
             ("close", [recv]) => {
                 let h = self.pool_handle(recv)?;
@@ -165,16 +184,29 @@ impl<'ctx> Cx<'ctx, '_> {
         self.load_i64(at)
     }
 
-    /// `pool.acquire(timeout)`: an idle value that passes the health check
-    /// (a failing one is evicted), else a fresh one from the factory while
-    /// the pool is below its bound (its `Err(e)` is `CreateFailed(e)`, and
-    /// counts nothing), else `Busy` or `Timeout` as `karac_mir_pool_full`
-    /// says (B-2026-10-21-44); `PoolClosed` for a hand-built or closed pool.
+    /// `pool.__acquire_step(timeout)`, `acquire`'s builtin half
+    /// (B-2026-12-02-3): `Done` of an idle value that passes the health
+    /// check (a failing one is evicted), else, while the pool is below its
+    /// bound, `Mint` of a `PoolSlot` counted for a new value, which
+    /// `acquire` asks the factory for; else `Done` of `Busy` or `Timeout` as
+    /// `karac_mir_pool_full` says (B-2026-10-21-44); `Done` of `PoolClosed`
+    /// for a hand-built or closed pool.
     fn pool_acquire(&mut self, recv: &Operand, timeout: &Operand, dest: &Place) -> R<()> {
-        let dty = self.place_type(dest)?;
+        let sty = self.place_type(dest)?;
         let h = self.pool_handle(recv)?;
         let timeout_d = timeout;
-        let d = self.place_ptr(dest)?;
+        let s = self.place_ptr(dest)?;
+        let donev = self.variant_of(sty, "Done")?;
+        let mintv = self.variant_of(sty, "Mint")?;
+        let dty = self
+            .tys
+            .field_ty(sty, Some(donev), 0)
+            .ok_or("a `Done` without a payload")?;
+        let slot_ty = self
+            .tys
+            .field_ty(sty, Some(mintv), 0)
+            .ok_or("a `Mint` without a payload")?;
+        let d = self.offset(s, self.field_offset(sty, Some(donev), 0)?)?;
         let okv = self.variant_of(dty, "Ok")?;
         let errv = self.variant_of(dty, "Err")?;
         let ct = self
@@ -188,19 +220,6 @@ impl<'ctx> Cx<'ctx, '_> {
         let el = self.type_arg(ct)?;
         let conn = self.offset(d, self.field_offset(dty, Some(okv), 0)?)?;
         let val = self.offset(conn, self.field_offset(ct, None, 2)?)?;
-        // The factory makes a `Result[T, E]`, the `Result` of `dty`.
-        let tcx = self.tys.tcx();
-        let (res, _) = tcx.adt_of(dty).ok_or("`acquire` returns no `Result`")?;
-        let ee = self.type_arg(et)?;
-        let made = tcx.intern(crate::ty::TyKind::Adt {
-            def: res.def,
-            args: tcx.intern_list(&[el, ee]),
-        });
-        let create_ty = self.tys.intern(TyKind::Fn {
-            params: vec![],
-            ret: made,
-            kind: FnKind::Fn,
-        });
         let check_ty = self.check_ty(el);
         let f = self.cur_fn()?;
         let blocks = [
@@ -213,9 +232,10 @@ impl<'ctx> Cx<'ctx, '_> {
             "pool.timeout",
             "pool.out",
             "pool.acquired",
+            "pool.stepped",
         ]
         .map(|n| self.llcx.append_basic_block(f, n));
-        let [closed, idle, pop, check, evict, mint, timeout, out, done] = blocks;
+        let [closed, idle, pop, check, evict, mint, timeout, out, done, stepped] = blocks;
         let open = self.llcx.append_basic_block(f, "pool.open");
         let null = self.builder.build_is_null(h, "").map_err(e)?;
         self.builder
@@ -277,8 +297,10 @@ impl<'ctx> Cx<'ctx, '_> {
         self.mrt_i8("pool_count", &[h.into(), self.i64(u64::MAX).into()])?;
         self.builder.build_unconditional_branch(idle).map_err(e)?;
 
-        // None idle: a fresh one, below the bound, which `pool_count(0)`
-        // counts when it answers yes (B-2026-11-11-47).
+        // None idle: room for a new one, below the bound, which
+        // `pool_count(0)` counts when it answers yes (B-2026-11-11-47). The
+        // count is the slot's: its drop gives it back unless `__lend`
+        // takes it.
         self.builder.position_at_end(mint);
         let room = self.rt_flag("pool_count", &[h.into(), self.i64(0).into()])?;
         let make = self.llcx.append_basic_block(f, "pool.make");
@@ -286,60 +308,15 @@ impl<'ctx> Cx<'ctx, '_> {
             .build_conditional_branch(room, make, timeout)
             .map_err(e)?;
         self.builder.position_at_end(make);
-        let zero = self.llcx.i8_type().const_zero();
-        let cp = self.mrt_ptr("pool_fn", &[h.into(), zero.into()])?;
-        let c = Callee::Erased {
-            at: cp,
-            ty: create_ty,
-            consume: false,
-        };
-        let r = self.temp(made, "made")?;
-        self.call_callee(&c, r, &[])?;
-        let mok = self.variant_of(made, "Ok")?;
-        let merr = self.variant_of(made, "Err")?;
-        let tag = self.load_tag(r, made)?;
-        let is_ok = self
-            .builder
-            .build_int_compare(
-                IntPredicate::EQ,
-                tag,
-                tag.get_type().const_int(u64::from(mok), false),
-                "",
-            )
-            .map_err(e)?;
-        let (minted, failed) = (
-            self.llcx.append_basic_block(f, "pool.minted"),
-            self.llcx.append_basic_block(f, "pool.failed"),
-        );
+        let at = self.offset(s, self.field_offset(sty, Some(mintv), 0)?)?;
+        self.store(
+            self.offset(at, self.field_offset(slot_ty, None, 0)?)?,
+            h.into(),
+        )?;
+        self.store_tag(s, sty, mintv)?;
         self.builder
-            .build_conditional_branch(is_ok, minted, failed)
+            .build_unconditional_branch(stepped)
             .map_err(e)?;
-        // `Err(e)` is `CreateFailed(e)`: the error moves, nothing is kept
-        // and nothing counted (B-2026-10-21-41).
-        self.builder.position_at_end(failed);
-        let q = self.offset(d, self.field_offset(dty, Some(errv), 0)?)?;
-        let cf = self.variant_of(et, "CreateFailed")?;
-        let eat = self.offset(q, self.field_offset(et, Some(cf), 0)?)?;
-        let efrom = self.offset(r, self.field_offset(made, Some(merr), 0)?)?;
-        let esize = self.layout(ee)?.size;
-        if esize > 0 {
-            self.builder
-                .build_memcpy(eat, 1, efrom, 1, self.i64(esize))
-                .map_err(e)?;
-        }
-        self.store_tag(q, et, cf)?;
-        self.store_tag(d, dty, errv)?;
-        self.mrt_i8("pool_count", &[h.into(), self.i64(u64::MAX).into()])?;
-        self.builder.build_unconditional_branch(done).map_err(e)?;
-        self.builder.position_at_end(minted);
-        let vfrom = self.offset(r, self.field_offset(made, Some(mok), 0)?)?;
-        let vsize = self.layout(el)?.size;
-        if vsize > 0 {
-            self.builder
-                .build_memcpy(val, 1, vfrom, 1, self.i64(vsize))
-                .map_err(e)?;
-        }
-        self.builder.build_unconditional_branch(out).map_err(e)?;
 
         self.builder.position_at_end(out);
         let id = self.mrt_i64("pool_check_out", &[h.into()])?;
@@ -354,6 +331,11 @@ impl<'ctx> Cx<'ctx, '_> {
         self.store_tag(d, dty, okv)?;
         self.builder.build_unconditional_branch(done).map_err(e)?;
         self.builder.position_at_end(done);
+        self.store_tag(s, sty, donev)?;
+        self.builder
+            .build_unconditional_branch(stepped)
+            .map_err(e)?;
+        self.builder.position_at_end(stepped);
         Ok(())
     }
 
