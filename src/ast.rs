@@ -909,6 +909,11 @@ pub struct Program {
     /// exported `extern fn`, in source order: E0415's fix rewrites it to
     /// `"C"` (design.md § FFI, B-2026-11-25-16).
     pub cunwind_abi_spans: Vec<crate::token::Span>,
+    /// The `extern "C" ` head of each bodied `extern "ABI" fn`, from the
+    /// `extern` keyword up to (not including) `fn`: the typechecker refuses
+    /// the export as deferred and its fix deletes this text, leaving an
+    /// ordinary function (docs/deferred.md § Exported C ABI).
+    pub extern_export_heads: Vec<crate::token::Span>,
     /// Unsuffixed integer literals past `i128::MAX` (B-2026-11-13-28): only
     /// `u128` holds one, so the parser gives it the `u128` suffix, with the
     /// wrapped bit pattern a written `u128` suffix gets, and marks its span

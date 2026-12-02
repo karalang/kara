@@ -731,6 +731,8 @@ pub struct Parser {
     pub(crate) later_track_target_gates: Vec<(crate::token::Span, String)>,
     /// Moved onto [`crate::ast::Program::cunwind_abi_spans`] at the end.
     pub(crate) cunwind_abi_spans: Vec<crate::token::Span>,
+    /// Moved onto [`crate::ast::Program::extern_export_heads`] at the end.
+    pub(crate) extern_export_heads: Vec<crate::token::Span>,
     /// Moved onto [`crate::ast::Program::unsuffixed_u128_literals`] at the end.
     pub(crate) unsuffixed_u128_literals: rustc_hash::FxHashSet<crate::resolver::SpanKey>,
     /// `mut ref name` binding spans, moved onto
@@ -1063,6 +1065,7 @@ impl Parser {
             block_const_spans: rustc_hash::FxHashSet::default(),
             later_track_target_gates: Vec::new(),
             cunwind_abi_spans: Vec::new(),
+            extern_export_heads: Vec::new(),
             unsuffixed_u128_literals: rustc_hash::FxHashSet::default(),
             mut_ref_binding_spans: rustc_hash::FxHashSet::default(),
             ref_binding_keywords: rustc_hash::FxHashMap::default(),
@@ -1543,6 +1546,7 @@ impl Parser {
             block_const_spans: std::mem::take(&mut self.block_const_spans),
             later_track_target_gates: std::mem::take(&mut self.later_track_target_gates),
             cunwind_abi_spans: std::mem::take(&mut self.cunwind_abi_spans),
+            extern_export_heads: std::mem::take(&mut self.extern_export_heads),
             unsuffixed_u128_literals: std::mem::take(&mut self.unsuffixed_u128_literals),
             mut_ref_binding_spans: std::mem::take(&mut self.mut_ref_binding_spans),
             ref_binding_keywords: std::mem::take(&mut self.ref_binding_keywords),

@@ -4877,6 +4877,33 @@ impl<'a> super::TypeChecker<'a> {
             other => other,
         };
 
+        // B-2026-12-02-16: a raw pointer to a function value or closure is
+        // the only shape in which C could be handed a Kāra callback, and a C
+        // caller of it is undefined behaviour: the pointee is Kāra's closure
+        // pair, not a C function, and nothing makes the code it reaches safe
+        // to run on a foreign thread. C callbacks are deferred with the
+        // exported C ABI (docs/deferred.md § Exported C ABI).
+        let resolved = super::inference::resolve_type_vars(
+            &pointee,
+            &self.env.substitutions,
+            &HashMap::new(),
+            &self.env.const_substitutions,
+            &HashMap::new(),
+        );
+        if matches!(resolved, Type::Function { .. } | Type::OnceFunction { .. }) {
+            self.type_error(
+                format!(
+                    "`{dotted}` of a function value is not available: a raw pointer to a \
+                     function or closure is how C would call back into Kāra, and C callbacks \
+                     are deferred with the exported C ABI (docs/deferred.md § Exported C ABI) \
+                     and not in 0.8. The pointer would hold Kāra's closure, not a C function, \
+                     so a C caller of it is undefined behaviour"
+                ),
+                arg.value.span,
+                TypeErrorKind::ArchivedWithLegacy,
+            );
+        }
+
         Type::Pointer {
             is_mut,
             inner: Box::new(pointee),

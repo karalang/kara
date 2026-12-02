@@ -1,0 +1,8 @@
+// B-2026-12-02-16: a bodied `extern "C" fn` is a C export, `pub` or not, and
+// exports are deferred; `karac fix` drops `extern "C"`.
+extern "C" fn add_one(x: i32) -> i32 {
+    x + 1
+}
+fn main() {
+    println(f"{add_one(41)}");
+}

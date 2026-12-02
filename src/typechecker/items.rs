@@ -5283,20 +5283,40 @@ impl<'a> super::TypeChecker<'a> {
     pub(super) fn check_archived_exports(&mut self) {
         let library = self.program.library_start.unwrap_or(usize::MAX);
         let mut refusals = Vec::new();
+        let mut exports = Vec::new();
         for item in &self.program.items {
             let Item::Function(f) = item else { continue };
-            if !f.is_pub || f.span.offset >= library {
+            if f.span.offset >= library {
                 continue;
             }
-            if matches!(f.abi.as_deref(), Some("C") | Some("C-unwind")) {
-                refusals.push((
+            // B-2026-12-02-16: a bodied `extern "C" fn`, `pub` or not, is a C
+            // export, and exports are deferred (docs/deferred.md § Exported C
+            // ABI): no symbol is emitted, so a private one only looked like
+            // an entry point C could call. The fix drops `extern "C"`, which
+            // leaves the ordinary function every Kāra caller already got.
+            if let Some(abi @ ("C" | "C-unwind")) = f.abi.as_deref() {
+                let head = self
+                    .program
+                    .extern_export_heads
+                    .iter()
+                    .find(|h| h.offset + h.length == f.span.offset && h.length > 0)
+                    .copied();
+                exports.push((
                     format!(
-                        "`pub extern \"C\" fn {}` is not available: exporting functions to C \
-                         is not in 0.8 (calling C through an `extern \"C\"` import is)",
+                        "`{}extern \"{abi}\" fn {}` is not available: a body makes it an export \
+                         to C, and exporting functions to C is deferred (docs/deferred.md § \
+                         Exported C ABI) and not in 0.8 (calling C through an `unsafe extern \
+                         \"C\"` import is). Drop `extern \"{abi}\"` to keep it an ordinary \
+                         function",
+                        if f.is_pub { "pub " } else { "" },
                         f.name
                     ),
                     f.span,
+                    head,
                 ));
+                continue;
+            }
+            if !f.is_pub {
                 continue;
             }
             if f.name == "main" {
@@ -5322,6 +5342,20 @@ impl<'a> super::TypeChecker<'a> {
         }
         for (message, span) in refusals {
             self.type_error(message, span, TypeErrorKind::ArchivedWithLegacy);
+        }
+        for (message, span, head) in exports {
+            match head {
+                Some(head) => self.type_error_with_fix_it(
+                    message,
+                    span,
+                    TypeErrorKind::ArchivedWithLegacy,
+                    FixIt {
+                        span: head,
+                        replacement: String::new(),
+                    },
+                ),
+                None => self.type_error(message, span, TypeErrorKind::ArchivedWithLegacy),
+            }
         }
     }
 

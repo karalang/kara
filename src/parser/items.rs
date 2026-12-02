@@ -943,6 +943,7 @@ impl super::Parser {
         is_pub: bool,
         is_private: bool,
     ) -> Option<Function> {
+        let extern_span = self.current_span();
         self.expect(&Token::Extern)?;
         let abi_span = self.current_span();
         let abi = match self.peek_token_ref() {
@@ -986,6 +987,13 @@ impl super::Parser {
                 }
             }
         }
+        let fn_span = self.current_span();
+        self.extern_export_heads.push(Span {
+            offset: extern_span.offset,
+            length: fn_span.offset.saturating_sub(extern_span.offset),
+            line: extern_span.line,
+            column: extern_span.column,
+        });
         let mut func = self.parse_function(attributes, is_pub, is_private, false, false)?;
         func.abi = Some(abi);
         Some(func)

@@ -1,0 +1,10 @@
+// B-2026-12-02-16: a raw pointer to a function value or closure is how C
+// would be handed a Kāra callback; C callbacks are deferred.
+fn tick() {
+    println("tick");
+}
+fn main() {
+    let f = || println("hi");
+    let p = ptr.const(f);
+    let q = ptr.const(tick);
+}
