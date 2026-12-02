@@ -16,7 +16,10 @@
 - `Env`: `env.set` then `env.var` of random names and values (non-ASCII,
   spaces, `=` in the value, empty) must read the value back, and a name
   never set must be `Err(VarError.NotPresent)`, displayed as the io.md
-  phrase.
+  phrase. `env.temp_dir()` must be `TMPDIR` as `env.set` left it, or
+  `/tmp` when it is empty, and a fake `EnvProvider`'s `temp_dir` under
+  `with_provider`. `process.id()` (io.md § Processes) must equal the first
+  field of Linux's `/proc/self/stat`, the same on every call.
 
     python3 conformance/time_env_model.py [--seed N] [--cases N] [--lanes interp,build,asan]
 """
@@ -97,6 +100,14 @@ def main():
         b += [f"    env.set({kara_str(name)}, {kara_str(val)});",
               f"    println(f\"{c} env {{got({kara_str(name)}) == {kara_str(val)}}} {{got({kara_str(name + '_UNSET')})}}\");"]
         want.append(f"{c} env true E:NotPresent:environment variable not found")
+        tmp = "/" + "".join(rng.choice(VCHARS[:17]) for _ in range(rng.randrange(0, 8)))
+        if rng.random() < 0.3:
+            tmp = ""
+        fake = "/fake" + str(c)
+        b += [f"    env.set(\"TMPDIR\", {kara_str(tmp)});",
+              f"    println(f\"{c} tmp {{env.temp_dir()}} {{with_provider[Env](FakeTmp {{ dir: {kara_str(fake)}.to_string() }}, || env.temp_dir())}}\");",
+              f"    println(f\"{c} pid {{process.id() == proc_self_pid()}} {{process.id() == process.id()}}\");"]
+        want += [f"{c} tmp {tmp if tmp else '/tmp'} {fake}", f"{c} pid true true"]
         b.append("}")
         fns.append("\n".join(b))
         calls.append(f"    case{c}();")
@@ -104,6 +115,7 @@ def main():
 import std.uuid;
 import std.time.{ClockProvider, Duration, Instant, SystemTime};
 import std.random.{RandomProvider};
+import std.env.{EnvProvider};
 
 struct FakeClock {
     mono: i64,
@@ -132,6 +144,23 @@ impl RandomProvider for Lcg {
         self.s = self.s.wrapping_mul(LCG_A).wrapping_add(LCG_C);
         self.s
     }
+}
+
+struct FakeTmp {
+    dir: String,
+}
+
+impl EnvProvider for FakeTmp {
+    fn temp_dir(ref self) -> String {
+        self.dir.clone()
+    }
+}
+
+// The process id as Linux reports it: the first field of /proc/self/stat.
+fn proc_self_pid() -> i64 {
+    let stat = fs.read_to_string("/proc/self/stat").unwrap();
+    let first = stat.split(" ").next().unwrap();
+    i64.parse(first).unwrap()
 }
 
 fn id_u64(v: u64) -> u64 {
