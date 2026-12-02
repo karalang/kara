@@ -7158,6 +7158,11 @@ impl<'a> super::TypeChecker<'a> {
         // (core semantics §9.3, §9.6): handing it `self.f` reads the field in
         // place, so it is no move out of a borrow (B-2026-11-05-39).
         let borrowed_fn = std::mem::take(&mut self.call_borrowed_fn_params);
+        let mut_fn = std::mem::take(&mut self.call_mut_fn_params);
+        for (arg, _) in args.iter().zip(&mut_fn).filter(|(_, m)| **m) {
+            self.mut_fn_slot_args
+                .insert(SpanKey::from_span(&arg.value.span));
+        }
         let lends_fn = |i: usize, t: &Type| {
             matches!(t, Type::Function { .. }) && borrowed_fn.get(i) == Some(&true)
         };

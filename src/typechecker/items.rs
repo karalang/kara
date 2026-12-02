@@ -2408,6 +2408,17 @@ impl<'a> super::TypeChecker<'a> {
         .unwrap_or_default()
     }
 
+    /// Which declared parameters of the user function or method `key` are
+    /// written `MutFn(...)` (B-2026-11-27-69).
+    pub(super) fn mut_fn_params(&self, key: &str) -> Vec<bool> {
+        let spelled = &self.program.mut_fn_types;
+        self.declared_params_map(key, |p| {
+            matches!(p.ty.kind, TypeKind::FnType { is_once: false, .. })
+                && spelled.contains(&SpanKey::from_span(&p.ty.span))
+        })
+        .unwrap_or_default()
+    }
+
     /// `per(param)` for each declared parameter of the user function or
     /// method `key` (`name` or `Type.method`), or `None` when this program
     /// declares no such callee.
@@ -13674,6 +13685,19 @@ impl<'a> super::TypeChecker<'a> {
             } => {
                 if ty.is_none() && matches!(value.kind, ExprKind::Cast { .. }) {
                     self.usize_cast_lets.push(value.clone());
+                }
+                // `let g: MutFn() = ...`: E0235 names the slot as written
+                // (B-2026-11-27-69).
+                if let Some(t) = ty {
+                    if matches!(t.kind, TypeKind::FnType { is_once: false, .. })
+                        && self
+                            .program
+                            .mut_fn_types
+                            .contains(&SpanKey::from_span(&t.span))
+                    {
+                        self.mut_fn_slot_args
+                            .insert(SpanKey::from_span(&value.span));
+                    }
                 }
                 if ty.is_none()
                     && matches!(

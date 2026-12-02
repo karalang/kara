@@ -3118,6 +3118,10 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Diagnostics
 
+- E0235 for a once-callable closure handed to a slot written `MutFn(...)`
+  (a parameter, a method parameter, a `let` annotation) names the slot
+  `MutFn()`; it said `Fn()`, because the resolved function type carries no
+  kind (B-2026-11-27-69).
 - E0509 for a generic instance that stores a view where a view may not go
   (core semantics §5.8) is reported at the call that makes the instance, with
   a help line naming the generic body's line (`file:line` in a package). It

@@ -4386,6 +4386,13 @@ pub struct TypeChecker<'a> {
     /// The next call's [`Self::d5_borrowed_fn_params`], set just before
     /// `check_call_args_with_substitution_full` and taken at its entry.
     pub(super) call_borrowed_fn_params: Vec<bool>,
+    /// The next call's parameters declared `MutFn(...)`, set beside
+    /// [`Self::call_borrowed_fn_params`] and taken at the same entry.
+    pub(super) call_mut_fn_params: Vec<bool>,
+    /// Arguments whose parameter is declared `MutFn(...)`: the resolved
+    /// function type carries no kind, so E0235 names such a slot from here
+    /// (B-2026-11-27-69).
+    pub(super) mut_fn_slot_args: FxHashSet<SpanKey>,
     /// Call bounds whose parameter only the context solves, checked at the
     /// end of `check` ([`Self::discharge_deferred_call_bounds`]).
     pub(super) deferred_call_bounds: Vec<DeferredCallBounds>,
@@ -5407,6 +5414,8 @@ impl<'a> TypeChecker<'a> {
             aliased_call_vars: Vec::new(),
             deferred_receiver_bounds: Vec::new(),
             call_borrowed_fn_params: Vec::new(),
+            call_mut_fn_params: Vec::new(),
+            mut_fn_slot_args: FxHashSet::default(),
             deferred_call_bounds: Vec::new(),
             deferred_assoc_impl_bounds: Vec::new(),
             dbg_arg_types: FxHashMap::default(),
@@ -10140,6 +10149,19 @@ impl<'a> TypeChecker<'a> {
         Some((symbol.name.clone(), end))
     }
 
+    /// How E0235 names the function slot `expected` that the value at
+    /// `span` flows into: `MutFn(...)` when the parameter is declared so,
+    /// which the resolved type cannot say (B-2026-11-27-69).
+    fn fn_slot_display(&self, expected: &Type, span: Span) -> String {
+        let shown = type_display(expected);
+        match shown.strip_prefix("Fn(") {
+            Some(rest) if self.mut_fn_slot_args.contains(&SpanKey::from_span(&span)) => {
+                format!("MutFn({rest}")
+            }
+            _ => shown,
+        }
+    }
+
     pub(super) fn check_assignable(&mut self, expected: &Type, found: &Type, span: Span) -> bool {
         if self.report_timeout_duration_arg(expected, found, span) {
             return false;
@@ -10879,6 +10901,7 @@ impl<'a> TypeChecker<'a> {
             return false;
         }
         if Self::is_once_into_fn_shape(expected, found) {
+            let slot = self.fn_slot_display(expected, span);
             // B-2026-11-15-32: a closure that only reads a capture, inside
             // the closure it returns (a lazy adaptor's included), moves it
             // there (§9.3) and can run once. Borrowing the capture before the
@@ -10903,7 +10926,7 @@ impl<'a> TypeChecker<'a> {
                          statement (`let {fresh} = ref {n};`) and read `{fresh}` in it, so the \
                          returned closure copies the borrow; a shadowing `let {n} = ref {n};` \
                          would stand for the rest of the block, where `{n}` is used again",
-                        type_display(expected),
+                        slot,
                     );
                     let fix = FixIt {
                         span: stmt,
@@ -10923,7 +10946,7 @@ impl<'a> TypeChecker<'a> {
                      captures by move (core semantics §9.3), so each call would move `{n}` \
                      out of this one (§9.6). Borrow `{n}` before the statement \
                      (`let {n} = ref {n};`) so the returned closure copies the borrow",
-                    type_display(expected),
+                    slot,
                 );
                 let fix = FixIt {
                     span: Span { length: 0, ..stmt },
@@ -10939,7 +10962,7 @@ impl<'a> TypeChecker<'a> {
             let mut msg = format!(
                 "cannot pass once-callable closure where '{}' is expected; \
                  the slot promises repeatable invocation but the closure has type '{}'",
-                type_display(expected),
+                slot,
                 type_display(found),
             );
             let consumed = self

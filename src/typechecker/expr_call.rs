@@ -402,6 +402,7 @@ impl<'a> super::TypeChecker<'a> {
         let formal_generic_params = sig.generic_params.clone();
         let where_clause = sig.where_clause.clone();
         self.call_borrowed_fn_params = self.d5_borrowed_fn_params(name);
+        self.call_mut_fn_params = self.mut_fn_params(name);
         // A free function has no receiver: the substitution of an enclosing
         // method call whose closure argument this call sits in is not its
         // own (an `apply[T, F: Fn(ref T) -> T]` inside `.map(|v| ..)` read
@@ -4112,15 +4113,21 @@ impl<'a> super::TypeChecker<'a> {
                     .collect();
                 let return_type =
                     resolve_type_var_top(return_type.as_ref(), &self.env.substitutions);
-                self.call_borrowed_fn_params = match &callee.kind {
+                let key = match &callee.kind {
                     ExprKind::Identifier(name) if self.local_scope.lookup(name).is_none() => {
-                        self.d5_borrowed_fn_params(name)
+                        Some(name.clone())
                     }
-                    ExprKind::Path { segments, .. } => {
-                        self.d5_borrowed_fn_params(&segments.join("."))
-                    }
-                    _ => Vec::new(),
+                    ExprKind::Path { segments, .. } => Some(segments.join(".")),
+                    _ => None,
                 };
+                self.call_borrowed_fn_params = key
+                    .as_deref()
+                    .map(|k| self.d5_borrowed_fn_params(k))
+                    .unwrap_or_default();
+                self.call_mut_fn_params = key
+                    .as_deref()
+                    .map(|k| self.mut_fn_params(k))
+                    .unwrap_or_default();
                 // No receiver of its own: an enclosing method call's
                 // substitution is not this call's (see the free-function
                 // path above).
