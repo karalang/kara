@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 809 |
+| diagnostics | 810 |
 | false-positive | 412 |
 | missing-feature | 272 |
 | perf | 207 |
@@ -79,7 +79,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | typecheck | 989 |
 | mir | 359 |
 | mir-llvm | 342 |
-| cli | 328 |
+| cli | 329 |
 | parser | 170 |
 | ownership | 148 |
 | runtime | 122 |
@@ -2455,6 +2455,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-70 | typecheck | low | Rust's `word.split(\|c: char\| c.is_ascii_alphabetic())`, a char predicate as a string pattern, is refused with a bare "expected 'Str', found 'Fn(char)… | c3b1ab46de |
 | B-2026-11-27-72 | effect | low | After B-2026-11-27-10, `sleep`, `std.time.timeout` and `TaskGroup.spawn` still carried `blocks` and binding a listener, `shutdown_write` and a UDP `c… | 4cd3d0a95d |
 | B-2026-11-27-73 | runtime | medium | A `UdpSocket.send` / `send_to` whose socket send buffer is full holds the worker: they are `suspends` since 03b4875c83 (design.md §11.8), but nothing… | 188cf767c0 |
+| B-2026-11-27-74 | cli | medium | `karac fix` applied the legacy shared-to-sync migration (`sync struct`, `Mutex[T]` fields) under strict_core for ConcurrentPlainStruct / ConcurrentSh… | 2dfb54dc3d |
 
 </details>
 
