@@ -186,7 +186,7 @@ impl<'ctx> Cx<'ctx, '_> {
             // read ahead, or the task waits for the socket (B-2026-11-10-14).
             ("BufReader", "read" | "read_line" | "read_to_string" | "fill_buf", [b, ..])
             | ("LinesIter", "next", [b, ..])
-                if crate::mir::coroutine::buffered_socket(ty) =>
+                if crate::mir::coroutine::buffered_waits(ty) =>
             {
                 let (at, _) = self.behind_refs(b)?;
                 let handle = self.load_ptr(at)?;
@@ -197,6 +197,21 @@ impl<'ctx> Cx<'ctx, '_> {
                 };
                 let need = i8t.const_int(need, false);
                 self.rt_flag("ready_buf", &[handle.into(), need.into()])?
+            }
+            // A buffered writer over a child's stdin: ready at once when the
+            // call writes nothing to the pipe, else when it has room
+            // (B-2026-11-27-76).
+            ("BufWriter", "write" | "write_all" | "flush", [b, rest @ ..])
+                if crate::mir::coroutine::buffered_pipe(ty) =>
+            {
+                let (at, _) = self.behind_refs(b)?;
+                let handle = self.load_ptr(at)?;
+                let len = match rest {
+                    [data, ..] if method != "flush" => self.view_of(data)?.1,
+                    _ => self.i64(0),
+                };
+                let flush = i8t.const_int(u64::from(method == "flush"), false);
+                self.rt_flag("ready_bufout", &[handle.into(), len.into(), flush.into()])?
             }
             // Ready at once, armed, unless the task has a connect under way.
             ("TcpStream", "connect", _) => self.rt_flag("ready_connect", &[])?,

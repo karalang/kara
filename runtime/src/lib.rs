@@ -680,6 +680,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir_task::karac_mir_io_forget,
         mir_sock::karac_mir_sock_close,
         mir_io::karac_mir_ready_buf,
+        mir_io::karac_mir_ready_bufout,
     );
     // `Request` on the MIR backend (`src/http1.rs`), and the natives of the
     // servers in runtime/stdlib/source/http_server.kara.

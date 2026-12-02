@@ -2038,6 +2038,20 @@ impl<'a> super::EffectChecker<'a> {
                             _ => Some(k),
                         }
                     }
+                    // And one over a child's pipe has the pipe's
+                    // (B-2026-11-27-76).
+                    Some(k) if self.pipe_buffer_nodes.contains(&object.id) => {
+                        let key = self.interner.resolve(k).to_string();
+                        match key.split_once('.') {
+                            Some(("BufReader", m)) => {
+                                Some(self.interner.intern(&format!("BufReader[ChildStdout].{m}")))
+                            }
+                            Some(("BufWriter", m)) => {
+                                Some(self.interner.intern(&format!("BufWriter[ChildStdin].{m}")))
+                            }
+                            _ => Some(k),
+                        }
+                    }
                     other => other,
                 };
                 // `p.read_volatile()` / `p.write_volatile(v)` on a raw pointer

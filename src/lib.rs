@@ -963,6 +963,19 @@ pub fn node_type_facts(
             {
                 facts.net_buffers.insert(node);
             }
+            // A buffer over a child's pipe (B-2026-11-27-76).
+            Type::Named { name, args }
+                if matches!(
+                    (name.as_str(), args.as_slice()),
+                    ("BufReader", [Type::Named { name: p, .. }])
+                        if p == "ChildStdout" || p == "ChildStderr"
+                ) || matches!(
+                    (name.as_str(), args.as_slice()),
+                    ("BufWriter", [Type::Named { name: p, .. }]) if p == "ChildStdin"
+                ) =>
+            {
+                facts.pipe_buffers.insert(node);
+            }
             _ => {}
         }
     }

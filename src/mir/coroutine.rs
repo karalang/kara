@@ -33,7 +33,7 @@ pub fn suspends_native(name: &str) -> bool {
     let base = ty.split('[').next().unwrap_or(ty);
     // A buffered reader over a connection waits as the connection's own
     // read does (B-2026-11-10-14); one over a file does not.
-    if buffered_socket(ty)
+    if buffered_waits(ty)
         && matches!(
             (base, method),
             (
@@ -41,6 +41,12 @@ pub fn suspends_native(name: &str) -> bool {
                 "read" | "read_line" | "read_to_string" | "fill_buf"
             ) | ("LinesIter", "next")
         )
+    {
+        return true;
+    }
+    // A buffered writer over a child's stdin waits for room in the pipe
+    // (B-2026-11-27-76).
+    if buffered_pipe(ty) && base == "BufWriter" && matches!(method, "write" | "write_all" | "flush")
     {
         return true;
     }
@@ -76,6 +82,25 @@ pub fn buffered_socket(ty: &str) -> bool {
         ty.strip_prefix(p)
             .is_some_and(|r| r.starts_with("TcpStream") || r.starts_with("TlsStream"))
     })
+}
+
+/// Whether the native type `ty` is a `BufReader` or `LinesIter` over a
+/// child's stdout or stderr, or a `BufWriter` over its stdin: a buffer whose
+/// waits park the task as the pipe's own do (B-2026-11-27-76).
+pub fn buffered_pipe(ty: &str) -> bool {
+    let over = |p: &str, pipes: &[&str]| {
+        ty.strip_prefix(p)
+            .is_some_and(|r| pipes.iter().any(|q| r.starts_with(q)))
+    };
+    over("BufReader[", &["ChildStdout", "ChildStderr"])
+        || over("LinesIter[", &["ChildStdout", "ChildStderr"])
+        || over("BufWriter[", &["ChildStdin"])
+}
+
+/// Whether a buffered reader of type `ty` waits as its stream does: over
+/// a connection or over a child's pipe.
+pub fn buffered_waits(ty: &str) -> bool {
+    buffered_socket(ty) || buffered_pipe(ty)
 }
 
 /// The readiness native the transform asks before each suspending native:
@@ -740,6 +765,7 @@ fn may_be_not_ready(name: &str) -> bool {
             | ("Child", "wait")
             | ("ChildStdin", "write")
             | ("Sender" | "Channel", "send")
+            | ("BufWriter", "write" | "write_all" | "flush")
             | ("Receiver" | "Channel", "recv" | "recv_blocking")
             // Another worker took the value `__ready` saw (B-2026-11-11-47).
             | ("Pool", "__acquire_step")

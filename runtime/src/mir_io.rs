@@ -241,6 +241,10 @@ pub enum KaracBuf {
         std::io::BufReader<Box<dyn std::io::Read>>,
         std::sync::Arc<dyn std::any::Any + Send + Sync>,
     ),
+    /// A writer over a child's stdin pipe, which parks its task while the
+    /// pipe is full (`mir_bufsock.rs`, B-2026-11-27-76).
+    #[cfg(all(feature = "net", unix))]
+    FdWriter(crate::mir_bufsock::FdWriter),
 }
 
 /// Appends `b` to the `String` at `s`, growing its buffer into a fresh
@@ -398,6 +402,21 @@ pub unsafe extern "C" fn karac_mir_buf(
                 }
             }
         } else if op >= 10 {
+            // A pipe's descriptor goes to a buffer that parks its task on
+            // it, as a connection's does (B-2026-11-27-76).
+            #[cfg(all(feature = "net", unix))]
+            // SAFETY: a live pipe from `karac_mir_child`.
+            if let Some(fd) = unsafe { crate::mir_process::take_pipe_fd(handle) } {
+                let buf = if op == 10 {
+                    let (r, state) = crate::mir_bufsock::reader(fd);
+                    KaracBuf::SockReader(std::io::BufReader::with_capacity(cap, Box::new(r)), state)
+                } else {
+                    KaracBuf::FdWriter(crate::mir_bufsock::FdWriter::new(fd, cap))
+                };
+                // SAFETY: the caller's contract.
+                unsafe { value.write(Box::into_raw(Box::new(buf)) as i64) };
+                return -1;
+            }
             // SAFETY: a live pipe from `karac_mir_child`, which this takes.
             match unsafe { crate::mir_process::take_pipe(handle) } {
                 Ok(r) => KaracBuf::Reader(std::io::BufReader::with_capacity(cap, r)),
@@ -492,6 +511,27 @@ pub unsafe extern "C" fn karac_mir_buf(
             w.write_all(unsafe { buf_bytes(ptr, n) }).map(|()| 0)
         }
         (8, KaracBuf::Writer(w)) => w.flush().map(|()| 0),
+        #[cfg(all(feature = "net", unix))]
+        (6..=8, KaracBuf::FdWriter(w)) => {
+            use crate::mir_bufsock::Out;
+            let armed = crate::mir_sock::take_armed();
+            // SAFETY: the caller's contract.
+            let b = unsafe { buf_bytes(ptr, n) };
+            let got = match op {
+                6 => w.write(b, armed),
+                7 => w.write_all(b, armed),
+                _ => w.flush(armed),
+            };
+            match got {
+                Ok(Out::Done(k)) => Ok(k as i64),
+                Ok(Out::NotReady) => {
+                    // SAFETY: the caller's contract.
+                    unsafe { value.write(0) };
+                    return crate::mir_sock::IO_NOT_READY;
+                }
+                Err(e) => Err(e),
+            }
+        }
         (9, KaracBuf::Reader(r) | KaracBuf::SockReader(r, _)) => {
             r.consume(n);
             Ok(0)
@@ -558,6 +598,30 @@ pub unsafe extern "C" fn karac_mir_ready_buf(handle: *mut std::ffi::c_void, need
     // SAFETY: the caller's contract.
     match unsafe { &*handle.cast::<KaracBuf>() } {
         KaracBuf::SockReader(r, state) => crate::mir_bufsock::ready(&**state, r.buffer(), need),
+        _ => crate::mir_task::karac_mir_ready(1),
+    }
+}
+
+/// `__ready` of a `write` of `len` bytes (`flush` 0) or a `flush`
+/// (`flush` 1) of the buffered writer at `handle`: over a child's stdin
+/// pipe, ready at once when the call writes nothing to the pipe, and
+/// otherwise when the pipe has room (B-2026-11-27-76); over anything
+/// else, ready at once.
+///
+/// # Safety
+/// `handle` is a live buffered handle.
+#[cfg(all(feature = "net", unix))]
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_ready_bufout(
+    handle: *mut std::ffi::c_void,
+    len: i64,
+    flush: u8,
+) -> u8 {
+    // SAFETY: the caller's contract.
+    match unsafe { &*handle.cast::<KaracBuf>() } {
+        KaracBuf::FdWriter(w) if !w.needs_no_io(len.max(0) as usize, flush != 0) => {
+            crate::mir_task::karac_mir_ready_fd(i64::from(w.fd()), 1)
+        }
         _ => crate::mir_task::karac_mir_ready(1),
     }
 }

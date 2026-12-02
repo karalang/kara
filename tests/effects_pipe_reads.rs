@@ -36,3 +36,53 @@ fn undeclared_pipe_read_asks_for_suspends() {
         "expected `Add: with suspends to` in: {err}"
     );
 }
+
+/// A `BufReader` over a child's stdout and a `BufWriter` over its stdin
+/// suspend as the pipe's own calls do, not `reads(FileSystem) blocks` as a
+/// buffer over a file (B-2026-11-27-76).
+#[test]
+fn buffered_pipe_calls_ask_for_suspends_not_a_file() {
+    let dir = std::env::temp_dir().join(format!(
+        "karac-buffered-pipe-effects-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("p.kara");
+    std::fs::write(
+        &path,
+        "import std.io.{BufReader, BufWriter};
+import std.process.{ChildStdin, ChildStdout};
+pub fn first(out: own ChildStdout) -> String {
+    let r = BufReader.new(out);
+    let mut s = String.new();
+    match r.read_line(mut s) {
+        Ok(_) => s,
+        Err(_) => String.new(),
+    }
+}
+pub fn feed(inp: own ChildStdin) -> bool {
+    let w = BufWriter.new(inp);
+    w.write_all([1u8].as_slice()).is_ok()
+}
+fn main() {}
+",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_karac"))
+        .arg("check")
+        .arg(&path)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "check must refuse: {err}");
+    for f in ["first", "feed"] {
+        assert!(
+            err.contains(&format!(
+                "public function '{f}' performs effects [suspends] but has no effect declaration. Add: with suspends to"
+            )),
+            "{f}: {err}"
+        );
+    }
+    assert!(!err.contains("FileSystem"), "{err}");
+}

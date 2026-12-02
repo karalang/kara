@@ -7538,14 +7538,20 @@ impl<'a> Interp<'a> {
                 }
             } else if piped {
                 let id = self.handle_id(file, name)?;
+                // The buffer's own id, which its waits are kept by
+                // (B-2026-11-27-76).
+                let next = self.bufs.len() as i128 + 1;
                 match (reader, self.procs.take_pipe(id)) {
                     (true, Some(Pipe::Out(o))) => {
-                        Buf::Reader(std::io::BufReader::with_capacity(cap, Box::new(o)))
+                        let r = self.procs.read_ahead(next, o);
+                        Buf::Reader(std::io::BufReader::with_capacity(cap, r))
                     }
                     (true, Some(Pipe::Err(e))) => {
-                        Buf::Reader(std::io::BufReader::with_capacity(cap, Box::new(e)))
+                        let r = self.procs.read_ahead(next, e);
+                        Buf::Reader(std::io::BufReader::with_capacity(cap, r))
                     }
                     (false, Some(Pipe::In(Some(i)))) => {
+                        self.procs.note_writer(next, &i);
                         Buf::Writer(std::io::BufWriter::with_capacity(cap, Box::new(i)))
                     }
                     (_, None | Some(Pipe::In(None))) => {
@@ -7581,6 +7587,17 @@ impl<'a> Interp<'a> {
         let id = self.chan_id(args.first(), name)?;
         if method == "lines" {
             return Ok(Value::Agg(vec![Value::Int(id)]));
+        }
+        // What a waiting write or flush over a child's stdin did in its
+        // `__ready` (B-2026-11-27-76).
+        if let Some(got) = self.procs.buf_written.remove(&id) {
+            return match got {
+                Ok(n) if method == "write" => {
+                    self.variant_named(ret, None, "Ok", vec![Value::Int(n as i128)])
+                }
+                Ok(_) => self.variant_named(ret, None, "Ok", vec![Value::Unit]),
+                Err(e) => self.io_err(ret, e),
+            };
         }
         if method == "next" && self.lines_ended.contains(&id) {
             return self.option(ret, None);
@@ -19149,6 +19166,8 @@ impl<'a> Interp<'a> {
                 | Wait::Http(_)
                 | Wait::Pipe(..)
                 | Wait::PipeIn(..)
+                | Wait::BufPipe(..)
+                | Wait::BufOut(..)
                 | Wait::Output(_) => io = true,
                 Wait::Recv(_)
                 | Wait::Send(_)
@@ -19385,6 +19404,26 @@ impl<'a> Interp<'a> {
                 let bytes = self.bytes_of_view(buf, &callee)?;
                 Some(Wait::PipeIn(id, bytes))
             }
+            // A buffered writer over a child's stdin: its write or flush,
+            // made without blocking once the pipe has room
+            // (B-2026-11-27-76).
+            ("BufWriter", "write" | "write_all" | "flush", [b, rest @ ..])
+                if callee
+                    .rsplit_once('.')
+                    .is_some_and(|(ty, _)| crate::mir::coroutine::buffered_pipe(ty)) =>
+            {
+                let id = self.chan_id(Some(b), &callee)?;
+                let bytes = match rest {
+                    [buf, ..] if method != "flush" => self.bytes_of_view(buf, &callee)?,
+                    _ => Vec::new(),
+                };
+                let op = match method {
+                    "write" => 0,
+                    "write_all" => 1,
+                    _ => 2,
+                };
+                Some(Wait::BufOut(id, op, bytes))
+            }
             ("Mutex", "acquire", [m, ..]) => Some(Wait::Lock(self.atomic_cell(m, &callee)?)),
             ("Pool", "__acquire_step", [p, d, ..]) => self.ready_pool(p, d, &callee)?,
             ("Semaphore", "acquire", [sem, Value::Int(ms), ..]) => {
@@ -19430,6 +19469,15 @@ impl<'a> Interp<'a> {
     /// read timeout. `None` for a reader over a file.
     fn buffered_wait(&mut self, b: &Value, method: &str, callee: &str) -> R<Option<Wait>> {
         let id = self.chan_id(Some(b), callee)?;
+        // Over a child's pipe (B-2026-11-27-76).
+        if let Some(PipeBuf::Reader(..)) = self.procs.buffered.get(&id) {
+            let need = match method {
+                "read" | "fill_buf" => 0,
+                "read_to_string" => 2,
+                _ => 1,
+            };
+            return Ok(Some(Wait::BufPipe(id, need)));
+        }
         let fd = match usize::try_from(id - 1).ok().and_then(|i| self.bufs.get(i)) {
             Some(Some(Buf::Provided {
                 file, socket: true, ..
@@ -19457,6 +19505,105 @@ impl<'a> Interp<'a> {
                 .flatten(),
         };
         Ok(Some(Wait::Buffered(id, need, self.read_deadline(timeout))))
+    }
+
+    /// Whether the buffered reader `id` over a child's pipe holds what a
+    /// read needs (`need` as [`Self::buffered_wait`] has it), reading what
+    /// the pipe has without waiting into its read-ahead (B-2026-11-27-76).
+    fn pipe_buf_holds(&mut self, id: i128, need: u8) -> bool {
+        let Some(PipeBuf::Reader(ahead, fd)) = self.procs.buffered.get(&id) else {
+            return true;
+        };
+        let fd = *fd;
+        let Some(Some(Buf::Reader(r))) =
+            usize::try_from(id - 1).ok().and_then(|i| self.bufs.get(i))
+        else {
+            return true;
+        };
+        let buffered = r.buffer();
+        let mut a = ahead.lock().unwrap_or_else(|p| p.into_inner());
+        loop {
+            let enough = a.eof
+                || a.failed.is_some()
+                || match need {
+                    0 => !buffered.is_empty() || !a.pending.is_empty(),
+                    1 => buffered.contains(&b'\n') || a.pending.contains(&b'\n'),
+                    _ => false,
+                };
+            if enough {
+                return true;
+            }
+            if !fd_readable(fd) {
+                return false;
+            }
+            let mut chunk = [0u8; 64 * 1024];
+            match read_fd(fd, &mut chunk) {
+                Ok(0) => a.eof = true,
+                Ok(n) => a.pending.extend(&chunk[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => a.failed = Some(e),
+            }
+        }
+    }
+
+    /// Whether the buffered writer `id` over a child's stdin has made its
+    /// `write` (`op` 0), `write_all` (1) or `flush` (2) of `bytes`, with the
+    /// pipe made non-blocking for it, into [`Procs::buf_written`]; a full
+    /// pipe is not ready, what was written so far kept (B-2026-11-27-76).
+    fn buf_out_holds(&mut self, id: i128, op: u8, bytes: &[u8]) -> bool {
+        use std::io::{ErrorKind, Write};
+        if self.procs.buf_written.contains_key(&id) {
+            return true;
+        }
+        let Some(PipeBuf::Writer(fd)) = self.procs.buffered.get(&id) else {
+            return true;
+        };
+        let fd = *fd;
+        let Some(Some(Buf::Writer(w))) = usize::try_from(id - 1)
+            .ok()
+            .and_then(|i| self.bufs.get_mut(i))
+        else {
+            return true;
+        };
+        let Some(flags) = nonblocking(fd) else {
+            return true;
+        };
+        let got = match op {
+            0 => match w.write(bytes) {
+                Err(e) if e.kind() == ErrorKind::WouldBlock => None,
+                r => Some(r),
+            },
+            1 => {
+                let mut done = self.procs.buf_progress.remove(&id).unwrap_or(0);
+                loop {
+                    if done == bytes.len() {
+                        break Some(Ok(0));
+                    }
+                    match w.write(&bytes[done..]) {
+                        Ok(0) => break Some(Err(std::io::Error::from(ErrorKind::WriteZero))),
+                        Ok(n) => done += n,
+                        Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                            self.procs.buf_progress.insert(id, done);
+                            break None;
+                        }
+                        Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                        Err(e) => break Some(Err(e)),
+                    }
+                }
+            }
+            _ => match w.flush() {
+                Err(e) if e.kind() == ErrorKind::WouldBlock => None,
+                r => Some(r.map(|()| 0)),
+            },
+        };
+        restore_flags(fd, flags);
+        match got {
+            Some(r) => {
+                self.procs.buf_written.insert(id, r);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Whether the buffered reader `id` over a connection holds what a read
@@ -19798,6 +19945,8 @@ impl<'a> Interp<'a> {
             Wait::Pipe(id, drain) => self.procs.pipe_ready(*id, *drain),
             Wait::PipeIn(id, bytes) => self.procs.pipe_write_ready(*id, bytes),
             Wait::Buffered(id, need, at) => self.buffered_holds(*id, *need, *at),
+            Wait::BufPipe(id, need) => self.pipe_buf_holds(*id, *need),
+            Wait::BufOut(id, op, bytes) => self.buf_out_holds(*id, *op, bytes),
             Wait::Child(id) => {
                 let slot = usize::try_from(*id - 1).ok();
                 match slot.and_then(|i| self.procs.children.get_mut(i)) {
@@ -22240,9 +22389,96 @@ struct Procs {
     /// What a waiting stdin `write`'s `__ready` wrote, by pipe id, which
     /// that `write` reports.
     written: rustc_hash::FxHashMap<i128, std::io::Result<usize>>,
+    /// The buffers over a child's pipe, by buffer id, and what their waits
+    /// need (B-2026-11-27-76).
+    buffered: rustc_hash::FxHashMap<i128, PipeBuf>,
+    /// What a waiting buffered write or flush's `__ready` did, by buffer
+    /// id, which that call reports.
+    buf_written: rustc_hash::FxHashMap<i128, std::io::Result<usize>>,
+    /// How much of its bytes a waiting `write_all` over a child's stdin
+    /// has written so far, by buffer id.
+    buf_progress: rustc_hash::FxHashMap<i128, usize>,
+}
+
+/// A buffer over a child's pipe ([`Procs::buffered`]): a reader's
+/// read-ahead and the pipe's descriptor, or a writer's descriptor.
+enum PipeBuf {
+    Reader(std::sync::Arc<std::sync::Mutex<Ahead>>, i32),
+    Writer(i32),
+}
+
+/// What a waiting buffered read over a pipe read ahead of its buffer: the
+/// bytes, whether the pipe ended, and a failure for the read to report.
+#[derive(Default)]
+struct Ahead {
+    pending: std::collections::VecDeque<u8>,
+    eof: bool,
+    failed: Option<std::io::Error>,
+}
+
+/// The reader a `BufReader` over a child's pipe reads through: what its
+/// wait read ahead first, then the pipe.
+struct PipeAhead<T> {
+    pipe: T,
+    ahead: std::sync::Arc<std::sync::Mutex<Ahead>>,
+}
+
+impl<T: std::io::Read> std::io::Read for PipeAhead<T> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut a = self.ahead.lock().unwrap_or_else(|p| p.into_inner());
+        if !a.pending.is_empty() {
+            let n = buf.len().min(a.pending.len());
+            for (d, b) in buf.iter_mut().zip(a.pending.drain(..n)) {
+                *d = b;
+            }
+            return Ok(n);
+        }
+        if let Some(e) = a.failed.take() {
+            return Err(e);
+        }
+        if a.eof {
+            return Ok(0);
+        }
+        drop(a);
+        self.pipe.read(buf)
+    }
 }
 
 impl Procs {
+    /// The reader a `BufReader` over the pipe `p` reads through, its wait
+    /// kept as buffer `id`'s. Off Unix, the pipe itself, whose reads block.
+    #[cfg(all(unix, not(target_arch = "wasm32")))]
+    fn read_ahead<T: std::io::Read + std::os::fd::AsRawFd + 'static>(
+        &mut self,
+        id: i128,
+        p: T,
+    ) -> Box<dyn std::io::Read> {
+        let ahead = std::sync::Arc::new(std::sync::Mutex::new(Ahead::default()));
+        self.buffered
+            .insert(id, PipeBuf::Reader(ahead.clone(), p.as_raw_fd()));
+        Box::new(PipeAhead { pipe: p, ahead })
+    }
+
+    #[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+    fn read_ahead<T: std::io::Read + 'static>(
+        &mut self,
+        _id: i128,
+        p: T,
+    ) -> Box<dyn std::io::Read> {
+        Box::new(p)
+    }
+
+    /// Keeps the descriptor of the stdin pipe `w` a `BufWriter` takes, as
+    /// buffer `id`'s, for its waits. Off Unix nothing: its writes block.
+    #[cfg(all(unix, not(target_arch = "wasm32")))]
+    fn note_writer(&mut self, id: i128, w: &std::process::ChildStdin) {
+        use std::os::fd::AsRawFd;
+        self.buffered.insert(id, PipeBuf::Writer(w.as_raw_fd()));
+    }
+
+    #[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+    fn note_writer(&mut self, _id: i128, _w: &std::process::ChildStdin) {}
+
     /// Whether pipe `id` has bytes or its end to read (`drain`: whether it
     /// reached its end, reading what comes before it into `drained`). A
     /// dropped pipe is ready, for its call to fail. Off Unix every pipe is
@@ -22309,6 +22545,17 @@ impl Procs {
 #[cfg(all(unix, not(target_arch = "wasm32")))]
 fn pipe_readable(pipe: &Pipe) -> bool {
     use std::os::fd::AsRawFd;
+    let fd = match pipe {
+        Pipe::Out(o) => o.as_raw_fd(),
+        Pipe::Err(e) => e.as_raw_fd(),
+        Pipe::In(_) => return true,
+    };
+    fd_readable(fd)
+}
+
+/// Whether the descriptor `fd` has bytes or its end to read now.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn fd_readable(fd: i32) -> bool {
     #[repr(C)]
     struct PollFd {
         fd: i32,
@@ -22323,11 +22570,6 @@ fn pipe_readable(pipe: &Pipe) -> bool {
         fn poll(fds: *mut PollFd, n: Nfds, timeout: i32) -> i32;
     }
     const POLLIN: i16 = 1;
-    let fd = match pipe {
-        Pipe::Out(o) => o.as_raw_fd(),
-        Pipe::Err(e) => e.as_raw_fd(),
-        Pipe::In(_) => return true,
-    };
     let mut p = PollFd {
         fd,
         events: POLLIN,
@@ -22342,6 +22584,69 @@ fn pipe_readable(pipe: &Pipe) -> bool {
 #[cfg(not(all(unix, not(target_arch = "wasm32"))))]
 fn pipe_readable(_pipe: &Pipe) -> bool {
     true
+}
+
+#[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+fn fd_readable(_fd: i32) -> bool {
+    true
+}
+
+/// Makes `fd` non-blocking, answering its status flags as they were for
+/// [`restore_flags`]; `None` when they cannot be read.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn nonblocking(fd: i32) -> Option<i32> {
+    extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const F_GETFL: i32 = 3;
+    const F_SETFL: i32 = 4;
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    const O_NONBLOCK: i32 = 0o4000;
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    const O_NONBLOCK: i32 = 0x0004;
+    // SAFETY: `fd` is an open descriptor the caller holds.
+    let flags = unsafe { fcntl(fd, F_GETFL) };
+    if flags < 0 {
+        return None;
+    }
+    // SAFETY: as above; only the status flags change.
+    unsafe { fcntl(fd, F_SETFL, flags | O_NONBLOCK) };
+    Some(flags)
+}
+
+#[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+fn nonblocking(_fd: i32) -> Option<i32> {
+    None
+}
+
+/// Puts back the status flags [`nonblocking`] answered.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn restore_flags(fd: i32, flags: i32) {
+    extern "C" {
+        fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+    }
+    const F_SETFL: i32 = 4;
+    // SAFETY: `fd` is an open descriptor the caller holds.
+    unsafe { fcntl(fd, F_SETFL, flags) };
+}
+
+#[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+fn restore_flags(_fd: i32, _flags: i32) {}
+
+/// One read of up to `buf.len()` bytes of `fd`, which the caller has
+/// found readable, so it does not wait.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn read_fd(fd: i32, buf: &mut [u8]) -> std::io::Result<usize> {
+    use std::io::Read;
+    use std::os::fd::FromRawFd;
+    // SAFETY: `fd` is open and stays open: the `File` is never dropped.
+    let mut f = std::mem::ManuallyDrop::new(unsafe { std::fs::File::from_raw_fd(fd) });
+    f.read(buf)
+}
+
+#[cfg(not(all(unix, not(target_arch = "wasm32"))))]
+fn read_fd(_fd: i32, _buf: &mut [u8]) -> std::io::Result<usize> {
+    Ok(0)
 }
 
 /// One `write` of `bytes` to a child's stdin with the pipe made
@@ -22656,6 +22961,13 @@ enum Wait {
     /// a line (1) or the end (2), or its read timeout's deadline to pass
     /// (B-2026-11-10-14).
     Buffered(i128, u8, Option<crate::clock::Instant>),
+    /// A buffered reader over a child's output pipe, by id, to hold some
+    /// bytes (0), a line (1) or the end (2) (B-2026-11-27-76).
+    BufPipe(i128, u8),
+    /// A buffered writer over a child's stdin, by id, to have made its
+    /// `write` (0), `write_all` (1) or `flush` (2) of the bytes, without
+    /// blocking, into [`Procs::buf_written`].
+    BufOut(i128, u8, Vec<u8>),
     /// A spawned task to return, by handle id.
     Join(usize),
     /// Room under a group's limit, or (`true`) all its tasks returned.

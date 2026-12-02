@@ -1353,6 +1353,10 @@ pub struct NodeTypeFacts {
     /// (or over a `TlsStream`, B-2026-11-10-28): a call on one has the
     /// connection's effects (B-2026-11-10-14).
     pub net_buffers: FxHashSet<crate::ids::NodeId>,
+    /// Expressions typed `BufReader[ChildStdout]` (or `[ChildStderr]`) or
+    /// `BufWriter[ChildStdin]`: a call on one has the pipe's effects, and
+    /// suspends where the pipe's own calls do (B-2026-11-27-76).
+    pub pipe_buffers: FxHashSet<crate::ids::NodeId>,
     /// Method calls on a raw pointer (`*const T` / `*mut T`), by span
     /// (`TypeCheckResult::pointer_method_receiver_pointees`): their
     /// `read_volatile` / `write_volatile` are the `volatile_read` /
@@ -1719,6 +1723,8 @@ pub struct EffectChecker<'a> {
     pub(crate) clone_free_nodes: FxHashSet<crate::ids::NodeId>,
     /// [`NodeTypeFacts::net_buffers`].
     pub(crate) net_buffer_nodes: FxHashSet<crate::ids::NodeId>,
+    /// [`NodeTypeFacts::pipe_buffers`].
+    pub(crate) pipe_buffer_nodes: FxHashSet<crate::ids::NodeId>,
     /// See [`NodeTypeFacts::raw_ptr_calls`].
     pub(crate) raw_ptr_calls: FxHashSet<SpanKey>,
     /// B-2026-10-15-21: per function, the `(type parameter, method)` pairs its
@@ -1983,6 +1989,7 @@ impl<'a> EffectChecker<'a> {
             cloned_alloc_nodes: FxHashSet::default(),
             clone_free_nodes: FxHashSet::default(),
             net_buffer_nodes: FxHashSet::default(),
+            pipe_buffer_nodes: FxHashSet::default(),
             raw_ptr_calls: FxHashSet::default(),
             bound_calls: FxHashMap::default(),
             bound_traits: FxHashMap::default(),
@@ -2138,6 +2145,7 @@ impl<'a> EffectChecker<'a> {
         self.cloned_alloc_nodes = facts.cloned_allocs;
         self.clone_free_nodes = facts.clone_free;
         self.net_buffer_nodes = facts.net_buffers;
+        self.pipe_buffer_nodes = facts.pipe_buffers;
         self.raw_ptr_calls = facts.raw_ptr_calls;
         self.drop_nodes = facts.drops;
         self.drops_by_type = facts.drops_by_type;
@@ -3170,6 +3178,33 @@ impl<'a> EffectChecker<'a> {
             for key in suspending {
                 let set = self.inferred_effects.entry(key).or_default();
                 set.add(suspends_effect.clone(), EffectOrigin::Direct(builtin_span));
+            }
+            // A buffer over a child's pipe suspends where the pipe's own
+            // reads and writes do (`suspends` in process.kara), and a read
+            // that builds a `String` allocates (B-2026-11-27-76).
+            let heap = Effect {
+                verb: EffectVerbKind::Allocates,
+                resource: "Heap".to_string(),
+            };
+            for (name, allocates) in [
+                ("BufReader[ChildStdout].read_line", true),
+                ("BufReader[ChildStdout].read_to_string", true),
+                ("BufReader[ChildStdout].lines", true),
+                ("BufReader[ChildStdout].read", false),
+                ("BufReader[ChildStdout].read_exact", false),
+                ("BufReader[ChildStdout].fill_buf", false),
+                ("BufWriter[ChildStdin].write", false),
+                ("BufWriter[ChildStdin].write_all", false),
+                ("BufWriter[ChildStdin].flush", false),
+            ] {
+                let set = self
+                    .inferred_effects
+                    .entry(self.interner.intern(name))
+                    .or_default();
+                set.add(suspends_effect.clone(), EffectOrigin::Direct(builtin_span));
+                if allocates {
+                    set.add(heap.clone(), EffectOrigin::Direct(builtin_span));
+                }
             }
         }
 

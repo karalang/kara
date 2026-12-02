@@ -167,3 +167,153 @@ pub(crate) fn ready(state: &(dyn std::any::Any + Send + Sync), buffered: &[u8], 
     drop(s);
     crate::mir_task::ready_read(fd, ready)
 }
+
+/// A `BufWriter` over a child's stdin pipe (B-2026-11-27-76): the buffer
+/// a standard `BufWriter` keeps, over the pipe's non-blocking descriptor,
+/// so that inside a task a write that finds the pipe full parks the task
+/// instead of the worker. Armed by its readiness ask
+/// ([`karac_mir_ready_bufout`]), a call that would block writes what it
+/// can and answers not ready ([`Got::NotReady`]); a `write_all` keeps how
+/// far it got for the same call's retry. Unarmed, every call waits for the
+/// pipe as a blocking one does. Dropping it writes out what is left, then
+/// closes the descriptor.
+///
+/// [`karac_mir_ready_bufout`]: crate::mir_io::karac_mir_ready_bufout
+pub struct FdWriter {
+    fd: RawFd,
+    buf: Vec<u8>,
+    cap: usize,
+    /// A `write_all` that answered not ready: its bytes' address and
+    /// length, and how many of them it wrote.
+    resume: Option<(usize, usize, usize)>,
+}
+
+/// One `write(2)` of `b` to `fd`.
+fn raw_write(fd: RawFd, b: &[u8]) -> std::io::Result<i64> {
+    // SAFETY: `b` is readable for its length; `fd` is open.
+    let n = unsafe { libc::write(fd, b.as_ptr().cast(), b.len()) };
+    if n < 0 {
+        Err(Error::last_os_error())
+    } else {
+        Ok(n as i64)
+    }
+}
+
+/// What an [`FdWriter`] call came to: done with a count, or (armed) not
+/// ready, having written nothing a retry would repeat.
+pub(crate) enum Out {
+    Done(usize),
+    NotReady,
+}
+
+impl FdWriter {
+    pub(crate) fn new(fd: RawFd, cap: usize) -> FdWriter {
+        FdWriter {
+            fd,
+            buf: Vec::with_capacity(cap),
+            cap,
+            resume: None,
+        }
+    }
+
+    pub(crate) fn fd(&self) -> RawFd {
+        self.fd
+    }
+
+    /// Whether a `write` of `n` bytes (`flush` false) or a `flush` can
+    /// complete without writing to the pipe.
+    pub(crate) fn needs_no_io(&self, n: usize, flush: bool) -> bool {
+        if flush {
+            self.buf.is_empty()
+        } else {
+            self.resume.is_none() && self.buf.len() + n <= self.cap && n < self.cap
+        }
+    }
+
+    /// One write of `b` straight to the pipe, retried on `EINTR`.
+    fn put(&self, b: &[u8], armed: bool) -> std::io::Result<Option<usize>> {
+        let fd = self.fd;
+        match crate::mir_sock::drive_for(fd, true, armed, -1, || loop {
+            match raw_write(fd, b) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                r => return r,
+            }
+        }) {
+            Got::Done(n) => Ok(Some(n as usize)),
+            Got::NotReady => Ok(None),
+            Got::Fail(e) => Err(e),
+        }
+    }
+
+    /// Writes the buffer out: `Some` once it is empty, `None` (armed) when
+    /// the pipe filled first, the part written gone from the buffer.
+    fn drain(&mut self, armed: bool) -> std::io::Result<Option<()>> {
+        let mut off = 0;
+        let res = loop {
+            if off == self.buf.len() {
+                break Ok(Some(()));
+            }
+            match self.put(&self.buf[off..], armed) {
+                Ok(Some(0)) => break Err(Error::from(ErrorKind::WriteZero)),
+                Ok(Some(n)) => off += n,
+                Ok(None) => break Ok(None),
+                Err(e) => break Err(e),
+            }
+        };
+        self.buf.drain(..off);
+        res
+    }
+
+    /// `BufWriter.write`, as the standard library's: the buffer goes out
+    /// first when `b` does not fit, and a `b` at least as long as the
+    /// buffer goes straight to the pipe.
+    pub(crate) fn write(&mut self, b: &[u8], armed: bool) -> std::io::Result<Out> {
+        if self.buf.len() + b.len() > self.cap && self.drain(armed)?.is_none() {
+            return Ok(Out::NotReady);
+        }
+        if b.len() >= self.cap {
+            return Ok(match self.put(b, armed)? {
+                Some(n) => Out::Done(n),
+                None => Out::NotReady,
+            });
+        }
+        self.buf.extend_from_slice(b);
+        Ok(Out::Done(b.len()))
+    }
+
+    /// `BufWriter.write_all`: `write` until none of `b` is left.
+    pub(crate) fn write_all(&mut self, b: &[u8], armed: bool) -> std::io::Result<Out> {
+        let key = (b.as_ptr() as usize, b.len());
+        let mut done = match self.resume.take() {
+            Some((p, l, d)) if (p, l) == key => d,
+            _ => 0,
+        };
+        while done < b.len() {
+            match self.write(&b[done..], armed) {
+                Ok(Out::Done(0)) => return Err(Error::from(ErrorKind::WriteZero)),
+                Ok(Out::Done(n)) => done += n,
+                Ok(Out::NotReady) => {
+                    self.resume = Some((key.0, key.1, done));
+                    return Ok(Out::NotReady);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(Out::Done(0))
+    }
+
+    /// `BufWriter.flush`: the buffer written out.
+    pub(crate) fn flush(&mut self, armed: bool) -> std::io::Result<Out> {
+        Ok(match self.drain(armed)? {
+            Some(()) => Out::Done(0),
+            None => Out::NotReady,
+        })
+    }
+}
+
+impl Drop for FdWriter {
+    fn drop(&mut self) {
+        let _ = self.drain(false);
+        crate::mir_sock::close(self.fd);
+    }
+}

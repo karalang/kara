@@ -101,6 +101,31 @@ pub(crate) unsafe fn take_pipe(
     }
 }
 
+/// The descriptor of the pipe at `handle`, which this takes, for a buffer
+/// that parks its task on it (B-2026-11-27-76): a stdout or stderr pipe's
+/// for a `BufReader`, an open stdin pipe's for a `BufWriter`. `None`, the
+/// pipe left as it was, for a closed stdin. The descriptor stays
+/// non-blocking.
+///
+/// # Safety
+/// `handle` came from [`karac_mir_child`]; when this returns `Some`, it is
+/// not used again.
+#[cfg(all(feature = "net", unix))]
+pub(crate) unsafe fn take_pipe_fd(handle: *mut std::ffi::c_void) -> Option<std::os::fd::RawFd> {
+    use std::os::fd::IntoRawFd;
+    // SAFETY: the caller's contract.
+    if matches!(unsafe { &*handle.cast::<Pipe>() }, Pipe::In(None)) {
+        return None;
+    }
+    // SAFETY: the caller's contract.
+    Some(match *unsafe { Box::from_raw(handle.cast::<Pipe>()) } {
+        Pipe::Out(o) => o.into_raw_fd(),
+        Pipe::Err(e) => e.into_raw_fd(),
+        Pipe::In(Some(w)) => w.into_raw_fd(),
+        Pipe::In(None) => unreachable!("answered above"),
+    })
+}
+
 /// A read pipe end as a blocking stream: the descriptor is non-blocking
 /// (the reactor contract, `mir_task.rs`), so a read that would block
 /// waits for it.

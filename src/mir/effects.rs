@@ -1797,6 +1797,28 @@ fn buffered_socket_effects(
     })
 }
 
+/// [`native_effects`] of a `BufReader` or `LinesIter` over a child's
+/// output pipe, or a `BufWriter` over its stdin: the pipe's own effects,
+/// keyed by the buffer, and the task suspends while the pipe is empty or
+/// full (B-2026-11-27-76).
+fn buffered_pipe_effects(
+    base: &str,
+    method: &str,
+) -> Option<Vec<(Verb, &'static str, Option<usize>)>> {
+    use Verb::*;
+    const HEAP: (Verb, &str, Option<usize>) = (Allocates, "Heap", None);
+    Some(match (base, method) {
+        ("BufReader", "read" | "read_line" | "read_to_string" | "fill_buf")
+        | ("LinesIter", "next") => {
+            vec![(Receives, "Pipe", Some(0)), (Suspends, "", None), HEAP]
+        }
+        ("BufWriter", "write" | "write_all" | "flush") => {
+            vec![(Sends, "Pipe", Some(0)), (Suspends, "", None)]
+        }
+        _ => return native_effects(base, method),
+    })
+}
+
 /// What a library native does, by `(type, method)` with the type's
 /// arguments stripped; `None` for a native this table does not know, which
 /// the caller turns into an unknown effect. The `usize` is the argument
@@ -3283,8 +3305,13 @@ impl<'p> Analysis<'p> {
         let over_socket = name
             .rsplit_once('.')
             .is_some_and(|(ty, _)| super::coroutine::buffered_socket(ty));
+        let over_pipe = name
+            .rsplit_once('.')
+            .is_some_and(|(ty, _)| super::coroutine::buffered_pipe(ty));
         let table = if over_socket {
             buffered_socket_effects(base, method)
+        } else if over_pipe {
+            buffered_pipe_effects(base, method)
         } else {
             native_effects(base, method)
         };
