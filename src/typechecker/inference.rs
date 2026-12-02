@@ -1665,7 +1665,15 @@ pub(super) fn find_unbound_type_param<'a>(
             receiver_args,
             ..
         } => {
-            if !in_scope.contains(param.as_str()) {
+            // Only a parameter's own name is one. A projection that a
+            // refused bound left on a concrete receiver (`ref Vec[i64].Item`,
+            // after `flatten` over collections) carries the receiver's
+            // rendering as its `param`: reported, it was opened to `?T1.Item`,
+            // which renders as a new name each time, and `karac check` never
+            // returned (kata 1932, B-2026-12-02-222).
+            if !in_scope.contains(param.as_str())
+                && param.chars().all(|c| c.is_alphanumeric() || c == '_')
+            {
                 return Some(param.as_str());
             }
             // GAT slice 4: walk the projection's own type-args
