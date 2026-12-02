@@ -1560,6 +1560,8 @@ note: alias 'Counts' declared at src/lookup.kara:5:1 with bound 'T: Eq + Hash'
 help: 'f64' implements neither 'Eq' nor 'Hash' (NaN != NaN); use the total-order type 'F64' as the key
 ```
 
+**An alias may reuse an outer name.** An alias can never name itself, so inside its own right-hand side its name means what it meant outside the alias: the prelude's type or an imported one. `pub type Result[T] = Result[T, DbError];` defines a one-parameter `Result` over the prelude's two-parameter one. Everywhere else in the module, and in modules that import it, `Result` is the alias, which shadows the prelude's name as any module-level item does (review-thread ruling 2026-12-02, apps litesql).
+
 **Across packages.** The bounds of a `pub type` are part of its published interface. Removing or weakening a bound is not a breaking change, because callers passing tighter types still satisfy it. Adding or tightening a bound is breaking, because callers passing types that met the old bound may not meet the new one. This matches how bounds evolve on `pub fn` signatures and `pub struct` parameters.
 
 **Why enforce the bounds instead of rejecting them.** The alternative is to forbid bounds on aliases, so they have to live on the aliased type or at each use. That was rejected for two reasons:
@@ -1751,6 +1753,10 @@ match age {
 ```
 
 A named bound follows the same type, ordering, exhaustiveness and composition rules as a literal; it only names a value. A path that does not resolve to such a constant is E0263 RangePatternBoundNotConst, `error[E0263]: range pattern bound 'PATH' must resolve to a module-level integer or char const`, which says whether the path was not found, not a const, of the wrong type, or not module-level. Two bounds of different resolved types fall under the same-type rule, and the diagnostic names both types. Calls and other constant expressions are not accepted in a pattern, only literals and bare paths, so that patterns stay simple enough for the exhaustiveness algorithm.
+
+#### Constant patterns
+
+A path to a module-level `const` of integer or `char` type is also a pattern on its own: it matches a value equal to the constant, and exhaustiveness treats it exactly as the literal it names. `match rc { ffi.SQLITE_ROW => .., SQLITE_DONE => .., _ => .. }` compares `rc` with the two constants. A Const-class name can never introduce a binding ([CN-3](#identifiers-and-naming)), so such a pattern cannot be mistaken for one. A Const-class path that does not resolve to such a constant is refused with E0263's diagnostic, naming the pattern rather than a range bound (review-thread ruling 2026-12-02, apps litesql).
 
 #### `@` bindings
 
