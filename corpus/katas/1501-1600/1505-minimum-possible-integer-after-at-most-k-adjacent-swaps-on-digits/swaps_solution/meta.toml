@@ -1,7 +1,11 @@
 source = "kara-katas/leetcode/1501-1600/1505-minimum-possible-integer-after-at-most-k-adjacent-swaps-on-digits/swaps_solution.kara"
 dedup_of = []
+expect = "stdout"
+exit = 0
 tags = []
 class = "e"
-bucket = "b-fix-incomplete:E0516"
-classified_with = "1dce193ad+local"
-extracted_src = "42d61379"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (swaps.py); re-extracted 2026-12-02 from kara-katas, whose version takes .last().cloned() (the corpus copy kept a borrow of pos[d] across pos[d].pop(), refused E0516) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "097fbffdf"
+extracted_src = "7340c7f7"

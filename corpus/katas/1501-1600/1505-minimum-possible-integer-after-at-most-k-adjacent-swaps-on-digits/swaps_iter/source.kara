@@ -37,7 +37,7 @@ fn random_case(most_n: i64, most_k: i64, seed: mut ref i64) -> (String, i64) {
     for _ in 0..n {
         num.push((48 + next_random(mut seed) % digits) as u8 as char);
     }
-    (num, next_random(mut seed) % (most_k + 1))
+    (num, (next_random(mut seed) * 32768 + next_random(mut seed)) % (most_k + 1))
 }
 
 fn batch(count: i64, most_n: i64, most_k: i64, seed: mut ref i64) {
@@ -53,17 +53,17 @@ fn batch(count: i64, most_n: i64, most_k: i64, seed: mut ref i64) {
 
 fn main() {
     let examples: Vec[(String, i64)] = [
-        ("4321".to_string(), 4),
-        ("100".to_string(), 1),
-        ("36789".to_string(), 1000),
-        ("22".to_string(), 22),
-        ("9438957234785635408".to_string(), 23),
-        ("5".to_string(), 0),
-        ("54321".to_string(), 10),
-        ("1032".to_string(), 2),
+        ("4321", 4),
+        ("100", 1),
+        ("36789", 1000),
+        ("22", 22),
+        ("9438957234785635408", 23),
+        ("5", 0),
+        ("54321", 10),
+        ("1032", 2),
     ];
     for (num, k) in examples.iter() {
-        println(f"{num}, k = {k} -> {min_integer(num.clone(), k)}");
+        println(f"{num}, k = {k} -> {min_integer(num, k)}");
     }
     let mut seed = 1505;
     batch(3000, 8, 30, mut seed);
