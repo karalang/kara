@@ -5806,6 +5806,7 @@ impl<'a> super::TypeChecker<'a> {
                 if barrier {
                     self.break_value_types.pop();
                 }
+                self.check_par_branch_values(tail, &ty, false);
                 self.record_expr_type(&expr.span, &ty);
                 return ty;
             }
@@ -21075,7 +21076,13 @@ impl<'a> super::TypeChecker<'a> {
                     self.check_stmt(stmt);
                 }
                 let body_ty = match body.final_expr {
-                    Some(ref final_expr) => self.infer_expr(final_expr),
+                    Some(ref final_expr) => {
+                        let t = self.infer_expr(final_expr);
+                        if par.is_some() {
+                            self.check_par_branch_values(final_expr, &t, true);
+                        }
+                        t
+                    }
                     None => Type::Unit,
                 };
                 self.break_value_types.pop();
@@ -22283,7 +22290,9 @@ impl<'a> super::TypeChecker<'a> {
                     self.check_stmt(stmt);
                 }
                 let ty = if let Some(ref tail) = block.final_expr {
-                    self.infer_expr(tail)
+                    let ty = self.infer_expr(tail);
+                    self.check_par_branch_values(tail, &ty, false);
+                    ty
                 } else {
                     Type::Unit
                 };

@@ -610,6 +610,46 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// The value of a `par {}` branch (the tail `par { e1, e2 }` makes a
+    /// tuple of) or of a `par for` iteration is returned from a task, so
+    /// its type must be `CrossTask`, as a `TaskGroup` task's result is
+    /// (design.md § What may cross a task boundary: "a value may move into a
+    /// task, be returned from one, ..."; B-2026-12-02-15).
+    pub(super) fn check_par_branch_values(&mut self, tail: &Expr, ty: &Type, for_each: bool) {
+        if !self.cli_lint_overrides.strict_core {
+            return;
+        }
+        let ty = super::inference::resolve_type_vars(
+            ty,
+            &self.env.substitutions,
+            &HashMap::new(),
+            &self.env.const_substitutions,
+            &HashMap::new(),
+        );
+        let branches: Vec<(&Expr, Type)> = match (&tail.kind, &ty) {
+            (ExprKind::Tuple(items), Type::Tuple(slots))
+                if !for_each && items.len() == slots.len() =>
+            {
+                items.iter().zip(slots.iter().cloned()).collect()
+            }
+            _ => vec![(tail, ty.clone())],
+        };
+        let what = if for_each {
+            "the value of a `par for` iteration"
+        } else {
+            "the value of a `par` branch"
+        };
+        for (at, t) in branches {
+            self.check_cross_task_params(&t, what, &at.span);
+            if matches!(t, Type::TypeVar(_) | Type::Error | Type::TypeParam(_)) {
+                continue;
+            }
+            if let Err(path) = is_cross_task_safe_with(&t, &self.env.structs, &self.env.enums) {
+                self.emit_cross_task_unsafe_value(what, &t, &path, &at.span);
+            }
+        }
+    }
+
     /// Emit `E_NOT_CROSS_TASK` for a cross-task boundary site that
     /// transfers a *value* rather than capturing a named binding —
     /// `Channel.send(value)` and `with_provider[R](provider, …)` (Phase 6

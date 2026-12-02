@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 281 |
 | perf | 211 |
 | other | 171 |
-| soundness | 151 |
+| soundness | 152 |
 | miscompile | 115 |
 | run-vs-build | 81 |
 | crash | 75 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1023 |
+| typecheck | 1024 |
 | mir | 368 |
 | mir-llvm | 348 |
 | cli | 336 |
@@ -140,6 +140,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-233 | 2026-12-02 | typecheck | low | `concat()` on a list whose element type is still being inferred (`let v = [1, 2, 3]; v.concat()`) gets no `deprecated` warning and no `join("")` fix; the annotated `let v: Vec[i64]` gets both | — |
 | B-2026-12-02-237 | 2026-12-02 | typecheck | low | `items.last() == Some(None)` over a `Vec[Option[i32]]` is refused (E0208, cannot compare `Option[ref Option[i32]]` and `Option[Option[i32]]`), while `v.last() == Some(2)` over `Vec[i32]` checks; accepted before 5fdf9d7035 (B-2026-11-19-65) | — |
 | B-2026-12-02-239 | 2026-12-02 | interp+mir-llvm | medium | A `TlsStream.write` (and a `BufWriter` over a `TlsStream`) larger than the send buffer holds the worker after its first readiness: the readiness ask parks only until the socket is writable, then the write blocks for the rest | — |
+| B-2026-12-02-15 | 2026-12-02 | typecheck | medium | A `par {}` branch's value and a `par for` iteration's value are not checked for `CrossTask`: `par { Count { n: 1 }, 2 }` and `par for i in 0..3 { Count { n: i } }` with `shared struct Count` pass `karac check` and run, where design.md § What may cross a task boundary says a value returned from a task must be `CrossTask` and a `TaskGroup` task's result is refused (B-2026-10-21-71) | — |
 
 ### Relocated
 
