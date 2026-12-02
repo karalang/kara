@@ -5636,7 +5636,7 @@ The bare form must be the broad one. `panics` and `blocks` take no resource, so 
 
 ### `blocks`
 
-`blocks` means a call may park the OS thread in a kernel wait: while it waits, the thread does no other work. Examples: synchronous file I/O, a buffered reader or writer over a child's pipe, and a foreign function that waits on a condition variable. Sleeping, `Mutex.lock` under contention, channel `send` and `recv`, a join, a spawn waiting for a slot, the socket waits and the process waits carry `suspends` instead ([Effect verbs](#effect-verbs), [core-semantics.md §11.8](core-semantics.md#11-concurrency-c9)), which a declared `blocks` admits.
+`blocks` means a call may park the OS thread in a kernel wait: while it waits, the thread does no other work. Examples: synchronous file I/O and a foreign function that waits on a condition variable. Sleeping, `Mutex.lock` under contention, channel `send` and `recv`, a join, a spawn waiting for a slot, the socket waits and the process waits carry `suspends` instead ([Effect verbs](#effect-verbs), [core-semantics.md §11.8](core-semantics.md#11-concurrency-c9)), which a declared `blocks` admits.
 
 - **No resource.** A function either may block or it may not.
 - **Never conflicts.** Two blocking branches may run in parallel.
