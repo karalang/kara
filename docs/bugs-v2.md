@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 824 |
 | false-positive | 421 |
-| missing-feature | 278 |
+| missing-feature | 279 |
 | perf | 207 |
 | other | 168 |
 | soundness | 146 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1012 |
+| typecheck | 1013 |
 | mir | 363 |
 | mir-llvm | 342 |
 | cli | 331 |
@@ -2491,6 +2491,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-8 | typecheck | low | `let mut queries = Vec.new(); queries.push([a, b, c, d]); queries` returned from a `-> Vec[Array[i64, 4]]` is refused with a bare E0200 "expected 'Ve… | 705a2ec559 |
 | B-2026-12-02-9 | typecheck | low | Rust's `scan` closure `\|acc, row\| { *acc = acc.iter().zip(row.iter()).map(..).collect(); Some(acc.clone()) }` gets four unrelated errors and no fix:… | 705a2ec559 |
 | B-2026-12-02-10 | typecheck | medium | `qs.push(match s { 0 => [a, b], _ => [b, a] })` (or an `if` of list literals) into a `Vec[Array[i64, 2]]` is refused "expected 'Array[i64, 2]', found… | 705a2ec559 |
+| B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
 
 </details>
 
