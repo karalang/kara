@@ -44,9 +44,30 @@ impl<'a> super::ConcurrencyChecker<'a> {
                 // `concurrency_report::render_stmt_effects`.
                 let from = info.effects.len();
                 let suffix = format!(".{}", method);
+                // A child pipe's effect (B-2026-12-02-265) is charged to a
+                // call only through a method of the pipe's type (or of a
+                // buffer over it): when the receiver's type is known, another
+                // type's `read` or `write` does not lend this call its pipe.
+                let type_of = |k: &str| k.split(['[', '.']).next().unwrap_or("").to_string();
+                let exact = self.types.and_then(|t| {
+                    t.method_callee_types
+                        .get(&SpanKey::from_span(&expr.span))
+                        .map(|k| type_of(k))
+                });
                 for key in self.effects.inferred_effects.keys() {
                     if key.ends_with(&suffix) {
+                        let at = info.effects.len();
                         self.add_function_effects(key, info);
+                        if exact.as_ref().is_some_and(|x| *x != type_of(key)) {
+                            let mut i = at;
+                            while i < info.effects.len() {
+                                if info.effects[i].resource == "ChildPipe" {
+                                    info.effects.remove(i);
+                                } else {
+                                    i += 1;
+                                }
+                            }
+                        }
                     }
                 }
                 for key in self.effects.declared_effects.keys() {

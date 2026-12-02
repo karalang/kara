@@ -1830,10 +1830,10 @@ fn buffered_pipe_effects(
     Some(match (base, method) {
         ("BufReader", "read" | "read_line" | "read_to_string" | "fill_buf")
         | ("LinesIter", "next") => {
-            vec![(Receives, "Pipe", Some(0)), (Suspends, "", None), HEAP]
+            vec![(Receives, "ChildPipe", Some(0)), (Suspends, "", None), HEAP]
         }
         ("BufWriter", "write" | "write_all" | "flush") => {
-            vec![(Sends, "Pipe", Some(0)), (Suspends, "", None)]
+            vec![(Sends, "ChildPipe", Some(0)), (Suspends, "", None)]
         }
         _ => return native_effects(base, method),
     })
@@ -2064,8 +2064,10 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         // A wait on a child, and a read or write of its pipes, suspends
         // the task rather than holding its worker (core-semantics §11.8,
         // B-2026-11-27-75), as a socket's does.
+        // Starting a program, and polling or signalling a child, return at
+        // once: no `blocks`.
         ("Command", "spawn" | "__spawn_for_output") => {
-            vec![(Sends, "ProcessTable", None), (Blocks, "", None), HEAP]
+            vec![(Sends, "ProcessTable", None), HEAP]
         }
         ("Command", "output" | "status") => {
             vec![(Sends, "ProcessTable", None), (Suspends, "", None), HEAP]
@@ -2074,17 +2076,15 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ("Child", "wait" | "wait_with_output") => {
             vec![(Sends, "ProcessTable", Some(0)), (Suspends, "", None), HEAP]
         }
-        ("Child", "try_wait" | "kill") => {
-            vec![(Sends, "ProcessTable", Some(0)), (Blocks, "", None), HEAP]
-        }
+        ("Child", "try_wait" | "kill") => vec![(Sends, "ProcessTable", Some(0)), HEAP],
         ("ChildStdin", "write" | "write_all") => {
-            vec![(Sends, "Pipe", Some(0)), (Suspends, "", None)]
+            vec![(Sends, "ChildPipe", Some(0)), (Suspends, "", None)]
         }
-        ("ChildStdin", "flush" | "close") => {
-            vec![(Sends, "Pipe", Some(0)), (Blocks, "", None)]
-        }
+        ("ChildStdin", "flush") => vec![(Sends, "ChildPipe", Some(0)), (Blocks, "", None)],
+        // Closing the pipe waits for nothing.
+        ("ChildStdin", "close") => vec![(Sends, "ChildPipe", Some(0))],
         ("ChildStdout" | "ChildStderr", "read" | "read_to_end" | "read_to_string") => {
-            vec![(Receives, "Pipe", Some(0)), (Suspends, "", None), HEAP]
+            vec![(Receives, "ChildPipe", Some(0)), (Suspends, "", None), HEAP]
         }
         // Taking a child's pipe hands out a handle; the I/O is on the pipe.
         // A `Stdio` is a handle built from a file or pipe, touching neither.
@@ -2202,8 +2202,8 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ],
         ("Child", _) => vec![(Sends, "ProcessTable", Some(0)), (Blocks, "", None), HEAP],
         ("ChildStdin" | "ChildStdout" | "ChildStderr", _) => vec![
-            (Sends, "Pipe", Some(0)),
-            (Receives, "Pipe", Some(0)),
+            (Sends, "ChildPipe", Some(0)),
+            (Receives, "ChildPipe", Some(0)),
             (Blocks, "", None),
             HEAP,
         ],

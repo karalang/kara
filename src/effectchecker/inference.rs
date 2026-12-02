@@ -615,10 +615,10 @@ impl<'a> super::EffectChecker<'a> {
     /// the functions it names as values (B-2026-08-23-7).
     pub(crate) fn body_calls(&self, fn_name: Symbol, body: &Block) -> Vec<(Symbol, Span)> {
         let mut seen_callees: FxHashSet<Symbol> = FxHashSet::default();
-        self.body_calls_discharged(fn_name, body)
+        self.body_calls_discharged(fn_name, body, false)
             .into_iter()
-            .filter(|(callee, _, _)| seen_callees.insert(*callee))
-            .map(|(callee, span, _)| (callee, span))
+            .filter(|(callee, ..)| seen_callees.insert(*callee))
+            .map(|(callee, span, ..)| (callee, span))
             .collect()
     }
 
@@ -626,11 +626,15 @@ impl<'a> super::EffectChecker<'a> {
     /// around it supplies (core semantics §14.4, B-2026-11-17-14): those are
     /// not among `fn_name`'s effects through that call. A callee reached
     /// both inside and outside such an extent is kept once per extent set.
+    /// With `shapes`, each call to a callee that roots an effect at its
+    /// receiver or a parameter also carries what the call passes there
+    /// ([`CallShape`]), and is kept once per shape.
     pub(crate) fn body_calls_discharged(
         &self,
         fn_name: Symbol,
         body: &Block,
-    ) -> Vec<(Symbol, Span, Vec<String>)> {
+        shapes: bool,
+    ) -> Vec<(Symbol, Span, Vec<String>, Option<CallShape>)> {
         let outer_regions = self.provider_regions.take();
         let mut calls = {
             // Borrow the bounds map instead of cloning it per call — the
@@ -689,11 +693,25 @@ impl<'a> super::EffectChecker<'a> {
         // Dedupe callees in place (first call site wins — matching
         // `EffectSet::add`'s first-origin-wins semantics), per set of
         // supplied resources.
-        let mut seen_callees: FxHashSet<(Symbol, Vec<String>)> = FxHashSet::default();
+        let shapes = (shapes
+            && calls
+                .iter()
+                .any(|&(callee, _)| self.callee_value_roots(callee).is_some()))
+        .then(|| self.call_shapes_of(fn_name))
+        .flatten();
+        let shape_of = |callee: Symbol, span: Span| -> Option<CallShape> {
+            let shapes = shapes.as_ref()?;
+            self.callee_value_roots(callee)?;
+            shapes.get(&SpanKey::from_span(&span)).cloned()
+        };
+        let mut seen_callees: FxHashSet<(Symbol, Vec<String>, Option<CallShape>)> =
+            FxHashSet::default();
         calls
             .into_iter()
-            .map(|(callee, span)| (callee, span, supplied(span)))
-            .filter(|(callee, _, sup)| seen_callees.insert((*callee, sup.clone())))
+            .map(|(callee, span)| (callee, span, supplied(span), shape_of(callee, span)))
+            .filter(|(callee, _, sup, shape)| {
+                seen_callees.insert((*callee, sup.clone(), shape.clone()))
+            })
             .collect()
     }
 
@@ -710,7 +728,7 @@ impl<'a> super::EffectChecker<'a> {
     /// set, which is equivalent: everything the pre-pass set contains is
     /// already in `current`, so those adds were no-ops either way.
     pub(crate) fn infer_function_effects(&mut self, fn_name: Symbol, body: &Block) -> bool {
-        let calls = self.body_calls_discharged(fn_name, body);
+        let calls = self.body_calls_discharged(fn_name, body, true);
 
         // Propagate the polymorphic marker only for callees that use
         // `with _` (anonymous polymorphism). A callee that declares
@@ -721,7 +739,7 @@ impl<'a> super::EffectChecker<'a> {
         // (equivalent: the marker only ever inserts `fn_name` itself,
         // which could only influence a self-recursive callee check
         // that was already poly-or-not identically).
-        let any_poly = calls.iter().any(|&(callee, _, _)| {
+        let any_poly = calls.iter().any(|&(callee, ..)| {
             self.fn_uses_with_underscore.contains(&callee)
                 || self.calls_polymorphic.contains(&callee)
         });
@@ -731,14 +749,34 @@ impl<'a> super::EffectChecker<'a> {
 
         let mut changed = false;
         let mut current = self.inferred_effects.remove(&fn_name).unwrap_or_default();
-        for (callee_name, call_span, supplied) in &calls {
+        let mut roots = self
+            .inferred_value_roots
+            .remove(&fn_name)
+            .unwrap_or_default();
+        for (callee_name, call_span, supplied, shape) in &calls {
             let (callee_name, call_span) = (*callee_name, *call_span);
+            let callee_roots = self.callee_value_roots(callee_name);
             // Iterate the callee's effects by reference — clone an
             // `Effect` only when it is genuinely new to `current`.
             for effect in self.callee_effect_sets(callee_name).iter() {
                 if supplied.contains(&effect.resource) {
                     continue;
                 }
+                // An effect the callee roots at what this call passes: on
+                // this function's own values it is not this function's
+                // effect, and on its parameters it is rooted at them
+                // (design.md § Value-rooted resources).
+                let contribution = match (callee_roots.and_then(|r| r.get(effect)), shape) {
+                    (Some(positions), Some(shape)) => {
+                        self.rooted_contribution(callee_name, shape, positions)
+                    }
+                    _ => Contribution::Unrooted,
+                };
+                let positions = match contribution {
+                    Contribution::Drop => continue,
+                    Contribution::Rooted(ps) => Some(ps),
+                    Contribution::Unrooted => None,
+                };
                 if !current.contains(effect) {
                     current.add(
                         effect.clone(),
@@ -747,11 +785,33 @@ impl<'a> super::EffectChecker<'a> {
                             span: call_span,
                         },
                     );
+                    if let Some(ps) = positions {
+                        roots.insert(effect.clone(), ps);
+                    }
                     changed = true;
+                } else if let Some(have) = roots.get_mut(effect) {
+                    match positions {
+                        Some(ps) => {
+                            for p in ps {
+                                if !have.contains(&p) {
+                                    have.push(p);
+                                    have.sort_unstable();
+                                    changed = true;
+                                }
+                            }
+                        }
+                        None => {
+                            roots.remove(effect);
+                            changed = true;
+                        }
+                    }
                 }
             }
         }
         self.inferred_effects.insert(fn_name, current);
+        if !roots.is_empty() {
+            self.inferred_value_roots.insert(fn_name, roots);
+        }
         changed
     }
 
@@ -2898,5 +2958,458 @@ fn compound_methods(op: &CompoundOp) -> &'static [&'static str] {
         CompoundOp::BitXor => &["bitxor"],
         CompoundOp::Shl => &["shl"],
         CompoundOp::Shr => &["shr"],
+    }
+}
+
+/// The root position of an effect no parameter roots (in a clause that
+/// also names the resource bare).
+pub(crate) const UNROOTED: u32 = u32::MAX;
+
+/// Per effect on a channel or a child's pipe, the positions it is rooted
+/// at: `0` the receiver, `i + 1` the `i`th parameter.
+pub(crate) type ValueRoots = FxHashMap<Effect, Vec<u32>>;
+
+/// The resources an effect on which is keyed by the value it acts on, with
+/// no capability behind it: a channel, a child's pipe. Effects on a
+/// function's own such values are not its effects (design.md
+/// § Value-rooted resources).
+pub(crate) fn is_value_class(resource: &str) -> bool {
+    resource == crate::ast::CHANNEL_RESOURCE_CANONICAL || resource == "ChildPipe"
+}
+
+/// What a value is rooted at, as far as the body shows: the enclosing
+/// function's parameters at `Known` positions (none: its own locals and
+/// temporaries), or `Unknown` (a module binding, a closure's parameter, a
+/// value out of a branch).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Root {
+    Known(Vec<u32>),
+    Unknown,
+}
+
+impl Root {
+    fn join(&mut self, other: &Root) -> bool {
+        match (&mut *self, other) {
+            (Root::Unknown, _) => false,
+            (_, Root::Unknown) => {
+                *self = Root::Unknown;
+                true
+            }
+            (Root::Known(a), Root::Known(b)) => {
+                let mut grew = false;
+                for p in b {
+                    if !a.contains(p) {
+                        a.push(*p);
+                        grew = true;
+                    }
+                }
+                a.sort_unstable();
+                grew
+            }
+        }
+    }
+}
+
+/// The names an expression's value may come from, before the bindings are
+/// solved.
+#[derive(Clone, Debug, Default)]
+struct Src {
+    unknown: bool,
+    vars: Vec<String>,
+    /// Names called as functions: a local one is a closure, whose result is
+    /// unknown.
+    callees: Vec<String>,
+}
+
+/// A call before the bindings are solved: its span, whether it is written
+/// as a method call, and its receiver's and arguments' sources.
+type RawShape = (SpanKey, bool, Option<Src>, Option<Vec<Src>>);
+
+impl Src {
+    fn unknown() -> Self {
+        Src {
+            unknown: true,
+            ..Src::default()
+        }
+    }
+    fn join(&mut self, other: Src) {
+        self.unknown |= other.unknown;
+        self.vars.extend(other.vars);
+        self.callees.extend(other.callees);
+    }
+}
+
+/// One call's receiver and arguments, by root.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct CallShape {
+    /// Called as `recv.m(..)` (or the loop's `next` on its iterable).
+    method_syntax: bool,
+    recv: Option<Root>,
+    /// `None` when an argument is labelled, so positions are not known.
+    args: Option<Vec<Root>>,
+}
+
+/// The call shapes of a body, by call span.
+pub(crate) type CallShapes = FxHashMap<SpanKey, CallShape>;
+
+/// What a call contributes of one callee effect rooted at its positions.
+enum Contribution {
+    /// The positions hold the caller's own values: nothing.
+    Drop,
+    /// The caller's parameters at these positions root it.
+    Rooted(Vec<u32>),
+    Unrooted,
+}
+
+impl<'a> super::EffectChecker<'a> {
+    /// The value roots of `callee` that its effect set as callers see it
+    /// ([`Self::callee_effect_sets`]) carries.
+    fn callee_value_roots(&self, callee: Symbol) -> Option<&ValueRoots> {
+        if self.observability.contains(&callee) {
+            return None;
+        }
+        let is_pub = self
+            .function_visibility
+            .get(&callee)
+            .copied()
+            .unwrap_or(false);
+        if is_pub {
+            match self.declared_effects.get(&callee) {
+                Some(DeclaredEffects::Explicit(_)) => self.declared_value_roots.get(&callee),
+                Some(DeclaredEffects::Polymorphic) => self.inferred_value_roots.get(&callee),
+                Some(DeclaredEffects::None) | None if self.public_is_inferred(callee) => {
+                    self.inferred_value_roots.get(&callee)
+                }
+                _ => None,
+            }
+        } else {
+            self.inferred_value_roots.get(&callee)
+        }
+    }
+
+    /// The call shapes of `fn_name`'s body, computed once.
+    pub(crate) fn call_shapes_of(&self, fn_name: Symbol) -> Option<std::rc::Rc<CallShapes>> {
+        if let Some(shapes) = self.call_shapes.borrow().get(&fn_name) {
+            return Some(shapes.clone());
+        }
+        let func = self
+            .function_bodies
+            .get(&fn_name)
+            .or_else(|| self.method_bodies.get(&fn_name))?;
+        let shapes = std::rc::Rc::new(self.compute_call_shapes(func));
+        self.call_shapes
+            .borrow_mut()
+            .insert(fn_name, shapes.clone());
+        Some(shapes)
+    }
+
+    /// The names an expression's value may come from. A value of a plain
+    /// type carries no root.
+    fn value_src(&self, e: &Expr) -> Src {
+        if self.plain_nodes.contains(&e.id) {
+            return Src::default();
+        }
+        let union = |items: &mut dyn Iterator<Item = &Expr>| {
+            let mut out = Src::default();
+            for i in items {
+                out.join(self.value_src(i));
+            }
+            out
+        };
+        match &e.kind {
+            ExprKind::Integer(..)
+            | ExprKind::Float(..)
+            | ExprKind::CharLit(_)
+            | ExprKind::ByteLit(_)
+            | ExprKind::StringLit(_)
+            | ExprKind::InterpolatedStringLit(_)
+            | ExprKind::CStringLit { .. }
+            | ExprKind::ByteStringLit(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Binary { .. }
+            | ExprKind::Range { .. } => Src::default(),
+            ExprKind::Identifier(n) => Src {
+                vars: vec![n.clone()],
+                ..Src::default()
+            },
+            ExprKind::SelfValue => Src {
+                vars: vec!["self".to_string()],
+                ..Src::default()
+            },
+            ExprKind::FieldAccess { object, .. }
+            | ExprKind::TupleIndex { object, .. }
+            | ExprKind::Index { object, .. } => self.value_src(object),
+            ExprKind::Unary { operand, .. } => self.value_src(operand),
+            ExprKind::Question(inner) | ExprKind::Cast { expr: inner, .. } => self.value_src(inner),
+            ExprKind::MethodCall { object, args, .. } => {
+                let mut out = self.value_src(object);
+                out.join(union(&mut args.iter().map(|a| &a.value)));
+                out
+            }
+            ExprKind::OptionalChain { object, args, .. } => {
+                let mut out = self.value_src(object);
+                if let Some(args) = args {
+                    out.join(union(&mut args.iter().map(|a| &a.value)));
+                }
+                out
+            }
+            ExprKind::Call { callee, args } => {
+                let mut out = union(&mut args.iter().map(|a| &a.value));
+                match &callee.kind {
+                    ExprKind::Identifier(n) => out.callees.push(n.clone()),
+                    ExprKind::Path { .. } => {}
+                    _ => out.unknown = true,
+                }
+                out
+            }
+            ExprKind::NilCoalesce { left, right } => {
+                let mut out = self.value_src(left);
+                out.join(self.value_src(right));
+                out
+            }
+            ExprKind::Tuple(items)
+            | ExprKind::ArrayLiteral(items)
+            | ExprKind::PrefixCollectionLiteral { items, .. } => union(&mut items.iter()),
+            ExprKind::StructLiteral { fields, spread, .. } => {
+                let mut out = union(&mut fields.iter().map(|f| &f.value));
+                if let Some(s) = spread {
+                    out.join(self.value_src(s));
+                }
+                out
+            }
+            ExprKind::MapLiteral { entries, .. } => {
+                union(&mut entries.iter().flat_map(|(k, v)| [k, v]))
+            }
+            _ => Src::unknown(),
+        }
+    }
+
+    /// Every call's receiver and arguments in `func`'s body, by root: the
+    /// bindings are solved together, flow-insensitively, so a name is
+    /// rooted at whatever any of its bindings (or what a call stores into
+    /// it) may hold.
+    fn compute_call_shapes(&self, func: &Function) -> CallShapes {
+        // The parameters' positions.
+        let mut params: FxHashMap<String, u32> = FxHashMap::default();
+        if func.self_param.is_some() {
+            params.insert("self".to_string(), 0);
+        }
+        for (i, p) in func.params.iter().enumerate() {
+            for n in p.pattern.binding_names() {
+                params.insert(n, i as u32 + 1);
+            }
+        }
+        // Each local name with the sources of what it is bound to.
+        let mut binds: Vec<(String, Src)> = Vec::new();
+        let bind = |names: Vec<String>, src: &Src, binds: &mut Vec<(String, Src)>| {
+            for n in names {
+                binds.push((n, src.clone()));
+            }
+        };
+        // The variable a place is rooted at: `x` in `x.f[i]`.
+        fn base_var(e: &Expr) -> Option<String> {
+            match &e.kind {
+                ExprKind::Identifier(n) => Some(n.clone()),
+                ExprKind::SelfValue => Some("self".to_string()),
+                ExprKind::FieldAccess { object, .. }
+                | ExprKind::TupleIndex { object, .. }
+                | ExprKind::Index { object, .. }
+                | ExprKind::Unary {
+                    operand: object, ..
+                } => base_var(object),
+                _ => None,
+            }
+        }
+        crate::span_visitor::for_each_stmt_in_block(&func.body, &mut |s: &Stmt| match &s.kind {
+            StmtKind::Let { pattern, value, .. } | StmtKind::LetElse { pattern, value, .. } => {
+                bind(pattern.binding_names(), &self.value_src(value), &mut binds);
+            }
+            StmtKind::LetUninit { .. } => {}
+            StmtKind::Assign { target, value } | StmtKind::CompoundAssign { target, value, .. } => {
+                if let Some(v) = base_var(target) {
+                    bind(vec![v], &self.value_src(value), &mut binds);
+                }
+            }
+            _ => {}
+        });
+        let mut raw: Vec<RawShape> = Vec::new();
+        crate::span_visitor::for_each_expr_in_block(&func.body, &mut |e: &Expr| {
+            let args_src = |args: &[CallArg]| -> Option<Vec<Src>> {
+                if args.iter().any(|a| a.label.is_some()) {
+                    return None;
+                }
+                Some(args.iter().map(|a| self.value_src(&a.value)).collect())
+            };
+            match &e.kind {
+                ExprKind::IfLet { pattern, value, .. }
+                | ExprKind::WhileLet { pattern, value, .. } => {
+                    bind(pattern.binding_names(), &self.value_src(value), &mut binds);
+                }
+                ExprKind::For {
+                    pattern, iterable, ..
+                } => {
+                    let src = self.value_src(iterable);
+                    bind(pattern.binding_names(), &src, &mut binds);
+                    raw.push((
+                        SpanKey::from_span(&iterable.span),
+                        true,
+                        Some(src),
+                        Some(vec![]),
+                    ));
+                }
+                ExprKind::Match { scrutinee, arms } => {
+                    let src = self.value_src(scrutinee);
+                    for arm in arms {
+                        bind(arm.pattern.binding_names(), &src, &mut binds);
+                    }
+                }
+                ExprKind::Closure { params, .. } => {
+                    for p in params {
+                        bind(p.pattern.binding_names(), &Src::unknown(), &mut binds);
+                    }
+                }
+                ExprKind::Lock {
+                    mutex,
+                    alias: Some(alias),
+                    ..
+                } => {
+                    bind(vec![alias.clone()], &self.value_src(mutex), &mut binds);
+                }
+                ExprKind::MethodCall { object, args, .. } => {
+                    let args = args_src(args);
+                    // What a call stores into its receiver: a handle pushed
+                    // onto a local `Vec` is rooted where it came from.
+                    if let (Some(v), Some(srcs)) = (base_var(object), args.as_ref()) {
+                        let mut all = Src::default();
+                        for s in srcs {
+                            all.join(s.clone());
+                        }
+                        bind(vec![v], &all, &mut binds);
+                    }
+                    raw.push((
+                        SpanKey::from_span(&e.span),
+                        true,
+                        Some(self.value_src(object)),
+                        args,
+                    ));
+                }
+                ExprKind::Call { args, .. } => {
+                    let srcs = args_src(args);
+                    // And into an argument passed `mut`.
+                    if let Some(srcs) = srcs.as_ref() {
+                        for (i, a) in args.iter().enumerate() {
+                            if !a.mut_marker {
+                                continue;
+                            }
+                            if let Some(v) = base_var(&a.value) {
+                                let mut others = Src::default();
+                                for (j, s) in srcs.iter().enumerate() {
+                                    if j != i {
+                                        others.join(s.clone());
+                                    }
+                                }
+                                bind(vec![v], &others, &mut binds);
+                            }
+                        }
+                    }
+                    raw.push((SpanKey::from_span(&e.span), false, None, srcs));
+                }
+                _ => {}
+            }
+        });
+        // Solve: a parameter is rooted at itself, a local at what its
+        // bindings hold, anything else (a module binding) is unknown.
+        let mut env: FxHashMap<String, Root> = FxHashMap::default();
+        for (n, &p) in &params {
+            env.insert(n.clone(), Root::Known(vec![p]));
+        }
+        for (n, _) in &binds {
+            env.entry(n.clone()).or_insert(Root::Known(Vec::new()));
+        }
+        let resolve = |src: &Src, env: &FxHashMap<String, Root>| -> Root {
+            if src.unknown || src.callees.iter().any(|c| env.contains_key(c)) {
+                return Root::Unknown;
+            }
+            let mut out = Root::Known(Vec::new());
+            for v in &src.vars {
+                match env.get(v) {
+                    Some(r) => {
+                        out.join(r);
+                    }
+                    None => return Root::Unknown,
+                }
+            }
+            out
+        };
+        loop {
+            let mut changed = false;
+            for (n, src) in &binds {
+                let r = resolve(src, &env);
+                if let Some(slot) = env.get_mut(n) {
+                    changed |= slot.join(&r);
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut shapes = CallShapes::default();
+        for (key, method_syntax, recv, args) in raw {
+            let shape = CallShape {
+                method_syntax,
+                recv: recv.map(|s| resolve(&s, &env)),
+                args: args.map(|a| a.iter().map(|s| resolve(s, &env)).collect()),
+            };
+            // A loop's iterable may be a call itself: that call's own shape
+            // is the one at its span.
+            shapes.entry(key).or_insert(shape);
+        }
+        shapes
+    }
+
+    /// What the call `shape` to `callee` contributes of an effect `callee`
+    /// roots at `positions`.
+    fn rooted_contribution(
+        &self,
+        callee: Symbol,
+        shape: &CallShape,
+        positions: &[u32],
+    ) -> Contribution {
+        // Which call position a callee position is: the receiver of a
+        // method-syntax call, else the arguments, with `Type.m(recv, ..)`
+        // passing the receiver first.
+        let has_self = self
+            .method_bodies
+            .get(&callee)
+            .or_else(|| self.function_bodies.get(&callee))
+            .map(|f| f.self_param.is_some());
+        let mut root = Root::Known(Vec::new());
+        for &p in positions {
+            let at = if shape.method_syntax {
+                if p == 0 {
+                    shape.recv.clone()
+                } else {
+                    shape
+                        .args
+                        .as_ref()
+                        .and_then(|a| a.get(p as usize - 1).cloned())
+                }
+            } else {
+                match has_self {
+                    Some(true) => shape.args.as_ref().and_then(|a| a.get(p as usize).cloned()),
+                    Some(false) if p > 0 => shape
+                        .args
+                        .as_ref()
+                        .and_then(|a| a.get(p as usize - 1).cloned()),
+                    _ => None,
+                }
+            };
+            root.join(&at.unwrap_or(Root::Unknown));
+        }
+        match root {
+            Root::Unknown => Contribution::Unrooted,
+            Root::Known(ps) if ps.is_empty() => Contribution::Drop,
+            Root::Known(ps) => Contribution::Rooted(ps),
+        }
     }
 }

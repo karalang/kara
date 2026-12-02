@@ -14669,18 +14669,31 @@ pub fn value_root_param_names(params: &[Param]) -> Vec<String> {
 pub fn type_handle_class(ty: &TypeExpr) -> Option<&'static str> {
     match &ty.kind {
         crate::ast::TypeKind::Path(p) => match p.segments.last().map(String::as_str)? {
-            "File" => Some("FileSystem"),
-            "TcpStream" | "TcpListener" | "TlsStream" | "TlsListener" | "UdpSocket"
-            | "WebSocket" => Some("Network"),
             "BufReader" | "BufWriter" => match p.generic_args.as_deref() {
                 Some([GenericArg::Type(inner)]) => type_handle_class(inner),
                 _ => None,
             },
-            _ => None,
+            head => handle_class_of(head),
         },
         crate::ast::TypeKind::Ref(inner) | crate::ast::TypeKind::MutRef(inner) => {
             type_handle_class(inner)
         }
+        _ => None,
+    }
+}
+
+/// [`type_handle_class`] of the type named `head`, with no arguments: also
+/// the class `self` roots in an `impl` of that type (`receives(self)` on a
+/// `ChildStdout` method). A child's pipe is `ChildPipe`, a prelude resource
+/// no library clause spells: a function type's clause names it, since its
+/// parameters have no names (design.md § Value-rooted resources).
+pub fn handle_class_of(head: &str) -> Option<&'static str> {
+    match head {
+        "File" => Some("FileSystem"),
+        "TcpStream" | "TcpListener" | "TlsStream" | "TlsListener" | "UdpSocket" | "WebSocket" => {
+            Some("Network")
+        }
+        "ChildStdout" | "ChildStderr" | "ChildStdin" => Some("ChildPipe"),
         _ => None,
     }
 }

@@ -10813,11 +10813,13 @@ fn distinct_channel_params_collapse_to_one_resource_identity() {
 /// The resource is the collapsed `Channel`, matching what a hand-declared
 /// `with sends(tx)` already canonicalizes to (per-value identity is
 /// B-2026-08-21-52); the collapse over-reports conflicts, never under-reports.
+///
+/// The channel ends are parameters: an effect on a function's own channel
+/// is not its effect (design.md § Value-rooted resources, B-2026-12-02-265).
 #[test]
 fn test_channel_send_infers_sends_channel() {
     let result = effectcheck_ok(
-        "fn push() {\n\
-         \x20   let (tx, rx): (Sender[i64], Receiver[i64]) = Channel.new();\n\
+        "fn push(tx: ref Sender[i64]) {\n\
          \x20   tx.send(1);\n\
          }",
     );
@@ -10846,8 +10848,7 @@ fn test_channel_send_infers_sends_channel() {
 fn test_channel_recv_infers_receives_channel() {
     for (call, name) in [("rx.recv()", "r1"), ("rx.try_recv()", "r2")] {
         let result = effectcheck_ok(&format!(
-            "fn {name}() {{\n\
-             \x20   let (tx, rx): (Sender[i64], Receiver[i64]) = Channel.new();\n\
+            "fn {name}(rx: ref Receiver[i64]) {{\n\
              \x20   let v = {call};\n\
              }}"
         ));
@@ -10863,8 +10864,7 @@ fn test_channel_recv_infers_receives_channel() {
     // `recv`'s own `suspends` seed shares its key and must survive the merge
     // (B-2026-11-27-10; it was `blocks` from B-2026-10-21-70 until then).
     let result = effectcheck_ok(
-        "fn r() {\n\
-         \x20   let (tx, rx): (Sender[i64], Receiver[i64]) = Channel.new();\n\
+        "fn r(rx: ref Receiver[i64]) {\n\
          \x20   let v = rx.recv();\n\
          }",
     );
@@ -10893,8 +10893,7 @@ fn test_channel_recv_infers_receives_channel() {
 #[test]
 fn test_try_send_and_recv_blocking_effects() {
     let result = effectcheck_ok(
-        "fn t() {\n\
-         \x20   let (tx, rx): (Sender[i64], Receiver[i64]) = Channel.bounded(1);\n\
+        "fn t(tx: ref Sender[i64]) {\n\
          \x20   let r = tx.try_send(1);\n\
          }",
     );
@@ -10917,8 +10916,7 @@ fn test_try_send_and_recv_blocking_effects() {
     );
 
     let result = effectcheck_ok(
-        "fn b() {\n\
-         \x20   let (tx, rx): (Sender[i64], Receiver[i64]) = Channel.new();\n\
+        "fn b(rx: ref Receiver[i64]) {\n\
          \x20   let v = rx.recv_blocking();\n\
          }",
     );

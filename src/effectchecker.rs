@@ -1368,6 +1368,10 @@ pub struct NodeTypeFacts {
     /// `BufWriter[ChildStdin]`: a call on one has the pipe's effects, and
     /// suspends where the pipe's own calls do (B-2026-11-27-76).
     pub pipe_buffers: FxHashSet<crate::ids::NodeId>,
+    /// Expressions whose type holds no channel end, pipe or other handle
+    /// (numbers, text, collections of them): a value of one cannot carry a
+    /// resource rooted at a parameter (design.md § Value-rooted resources).
+    pub plain: FxHashSet<crate::ids::NodeId>,
     /// Method calls on a raw pointer (`*const T` / `*mut T`), by span
     /// (`TypeCheckResult::pointer_method_receiver_pointees`): their
     /// `read_volatile` / `write_volatile` are the `volatile_read` /
@@ -1561,6 +1565,26 @@ pub struct EffectChecker<'a> {
     /// an `impl` of a channel endpoint (`impl Sender[T]`), where a resource
     /// rooted at `self` is the channel (B-2026-10-31-4).
     pub(crate) self_is_channel_endpoint: bool,
+    /// The capability class of the receiver's type, while a signature's
+    /// clause is parsed: `receives(self)` on a `ChildStdout` method is
+    /// `receives(ChildPipe)` ([`crate::ast::handle_class_of`]).
+    pub(crate) self_class: Option<&'static str>,
+    /// The parameters of the signature being parsed, each with its root
+    /// position (`0` the receiver, `i + 1` the `i`th parameter), and what
+    /// its clause roots at them: see [`Self::declared_value_roots`].
+    pub(crate) root_param_positions: Vec<(String, u32)>,
+    pub(crate) last_value_roots: inference::ValueRoots,
+    /// Per callee, the effects on a channel or a child's pipe its clause
+    /// roots at the receiver or at a parameter, with their positions
+    /// (design.md § Value-rooted resources). A caller passing its own
+    /// local there is not charged them.
+    pub(crate) declared_value_roots: FxHashMap<Symbol, inference::ValueRoots>,
+    /// The same, for the effects inference finds rooted in a function's
+    /// parameters.
+    pub(crate) inferred_value_roots: FxHashMap<Symbol, inference::ValueRoots>,
+    /// The call shapes of each body, by call span: computed once.
+    pub(crate) call_shapes:
+        std::cell::RefCell<FxHashMap<Symbol, std::rc::Rc<inference::CallShapes>>>,
     /// The parameters of that signature that root a resource this checker
     /// does not charge: every one whose type is not a channel endpoint
     /// (B-2026-10-31-9). See `parse_effect_list`.
@@ -1736,6 +1760,8 @@ pub struct EffectChecker<'a> {
     pub(crate) net_buffer_nodes: FxHashSet<crate::ids::NodeId>,
     /// [`NodeTypeFacts::pipe_buffers`].
     pub(crate) pipe_buffer_nodes: FxHashSet<crate::ids::NodeId>,
+    /// [`NodeTypeFacts::plain`].
+    pub(crate) plain_nodes: FxHashSet<crate::ids::NodeId>,
     /// See [`NodeTypeFacts::raw_ptr_calls`].
     pub(crate) raw_ptr_calls: FxHashSet<SpanKey>,
     /// B-2026-10-15-21: per function, the `(type parameter, method)` pairs its
@@ -1957,6 +1983,12 @@ impl<'a> EffectChecker<'a> {
             mutual_recursion_allow: FxHashSet::default(),
             channel_param_names: std::collections::HashSet::new(),
             self_is_channel_endpoint: false,
+            self_class: None,
+            root_param_positions: Vec::new(),
+            last_value_roots: FxHashMap::default(),
+            declared_value_roots: FxHashMap::default(),
+            inferred_value_roots: FxHashMap::default(),
+            call_shapes: Default::default(),
             uncharged_root_params: Vec::new(),
             class_root_params: Vec::new(),
             channel_root_params: Vec::new(),
@@ -2001,6 +2033,7 @@ impl<'a> EffectChecker<'a> {
             clone_free_nodes: FxHashSet::default(),
             net_buffer_nodes: FxHashSet::default(),
             pipe_buffer_nodes: FxHashSet::default(),
+            plain_nodes: FxHashSet::default(),
             raw_ptr_calls: FxHashSet::default(),
             bound_calls: FxHashMap::default(),
             bound_traits: FxHashMap::default(),
@@ -2157,6 +2190,7 @@ impl<'a> EffectChecker<'a> {
         self.clone_free_nodes = facts.clone_free;
         self.net_buffer_nodes = facts.net_buffers;
         self.pipe_buffer_nodes = facts.pipe_buffers;
+        self.plain_nodes = facts.plain;
         self.raw_ptr_calls = facts.raw_ptr_calls;
         self.drop_nodes = facts.drops;
         self.drops_by_type = facts.drops_by_type;
@@ -2639,6 +2673,13 @@ impl<'a> EffectChecker<'a> {
                 let key = self.interner.intern(fn_name);
                 let set = self.inferred_effects.entry(key).or_default();
                 set.add(effect.clone(), EffectOrigin::Direct(builtin_span));
+                // On the channel the receiver is an end of: a caller's own
+                // channel is not among its effects (design.md § Value-rooted
+                // resources).
+                self.inferred_value_roots
+                    .entry(key)
+                    .or_default()
+                    .insert(effect.clone(), vec![0]);
             }
             // B-2026-08-22-21 — `recv_blocking` additionally carries `blocks`.
             // `recv` gets `suspends` below (core-semantics §11.8,
@@ -3206,9 +3247,11 @@ impl<'a> EffectChecker<'a> {
                 let set = self.inferred_effects.entry(key).or_default();
                 set.add(suspends_effect.clone(), EffectOrigin::Direct(builtin_span));
             }
-            // A buffer over a child's pipe suspends where the pipe's own
-            // reads and writes do (`suspends` in process.kara), and a read
-            // that builds a `String` allocates (B-2026-11-27-76).
+            // A buffer over a child's pipe has the pipe's effects: it
+            // receives from or sends on the pipe, rooted at the buffer as the
+            // pipe's own are at the pipe (`receives(self)` in process.kara),
+            // and suspends where they do; a read that builds a `String`
+            // allocates (B-2026-11-27-76).
             let heap = Effect {
                 verb: EffectVerbKind::Allocates,
                 resource: "Heap".to_string(),
@@ -3224,14 +3267,25 @@ impl<'a> EffectChecker<'a> {
                 ("BufWriter[ChildStdin].write_all", false),
                 ("BufWriter[ChildStdin].flush", false),
             ] {
-                let set = self
-                    .inferred_effects
-                    .entry(self.interner.intern(name))
-                    .or_default();
+                let key = self.interner.intern(name);
+                let pipe = Effect {
+                    verb: if name.starts_with("BufReader") {
+                        EffectVerbKind::Receives
+                    } else {
+                        EffectVerbKind::Sends
+                    },
+                    resource: "ChildPipe".to_string(),
+                };
+                let set = self.inferred_effects.entry(key).or_default();
+                set.add(pipe.clone(), EffectOrigin::Direct(builtin_span));
                 set.add(suspends_effect.clone(), EffectOrigin::Direct(builtin_span));
                 if allocates {
                     set.add(heap.clone(), EffectOrigin::Direct(builtin_span));
                 }
+                self.inferred_value_roots
+                    .entry(key)
+                    .or_default()
+                    .insert(pipe, vec![0]);
             }
         }
 
@@ -3537,6 +3591,16 @@ impl<'a> EffectChecker<'a> {
         self.expanded_groups.insert(name.to_string(), result);
     }
 
+    /// Keep what the signature just parsed roots, under `key`.
+    fn take_value_roots(&mut self, key: Symbol) {
+        let roots = std::mem::take(&mut self.last_value_roots);
+        if roots.is_empty() {
+            self.declared_value_roots.remove(&key);
+        } else {
+            self.declared_value_roots.insert(key, roots);
+        }
+    }
+
     fn collect_declared_effects(&mut self) {
         let items: &[Item] = &self.program.items;
         for item in items {
@@ -3544,6 +3608,7 @@ impl<'a> EffectChecker<'a> {
                 Item::Function(f) => {
                     let decl = self.parse_signature_effects(&f.effects, &f.params, None);
                     let sym = self.interner.intern(&f.name);
+                    self.take_value_roots(sym);
                     if effects_contain_with_underscore(&f.effects) {
                         self.fn_uses_with_underscore.insert(sym);
                     }
@@ -3598,6 +3663,7 @@ impl<'a> EffectChecker<'a> {
                             &method.params,
                             Some(&type_name),
                         );
+                        self.take_value_roots(key);
                         if effects_contain_with_underscore(&method.effects) {
                             self.fn_uses_with_underscore.insert(key);
                         }
@@ -3673,7 +3739,19 @@ impl<'a> EffectChecker<'a> {
             .collect();
         self.self_is_channel_endpoint =
             self_type.is_some_and(|t| crate::ast::CHANNEL_ENDPOINT_TYPE_HEADS.contains(&t));
+        self.self_class = self_type.and_then(crate::ast::handle_class_of);
+        self.root_param_positions = params
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((p.name()?.to_string(), i as u32 + 1)))
+            .collect();
+        self.last_value_roots.clear();
         let decl = self.parse_effect_list(effects);
+        // An effect the clause also names unrooted is the caller's anyway.
+        self.last_value_roots
+            .retain(|_, positions| !positions.contains(&inference::UNROOTED));
+        self.root_param_positions.clear();
+        self.self_class = None;
         self.uncharged_root_params.clear();
         self.class_root_params.clear();
         self.channel_root_params.clear();
@@ -3693,6 +3771,29 @@ impl<'a> EffectChecker<'a> {
             .or_default();
         if !roots.iter().any(|r| r == root) {
             roots.push(root.to_string());
+        }
+    }
+
+    /// Remember that the signature's clause roots `effect` at `root` (the
+    /// receiver or a parameter), or names it unrooted (`root` `None`), when
+    /// it is an effect on a channel or a child's pipe: see
+    /// [`Self::declared_value_roots`].
+    fn note_value_root(&mut self, effect: &Effect, root: Option<&str>) {
+        if !inference::is_value_class(&effect.resource) {
+            return;
+        }
+        let position = match root {
+            Some("self") => 0,
+            Some(r) => self
+                .root_param_positions
+                .iter()
+                .find(|(p, _)| p == r)
+                .map_or(inference::UNROOTED, |&(_, i)| i),
+            None => inference::UNROOTED,
+        };
+        let positions = self.last_value_roots.entry(effect.clone()).or_default();
+        if !positions.contains(&position) {
+            positions.push(position);
         }
     }
 
@@ -3751,19 +3852,30 @@ impl<'a> EffectChecker<'a> {
                                 resource: class.to_string(),
                             };
                             self.record_declared_root(verb.span, &effect, root);
+                            self.note_value_root(&effect, root);
+                            result.add(effect, EffectOrigin::Direct(verb.span));
+                            continue;
+                        }
+                        // A handle's own clause: `receives(self)` on a
+                        // `ChildStdout` method is its class, as a parameter
+                        // of the type would be.
+                        if let (Some("self"), Some(class)) = (root, self.self_class) {
+                            let effect = Effect {
+                                verb: verb.kind.clone(),
+                                resource: class.to_string(),
+                            };
+                            self.note_value_root(&effect, root);
                             result.add(effect, EffectOrigin::Direct(verb.span));
                             continue;
                         }
                         if root == Some("self") {
                             if self.self_is_channel_endpoint {
-                                result.add(
-                                    Effect {
-                                        verb: verb.kind.clone(),
-                                        resource: crate::ast::CHANNEL_RESOURCE_CANONICAL
-                                            .to_string(),
-                                    },
-                                    EffectOrigin::Direct(verb.span),
-                                );
+                                let effect = Effect {
+                                    verb: verb.kind.clone(),
+                                    resource: crate::ast::CHANNEL_RESOURCE_CANONICAL.to_string(),
+                                };
+                                self.note_value_root(&effect, root);
+                                result.add(effect, EffectOrigin::Direct(verb.span));
                             }
                             continue;
                         }
@@ -3774,6 +3886,9 @@ impl<'a> EffectChecker<'a> {
                         };
                         if root.is_some_and(|r| self.channel_root_params.iter().any(|p| p == r)) {
                             self.record_declared_root(verb.span, &effect, root);
+                            self.note_value_root(&effect, root);
+                        } else {
+                            self.note_value_root(&effect, None);
                         }
                         result.add(effect, EffectOrigin::Direct(verb.span));
                     }
@@ -3907,6 +4022,9 @@ impl<'a> EffectChecker<'a> {
                         self.declared_effects.get(&sym)
                     {
                         self.inferred_effects.insert(sym, set.clone());
+                        if let Some(roots) = self.declared_value_roots.get(&sym) {
+                            self.inferred_value_roots.insert(sym, roots.clone());
+                        }
                     }
                 }
                 Item::ImplBlock(imp) => {
@@ -3945,6 +4063,9 @@ impl<'a> EffectChecker<'a> {
                             self.declared_effects.get(&key)
                         {
                             self.inferred_effects.insert(key, set.clone());
+                            if let Some(roots) = self.declared_value_roots.get(&key) {
+                                self.inferred_value_roots.insert(key, roots.clone());
+                            }
                         }
                     }
                 }

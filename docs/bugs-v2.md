@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 841 |
-| false-positive | 430 |
+| false-positive | 431 |
 | missing-feature | 287 |
 | perf | 212 |
 | other | 172 |
@@ -84,7 +84,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | ownership | 148 |
 | interp | 125 |
 | runtime | 125 |
-| effect | 79 |
+| effect | 80 |
 | resolver | 64 |
 | other | 59 |
 | codegen | 22 |
@@ -143,6 +143,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-261 | 2026-12-02 | effect | low | E0418 for two `par` branches that send on one channel names an internal location (`sends(Channel @ l2)`), not the channel binding `tx` the spec's message shows | — |
 | B-2026-12-02-262 | 2026-12-02 | mir-llvm | high | `karac build` at -O2/-O3 segfaults on an own Vec param rebound by `let mut v = v;` and walked by a two-pointer `while j < n and k < m` (uninitialised loop bound reads off the Vec); -O0/-O1, `karac run`, `__mir-run` and `__mir-llvm-run` print the right answer | — |
 | B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
+| B-2026-12-02-265 | 2026-12-02 | effect | medium | The effect checker charged a function the effects on its own channels and child pipes, so a public function that makes a channel or spawns a child and reads its stdout was refused unless it declared `sends(Channel)` / `receives(Channel)` or a pipe effect, which design.md § Value-rooted resources says never appear in its signature | — |
 | B-2026-12-03-1 | 2026-12-03 | typecheck | low | A `-> Str` function returning `table.iter().filter(..).map(|(name, _, _)| name).next()...` over its own `let table: Vec[(Str, bool, bool)]` of string literals is refused (E0509, the result borrows `table`); it checked before f0fdf31fa9 (B-2026-11-18-94) | — |
 | B-2026-12-03-3 | 2026-12-03 | mir-llvm | medium | `TlsStream.connect` holds its worker inside a task: its effect is `suspends` (io.md, B-2026-12-03-2), but the runtime connects and handshakes on a blocking socket, so the task's worker waits on the peer and the program's other tasks on it do not run | — |
 

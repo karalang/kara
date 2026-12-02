@@ -1,8 +1,9 @@
 //! A child's output pipe reads (`ChildStdout` / `ChildStderr` `read`,
 //! `read_to_end`, `read_to_string`) suspend their task while they wait
-//! (`docs/library/io.md` § Processes), so they are `suspends` alone, as a
-//! socket's reads are (B-2026-11-27-75), and a public caller that declares
-//! nothing is asked for it.
+//! (`docs/library/io.md` § Processes), as a socket's reads do
+//! (B-2026-11-27-75), and receive on the pipe, rooted at it: a public caller
+//! that declares nothing is asked for `receives(p) suspends` on the pipe it
+//! was passed (B-2026-12-02-265).
 
 use std::process::Command;
 
@@ -32,8 +33,8 @@ fn undeclared_pipe_read_asks_for_suspends() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "check must refuse: {err}");
     assert!(
-        err.contains("Add: with suspends to"),
-        "expected `Add: with suspends to` in: {err}"
+        err.contains("Add: with receives(out) suspends to"),
+        "expected `Add: with receives(out) suspends to` in: {err}"
     );
 }
 
@@ -76,10 +77,11 @@ fn main() {}
     let _ = std::fs::remove_dir_all(&dir);
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "check must refuse: {err}");
-    for f in ["first", "feed"] {
+    for (f, pipe) in [("first", "receives(out)"), ("feed", "sends(inp)")] {
         assert!(
             err.contains(&format!(
-                "public function '{f}' performs effects [suspends] but has no effect declaration. Add: with suspends to"
+                "public function '{f}' performs effects [{}, suspends] but has no effect declaration. Add: with {pipe} suspends to",
+                pipe.replace("(out)", "(ChildPipe)").replace("(inp)", "(ChildPipe)")
             )),
             "{f}: {err}"
         );

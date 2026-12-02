@@ -184,7 +184,9 @@ fn a_clause_wider_than_its_body_is_allowed() {
 fn a_resolved_library_send_is_not_charged_as_a_channel_send() {
     // `RequestBuilder.send` resolves to the HTTP client, not to
     // `Sender.send`, so a clause naming only the network admits it; a real
-    // channel send under the same clause is still refused.
+    // channel send under the same clause is still refused. The channel is a
+    // parameter: a function's own channel is not its effect (design.md
+    // § Value-rooted resources, B-2026-12-02-265).
     let (ok, text) = check(
         "builder_send",
         "import std.net.{Client};\nfn main() with sends(Network) receives(Network) writes(Stdout) {\n\
@@ -197,10 +199,11 @@ fn a_resolved_library_send_is_not_charged_as_a_channel_send() {
     assert!(ok, "{text}");
     let (ok, text) = check(
         "channel_send",
-        "fn main() with writes(Stdout) {\n\
-         let (tx, rx) = channel(4);\n\
+        "import std.sync.Sender;\n\
+         pub fn f(tx: ref Sender[i64]) with writes(Stdout) {\n\
          tx.send(1);\n\
-         println(1);\n}\n",
+         println(1);\n}\n\
+         fn main() {}\n",
     );
     assert!(!ok, "{text}");
     assert!(text.contains("sends(Channel)"), "{text}");

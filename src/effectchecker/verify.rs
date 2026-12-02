@@ -37,16 +37,25 @@ fn undeclared<'e>(
 
 /// `effects` as a `with` clause writes them, space-separated: a resource
 /// verb as `verb(Resource)`, a resourceless one (`panics`) bare, sorted.
-fn clause_text(effects: &[Effect]) -> String {
+/// An effect rooted at parameters writes each of them (`receives(p)`),
+/// from `rooted`.
+fn clause_text(effects: &[Effect], rooted: impl Fn(&Effect) -> Option<Vec<String>>) -> String {
     let mut parts: Vec<String> = Vec::new();
     for e in effects {
-        let part = if e.resource.is_empty() {
-            verb_name(&e.verb).to_string()
+        let texts = if e.resource.is_empty() {
+            vec![verb_name(&e.verb).to_string()]
+        } else if let Some(roots) = rooted(e) {
+            roots
+                .iter()
+                .map(|r| format!("{}({r})", verb_name(&e.verb)))
+                .collect()
         } else {
-            e.to_string()
+            vec![e.to_string()]
         };
-        if !parts.contains(&part) {
-            parts.push(part);
+        for part in texts {
+            if !parts.contains(&part) {
+                parts.push(part);
+            }
         }
     }
     // The errors come from a set, so their order is not stable; the edit
@@ -139,9 +148,29 @@ impl<'a> super::EffectChecker<'a> {
                 continue;
             }
             let sym = self.interner.intern(&function);
-            let edit = self.with_clause_edit(sym, &clause_text(&effects));
+            let text = clause_text(&effects, |e| self.root_param_spellings(sym, e));
+            let edit = self.with_clause_edit(sym, &text);
             self.errors[first].replacement = edit;
         }
+    }
+
+    /// The parameters `sym`'s body roots `effect` at, as its clause names
+    /// them (`self`, `p`): an effect on a channel or a child's pipe that
+    /// only its parameters' values carry (design.md § Value-rooted
+    /// resources).
+    fn root_param_spellings(&self, sym: Symbol, effect: &Effect) -> Option<Vec<String>> {
+        let positions = self.inferred_value_roots.get(&sym)?.get(effect)?;
+        let f = self
+            .function_bodies
+            .get(&sym)
+            .or_else(|| self.method_bodies.get(&sym))?;
+        positions
+            .iter()
+            .map(|&p| match p {
+                0 => f.self_param.is_some().then(|| "self".to_string()),
+                p => f.params.get(p as usize - 1)?.name().map(str::to_string),
+            })
+            .collect()
     }
 
     /// Whether `function` declares a `with` clause in its signature.
@@ -418,7 +447,15 @@ impl<'a> super::EffectChecker<'a> {
                                         }
                                     })
                                     .collect();
-                                let clause = effects_list.join(" ");
+                                // An effect its parameters root is written
+                                // on them: `receives(p)`.
+                                let clause = clause_text(
+                                    &non_transparent
+                                        .iter()
+                                        .map(|e| e.effect.clone())
+                                        .collect::<Vec<_>>(),
+                                    |e| self.root_param_spellings(sym, e),
+                                );
                                 // B-2026-08-24-12: when the return type is an
                                 // `Fn(..)`, the bare advice is UNFOLLOWABLE —
                                 // a `with` written directly after an `Fn`

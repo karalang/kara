@@ -855,6 +855,34 @@ fn clone_type_is_open(ty: &crate::typechecker::Type) -> bool {
     }
 }
 
+/// Whether a value of `ty` holds no channel end, pipe or other handle: a
+/// number, text, or a standard collection of them ([`effectchecker::NodeTypeFacts::plain`]).
+fn type_is_plain(ty: &crate::typechecker::Type) -> bool {
+    use crate::typechecker::Type;
+    match ty {
+        Type::Int(_)
+        | Type::UInt(_)
+        | Type::Float(_)
+        | Type::Bool
+        | Type::Char
+        | Type::Str
+        | Type::Unit
+        | Type::Never => true,
+        Type::Tuple(items) => items.iter().all(type_is_plain),
+        Type::Array { element, .. }
+        | Type::Vector { element, .. }
+        | Type::Slice { element, .. } => type_is_plain(element),
+        Type::Ref(inner) | Type::MutRef(inner) => type_is_plain(inner),
+        Type::Named { name, args } => match name.as_str() {
+            "String" => true,
+            "Vec" | "VecDeque" | "Option" | "Result" | "Map" | "Set" | "SortedMap"
+            | "SortedSet" | "Box" => args.iter().all(type_is_plain),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 pub fn node_type_facts(
     typed: &crate::typechecker::TypeCheckResult,
 ) -> effectchecker::NodeTypeFacts {
@@ -953,6 +981,9 @@ pub fn node_type_facts(
                     }
                 }
             }
+        }
+        if type_is_plain(ty) {
+            facts.plain.insert(node);
         }
         let mut ty = ty;
         while let Type::Ref(inner) | Type::MutRef(inner) = ty {

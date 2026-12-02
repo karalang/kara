@@ -650,6 +650,14 @@ pub const PRELUDE_EFFECT_RESOURCES: &[&str] = &[
     // device code can declare `reads(Hardware)` / `writes(Hardware)`
     // without an import and MMIO participates in conflict analysis.
     "Hardware",
+    // A child process's pipe (`ChildStdout`, `ChildStderr`, `ChildStdin`).
+    // Conflict-only, like `Hardware`. An effect on a pipe is rooted at its
+    // value (`receives(self)`, `receives(p)`), and the name is for the one
+    // place no value can be named: a function type's clause, whose
+    // parameters have no names (design.md § Value-rooted resources). No
+    // library clause spells it, so a program's own type of the name stays
+    // its own.
+    "ChildPipe",
 ];
 
 /// Canonical method order per ambient resource, used by codegen to index
