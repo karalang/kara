@@ -29724,8 +29724,50 @@ impl<'l, 'a> Bx<'l, 'a> {
             _ => {
                 crate::ast::is_mutating_collection_method(method)
                     || matches!(method, "push_str" | "set" | "entry" | "split_at_mut")
+                    || matches!(&e.kind, ExprKind::MethodCall { object, .. }
+                        if self.trait_call_writes_receiver(e, object, method))
             }
         }
+    }
+
+    /// Whether a method call with no definition, one on a value of a
+    /// generic parameter's type or a `dyn` trait object, names a trait
+    /// method whose receiver is `mut ref self`: such a call writes its
+    /// receiver as a defined method's does, so a closure that makes it
+    /// lends what the receiver is rooted at by `mut ref` (core semantics
+    /// §9.1). The trait is found as [`Self::trait_call_takes_receiver`]
+    /// finds it.
+    fn trait_call_writes_receiver(&self, e: &Expr, object: &Expr, method: &str) -> bool {
+        let Some(&t) = self.lcx.node_types.get(&object.id) else {
+            return false;
+        };
+        let (_, t) = self.strip_ty_full(t);
+        let tcx = self.tys().tcx();
+        let writes = |m: &ast::TraitMethod| matches!(m.self_param, Some(SelfParam::MutRef));
+        if matches!(tcx.kind(t), HK::Dyn { .. }) {
+            return self
+                .dyn_slots(t)
+                .iter()
+                .any(|(_, m)| m.name == method && writes(m));
+        }
+        if !matches!(tcx.kind(t), HK::Param(_)) {
+            return false;
+        }
+        let Some(tr) = self
+            .lcx
+            .tc
+            .method_typeparam_trait_key
+            .get(&SpanKey::from_span(&e.span))
+            .and_then(|k| k.strip_suffix(&format!(".{method}")))
+        else {
+            return false;
+        };
+        let tr = tr.split('[').next().unwrap_or(tr);
+        self.lcx.trait_defs.get(tr).is_some_and(|d| {
+            d.items
+                .iter()
+                .any(|it| matches!(it, ast::TraitItem::Method(m) if m.name == method && writes(m)))
+        })
     }
 
     /// Whether `callee` is a local function value whose call writes it: a
