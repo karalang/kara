@@ -10652,10 +10652,16 @@ impl<'a> TypeChecker<'a> {
             // `x: ref i64` for `fold`'s `(i64, Option[?T])` accumulator, and
             // `x` for `fold(0, ..)`'s literal (kata 2036). A bare `ref` for
             // any other variable stays one: that slot may hold the borrow.
-            let literal_slot = matches!(
-                inference::resolve_type_var_top(expected, &self.env.substitutions),
-                Type::TypeVar(id) if inference::literal_var_kind(id).is_some()
-            );
+            // So does a literal's slot that an earlier use in the closure
+            // already fixed (`|(below, s), r| { let g = r - below; (r, ..) }`
+            // makes `below`'s literal an `i64` before the tail is checked):
+            // the slot is that number now, and the `ref` reads as it
+            // (core-semantics §5.10, kata 1936, B-2026-12-02-224).
+            let literal_slot =
+                match inference::resolve_type_var_top(expected, &self.env.substitutions) {
+                    Type::TypeVar(id) => inference::literal_var_kind(id).is_some(),
+                    t => matches!(expected, Type::TypeVar(_)) && Self::scalar_reads_as_value(&t),
+                };
             let peeled = Some(Self::peel_scalar_refs_in_tuple(found))
                 .filter(|p| p != found && (matches!(found, Type::Tuple(_)) || literal_slot));
             let unified = inference::unify_types(expected, found, &mut subs, &mut const_subs)
