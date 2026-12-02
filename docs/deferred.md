@@ -3258,6 +3258,8 @@ Both markers are load-bearing, and the discovery rule reuses machinery that alre
 - **`pub`** puts the function in the external API (the same `pub`-crosses-the-package-boundary tier that governs effect declarations, [design.md §12](design.md#12-effects)) and gives the symbol external linkage, so it survives dead-code elimination.
 - **`extern "C"`** selects the C calling convention. **`#[unsafe(no_mangle)]`** pins the bare C symbol ([`#[unsafe(no_mangle)]` vs ABI](#unsafeno_mangle-vs-abi)), so library authors should write it. Discovery keys on `pub extern "C"`, independent of the attribute.
 
+**Foreign threads.** C may call an exported function from any thread, including one the Kāra runtime did not start, and from several at once. So everything an exported body reaches must be safe to share across tasks: its parameters cross as C values, and any module state it reads or writes must be CrossTask (a `sync` type or a constant), checked at the definition as a task body's captures are (review-thread ruling 2026-12-02, memory-safety sweep 9). Until exports land, v1 has no C-callable Kāra entry point: an `extern "C" fn` with a body, and a raw pointer to a function value or closure, are refused ([design.md §15](design.md#extern-c)).
+
 Discovery is **language-driven, not manifest-driven**: the surface is the set of tagged `pub fn`s, not a list in `kara.toml`. This keeps a single source of truth: the export set is visible at the definition site. The manifest `[lib]` table (below) carries *artifact metadata* (name, default kind), **not** an export list — there is no second place to keep in sync. `main` is never an export; a library artifact has no entry point.
 
 ##### Type mapping — what crosses, and how
