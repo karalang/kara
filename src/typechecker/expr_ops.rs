@@ -7376,7 +7376,13 @@ impl<'a> super::TypeChecker<'a> {
                     // B-2026-10-12-1: an integer complement is `~`. `karac fix`
                     // turns a Rust-style `!x` into `not x` before the operand's
                     // type is known, so this fix finishes that rewrite on the
-                    // next pass, and covers a hand-written `not x` too.
+                    // next pass, and covers a hand-written `not x` too. The
+                    // edit takes the space after `not` with it, so `not j`
+                    // becomes `~j`, as `karac fmt` prints it (B-2026-12-02-207).
+                    let to_operand = self
+                        .written_start(operand)
+                        .saturating_sub(span.offset)
+                        .max("not".len());
                     self.type_error_with_fix_it(
                         format!(
                             "unary 'not' requires 'bool', found '{}'; the bitwise \
@@ -7387,7 +7393,7 @@ impl<'a> super::TypeChecker<'a> {
                         TypeErrorKind::InvalidUnaryOp,
                         FixIt {
                             span: Span {
-                                length: "not".len(),
+                                length: to_operand,
                                 ..*span
                             },
                             replacement: "~".to_string(),
