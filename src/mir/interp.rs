@@ -7610,8 +7610,8 @@ impl<'a> Interp<'a> {
         if method == "lines" {
             return Ok(Value::Agg(vec![Value::Int(id)]));
         }
-        // What a waiting write or flush over a child's stdin did in its
-        // `__ready` (B-2026-11-27-76).
+        // What a waiting write or flush over a child's stdin or a
+        // connection did in its `__ready` (B-2026-11-27-76, B-2026-12-02-238).
         if let Some(got) = self.procs.buf_written.remove(&id) {
             return match got {
                 Ok(n) if method == "write" => {
@@ -19416,13 +19416,13 @@ impl<'a> Interp<'a> {
                 let bytes = self.bytes_of_view(buf, &callee)?;
                 Some(Wait::PipeIn(id, bytes))
             }
-            // A buffered writer over a child's stdin: its write or flush,
-            // made without blocking once the pipe has room
-            // (B-2026-11-27-76).
+            // A buffered writer over a child's stdin or a connection: its
+            // write or flush, made without blocking once the pipe or the
+            // send buffer has room (B-2026-11-27-76, B-2026-12-02-238).
             ("BufWriter", "write" | "write_all" | "flush", [b, rest @ ..])
                 if callee
                     .rsplit_once('.')
-                    .is_some_and(|(ty, _)| crate::mir::coroutine::buffered_pipe(ty)) =>
+                    .is_some_and(|(ty, _)| crate::mir::coroutine::buffered_waits(ty)) =>
             {
                 let id = self.chan_id(Some(b), &callee)?;
                 let bytes = match rest {
@@ -19434,7 +19434,7 @@ impl<'a> Interp<'a> {
                     "write_all" => 1,
                     _ => 2,
                 };
-                Some(Wait::BufOut(id, op, bytes))
+                self.buffered_out_wait(id, op, bytes)?
             }
             ("Mutex", "acquire", [m, ..]) => Some(Wait::Lock(self.atomic_cell(m, &callee)?)),
             ("Pool", "__acquire_step", [p, d, ..]) => self.ready_pool(p, d, &callee)?,
@@ -19568,7 +19568,7 @@ impl<'a> Interp<'a> {
             return true;
         }
         let Some(PipeBuf::Writer(fd)) = self.procs.buffered.get(&id) else {
-            return true;
+            return self.sock_out_holds(id, op, bytes);
         };
         let fd = *fd;
         let Some(Some(Buf::Writer(w))) = usize::try_from(id - 1)
@@ -19609,6 +19609,75 @@ impl<'a> Interp<'a> {
             },
         };
         restore_flags(fd, flags);
+        match got {
+            Some(r) => {
+                self.procs.buf_written.insert(id, r);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// What a `write` (`op` 0), `write_all` (1) or `flush` (2) of `bytes` on
+    /// the buffered writer `id` waits for: over a child's stdin, the call
+    /// made without blocking ([`Self::buf_out_holds`]); over a connection,
+    /// nothing when the bytes fit in the buffer (std's `BufWriter` rule), a
+    /// `TlsStream`'s readiness to write as `TlsStream.write` waits, and
+    /// otherwise the call made without blocking (B-2026-12-02-238). A provider's
+    /// socket never waits.
+    fn buffered_out_wait(&mut self, id: i128, op: u8, bytes: Vec<u8>) -> R<Option<Wait>> {
+        if let Some(PipeBuf::Writer(_)) = self.procs.buffered.get(&id) {
+            return Ok(Some(Wait::BufOut(id, op, bytes)));
+        }
+        let Some(Some(Buf::Provided {
+            file,
+            cap,
+            data,
+            socket: true,
+            ..
+        })) = usize::try_from(id - 1).ok().and_then(|i| self.bufs.get(i))
+        else {
+            return Ok(None);
+        };
+        let fd = *file as i64;
+        let needs_io = if op == 2 {
+            !data.is_empty()
+        } else {
+            data.len() + bytes.len() > *cap || bytes.len() >= *cap
+        };
+        if fd < -1 || !needs_io {
+            return Ok(None);
+        }
+        if self.sockets.tls.contains_key(&fd) {
+            return Ok(Some(Wait::Tls(fd, true, None)));
+        }
+        Ok(Some(Wait::BufOut(id, op, bytes)))
+    }
+
+    /// [`Self::buf_out_holds`] over a connection: the call made as std's
+    /// `BufWriter` makes it, on the socket made non-blocking, its result
+    /// kept for the call that follows; `false` while the send buffer is
+    /// full, with what was written kept (B-2026-12-02-238).
+    fn sock_out_holds(&mut self, id: i128, op: u8, bytes: &[u8]) -> bool {
+        let Some(Some(Buf::Provided {
+            file,
+            cap,
+            data,
+            socket: true,
+            ..
+        })) = usize::try_from(id - 1)
+            .ok()
+            .and_then(|i| self.bufs.get_mut(i))
+        else {
+            return true;
+        };
+        let cap = *cap;
+        let Some(s) = self.sockets.streams.get_mut(&(*file as i64)) else {
+            return true;
+        };
+        let _ = s.set_nonblocking(true);
+        let got = sock_out(s, data, cap, op, bytes, &mut self.procs.buf_progress, id);
+        let _ = s.set_nonblocking(false);
         match got {
             Some(r) => {
                 self.procs.buf_written.insert(id, r);
@@ -22976,9 +23045,10 @@ enum Wait {
     /// A buffered reader over a child's output pipe, by id, to hold some
     /// bytes (0), a line (1) or the end (2) (B-2026-11-27-76).
     BufPipe(i128, u8),
-    /// A buffered writer over a child's stdin, by id, to have made its
-    /// `write` (0), `write_all` (1) or `flush` (2) of the bytes, without
-    /// blocking, into [`Procs::buf_written`].
+    /// A buffered writer over a child's stdin or a connection, by id, to
+    /// have made its `write` (0), `write_all` (1) or `flush` (2) of the
+    /// bytes, without blocking, into [`Procs::buf_written`]
+    /// (B-2026-11-27-76, B-2026-12-02-238).
     BufOut(i128, u8, Vec<u8>),
     /// A spawned task to return, by handle id.
     Join(usize),
@@ -23867,6 +23937,68 @@ fn dbg_line(file: &str, line: i64, expr: &str, ty: &str, value: &str, task: u64)
         q(ty),
         q(value)
     )
+}
+
+/// One write of `b` to the non-blocking `s`: `None` while it is full.
+fn sock_put(s: &mut std::net::TcpStream, b: &[u8]) -> Option<std::io::Result<usize>> {
+    use std::io::{ErrorKind, Write};
+    loop {
+        match s.write(b) {
+            Ok(0) => return Some(Err(std::io::Error::from(ErrorKind::WriteZero))),
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return None,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            got => return Some(got),
+        }
+    }
+}
+
+/// A buffered writer's `write` (`op` 0), `write_all` (1) or `flush` (2) of
+/// `bytes` over the non-blocking connection `s`, with `data` its buffer of
+/// `cap` bytes, as std's `BufWriter` makes it: the buffer goes out first
+/// when the bytes do not fit, and bytes at least as long as the buffer go
+/// straight to the socket. `None` while the socket is full; a `write_all`
+/// keeps how far it got in `progress` (B-2026-12-02-238).
+fn sock_out(
+    s: &mut std::net::TcpStream,
+    data: &mut std::collections::VecDeque<u8>,
+    cap: usize,
+    op: u8,
+    bytes: &[u8],
+    progress: &mut rustc_hash::FxHashMap<i128, usize>,
+    id: i128,
+) -> Option<std::io::Result<usize>> {
+    if op == 2 || data.len() + bytes.len() > cap {
+        while !data.is_empty() {
+            match sock_put(s, data.as_slices().0)? {
+                Ok(n) => {
+                    data.drain(..n);
+                }
+                Err(e) => return Some(Err(e)),
+            }
+        }
+        if op == 2 {
+            return Some(Ok(0));
+        }
+    }
+    if bytes.len() < cap {
+        data.extend(bytes);
+        return Some(Ok(bytes.len()));
+    }
+    if op == 0 {
+        return sock_put(s, bytes);
+    }
+    let mut done = progress.remove(&id).unwrap_or(0);
+    while done < bytes.len() {
+        match sock_put(s, &bytes[done..]) {
+            None => {
+                progress.insert(id, done);
+                return None;
+            }
+            Some(Ok(n)) => done += n,
+            Some(Err(e)) => return Some(Err(e)),
+        }
+    }
+    Some(Ok(bytes.len()))
 }
 
 /// `Metadata { len, is_file, is_dir, modified_ms, is_symlink, mode }` of

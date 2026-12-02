@@ -45,8 +45,11 @@ pub fn suspends_native(name: &str) -> bool {
         return true;
     }
     // A buffered writer over a child's stdin waits for room in the pipe
-    // (B-2026-11-27-76).
-    if buffered_pipe(ty) && base == "BufWriter" && matches!(method, "write" | "write_all" | "flush")
+    // (B-2026-11-27-76), and one over a connection for room in its send
+    // buffer (B-2026-12-02-238).
+    if buffered_waits(ty)
+        && base == "BufWriter"
+        && matches!(method, "write" | "write_all" | "flush")
     {
         return true;
     }

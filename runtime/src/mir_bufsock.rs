@@ -9,10 +9,11 @@
 //! `pending` bytes until there are some (`read`, `fill_buf`), a line
 //! (`read_line`, a `LinesIter`'s `next`) or the end (`read_to_string`), and
 //! otherwise parks the task on the descriptor, so the read that follows
-//! never blocks the thread.
+//! never blocks the thread. A writer ([`FdWriter`]) likewise parks its
+//! task while the send buffer is full.
 
 use std::collections::VecDeque;
-use std::io::{Error, ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Read};
 use std::os::fd::RawFd;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -78,40 +79,6 @@ impl Read for SockRead {
     }
 }
 
-/// The `Write` a socket's `BufWriter` writes through; it closes the
-/// descriptor when the writer drops, after the writer's last flush.
-pub(crate) struct SockWrite(RawFd);
-
-impl Write for SockWrite {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let fd = self.0;
-        let call = || {
-            // SAFETY: `buf` is readable for its length; `fd` is open.
-            let n = unsafe { libc::write(fd, buf.as_ptr().cast(), buf.len()) };
-            if n < 0 {
-                Err(Error::last_os_error())
-            } else {
-                Ok(n as i64)
-            }
-        };
-        match drive(fd, true, false, call) {
-            Got::Done(n) => Ok(n as usize),
-            Got::Fail(e) => Err(e),
-            Got::NotReady => Err(Error::from(ErrorKind::WouldBlock)),
-        }
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Drop for SockWrite {
-    fn drop(&mut self) {
-        crate::mir_sock::close(self.0);
-    }
-}
-
 /// A reader over the connection `fd`, and the state its readiness reads.
 pub(crate) fn reader(fd: RawFd) -> (SockRead, Arc<dyn std::any::Any + Send + Sync>) {
     let s = Arc::new(Mutex::new(SockState {
@@ -121,11 +88,6 @@ pub(crate) fn reader(fd: RawFd) -> (SockRead, Arc<dyn std::any::Any + Send + Syn
         failed: None,
     }));
     (SockRead(s.clone()), s)
-}
-
-/// A writer over the connection `fd`.
-pub(crate) fn writer(fd: RawFd) -> SockWrite {
-    SockWrite(fd)
 }
 
 /// Whether a read of the reader whose state is `state`, with `buffered`
@@ -168,10 +130,10 @@ pub(crate) fn ready(state: &(dyn std::any::Any + Send + Sync), buffered: &[u8], 
     crate::mir_task::ready_read(fd, ready)
 }
 
-/// A `BufWriter` over a child's stdin pipe (B-2026-11-27-76): the buffer
-/// a standard `BufWriter` keeps, over the pipe's non-blocking descriptor,
-/// so that inside a task a write that finds the pipe full parks the task
-/// instead of the worker. Armed by its readiness ask
+/// A `BufWriter` over a child's stdin pipe (B-2026-11-27-76) or a
+/// `TcpStream` (B-2026-12-02-238): the buffer a standard `BufWriter` keeps, over the
+/// descriptor, so that inside a task a write that finds the pipe or the
+/// send buffer full parks the task instead of the worker. Armed by its readiness ask
 /// ([`karac_mir_ready_bufout`]), a call that would block writes what it
 /// can and answers not ready ([`Got::NotReady`]); a `write_all` keeps how
 /// far it got for the same call's retry. Unarmed, every call waits for the

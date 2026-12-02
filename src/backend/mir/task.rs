@@ -198,11 +198,11 @@ impl<'ctx> Cx<'ctx, '_> {
                 let need = i8t.const_int(need, false);
                 self.rt_flag("ready_buf", &[handle.into(), need.into()])?
             }
-            // A buffered writer over a child's stdin: ready at once when the
-            // call writes nothing to the pipe, else when it has room
-            // (B-2026-11-27-76).
+            // A buffered writer over a child's stdin or a connection: ready
+            // at once when the call writes nothing out, else when the pipe
+            // or the connection has room (B-2026-11-27-76, B-2026-12-02-238).
             ("BufWriter", "write" | "write_all" | "flush", [b, rest @ ..])
-                if crate::mir::coroutine::buffered_pipe(ty) =>
+                if crate::mir::coroutine::buffered_waits(ty) =>
             {
                 let (at, _) = self.behind_refs(b)?;
                 let handle = self.load_ptr(at)?;

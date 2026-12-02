@@ -263,10 +263,16 @@ pub enum KaracBuf {
         std::io::BufReader<Box<dyn std::io::Read>>,
         std::sync::Arc<dyn std::any::Any + Send + Sync>,
     ),
-    /// A writer over a child's stdin pipe, which parks its task while the
-    /// pipe is full (`mir_bufsock.rs`, B-2026-11-27-76).
+    /// A writer over a child's stdin pipe or a connection, which parks its
+    /// task while the pipe or the send buffer is full (`mir_bufsock.rs`,
+    /// B-2026-11-27-76, B-2026-12-02-238).
     #[cfg(all(feature = "net", unix))]
     FdWriter(crate::mir_bufsock::FdWriter),
+    /// A writer over the `TlsStream` whose descriptor it holds: a call that
+    /// writes to the connection waits for it as `TlsStream.write` does
+    /// (B-2026-12-02-238).
+    #[cfg(feature = "tls")]
+    TlsWriter(std::io::BufWriter<Box<dyn std::io::Write>>, i64),
 }
 
 /// Appends `b` to the `String` at `s`, growing its buffer into a fresh
@@ -401,18 +407,22 @@ pub unsafe extern "C" fn karac_mir_buf(
                             KaracBuf::SockReader(over(Box::new(r)), state)
                         }
                         #[cfg(feature = "tls")]
-                        (false, true) => KaracBuf::Writer(std::io::BufWriter::with_capacity(
-                            cap,
-                            Box::new(crate::mir_tls::writer(raw)),
-                        )),
+                        (false, true) => KaracBuf::TlsWriter(
+                            std::io::BufWriter::with_capacity(
+                                cap,
+                                Box::new(crate::mir_tls::writer(raw)),
+                            ),
+                            fd,
+                        ),
                         (true, _) => {
                             let (r, state) = crate::mir_bufsock::reader(raw);
                             KaracBuf::SockReader(over(Box::new(r)), state)
                         }
-                        (false, _) => KaracBuf::Writer(std::io::BufWriter::with_capacity(
-                            cap,
-                            Box::new(crate::mir_bufsock::writer(raw)),
-                        )),
+                        // Parks its task while the send buffer is full, as
+                        // the connection's own write does (B-2026-12-02-238).
+                        (false, _) => {
+                            KaracBuf::FdWriter(crate::mir_bufsock::FdWriter::new(raw, cap))
+                        }
                     }
                 }
                 #[cfg(not(all(feature = "net", unix)))]
@@ -533,6 +543,20 @@ pub unsafe extern "C" fn karac_mir_buf(
             w.write_all(unsafe { buf_bytes(ptr, n) }).map(|()| 0)
         }
         (8, KaracBuf::Writer(w)) => w.flush().map(|()| 0),
+        // A `TlsStream`'s, once `karac_mir_ready_bufout` found the
+        // connection ready: the write waits for the rest as
+        // `TlsStream.write` does (B-2026-12-02-238).
+        #[cfg(feature = "tls")]
+        (6..=8, KaracBuf::TlsWriter(w, _)) => {
+            let _ = crate::mir_sock::take_armed();
+            // SAFETY: the caller's contract.
+            let b = unsafe { buf_bytes(ptr, n) };
+            match op {
+                6 => w.write(b).map(|k| k as i64),
+                7 => w.write_all(b).map(|()| 0),
+                _ => w.flush().map(|()| 0),
+            }
+        }
         #[cfg(all(feature = "net", unix))]
         (6..=8, KaracBuf::FdWriter(w)) => {
             use crate::mir_bufsock::Out;
@@ -643,6 +667,19 @@ pub unsafe extern "C" fn karac_mir_ready_bufout(
     match unsafe { &*handle.cast::<KaracBuf>() } {
         KaracBuf::FdWriter(w) if !w.needs_no_io(len.max(0) as usize, flush != 0) => {
             crate::mir_task::karac_mir_ready_fd(i64::from(w.fd()), 1)
+        }
+        // As std's `BufWriter` decides: a flush with bytes buffered, or a
+        // write that does not fit, writes to the connection (B-2026-12-02-238).
+        #[cfg(feature = "tls")]
+        KaracBuf::TlsWriter(w, fd)
+            if if flush != 0 {
+                !w.buffer().is_empty()
+            } else {
+                let n = len.max(0) as usize;
+                w.buffer().len() + n > w.capacity() || n >= w.capacity()
+            } =>
+        {
+            crate::mir_tls::karac_mir_ready_tls(*fd, 1)
         }
         _ => crate::mir_task::karac_mir_ready(1),
     }

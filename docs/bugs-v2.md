@@ -62,7 +62,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | false-positive | 427 |
 | missing-feature | 281 |
 | perf | 211 |
-| other | 169 |
+| other | 171 |
 | soundness | 151 |
 | miscompile | 115 |
 | run-vs-build | 81 |
@@ -78,12 +78,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1023 |
 | mir | 368 |
-| mir-llvm | 346 |
+| mir-llvm | 348 |
 | cli | 336 |
 | parser | 178 |
 | ownership | 148 |
 | runtime | 125 |
-| interp | 120 |
+| interp | 122 |
 | effect | 77 |
 | resolver | 61 |
 | other | 59 |
@@ -139,6 +139,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-02-233 | 2026-12-02 | typecheck | low | `concat()` on a list whose element type is still being inferred (`let v = [1, 2, 3]; v.concat()`) gets no `deprecated` warning and no `join("")` fix; the annotated `let v: Vec[i64]` gets both | — |
 | B-2026-12-02-237 | 2026-12-02 | typecheck | low | `items.last() == Some(None)` over a `Vec[Option[i32]]` is refused (E0208, cannot compare `Option[ref Option[i32]]` and `Option[Option[i32]]`), while `v.last() == Some(2)` over `Vec[i32]` checks; accepted before 5fdf9d7035 (B-2026-11-19-65) | — |
+| B-2026-12-02-238 | 2026-12-02 | interp+mir-llvm | medium | A `BufWriter` over a `TcpStream` holds the worker inside a task while the send buffer is full, though its write, `write_all` and `flush` carry `suspends`; with one worker a client writing more than the socket holds to a server task that has not read yet never finishes | — |
+| B-2026-12-02-239 | 2026-12-02 | interp+mir-llvm | medium | A `TlsStream.write` (and a `BufWriter` over a `TlsStream`) larger than the send buffer holds the worker after its first readiness: the readiness ask parks only until the socket is writable, then the write blocks for the rest | — |
 
 ### Relocated
 
