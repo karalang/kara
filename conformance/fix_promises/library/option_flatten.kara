@@ -1,0 +1,6 @@
+// promise: core-types.md: .flatten() over Option items is refused, and its fix keeps the values with .filter_map
+fn main() {
+    let v: Vec[Option[i64]] = [Some(1), None, Some(3)];
+    let w: Vec[i64] = v.into_iter().flatten().collect();
+    println(w);
+}

@@ -1,0 +1,7 @@
+// promise: design.md §3 Interpolated strings: the `dollar_interpolation` lint reports a `$name` whose name is a binding in scope, and `karac fix` writes the f-string
+// flags: -W dollar_interpolation
+fn main() {
+    let name = "Ada";
+    let n = 3;
+    println("hello $name, ${n} times");
+}

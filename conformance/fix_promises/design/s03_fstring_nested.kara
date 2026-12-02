@@ -1,0 +1,5 @@
+// promise: design.md §3 Interpolated strings: when the hole is the inner f-string alone `karac fix` writes its text in the hole's place
+fn main() {
+    let x = 4;
+    println(f"outer {f"inner {x}"} end");
+}

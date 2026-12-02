@@ -1,0 +1,5 @@
+// promise: strings.md `slice`: karac check warns and karac fix rewrites s.slice(a, b) to s[a..b]
+fn main() {
+    let s = "héllo".to_string();
+    println(s.slice(0, 3));
+}

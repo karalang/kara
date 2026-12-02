@@ -1,0 +1,6 @@
+// promise: core-types.md: is_ok/is_err on an Option warn, and karac fix rewrites them
+fn main() {
+    let o: Option[i64] = Some(3);
+    let n: Option[i64] = None;
+    println(f"{o.is_ok()} {n.is_ok()} {o.is_err()} {n.is_err()}");
+}

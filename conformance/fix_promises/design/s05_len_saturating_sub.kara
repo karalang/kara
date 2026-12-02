@@ -1,0 +1,6 @@
+// promise: design.md §5 Checked arithmetic: the `len_saturating_sub` lint says so on a `len()` or `count()` receiver, and `karac fix` writes `(v.len() - n).max(0)`
+fn main() {
+    let v: Vec[i64] = [1, 2, 3];
+    println(v.len().saturating_sub(5));
+    println(v.iter().count().saturating_sub(1));
+}

@@ -1,0 +1,14 @@
+// promise: design.md §5 Enums and § Option and Result: the qualified form (`Option.Some(x)`, `Result.Err(e)`) is accepted, and the `qualified_prelude_variant` style lint, once turned on, flags it and `karac fix` rewrites it to the bare one
+// flags: -W qualified_prelude_variant
+fn half(n: i64) -> Result[i64, String] {
+    if n % 2 == 0 { Result.Ok(n / 2) } else { Result.Err("odd".to_string()) }
+}
+
+fn main() {
+    let o: Option[i64] = Option.Some(3);
+    match o {
+        Option.Some(x) => println(x),
+        Option.None => println("none"),
+    }
+    println(half(4).is_ok());
+}

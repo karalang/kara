@@ -1,0 +1,5 @@
+// promise: design.md §5 Collection literals: `vec![a, b]` is a deprecated spelling: `karac check` warns on it and `karac fix` rewrites it to `[a, b]`
+fn main() {
+    let v: Vec[i64] = vec![1, 2, 3];
+    println(v);
+}

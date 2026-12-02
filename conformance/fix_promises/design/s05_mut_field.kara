@@ -1,0 +1,10 @@
+// promise: design.md §5 Structs: `mut port: i64` on a plain struct field is a deprecation warning in 0.8.x, and `karac fix` deletes the `mut`
+struct Config {
+    mut port: i64,
+}
+
+fn main() {
+    let mut c = Config { port: 80 };
+    c.port = 8080;
+    println(c.port);
+}

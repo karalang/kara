@@ -1,0 +1,13 @@
+// promise: design.md §3 CN-4: `acronym_case` warns, with a rename fix that `karac fix` applies at every use
+struct HTTPClient {
+    port: i64,
+}
+
+fn make(p: i64) -> HTTPClient {
+    HTTPClient { port: p }
+}
+
+fn main() {
+    let c: HTTPClient = make(80);
+    println(c.port);
+}

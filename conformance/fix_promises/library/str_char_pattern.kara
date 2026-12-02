@@ -1,0 +1,6 @@
+// promise: strings.md: every pattern is a Str; a char pattern is refused with its Str spelling
+fn main() {
+    let s = "banana";
+    println(s.replacen('a', "o", 1));
+    println(s.contains('n'));
+}

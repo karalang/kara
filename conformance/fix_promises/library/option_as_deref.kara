@@ -1,0 +1,9 @@
+// promise: core-types.md `as_deref`: karac fix inserts .as_deref() on the owned side
+fn token() -> Option[String] {
+    Some("abc".to_string())
+}
+
+fn main() {
+    let want: Str = "abc";
+    println(token() == Some(want));
+}
