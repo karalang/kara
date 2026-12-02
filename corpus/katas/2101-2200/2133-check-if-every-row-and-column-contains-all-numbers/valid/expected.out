@@ -1,0 +1,8 @@
+[[1, 2, 3], [3, 1, 2], [2, 3, 1]] -> true
+[[1, 1, 1], [1, 2, 3], [1, 2, 3]] -> false
+[[1]] -> true
+[[1, 2], [2, 1]] -> true
+[[1, 2], [1, 2]] -> false
+[[1, 1], [2, 2]] -> false
+2000 matrices: 1058 valid, checksum 704566134
+order 100: true square, false swapped, false every row the same

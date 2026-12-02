@@ -1,0 +1,8 @@
+[11, 7, 2, 15] -> 2
+[-3, 3, 3, 90] -> 2
+[5] -> 0
+[4, 4, 4] -> 0
+[1, 2] -> 0
+[3, 1, 2, 3, 1, 2] -> 2
+2000 lists: 6223 counted in all, checksum 658292173
+100 numbers: 98 one of each, 0 all equal, 98 at random

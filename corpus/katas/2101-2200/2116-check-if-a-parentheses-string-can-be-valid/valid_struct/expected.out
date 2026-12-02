@@ -1,0 +1,10 @@
+))())) 010100 -> true
+()() 0000 -> true
+) 0 -> false
+)( 11 -> false
+(((( 0000 -> true
+()(( 1110 -> true
+(() 000 -> false
+4000 strings: 972 can be valid, checksum 984533702
+half unlocked -> true
+one short -> false

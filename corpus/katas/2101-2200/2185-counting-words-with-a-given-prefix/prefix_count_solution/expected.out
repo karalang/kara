@@ -1,0 +1,8 @@
+["pay", "attention", "practice", "attend"], "at" -> 2
+["leetcode", "win", "loops", "success"], "code" -> 0
+["a"], "a" -> 1
+["ab", "abc", "a"], "abc" -> 1
+["xyz", "xy", "x", "xyzw"], "x" -> 4
+["ba", "ab", "aba"], "ab" -> 2
+2000 lists: 2981 words in all, checksum 597044932
+100 words of 100 letters: 50 100 0

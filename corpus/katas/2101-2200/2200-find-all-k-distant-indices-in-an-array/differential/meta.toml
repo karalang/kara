@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2101-2200/2200-find-all-k-distant-indices-in-an-array/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:sortedset"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "e397793d0"
+extracted_src = "9e71a82f"

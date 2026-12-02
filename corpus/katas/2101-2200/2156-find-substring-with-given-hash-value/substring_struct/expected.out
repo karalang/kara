@@ -1,0 +1,12 @@
+"leetcode" power 7 modulo 20 k 2 hash 0 -> "ee"
+"fbxzaad" power 31 modulo 100 k 3 hash 32 -> "fbx"
+"abc" power 5 modulo 1000 k 3 hash 86 -> "abc"
+"xyz" power 3 modulo 7 k 1 hash 5 -> "z"
+"dcba" power 1 modulo 100 k 2 hash 5 -> "cb"
+"hello" power 13 modulo 1 k 3 hash 0 -> "hel"
+"abab" power 2 modulo 100 k 2 hash 5 -> "ab"
+2000 strings: checksum 641148137
+20000 letters, k 1: "i", length 1, checksum 105
+20000 letters, k 100: "hxcbecks", length 100, checksum 297158450
+20000 letters, k 10000: "mebfbwqe", length 10000, checksum 812399693
+20000 letters, k 20000: "ftxudbgj", length 20000, checksum 907413567

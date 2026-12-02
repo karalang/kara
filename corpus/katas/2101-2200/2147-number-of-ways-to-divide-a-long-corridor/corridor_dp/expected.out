@@ -1,0 +1,8 @@
+SSPPSPS -> 3
+PPSPSP -> 1
+S -> 0
+PPPP -> 0
+SS -> 1
+SSPSSPPSS -> 6
+2000 corridors: 2262 ways in all, checksum 607144285
+100000 places: 1 all seats, 370937954 spaced, 281796825 at random

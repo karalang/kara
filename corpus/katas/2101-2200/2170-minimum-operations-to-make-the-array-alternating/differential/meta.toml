@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2101-2200/2170-minimum-operations-to-make-the-array-alternating/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map", "lib:sortedmap"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "e397793d0"
+extracted_src = "1e3642dd"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

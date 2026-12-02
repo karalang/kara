@@ -1,0 +1,11 @@
+[1, 2, 2, 3, 4, 3] sharing 3 -> 3
+[2, 2, 2, 2, 3, 3] sharing 2 -> 2
+[2, 4, 5] sharing 0 -> 3
+[1, 2, 3] sharing 3 -> 0
+[7, 7, 7, 7] sharing 2 -> 1
+[1, 2, 3, 4, 5] sharing 1 -> 4
+[1, 2, 9, 9, 1, 2] sharing 2 -> 3
+3000 rows: 9544 flavors kept, checksum 882761385
+cycled -> 1000
+distinct, all but one -> 1
+distinct, 777 -> 99223

@@ -1,0 +1,9 @@
+[lc, cl, gg] -> 6
+[ab, ty, yt, lc, cl, ab] -> 8
+[cc, ll, xx] -> 2
+[aa] -> 2
+[aa, aa] -> 4
+[ab, ba, ba] -> 4
+[ab] -> 0
+2000 lists: 14214 letters in all, checksum 325111589
+100000 words: 200000 of one, 200000 in turn, 190958 at random

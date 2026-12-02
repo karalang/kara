@@ -1,0 +1,6 @@
+Bitset(5) -> [null, null, null, null, false, null, null, true, null, 2, "01010"]
+Bitset(1) -> [null, null, true, null, false, 0, "0", null, "1"]
+Bitset(4) -> [null, null, true, null, 3, null, null, true, "1111"]
+Bitset(6) -> [null, null, null, null, null, null, 2, true, "100001"]
+2000 scripts: 30992 calls, checksum 65070190
+100000 calls on 100000 bits: checksum 714959293

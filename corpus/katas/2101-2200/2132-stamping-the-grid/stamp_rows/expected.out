@@ -1,0 +1,8 @@
+[[1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]] 4x3 -> true
+[[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]] 2x2 -> false
+[[1, 1], [1, 1]] 3x3 -> true
+[[0]] 1x1 -> true
+[[0]] 2x1 -> false
+[[0, 0], [0, 0]] 2x2 -> true
+2000 grids: 286 stamped, checksum 76319578
+200000 cells: true empty, true in a line, false scattered

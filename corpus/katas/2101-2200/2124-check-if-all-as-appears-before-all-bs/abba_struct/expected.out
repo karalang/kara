@@ -1,0 +1,9 @@
+aaabbb -> true
+abab -> false
+bbb -> true
+a -> true
+b -> true
+ba -> false
+ab -> true
+5000 strings: 2736 in order, checksum 723288962
+100 letters: true, middle swapped: false

@@ -1,0 +1,9 @@
+[ant, act, tack] [tack, act, acti] -> 2
+[ab, a] [abc, abcd] -> 1
+[a] [a] -> 0
+[ab] [ba] -> 0
+[ab] [bac] -> 1
+[a] [ab, ba, ab] -> 3
+2000 pairs: 2098 words in all, checksum 113685544
+50000 words of the first 10 letters: 43769
+50000 words of the first 26 letters: 16143

@@ -1,0 +1,8 @@
+n=3 start=[0, 1] RRDDLU -> [1, 5, 4, 3, 1, 0]
+n=2 start=[1, 1] LURD -> [4, 1, 0, 0]
+n=1 start=[0, 0] LRUD -> [0, 0, 0, 0]
+n=1 start=[0, 0] R -> [0]
+n=4 start=[3, 3] DRULUL -> [0, 0, 4, 3, 2, 1]
+n=5 start=[0, 2] LLLRRRRU -> [2, 6, 4, 2, 2, 2, 1, 0]
+2000 grids: 107102 moves, checksum 395411999
+500 moves round a square: 125250 moves, first 500, last 1

@@ -1,0 +1,8 @@
+526 -> true
+1800 -> false
+0 -> true
+7 -> true
+101 -> true
+1000000 -> false
+120000 -> false
+5000 numbers: 3410 the same, checksum 918372112

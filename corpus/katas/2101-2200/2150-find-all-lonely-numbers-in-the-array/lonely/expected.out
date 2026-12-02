@@ -1,0 +1,10 @@
+[10, 6, 5, 8] -> [8, 10]
+[1, 3, 5, 3] -> [1, 5]
+[7] -> [7]
+[7, 7] -> []
+[4, 2, 3, 5] -> []
+[0, 1000000, 2, 999998] -> [0, 2, 999998, 1000000]
+2000 lists: 7106 lonely in all, checksum 6835554
+100000 numbers evens: 100000 lonely, checksum 26039137
+100000 numbers runs: 0 lonely, checksum 0
+100000 numbers at random: 74093 lonely, checksum 24504533

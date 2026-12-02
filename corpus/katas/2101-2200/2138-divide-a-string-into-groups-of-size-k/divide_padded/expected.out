@@ -1,0 +1,8 @@
+"abcdefghi" 3 x -> [abc, def, ghi]
+"abcdefghij" 3 x -> [abc, def, ghi, jxx]
+"abc" 1 q -> [a, b, c]
+"ab" 5 z -> [abzzz]
+"kara" 4 y -> [kara]
+"aabba" 2 a -> [aa, bb, aa]
+2000 strings: 7750 groups, checksum 235819207
+100 letters: 100 groups of 1, 15 of 7 ending txxxxxx, 1 of 100

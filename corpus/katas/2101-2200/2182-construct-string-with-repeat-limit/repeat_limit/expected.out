@@ -1,0 +1,12 @@
+"cczazcc", 3 -> "zzcccac"
+"aababab", 2 -> "bbabaa"
+"a", 1 -> "a"
+"zzzz", 1 -> "z"
+"abc", 1 -> "cba"
+"zzzzyyyy", 2 -> "zzyzzyy"
+"bbbbba", 2 -> "bbabb"
+2000 strings: 28679 letters kept, checksum 724667227
+100000 random letters, limit 1: 99867 kept, checksum 394082210
+99999 z and one a, limit 1: 3 kept, checksum 120371
+99999 z and one a, limit 50000: 100000 kept, checksum 846618730
+99999 z and one a, limit 100000: 100000 kept, checksum 353988751

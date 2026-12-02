@@ -1,0 +1,9 @@
+"capiTalIze tHe titLe" -> "Capitalize The Title"
+"First leTTeR of EACH Word" -> "First Letter of Each Word"
+"i lOve leetcode" -> "i Love Leetcode"
+"A" -> "a"
+"OF" -> "of"
+"thE" -> "The"
+"a Bc DEF ghIj klmnO" -> "a bc Def Ghij Klmno"
+3000 titles: 9040 capitals, checksum 261954649
+99, 98 and 99 long: "x x x ..", "xy xy xy ..", "Xyz Xyz Xyz .."

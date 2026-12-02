@@ -1,0 +1,10 @@
+[abc, car, ada, racecar, cool] -> "ada"
+[notapalindrome, racecar] -> "racecar"
+[def, ghi] -> ""
+[z] -> "z"
+[abca, abba, aba] -> "abba"
+[ab, ba, abc, cbc] -> "cbc"
+[xyx, xyx] -> "xyx"
+3000 lists: 2827 with a palindrome, 4405 letters, checksum 167879837
+largest, the last -> 100 letters
+largest, none -> ""

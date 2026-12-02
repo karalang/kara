@@ -1,0 +1,11 @@
+[0, 0, 1, 0] -> [2, 4]
+[0, 0, 0] -> [3]
+[1, 1] -> [0]
+[0] -> [1]
+[1] -> [0]
+[1, 0] -> [0, 2]
+[0, 1, 0, 1] -> [1, 3]
+2000 lists: 2767 divisions in all, checksum 110101510
+100000 bits in turn: 50000 divisions, first 1, last 99999, checksum 834981794
+100000 bits all 0: 1 divisions, first 100000, last 100000, checksum 100001
+100000 bits at random: 2 divisions, first 69208, last 69210, checksum 2214690

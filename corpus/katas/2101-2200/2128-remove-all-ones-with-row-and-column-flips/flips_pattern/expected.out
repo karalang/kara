@@ -1,0 +1,9 @@
+[[0, 1, 0], [1, 0, 1], [0, 1, 0]] -> true
+[[1, 1, 0], [0, 0, 0], [0, 0, 0]] -> false
+[[0]] -> true
+[[1, 0, 1, 1]] -> true
+[[1], [0], [1]] -> true
+[[1, 1], [1, 1]] -> true
+[[1, 0], [0, 0]] -> false
+3000 grids: 1681 cleared, checksum 929394357
+300 by 300: true flipped, false with the last cell changed, false with the first

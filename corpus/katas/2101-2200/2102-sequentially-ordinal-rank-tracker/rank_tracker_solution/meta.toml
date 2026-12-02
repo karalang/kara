@@ -1,0 +1,10 @@
+source = "kara-katas/leetcode/2101-2200/2102-sequentially-ordinal-rank-tracker/rank_tracker_solution.kara"
+dedup_of = []
+expect = "error:E0100"
+tags = ["lib:set", "lib:heap"]
+class = "e"
+expected_from = "spec"
+note = "LeetCode's Rust template as the kata records it, before `karac fix`: check refuses it (E0100). `karac fix` carries it to a program whose mir-llvm output matches the kata's Python mirror (leetcode/2101-2200/2102-sequentially-ordinal-rank-tracker/rank_tracker.py) (probe re-extract 2026-12-02; a Mend input, review ruling 2026-12-02)"
+bucket = "check-refuses:E0100"
+classified_with = "e397793d0"
+extracted_src = "2abddc19"

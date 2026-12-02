@@ -1,0 +1,9 @@
+start 1, move 2, push 1, 600 s -> 6
+start 0, move 1, push 2, 76 s -> 6
+start 5, move 1, push 1, 1 s -> 2
+start 9, move 3, push 1, 6039 s -> 4
+start 0, move 10, push 1, 6000 s -> 34
+start 9, move 100, push 1, 599 s -> 203
+2000 settings: 81415060 in all, checksum 449788020
+all 60390, move 100000, push 1: 20080734129 in all, checksum 828463610
+all 60390, move 1, push 100000: 23409200846 in all, checksum 321549706

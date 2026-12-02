@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2101-2200/2193-minimum-number-of-moves-to-make-palindrome/bench/moves.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2101-2200/2193-minimum-number-of-moves-to-make-palindrome/bench/moves.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "e397793d0"
+extracted_src = "dce23317"

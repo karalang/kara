@@ -1,0 +1,9 @@
+[bread] from [yeast, flour, corn] -> [bread]
+[bread, sandwich] from [yeast, flour, meat] -> [bread, sandwich]
+[bread, sandwich, burger] from [yeast, flour, meat] -> [bread, burger, sandwich]
+[egg, hen] from [grain] -> []
+[soup, stew] from [water, meat] -> []
+[c, b, a] from [x] -> [a, b, c]
+2000 kitchens: 1624 recipes made, checksum 211288611
+chain of 100 -> 100 made
+chain of 100, s0 missing -> 0 made

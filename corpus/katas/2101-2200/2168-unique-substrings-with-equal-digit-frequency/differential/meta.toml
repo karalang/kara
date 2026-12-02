@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2101-2200/2168-unique-substrings-with-equal-digit-frequency/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:set", "lib:sortedset"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "e397793d0"
+extracted_src = "feb06c2d"
