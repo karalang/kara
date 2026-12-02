@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 817 |
-| false-positive | 416 |
+| false-positive | 418 |
 | missing-feature | 273 |
 | perf | 207 |
 | other | 166 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 998 |
+| typecheck | 1000 |
 | mir | 363 |
 | mir-llvm | 342 |
 | cli | 329 |
@@ -119,7 +119,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-21 | 2026-11-27 | effect | low | cs.951 says a call through an escaping function value with no effect clause has every effect, but a direct call through an `escaping Fn` PARAMETER is charged its argument's effects at the call site (as cs.948 does for a non-escaping one): sound, but not the sentence; needs a ruling on which is meant | — |
 | B-2026-11-27-52 | 2026-11-27 | typecheck | low | E0509 for a generic instance that stores a view where a view may not go is reported at the generic body's line only; core-semantics §5.8 puts it at the instantiation site with a note at the body | — |
 | B-2026-11-27-67 | 2026-11-27 | mir | medium | MIR lowering moves every capture of a closure assigned to an existing function-typed local (`f = || s.len()`), even a place declared before `f` that outlives it, so `println(s)` afterwards passes `karac check` and stops every lane in the MIR move check | — |
-| B-2026-11-27-68 | 2026-11-27 | typecheck | medium | A closure handed to a generic parameter that its callee stores into the call's own result (`fn hold[F](f: own F) -> Hold[F] { Hold { f: f } }`) is treated as escaping, so its captures move: `let h = hold(|| s.len() + t); println((h.f)()); println(s);` is refused E0500, where the cs.670 ruling makes `h` borrow `s` | — |
 | B-2026-11-27-69 | 2026-11-27 | typecheck | low | Passing an `OnceFn` closure to an `own MutFn()` slot is refused with "cannot pass once-callable closure where 'Fn()' is expected": the message names the slot `Fn()` because the resolved function type carries no `MutFn` kind | — |
 | B-2026-11-27-71 | 2026-11-27 | mir | medium | `karac check` time grows as the cube of the number of borrowing loops in one function: 200 blocks of `for (i, m) in s.match_indices(",") { out.push_str(m); }` check in 0.9 s, 400 in 5.4 s, 800 in 43 s, all in borrowck's origins_dataflow / LoanSet.union | — |
 | B-2026-12-02-1 | 2026-12-02 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` is refused E0236 "no method 'floor' on type 'SortedSet'" with no hint toward `range(a, b + 1).rev().next()` | — |
@@ -134,6 +133,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-4 | 2026-12-02 | typecheck | low | A `Vec` or slice has `split` and `split_at_mut` but no `split_mut`, so Rust's `for stretch in row.split_mut(|c| *c == '*') { stretch.sort_by(..) }` is refused "no method 'split_mut' on type 'Vec', did you mean 'split_at'?", a suggestion that cannot write through the runs | — |
 | B-2026-12-02-207 | 2026-12-02 | parser+typecheck | low | `karac fix` turns a Rust-style `!j` on an integer into `~ j`, with a space: the parser's pass writes `not j` (B-2026-10-12-1's two-step design), and the typechecker's follow-up fix replaces only the three bytes of `not` with `~`, leaving the separator the first pass added | — |
 | B-2026-12-02-208 | 2026-12-02 | parser+typecheck | low | `karac fix` on Rust's `for (name, mut times) in map { ..; res.push(name); }` leaves `let mut times = times.clone();` inside `for (name, times) in map.into_iter()`: the clone a borrowed walk needed stays after a later edit of the same run makes the walk owning, so every item is deep-copied for nothing | — |
+| B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
+| B-2026-12-02-211 | 2026-12-02 | typecheck | low | A generic parameter put in a struct bound to a local and then returned (`fn hold[F](f: own F) -> Hold[F] { let h = Hold { f: f }; h }`) is still treated as stored, so the caller's `hold(|| s.len())` moves its captures and a later use of `s` is refused E0500 | — |
 
 ### Relocated
 
@@ -2463,6 +2464,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-64 | cli | low | `karac fix` left a library import behind after its fix removed the import's last use: the deprecated MemoryOrdering fix kept `import std.sync.{Memory… | 04016a8aab |
 | B-2026-11-27-65 | resolver | low | `import std.random.{normal}` lost its deferred.md section after the prelude shrink: the module-of-globals refusal reads "`std.random` has no item `no… | 04016a8aab |
 | B-2026-11-27-66 | typecheck+mir | medium | A move into a closure nested in another closure's body, followed by a use of the place in the outer closure's body, passes `karac check`; run and bui… | 382f751578 |
+| B-2026-11-27-68 | typecheck | medium | A closure handed to a generic parameter that its callee stores into the call's own result (`fn hold[F](f: own F) -> Hold[F] { Hold { f: f } }`) is tr… | 2ff2d7d5a4 |
 | B-2026-11-27-70 | typecheck | low | Rust's `word.split(\|c: char\| c.is_ascii_alphabetic())`, a char predicate as a string pattern, is refused with a bare "expected 'Str', found 'Fn(char)… | c3b1ab46de |
 | B-2026-11-27-72 | effect | low | After B-2026-11-27-10, `sleep`, `std.time.timeout` and `TaskGroup.spawn` still carried `blocks` and binding a listener, `shutdown_write` and a UDP `c… | 4cd3d0a95d |
 | B-2026-11-27-73 | runtime | medium | A `UdpSocket.send` / `send_to` whose socket send buffer is full holds the worker: they are `suspends` since 03b4875c83 (design.md §11.8), but nothing… | 188cf767c0 |
