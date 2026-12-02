@@ -314,12 +314,14 @@ impl Log {
     }
 
     // Register the ambient sink subsequent `Log.*` route to — e.g.
-    // `NoOpExporter {}` to silence, or a custom `Exporter`. Empty body:
+    // `NoOpExporter {}` to silence, or a custom `Exporter`. Every task that
+    // logs calls it, so it is `CrossTask`, as `log.init`'s backend is: state
+    // it keeps is a `sync` type (B-2026-12-02-13). Empty body:
     // both backends intercept the `Log.set_exporter` call directly (codegen
     // at the call site, so the concrete exporter type is known from the
     // argument; interpreter in `try_eval_log_call`), so this never runs.
     #[compiler_builtin]
-    fn set_exporter[E: Exporter](exporter: own E) { }
+    fn set_exporter[E: Exporter + CrossTask](exporter: own E) { }
 
     // Restore defaults: minimum level `trace` (emit everything) and the
     // default per-call `StdoutExporter` sink. Useful between test cases.
