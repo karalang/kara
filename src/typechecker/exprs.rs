@@ -6793,6 +6793,13 @@ impl<'a> super::TypeChecker<'a> {
         {
             return None;
         }
+        // The mismatch already carries an edit: an annotated parameter's
+        // D5 give-away, whose `own` both fixes the tail and frees the body's
+        // writes. A `.clone()` beside it would copy the value on every call
+        // (kata 2538's quadratic `fold`, B-2026-12-02-221).
+        if last.fix_it.is_some() {
+            return None;
+        }
         let found = self
             .expr_types
             .get(&SpanKey::from_span(&tail.span))
