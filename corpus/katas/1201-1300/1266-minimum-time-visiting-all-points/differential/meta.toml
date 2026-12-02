@@ -1,7 +1,11 @@
 source = "kara-katas/leetcode/1201-1300/1266-minimum-time-visiting-all-points/differential.kara"
 dedup_of = []
+expect = "stdout"
+exit = 0
 tags = ["differential", "lib:vecdeque"]
 class = "e"
-bucket = "mir-gap:borrow check"
-classified_with = "ff9eb7a1d+local"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (since the B-2026-12-02-223 fix; the probe re-extract of 2026-12-02 found it refused) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "fd559c28d+local"
 extracted_src = "14452b9f"
