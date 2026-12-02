@@ -1,0 +1,6 @@
+[Alice, userTwo, userThree, Alice] -> Alice
+[Bob, Charlie] -> Charlie
+[bob, Bob] -> bob
+[Alice, Al, Al] -> Alice
+[Z] -> Z
+3000 cases: checksum 281210665, 706 won by Al

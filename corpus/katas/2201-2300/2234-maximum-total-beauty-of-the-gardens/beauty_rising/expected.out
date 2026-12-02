@@ -1,0 +1,11 @@
+[1, 3, 1, 1], new 7, target 6, full 12, partial 1 -> 14
+[2, 4, 5, 3], new 10, target 5, full 2, partial 6 -> 30
+[5, 5, 5], new 1, target 5, full 3, partial 9 -> 9
+[4], new 3, target 10, full 7, partial 2 -> 14
+[1, 1], new 10000000000, target 10, full 1, partial 100 -> 901
+[1, 2, 3], new 3, target 4, full 100000, partial 1 -> 200001
+[20, 1, 15, 2], new 6, target 10, full 5, partial 3 -> 22
+3000 cases: checksum 496951509
+10^5 gardens, new 10000000000: 19999800000
+10^5 gardens, new 1000000000: 6342300000
+10^5 gardens, new 100000: 64900000

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2201-2300/2239-find-closest-number-to-zero/bench/closest.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2201-2300/2239-find-closest-number-to-zero/bench/closest.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "622c53448"
+extracted_src = "0f579d12"

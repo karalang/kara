@@ -1,0 +1,11 @@
+123 without one 3 -> 12
+1231 without one 1 -> 231
+551 without one 5 -> 51
+99 without one 9 -> 9
+19 without one 1 -> 9
+2998 without one 9 -> 298
+3334333 without one 3 -> 334333
+5000 numbers: 2916 lose their last occurrence, checksum 467442468
+99 digits: 777777777777777777777777777777... checksum 631782048
+99 digits: 999999999999888888888888777777... checksum 61349777
+99 digits: 535317814948367921834426613182... checksum 240188078

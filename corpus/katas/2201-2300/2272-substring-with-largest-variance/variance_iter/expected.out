@@ -1,0 +1,9 @@
+aababbb -> 3
+abcde -> 0
+ab -> 0
+aaaab -> 3
+aaabaaa -> 5
+baaaab -> 3
+abababab -> 1
+2000 strings: checksum 471363649
+10^4 letters: [212, 9998, 109]

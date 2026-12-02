@@ -1,0 +1,9 @@
+[(((, )(), ((), (()] -> true
+[)), ((] -> false
+[(] -> false
+[()] -> true
+[(, )] -> true
+[((, ))] -> false
+[)(, ()] -> false
+2000 grids: 179 with a path, checksum 779621423
+100 by 99: [false, true, true]

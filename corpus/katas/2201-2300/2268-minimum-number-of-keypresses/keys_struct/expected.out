@@ -1,0 +1,9 @@
+apple -> 5
+abcdefghijkl -> 15
+a -> 1
+abcdefghijklmnopqrstuvwxyz -> 51
+zzzzzzzzzz -> 10
+aaabbbcccdddeeefffggghhhiiij -> 29
+abcdefghijabcdefghij -> 22
+2000 strings: checksum 132852318
+10^5 letters: [195184, 100000, 154016]

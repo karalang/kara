@@ -1,0 +1,10 @@
+"abdcdbc", "ac" -> 4
+"aabb", "ab" -> 6
+"aaa", "aa" -> 6
+"xyz", "ab" -> 0
+"bbb", "ab" -> 3
+"bbaa", "ab" -> 2
+3000 texts: most 231, checksum 287392994
+50000 a then 50000 b, "ab" -> 2500050000
+10^5 a, "aa" -> 5000050000
+10^5 a, "ba" -> 100000

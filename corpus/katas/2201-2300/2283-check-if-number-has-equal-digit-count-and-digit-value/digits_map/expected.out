@@ -1,0 +1,16 @@
+1210 -> true
+030 -> false
+2020 -> true
+21200 -> true
+3211000 -> true
+42101000 -> true
+521001000 -> true
+6210001000 -> true
+0 -> false
+1 -> false
+10 -> false
+1211 -> false
+2120 -> false
+6210001001 -> false
+5000 strings: checksum 722591153, 6 true
+4 digits below 5: [1210, 2020]

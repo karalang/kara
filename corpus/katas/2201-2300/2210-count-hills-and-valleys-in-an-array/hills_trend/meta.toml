@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2201-2300/2210-count-hills-and-valleys-in-an-array/hills_trend.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2201-2300/2210-count-hills-and-valleys-in-an-array/hills.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "622c53448"
+extracted_src = "adde41e6"

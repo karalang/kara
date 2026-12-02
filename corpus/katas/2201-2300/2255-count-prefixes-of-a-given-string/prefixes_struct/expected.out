@@ -1,0 +1,8 @@
+[a, b, c, ab, bc, abc] abc -> 3
+[a, a] aa -> 2
+[abcd, abc] abc -> 1
+[z] z -> 1
+[ab, ab, ab, b] abab -> 3
+[abd, abc, ab, abcde] abcd -> 2
+2000 cases: 1805 prefixes in all, checksum 258583289
+200 cases of 1000 words: 26100 prefixes in all, checksum 669508752

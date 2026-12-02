@@ -1,0 +1,11 @@
+total 20, cost1 10, cost2 5 -> 9
+total 5, cost1 10, cost2 10 -> 1
+total 1, cost1 1, cost2 1 -> 3
+total 1000000, cost1 1, cost2 1 -> 500001500001
+total 1000000, cost1 1000000, cost2 1000000 -> 3
+total 7, cost1 2, cost2 3 -> 8
+total 999, cost1 1000000, cost2 7 -> 143
+3000 cases: checksum 630818952
+total 1000000, cost1 1, cost2 2 -> 250001000001
+total 1000000, cost1 1, cost2 999 -> 501001503
+total 1000000, cost1 1, cost2 1000000 -> 1000002

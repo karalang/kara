@@ -1,0 +1,9 @@
+[abba, baba, bbaa, cd, cd] -> [abba, cd]
+[a, b, c, d, e] -> [a, b, c, d, e]
+[z] -> [z]
+[abc, bca, cab, acb] -> [abc]
+[ab, cd, ba, dc] -> [ab, cd, ba, dc]
+[ab, aab, ba] -> [ab, aab, ba]
+[xy, yx, z, z, xy, yx] -> [xy, z, xy]
+3000 lists: 22328 words kept, checksum 340847062
+100 words: [51, 1, 50] kept

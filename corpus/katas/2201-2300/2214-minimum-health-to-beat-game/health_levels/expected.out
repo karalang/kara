@@ -1,0 +1,9 @@
+[2, 7, 4, 3] with armor 4 -> 13
+[2, 5, 3, 4] with armor 7 -> 10
+[3, 3, 3] with armor 0 -> 10
+[5] with armor 2 -> 4
+[0, 0, 0] with armor 5 -> 1
+[1, 2, 3] with armor 100 -> 4
+[9, 1, 9] with armor 6 -> 14
+3000 games: checksum 501450432
+10^5 at 10^5 -> 9999900001, 10^5 random -> 5003632034

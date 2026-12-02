@@ -1,0 +1,9 @@
+"babacc" with "bcb" at [1, 3, 3] -> [3, 3, 4]
+"abyzz" with "aa" at [2, 1] -> [2, 3]
+"a" with "b" at [0] -> [1]
+"aaaaaaa" with "ba" at [3, 3] -> [3, 7]
+"aabaa" with "a" at [2] -> [5]
+"abcabc" with "aab" at [0, 0, 4] -> [1, 1, 1]
+3000 words: checksum 142196699
+10^5 random: total 1634284, last 18
+10^5 alike: first 50000, last 100000, total 7500000000

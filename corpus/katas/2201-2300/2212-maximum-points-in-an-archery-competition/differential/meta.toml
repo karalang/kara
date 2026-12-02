@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2201-2300/2212-maximum-points-in-an-archery-competition/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "622c53448"
+extracted_src = "bbe29942"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

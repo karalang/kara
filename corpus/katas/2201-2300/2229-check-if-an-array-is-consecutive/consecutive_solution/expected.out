@@ -1,0 +1,11 @@
+[1, 3, 4, 2] -> true
+[1, 3] -> false
+[3, 5, 4] -> true
+[7] -> true
+[2, 2] -> false
+[0, 100000] -> false
+[5, 9, 6, 8, 4] -> false
+3000 cases: 1339 consecutive, checksum 113087263
+10^5 numbers: true
+10^5 numbers: false
+10^5 numbers: false

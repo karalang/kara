@@ -1,0 +1,9 @@
+[3, 2, 3, 2, 2, 2] -> true
+[1, 2, 3, 4] -> false
+[5, 5] -> true
+[1, 1, 1, 1] -> true
+[7, 7, 7, 8] -> false
+[500, 1, 1, 500] -> true
+3000 arrays: 1790 divide, checksum 625378066
+1000 numbers in pairs -> true
+1000 numbers, the last changed -> false
