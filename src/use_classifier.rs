@@ -590,7 +590,7 @@ impl<'a> UseClassifier<'a> {
         }
         if kind == UseKind::Consume && self.consume_origin_ctx != ConsumeOrigin::Direct {
             if self.consume_origin_ctx == ConsumeOrigin::ClosureCapture
-                && name.is_some_and(|n| self.is_closure_local(n))
+                && name.is_some_and(|n| self.is_own_closure_local(n))
             {
                 return;
             }
@@ -701,6 +701,16 @@ impl<'a> UseClassifier<'a> {
         self.closure_local_stack.iter().any(|s| s.contains(name))
     }
 
+    /// Whether `name` is a binding of the innermost open closure body. A
+    /// local of an enclosing closure's body is a capture of this one: a
+    /// consume of it moves it in, as a consume of a function's local does
+    /// in a closure made in the function (B-2026-11-27-66).
+    fn is_own_closure_local(&self, name: &str) -> bool {
+        self.closure_local_stack
+            .last()
+            .is_some_and(|s| s.contains(name))
+    }
+
     /// Phase-7-codegen.md line 45 — when an identifier-leaf is
     /// recorded as `Consume` while walking inside a closure body
     /// (`consume_origin_ctx == ClosureCapture`), record the
@@ -725,7 +735,7 @@ impl<'a> UseClassifier<'a> {
         // A consume of the closure's OWN param / inner local is a fresh move,
         // not a capture — don't record it for the ownership-pass capture
         // classifier either (B-2026-07-15-14).
-        if self.is_closure_local(binding) {
+        if self.is_own_closure_local(binding) {
             return;
         }
         let closure_key = match self.closure_span_stack.last() {
@@ -802,9 +812,11 @@ impl<'a> UseClassifier<'a> {
     /// non-escaping parameter or as a value of the adaptor they return, so it
     /// lives at most as long as the chain's temporaries.
     fn record_statement_closures(&mut self, stmt: &Stmt) {
-        if !self.closure_span_stack.is_empty() {
-            return;
-        }
+        // A statement in a closure's body is recorded too: its chain's
+        // closures run within it as a function's do, which is what the
+        // predicate needs for a local of that body (B-2026-11-27-66). For a
+        // binding the outer closure captures, the body's sites all act at
+        // that closure's calls, and an inner closure is no site's owner.
         // The statement's extent the closures run within: a `let ... else`
         // evaluates its value first, so its `else` block, which may move
         // what they read, lies after them (kata 1053's
@@ -866,6 +878,38 @@ impl<'a> UseClassifier<'a> {
     /// function call at its root), which run within `extent`; see
     /// [`Self::record_statement_closures`].
     fn record_chain_closures(&mut self, value: &Expr, extent: (usize, usize)) {
+        // An `if`'s value is one of its branches' tails, each evaluated
+        // within the statement (`let a = if t == f { n } else {
+        // xs.iter().map(|m| best[m]).min() };`, kata 818): their chains'
+        // closures run within it too (B-2026-11-27-66).
+        if let ExprKind::If {
+            then_block,
+            else_branch,
+            ..
+        } = &value.kind
+        {
+            if let Some(tail) = &then_block.final_expr {
+                self.record_chain_closures(tail, extent);
+            }
+            match else_branch.as_deref() {
+                Some(
+                    e @ Expr {
+                        kind: ExprKind::If { .. },
+                        ..
+                    },
+                ) => self.record_chain_closures(e, extent),
+                Some(Expr {
+                    kind: ExprKind::Block(b),
+                    ..
+                }) => {
+                    if let Some(tail) = &b.final_expr {
+                        self.record_chain_closures(tail, extent);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         let mut found = Vec::new();
         if !self.chain_closures(value, &mut found) {
             return;
@@ -2155,7 +2199,7 @@ impl<'a> UseClassifier<'a> {
                 // on a `let o` inside the body) is a fresh move, not a
                 // capture, as for a bare identifier (B-2026-10-21-1).
                 if self.consume_origin_ctx == ConsumeOrigin::ClosureCapture
-                    && self.is_closure_local(name)
+                    && self.is_own_closure_local(name)
                 {
                     self.classification
                         .consume_origins
@@ -2406,13 +2450,29 @@ impl<'a> UseClassifier<'a> {
     /// v2 core §9.3: whether an enclosing escaping or task closure captures
     /// `name` by move.
     fn captured_by_move(&self, name: &str) -> bool {
-        (self.escaping_closure_depth > 0
-            || self
-                .task_moved_captures
-                .iter()
-                .any(|m| m.iter().any(|n| n == name)))
-            && !self.is_closure_local(name)
+        self.move_capturer(name).is_some()
             && (self.param_types.contains_key(name) || self.local_types.contains_key(name))
+    }
+
+    /// The outermost open closure that moves `name` in: an escaping one, or
+    /// a task that takes it by move, made where `name` is already declared
+    /// (outside the closure's own body). A local of an enclosing closure's
+    /// body is captured by a closure made in that body as a function's local
+    /// is (B-2026-11-27-66); a closure nested in the mover's body reads the
+    /// same copy (B-2026-10-26-12).
+    fn move_capturer(&self, name: &str) -> Option<usize> {
+        let declared_in = self
+            .closure_local_stack
+            .iter()
+            .rposition(|s| s.contains(name));
+        let first = declared_in.map_or(0, |j| j + 1);
+        (first..self.closure_span_stack.len()).find(|&i| {
+            self.escaping_closure_flags.get(i).copied().unwrap_or(false)
+                || self
+                    .task_moved_captures
+                    .get(i)
+                    .is_some_and(|m| m.iter().any(|n| n == name))
+        })
     }
 
     /// A read that is a consume only because its closure captures `name` by
@@ -2429,16 +2489,7 @@ impl<'a> UseClassifier<'a> {
         if mode != Mode::Reading || kind != UseKind::Consume || !self.captured_by_move(name) {
             return;
         }
-        // The outermost closure that moves `name` in: a closure nested in its
-        // body reads the same copy (B-2026-10-26-12).
-        let mover = (0..self.closure_span_stack.len()).find(|&i| {
-            self.escaping_closure_flags.get(i).copied().unwrap_or(false)
-                || self
-                    .task_moved_captures
-                    .get(i)
-                    .is_some_and(|m| m.iter().any(|n| n == name))
-        });
-        if let Some(i) = mover {
+        if let Some(i) = self.move_capturer(name) {
             self.classification
                 .core_capture_scopes
                 .insert(SpanKey::from_span(span), self.closure_span_stack[i]);

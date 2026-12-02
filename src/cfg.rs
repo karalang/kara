@@ -333,6 +333,10 @@ pub struct Cfg {
     /// For each closure-body block, the span of the outermost closure literal
     /// whose body holds it: that closure's invocations are when it runs.
     pub closure_body_owner: FxHashMap<BlockId, SpanKey>,
+    /// For each closure-body block, the spans of every closure literal whose
+    /// body holds it, outermost first: its closure nesting depth is the
+    /// length (B-2026-11-27-66).
+    pub closure_chain: FxHashMap<BlockId, Vec<SpanKey>>,
     /// The binding a `let f = |..| ..` gives each closure literal, keyed by
     /// the literal's span (B-2026-10-29-37).
     pub let_closures: FxHashMap<SpanKey, String>,
@@ -349,6 +353,39 @@ pub struct Cfg {
 impl Cfg {
     pub fn block(&self, id: BlockId) -> &BasicBlock {
         &self.blocks[id]
+    }
+
+    /// How many closure literals' bodies hold block `b` (0 outside all).
+    pub fn closure_depth(&self, b: BlockId) -> usize {
+        self.closure_chain.get(&b).map_or(0, Vec::len)
+    }
+
+    /// This CFG as the body of the closure `depth` levels down sees it: a
+    /// block is a closure body only when a closure nested deeper than that
+    /// holds it, and its owner is the outermost such closure. A binding
+    /// declared in a closure's body relates to the closures made in that
+    /// body as a function's local relates to the closures made in the
+    /// function (B-2026-11-27-66).
+    pub fn relative_to(&self, depth: usize) -> Cfg {
+        let mut c = self.clone();
+        c.closure_body_blocks = self
+            .closure_chain
+            .iter()
+            .filter(|(_, ch)| ch.len() > depth)
+            .map(|(b, _)| *b)
+            .collect();
+        c.closure_body_owner = self
+            .closure_chain
+            .iter()
+            .filter_map(|(b, ch)| ch.get(depth).map(|k| (*b, *k)))
+            .collect();
+        c.closure_chain = self
+            .closure_chain
+            .iter()
+            .filter(|(_, ch)| ch.len() > depth)
+            .map(|(b, ch)| (*b, ch[depth..].to_vec()))
+            .collect();
+        c
     }
 
     /// Iterate predecessors of `id` by scanning successor lists. Cheap
@@ -409,6 +446,7 @@ pub fn build_cfg_with_classification<'a>(
         sink_continuations: builder.sink_continuations,
         closure_creations: builder.closure_creations,
         closure_body_owner: builder.closure_body_owner,
+        closure_chain: builder.closure_chain,
         let_closures: builder.let_closures,
         statement_closures: classification.statement_closures.clone(),
         index_assigns: builder.index_assigns,
@@ -557,6 +595,7 @@ struct CfgBuilder<'a> {
     sink_continuations: FxHashMap<BlockId, BlockId>,
     closure_creations: FxHashMap<SpanKey, BlockId>,
     /// The closure literals being lowered, outermost first.
+    closure_chain: FxHashMap<BlockId, Vec<SpanKey>>,
     closure_owner_stack: Vec<SpanKey>,
     closure_body_owner: FxHashMap<BlockId, SpanKey>,
     let_closures: FxHashMap<SpanKey, String>,
@@ -578,6 +617,7 @@ impl<'a> CfgBuilder<'a> {
             closure_creations: FxHashMap::default(),
             index_assigns: FxHashMap::default(),
             closure_owner_stack: Vec::new(),
+            closure_chain: FxHashMap::default(),
             closure_body_owner: FxHashMap::default(),
             let_closures: FxHashMap::default(),
         }
@@ -717,6 +757,8 @@ impl<'a> CfgBuilder<'a> {
         }
         if let Some(k) = self.closure_owner_stack.first() {
             self.closure_body_owner.insert(id, *k);
+            self.closure_chain
+                .insert(id, self.closure_owner_stack.clone());
         }
         id
     }
@@ -1745,6 +1787,8 @@ impl<'a> CfgBuilder<'a> {
                 self.closure_body_owner
                     .insert(closure_body_block, outermost);
                 self.closure_owner_stack.push(owner);
+                self.closure_chain
+                    .insert(closure_body_block, self.closure_owner_stack.clone());
                 self.closure_depth += 1;
                 // B-2026-10-02-94 — scope the closure's params to a frame of
                 // their own, as an `if let` or `match` arm's bindings are: a

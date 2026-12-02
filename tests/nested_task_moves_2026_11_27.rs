@@ -57,11 +57,20 @@ fn karac(args: &[&str]) -> (Option<i32>, String, String) {
     )
 }
 
-// PREDICTS B-2026-11-27-66: `karac check` reports E0500 at the second use;
-// today the MIR move check stops the run instead.
+// B-2026-11-27-66: `karac check` reports E0500 at the second use, where the
+// MIR move check used to stop the run with no code or span.
 #[test]
 fn an_outer_task_local_used_after_an_inner_spawn_does_not_run() {
     let f = program("used-after", USED_AFTER);
+    let (code, out, err) = karac(&["check", f.to_str().unwrap()]);
+    let text = format!("{out}{err}");
+    assert_ne!(code, Some(0), "{text}");
+    assert!(
+        text.contains("E0500")
+            && text.contains(":7:17: ")
+            && text.contains("moved into a task of `g`"),
+        "{text}"
+    );
     let (code, out, err) = karac(&["run", "--interp", f.to_str().unwrap()]);
     assert_ne!(code, Some(0), "{out}{err}");
     assert!(err.contains("moved"), "{err}");

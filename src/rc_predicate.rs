@@ -99,11 +99,36 @@ pub(crate) fn rc_candidates_from_sites(
 ) -> HashMap<String, RcWitness> {
     let mut witnesses = HashMap::new();
     for (binding, uses) in sites {
-        if let Some(w) = first_witness(binding, uses, cfg, dom) {
+        let w = match declared_in_closure_with_nested_sites(uses, cfg) {
+            Some(depth) => first_witness(binding, uses, &cfg.relative_to(depth), dom),
+            None => first_witness(binding, uses, cfg, dom),
+        };
+        if let Some(w) = w {
             witnesses.insert(binding.to_string(), w);
         }
     }
     witnesses
+}
+
+/// The closure depth a binding is declared at, when that is inside some
+/// closure's body and a site of it sits in a closure nested deeper still
+/// (`|| { let s = ..; let k = || take(s); s.len() }`). Seen from the body
+/// that declares it, the binding is a plain local and the nested closure a
+/// closure, so the predicate judges it against [`Cfg::relative_to`] that
+/// depth, where the inner closure's body runs at its invocation. Judged
+/// against the whole CFG every site is in some closure body, and the
+/// inner closure's move was paired as an ordinary statement whose block
+/// reaches nothing (B-2026-11-27-66).
+fn declared_in_closure_with_nested_sites(
+    uses: &[(BlockId, usize, &UseSite)],
+    cfg: &Cfg,
+) -> Option<usize> {
+    let depth = uses
+        .iter()
+        .filter(|(_, _, u)| u.kind == UseKind::Define)
+        .map(|(b, _, _)| cfg.closure_depth(*b))
+        .min()?;
+    (depth > 0 && uses.iter().any(|(b, _, _)| cfg.closure_depth(*b) > depth)).then_some(depth)
 }
 
 /// Strict-precedence relation over `(block, intra-block-index)` pairs.
