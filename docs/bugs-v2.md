@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 278 |
 | perf | 207 |
 | other | 168 |
-| soundness | 145 |
+| soundness | 146 |
 | miscompile | 115 |
 | run-vs-build | 81 |
 | crash | 74 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1011 |
+| typecheck | 1012 |
 | mir | 363 |
 | mir-llvm | 342 |
 | cli | 331 |
@@ -128,7 +128,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-203 | 2026-12-02 | typecheck | low | A tuple literal holding an indexed place beside a number literal, lent to a bare tuple parameter of `ref` elements (`g((a[0], 2))` for `p: (ref i64, ref i64)`), is refused "expected '(ref i64, ref i64)', found '(i64, i64)'" while `g((x, 2))` with `x: i64` and `g((a[0], b[0]))` are accepted | — |
 | B-2026-12-02-204 | 2026-12-02 | typecheck | medium | Remainder of B-2026-11-22-3: a `fold` seed `(0, 0)` whose open literal the closure body settles before its tail, `let r: i64 = p; (x, r + q)` with `x: ref i64`, still refuses the item "expected 'i64', found 'ref i64'", where the same tail without the settling `let` checks | — |
 | B-2026-12-02-2 | 2026-12-02 | interp | medium | `Map.retain` / `Set.retain` with a predicate that suspends (it takes a `Mutex.lock`) is refused by the MIR interpreter with 'invalid MIR: main#resume: bb5[5]: assigning mut ref Map[i64, i64] to (*_1).5.1 of type mut ref Map[i64, i64]'; `karac build`, `karac run` and the ASan lane run it and print the right answer | — |
-| B-2026-12-02-3 | 2026-12-02 | mir | medium | `Pool.new` with a factory that suspends (it takes a `Mutex.lock`, or calls `TcpStream.connect`) passes `karac check` and then fails at run: the MIR interpreter stops with 'no body for main.c0' and the compiled program prints 'runtime error: a suspending function value was called where it cannot wait' | — |
 | B-2026-12-02-205 | 2026-12-02 | typecheck | low | `times[x] = times.get(x) ?? 0 + 1;`, the count idiom written as Python's `d.get(x, 0) + 1`, checks clean and counts 1 forever: `??` binds loosest (design.md § operator precedence), so the `+ 1` lands on the fallback, and nothing says so | — |
 | B-2026-12-02-206 | 2026-12-02 | mir | medium | A `map` closure that returns a `Str` view of a captured `String`, `(0..n).map(|i| s[i..i + 2])`, checks clean and then stops every lane in the MIR borrow check of the library's `IterMap.next` (E0509 "the result borrows (*_1).1, which the receiver owns") once the adapter is walked by `for`, `min` or a `filter` before it; `.collect()` straight off the `map` runs | — |
 | B-2026-12-02-4 | 2026-12-02 | typecheck | low | A `Vec` or slice has `split` and `split_at_mut` but no `split_mut`, so Rust's `for stretch in row.split_mut(|c| *c == '*') { stretch.sort_by(..) }` is refused "no method 'split_mut' on type 'Vec', did you mean 'split_at'?", a suggestion that cannot write through the runs | — |
@@ -137,6 +136,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-211 | 2026-12-02 | typecheck | low | A generic parameter put in a struct bound to a local and then returned (`fn hold[F](f: own F) -> Hold[F] { let h = Hold { f: f }; h }`) is still treated as stored, so the caller's `hold(|| s.len())` moves its captures and a later use of `s` is refused E0500 | — |
 | B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
+| B-2026-12-02-11 | 2026-12-02 | typecheck | medium | `Pool.new`'s factory and `with_health_check`'s check are kept erased in the runtime's pool, out of the CrossTask rule's sight, so a factory that captures a `shared` value is called by every task that shares the pool: `karac check` accepts it, where the same closure in a struct's `Fn` field is E_NOT_CROSS_TASK | — |
 
 ### Relocated
 
@@ -2483,6 +2483,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-96 | typecheck | medium | A closure whose parameter is a tuple pattern, `\|(k, _)\| k.starts_with(p)`, was typed `OnceFn` and refused where an `Fn` was wanted (`take_while`): th… | 49deb6312a |
 | B-2026-11-27-97 | typecheck | low | Two Rust habits were refused with no fix: a cast to the type the value already has (`n as u64` with `n: u64`, refused as a narrowing coercion) and `M… | 49deb6312a |
 | B-2026-11-27-98 | typecheck | low | Rust's `const MAGIC: &[u8] = b".."`, which `karac fix` writes `Slice[u8] = b".."`, passed check and stopped in MIR ("a constant used at another type… | 49deb6312a |
+| B-2026-12-02-3 | mir | medium | `Pool.new` with a factory that suspends (it takes a `Mutex.lock`, or calls `TcpStream.connect`) passes `karac check` and then fails at run: the MIR i… | 713c00d136 |
 | B-2026-12-02-5 | mir | medium | A `Vec[Str]` collected from a `map` whose closure writes a counter, `let v: Vec[Str] = (0..n).map(\|_\| words[next(mut seed) % 3]).collect();`, is take… | 481dcce23d |
 | B-2026-12-02-6 | typecheck | low | An element of an unannotated `let words = ["a", "b", "A"];` put in a `Str` slot (`short[at] = words[i];`) or gathered into a `Vec[Str]` (`(0..n).map(… | 34a1ff238a |
 | B-2026-12-02-7 | mir | medium | `skip(n)` with `n < 0` kept the negative count, so its `len` was the wrapped length plus `-n`, and an `advance_by` through it (`nth`, `step_by`) adva… | 4f8059bcf7 |
