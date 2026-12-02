@@ -1,0 +1,9 @@
+// design.md conformance (§5.7, the 2026-11-26 ruling): a closure that
+// captures a parameter by ref is a view result borrowing the argument, so it
+// may be returned.
+fn mk(s: String) -> Fn() -> i64 { || s.len() }
+fn main() {
+    let s = "abc".to_string();
+    let f = mk(s);
+    println(f"{f()}");
+}

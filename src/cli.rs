@@ -2814,13 +2814,24 @@ impl Pipeline {
             // both branches; a `shared` handle in a branch is the
             // typechecker's E_NOT_CROSS_TASK. The legacy per-binding count
             // (and its `sync struct` migration advice) is not the v2 rule.
+            // Its fix goes with it: `karac fix` applies only the fixes of
+            // the diagnostics `karac check` reports, and the shared-to-sync
+            // change is a reviewed note, never a machine fix (B-2026-11-19-17).
+            let mut migrations = Vec::new();
             ownership.errors.retain(|e| {
-                !matches!(
+                let legacy = matches!(
                     e.kind,
                     crate::ownership::OwnershipErrorKind::ConcurrentPlainStruct { .. }
                         | crate::ownership::OwnershipErrorKind::ConcurrentSharedStruct { .. }
-                )
+                );
+                if legacy {
+                    migrations.push(crate::resolver::SpanKey::from_span(&e.span));
+                }
+                !legacy
             });
+            for k in migrations {
+                ownership.error_fix_diffs.remove(&k);
+            }
             let non_moves = &ownership.core_non_move_sources;
             let ref_copies = &self.typed.as_ref().unwrap().core_ref_copy_spans;
             // A span copies of one default body share was matched against its

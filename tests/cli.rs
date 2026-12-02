@@ -10957,16 +10957,33 @@ fn test_fix_applies_e0412_receiver_rewrite() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// Runs `karac fix` on `src`: whether it exited 0, its stdout and stderr
+/// together, and the rewritten file.
+fn fix_once(tag: &str, src: &str) -> (bool, String, String) {
+    let path = fix_scratch_file(tag, src);
+    let out = karac_bin()
+        .args(["fix", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let rewritten = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.success(), text, rewritten)
+}
+
 #[test]
-fn test_fix_applies_concurrent_plain_struct_migration() {
-    // B-2026-07-06-4: `ConcurrentPlainStruct` computes a full multi-edit
-    // `fix_diff` migration (insert `par ` keyword + strip `mut ` + wrap
-    // the mut field in `Mutex[T]`) and `collect_diagnostics` emits it to
-    // JSON as `"fix_diff":[...]`. Before the fix, `cmd_fix` collected only
-    // each error's single-edit `.replacement` and applied NOTHING here
-    // even though the JSON advertised a fix. `karac fix` must now apply
-    // the whole envelope.
-    let path = fix_scratch_file(
+fn test_fix_applies_no_concurrent_plain_struct_migration() {
+    // B-2026-07-06-4 made `karac fix` apply the legacy `ConcurrentPlainStruct`
+    // migration (`sync struct`, `Mutex[T]` fields). The v2 core reports no
+    // such error, and the shared-to-sync change is a reviewed note, never a
+    // machine fix (B-2026-11-19-17), so only the reported diagnostics' fixes
+    // land: the `par` block's comma form (3), the deprecated field `mut`
+    // (1), and the derive the moved value then needs (1) (B-2026-11-27-74).
+    let (ok, stdout, rewritten) = fix_once(
         "concurrent-plain",
         "struct State { id: i64, mut count: i64 }\n\
          fn use_a(s: own State) { }\n\
@@ -10979,45 +10996,20 @@ fn test_fix_applies_concurrent_plain_struct_migration() {
              }\n\
          }\n",
     );
-    let out = karac_bin()
-        .args(["fix", path.to_str().unwrap()])
-        .output()
-        .unwrap();
+    assert!(ok, "fix failed: {stdout}");
+    assert!(stdout.contains("applied 5 fix"), "stdout: {stdout}");
     assert!(
-        out.status.success(),
-        "fix failed: stderr={}",
-        String::from_utf8_lossy(&out.stderr)
+        !rewritten.contains("sync struct") && !rewritten.contains("Mutex"),
+        "no `sync struct` migration expected, got: {rewritten}"
     );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    // 1 `par ` insert + 1 `mut ` strip + 2 `Mutex[`/`]` wraps = 4 edits,
-    // and the `par` block's comma form (two `;` to `,` and a `;` after the
-    // block, B-2026-11-16-182) = 7, and the literal's `count: 0` wrapped in
-    // `Mutex.new(`/`)` so the result checks (B-2026-11-16-285) = 9, and
-    // the `import std.sync.{Mutex};` the wrapped field then needs = 10.
-    assert!(stdout.contains("applied 10 fix"), "stdout: {stdout}");
-    let rewritten = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        rewritten.contains("sync struct State"),
-        "expected `sync struct` migration, got: {rewritten}"
-    );
-    assert!(
-        rewritten.contains("count: Mutex[i64]"),
-        "expected mut field wrapped in Mutex, got: {rewritten}"
-    );
-    assert!(
-        !rewritten.contains("mut count"),
-        "`mut ` should have been stripped from the field, got: {rewritten}"
-    );
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
-fn test_fix_applies_concurrent_shared_struct_migration() {
-    // B-2026-07-06-4, sibling kind: `ConcurrentSharedStruct` renames the
-    // `shared` keyword to `par` and wraps every mut field. Same dropped-
-    // envelope bug; verify all 7 edits (1 rename + 2 mut strips + 2 mut
-    // fields × 2 wraps) land through `karac fix`.
-    let path = fix_scratch_file(
+fn test_fix_applies_no_concurrent_shared_struct_migration() {
+    // Sibling kind: `ConcurrentSharedStruct`'s `shared` to `sync` rename is
+    // not applied either; only the `par` block's comma form (3) is, and the
+    // E_NOT_CROSS_TASK it reports stays for the author (B-2026-11-27-74).
+    let (ok, stdout, rewritten) = fix_once(
         "concurrent-shared",
         "shared struct Counter { val: i64, mut count: i64, mut tag: i64 }\n\
          fn use_a(c: Counter) { }\n\
@@ -11030,39 +11022,15 @@ fn test_fix_applies_concurrent_shared_struct_migration() {
              }\n\
          }\n",
     );
-    let out = karac_bin()
-        .args(["fix", path.to_str().unwrap()])
-        .output()
-        .unwrap();
+    assert!(stdout.contains("applied 3 fix"), "stdout: {stdout}");
     assert!(
-        out.status.success(),
-        "fix failed: stderr={}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    // Plus the `par` block's comma form, 3 more (B-2026-11-16-182), and the
-    // literal's two mut inits wrapped in `Mutex.new(`/`)`, 4 more, so the
-    // result checks (B-2026-11-16-285), and the `import std.sync.{Mutex};`
-    // the wrapped fields then need, 1 more.
-    assert!(stdout.contains("applied 15 fix"), "stdout: {stdout}");
-    let rewritten = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        rewritten.contains("sync struct Counter"),
-        "expected `shared` → `sync` rename, got: {rewritten}"
+        !ok && stdout.contains("1 error(s)") && stdout.contains("no machine-applicable fix"),
+        "the E_NOT_CROSS_TASK must be left for the author: {stdout}"
     );
     assert!(
-        rewritten.contains("count: Mutex[i64]") && rewritten.contains("tag: Mutex[i64]"),
-        "expected both mut fields wrapped in Mutex, got: {rewritten}"
+        rewritten.contains("shared struct Counter") && !rewritten.contains("Mutex"),
+        "no `shared` to `sync` migration expected, got: {rewritten}"
     );
-    assert!(
-        !rewritten.contains("shared struct"),
-        "`shared` keyword should be gone, got: {rewritten}"
-    );
-    assert!(
-        rewritten.contains("val: i64,"),
-        "immutable field `val` must stay untouched, got: {rewritten}"
-    );
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]

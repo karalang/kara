@@ -1,0 +1,8 @@
+// design.md conformance (§5.7): a returned closure that captures a LOCAL by
+// ref would outlive what it borrows, and is refused.
+fn mk() -> Fn() -> i64 {
+    let v: Vec[i64] = Vec.new();
+    let r = ref v;
+    || r.len()
+}
+fn main() {}
