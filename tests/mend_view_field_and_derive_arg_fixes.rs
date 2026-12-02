@@ -83,7 +83,7 @@ fn str_field_stored_in_a_shared_value_becomes_a_string_and_its_shorthand_convert
     let (fixed, out) = mend(
         "b76-shared",
         "struct E { name: String, kind: Str }
-shared struct Lab { ex: Vec[E] }
+shared struct Lab { mut ex: Vec[E] }
 fn mk(n: i64, kind: Str) -> E { E { name: f\"n{n}\", kind } }
 fn main() {
     let lab = Lab { ex: Vec.new() };

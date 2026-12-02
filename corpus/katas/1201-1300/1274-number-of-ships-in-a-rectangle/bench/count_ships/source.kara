@@ -9,7 +9,7 @@ trait Sea {
 }
 
 shared struct Tally {
-    calls: i64,
+    mut calls: i64,
 }
 
 struct Ocean {

@@ -5,7 +5,7 @@
 
 shared struct TreeNode {
     value: i64,
-    children: Vec[TreeNode],
+    mut children: Vec[TreeNode],
 }
 
 fn count(node: TreeNode) -> (i64, i64) {

@@ -2573,7 +2573,7 @@ impl<'a> super::TypeChecker<'a> {
 
     /// The span of field `field`'s name in the declaration of the shared
     /// struct `type_name`, when this program declares it at top level.
-    fn shared_field_decl_name_span(&self, type_name: &str, field: &str) -> Option<Span> {
+    pub(super) fn shared_field_decl_name_span(&self, type_name: &str, field: &str) -> Option<Span> {
         self.program.items.iter().find_map(|item| match item {
             Item::StructDef(s) if s.name == type_name && s.is_shared => s
                 .fields

@@ -177,6 +177,11 @@ struct Walk<'t, 'a> {
     moved_fn_uses: Vec<(Span, String, Option<FixIt>)>,
     /// Removed capture prefixes, with the edit that deletes each (§9.6).
     prefix_errors: Vec<(Span, String, FixIt)>,
+    /// Writes into a field of a `shared` or `sync` value that is not `mut`
+    /// by a spelling the field gate does not see: a compound assignment
+    /// (`n.count += 1`) or a method that writes its receiver
+    /// (`n.children.push(1)`), design.md § Shared types (B-2026-12-02-228).
+    shared_field_writes: Vec<(Span, String, Option<FixIt>)>,
     /// `Server.serve*` calls whose handler's `Response` is misshaped: a type
     /// mismatch.
     handler_shapes: Vec<(Span, String)>,
@@ -421,6 +426,7 @@ impl<'a> TypeChecker<'a> {
             kind_errors: Vec::new(),
             moved_fn_uses: Vec::new(),
             prefix_errors: Vec::new(),
+            shared_field_writes: Vec::new(),
             once_calls: FxHashSet::default(),
             fn_body: None,
             owned_walks: Vec::new(),
@@ -680,6 +686,7 @@ impl<'a> TypeChecker<'a> {
         let mut_fn_place_calls = w.mut_fn_place_calls;
         let receiver_write_calls = w.receiver_write_calls;
         let prefix_errors = w.prefix_errors;
+        let shared_field_writes = w.shared_field_writes;
         let once_calls = w.once_calls;
         let read_conflicts = w.read_conflicts;
         let removed_calls = w.removed_calls;
@@ -762,6 +769,20 @@ impl<'a> TypeChecker<'a> {
         }
         for (span, message, fix) in prefix_errors {
             self.type_error_with_fix_it(message, span, TypeErrorKind::CapturePrefixRemoved, fix);
+        }
+        // Several writes into one field share its declaration's edit; attach
+        // it once, or `karac fix` would write `mut mut`.
+        let mut fixed_fields: FxHashSet<usize> = FxHashSet::default();
+        for (span, message, fix) in shared_field_writes {
+            match fix.filter(|f| fixed_fields.insert(f.span.offset)) {
+                Some(fix) => self.type_error_with_fix_it(
+                    message,
+                    span,
+                    TypeErrorKind::SharedFieldNotMut,
+                    fix,
+                ),
+                None => self.type_error(message, span, TypeErrorKind::SharedFieldNotMut),
+            }
         }
         let reads: Vec<_> = read_conflicts
             .into_iter()
@@ -1504,6 +1525,9 @@ impl Walk<'_, '_> {
                 }
                 self.expr(target);
                 self.check_assign(target);
+                if matches!(s.kind, StmtKind::CompoundAssign { .. }) {
+                    self.check_shared_field_write(target, target.span);
+                }
                 let after = value.span.offset + value.span.length;
                 self.check_borrowed_write_after(target, target.span, after, "assign");
                 self.note_capture_write(target);
@@ -1661,6 +1685,7 @@ impl Walk<'_, '_> {
                 let known = self.receiver_mode_known(e, object, method).is_some();
                 self.receiver_write_calls
                     .insert(SpanKey::from_span(&e.span), known);
+                self.check_shared_field_write(object, object.span);
                 let action = match (&object.kind, place_root(object)) {
                     (ExprKind::Identifier(_) | ExprKind::SelfValue, Some(r)) => {
                         format!("`{r}.{method}` (a method that writes its receiver)")
@@ -3155,6 +3180,77 @@ impl Walk<'_, '_> {
 
     /// Walk `place`'s projection chain from the outside in; the first step
     /// that is a reference or a handle decides.
+    /// A write into `place` lands in the object of the nearest `shared` or
+    /// `sync` value its projection chain passes through; the field it is
+    /// reached by must be `mut` there (design.md § Shared types: "Assigning
+    /// a non-`mut` field is an error", and "A method changes the object
+    /// through its `mut` fields"). A plain assignment and a `mut` argument
+    /// are the field gate's (`infer_field_access`); this covers a compound
+    /// assignment and a method that writes its receiver (B-2026-12-02-228).
+    fn check_shared_field_write(&mut self, place: &Expr, at: Span) {
+        let mut cur = place;
+        loop {
+            cur = match &cur.kind {
+                ExprKind::FieldAccess { object, field } => {
+                    let mut ty = match self.node_types.get(&object.id) {
+                        Some((t, _)) => t,
+                        None => return,
+                    };
+                    while let Type::Ref(inner) | Type::MutRef(inner) = ty {
+                        ty = inner;
+                    }
+                    let name = match ty {
+                        Type::Named { name, .. } | Type::Shared(name) => name,
+                        _ => {
+                            cur = object;
+                            continue;
+                        }
+                    };
+                    let Some(info) = self.tc.env.structs.get(name) else {
+                        cur = object;
+                        continue;
+                    };
+                    if !(info.is_shared || info.is_par) {
+                        cur = object;
+                        continue;
+                    }
+                    if info.mut_fields.contains(field) {
+                        return;
+                    }
+                    let message = if info.is_par {
+                        format!(
+                            "field '{name}.{field}' of the sync type '{name}' cannot be \
+                             written: a sync value's plain fields are fixed at construction, \
+                             and state that changes lives in an `Atomic[T]` or `Mutex[T]` field"
+                        )
+                    } else {
+                        format!("shared struct field '{name}.{field}' is not declared mut")
+                    };
+                    let decl = (!info.is_par)
+                        .then(|| self.tc.shared_field_decl_name_span(name, field))
+                        .flatten();
+                    let (message, fix) = match decl {
+                        Some(name_span) => (
+                            format!("{message}; declare it `mut {field}` in `{name}`"),
+                            Some(FixIt {
+                                span: Span {
+                                    length: 0,
+                                    ..name_span
+                                },
+                                replacement: "mut ".to_string(),
+                            }),
+                        ),
+                        None => (message, None),
+                    };
+                    self.shared_field_writes.push((at, message, fix));
+                    return;
+                }
+                ExprKind::TupleIndex { object, .. } | ExprKind::Index { object, .. } => object,
+                _ => return,
+            };
+        }
+    }
+
     fn check_through(&mut self, place: &Expr, at: Span, action: &str) {
         let mut cur = place;
         loop {

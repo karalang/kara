@@ -111,7 +111,7 @@ fn a3_delete_tree_nodes(nodes: i64, parent: Vec[i64], value: Vec[i64]) -> i64 {
 // arm 4: delete_tree_nodes_shared.kara
 shared struct A4TreeNode {
     value: i64,
-    children: Vec[A4TreeNode],
+    mut children: Vec[A4TreeNode],
 }
 
 fn a4_count(node: A4TreeNode) -> (i64, i64) {

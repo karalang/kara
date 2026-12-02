@@ -145,7 +145,7 @@ trait Sea {
 }
 
 shared struct Tally {
-    calls: i64,
+    mut calls: i64,
 }
 
 // The harness's sea: its ships, and a count of the questions asked.
