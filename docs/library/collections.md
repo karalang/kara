@@ -270,6 +270,10 @@ A B-tree set, `T: Ord`. Every operation is O(log n), and iteration is in ascendi
 | `range` | `fn range(self, from: T, to: T) -> impl Iterator[Item = ref T]` | Elements in `[from, to)`, ascending, half-open like `from..to`. Empty if `from >= to` |
 | `range_inclusive` | `fn range_inclusive(self, from: T, to: T) -> impl Iterator[Item = ref T]` | Elements in `[from, to]`, ascending, like `from..=to`. Empty if `from > to` |
 | `range_from` | `fn range_from(self, from: T) -> impl Iterator[Item = ref T]` | Elements `>= from`, ascending, like Rust's `range(from..)` |
+| `floor` | `fn floor(self, val: T) -> Option[ref T]` | The largest element `<= val`, as `SortedMap.floor` |
+| `ceiling` | `fn ceiling(self, val: T) -> Option[ref T]` | The smallest element `>= val` |
+| `lower` | `fn lower(self, val: T) -> Option[ref T]` | The largest element `< val`. Rust's `range(..val).next_back()` |
+| `higher` | `fn higher(self, val: T) -> Option[ref T]` | The smallest element `> val`. Rust's `range((Excluded(val), Unbounded)).next()` |
 | `len` | `fn len(self) -> i64` | |
 | `is_empty` | `fn is_empty(self) -> bool` | |
 | `union` | `fn union(self, other: SortedSet[T]) -> SortedSet[T]` | |

@@ -948,6 +948,45 @@ impl[T: Ord] SortedSet[T] {
         SortedSetIter { s: self, front, back: self.len() }
     }
 
+    /// The largest element `<= x`, borrowed, as `SortedMap.floor` gives
+    /// the entry with the largest key `<= x` (kata 1818).
+    fn floor(ref self, x: T) -> Option[ref T] {
+        let at = self.bound_index(x, true);
+        if at == 0 {
+            return None;
+        }
+        Some(self.entry_at(at - 1))
+    }
+
+    /// The smallest element `>= x`, borrowed.
+    fn ceiling(ref self, x: T) -> Option[ref T] {
+        let at = self.bound_index(x, false);
+        if at >= self.len() {
+            return None;
+        }
+        Some(self.entry_at(at))
+    }
+
+    /// The largest element `< x`, borrowed: Rust's
+    /// `range(..x).next_back()`.
+    fn lower(ref self, x: T) -> Option[ref T] {
+        let at = self.bound_index(x, false);
+        if at == 0 {
+            return None;
+        }
+        Some(self.entry_at(at - 1))
+    }
+
+    /// The smallest element `> x`, borrowed: Rust's
+    /// `range((Excluded(x), Unbounded)).next()`.
+    fn higher(ref self, x: T) -> Option[ref T] {
+        let at = self.bound_index(x, true);
+        if at >= self.len() {
+            return None;
+        }
+        Some(self.entry_at(at))
+    }
+
     /// The index of the first element `>= x` (`> x` when `past` is set):
     /// one search of the tree, where a binary search over positions paid a
     /// walk per probe (B-2026-11-14-16).
