@@ -649,6 +649,8 @@ pub struct Parser {
     pub(crate) paren_return_types: rustc_hash::FxHashSet<crate::resolver::SpanKey>,
     /// See [`crate::ast::Program::cast_operand_ends`].
     pub(crate) cast_operand_ends: rustc_hash::FxHashMap<crate::resolver::SpanKey, usize>,
+    /// See [`crate::ast::Program::cast_as_spans`].
+    pub(crate) cast_as_spans: rustc_hash::FxHashMap<crate::resolver::SpanKey, Span>,
     /// See [`crate::ast::Program::paren_casts`].
     pub(crate) paren_casts: rustc_hash::FxHashMap<crate::resolver::SpanKey, (Span, String)>,
     /// See [`crate::ast::Program::paren_starts`].
@@ -1040,6 +1042,7 @@ impl Parser {
             unsigned_floor_names: rustc_hash::FxHashMap::default(),
             paren_return_types: rustc_hash::FxHashSet::default(),
             cast_operand_ends: rustc_hash::FxHashMap::default(),
+            cast_as_spans: rustc_hash::FxHashMap::default(),
             paren_casts: rustc_hash::FxHashMap::default(),
             paren_starts: rustc_hash::FxHashMap::default(),
             whole_value_casts: rustc_hash::FxHashMap::default(),
@@ -1577,6 +1580,7 @@ impl Parser {
             unsigned_floor_names: std::mem::take(&mut self.unsigned_floor_names),
             paren_return_types: std::mem::take(&mut self.paren_return_types),
             cast_operand_ends: std::mem::take(&mut self.cast_operand_ends),
+            cast_as_spans: std::mem::take(&mut self.cast_as_spans),
             paren_casts: std::mem::take(&mut self.paren_casts),
             paren_starts: std::mem::take(&mut self.paren_starts),
             whole_value_casts: std::mem::take(&mut self.whole_value_casts),

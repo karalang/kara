@@ -1109,6 +1109,10 @@ pub struct Program {
     /// that deletes the `as T` starts (`lossless_cast` on `(a - b) as i64`,
     /// kata 1061).
     pub cast_operand_ends: rustc_hash::FxHashMap<crate::resolver::SpanKey, usize>,
+    /// The `as` keyword of a cast, keyed by the cast's span: a diagnostic
+    /// design.md places "at the `as` operator" points there
+    /// (`E_REF_TO_RAW_PTR_CAST_FORBIDDEN`, B-2026-12-02-260).
+    pub cast_as_spans: rustc_hash::FxHashMap<crate::resolver::SpanKey, Span>,
     /// A cast written in parentheses of its own, `x * (k as i64)`, keyed by
     /// the cast's span: the parentheses' span and the operand's text. The
     /// parentheses leave no node, so this is how `lossless_cast`'s fix takes

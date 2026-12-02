@@ -1401,7 +1401,16 @@ impl<'a> super::TypeChecker<'a> {
             );
         }
         let mut subs: HashMap<String, SubstValue> = HashMap::new();
-        for (param, arg) in params.params.iter().zip(supplied.iter()) {
+        for (i, (param, arg)) in params.params.iter().zip(supplied.iter()).enumerate() {
+            // The argument that fails a bound is where the error points,
+            // as design.md's example does (`Counts[f64]` at `f64`,
+            // B-2026-12-02-258); the whole path when it has no span.
+            let arg_span = match path.generic_args.as_ref().and_then(|a| a.get(i)) {
+                Some(GenericArg::Type(t)) => t.span,
+                Some(GenericArg::Const(e)) => e.span,
+                Some(GenericArg::Shape(l)) => l.span,
+                None => path.span,
+            };
             if !matches!(arg, Type::TypeParam(_)) {
                 // design.md § Type aliases: one error naming the parameter's
                 // whole bound, `'f64' does not satisfy 'T: Eq + Hash' required
@@ -1421,7 +1430,7 @@ impl<'a> super::TypeChecker<'a> {
                                 .join(" + "),
                             alias_name,
                         ),
-                        path.span,
+                        arg_span,
                         TypeErrorKind::TypeAliasBoundNotSatisfied,
                     );
                 }

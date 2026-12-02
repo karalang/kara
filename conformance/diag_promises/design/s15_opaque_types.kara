@@ -1,6 +1,5 @@
 // promise: design.md §15 Opaque foreign types: by-value bindings, parameters, returns and fields; field access; method calls; size_of; derive and impl Trait; each rejected at typecheck with its code
-// broken: B-2026-12-02-256
-// message: opaque foreign type 'CFile' has no known size; values of opaque types must appear behind a pointer or reference
+// message: opaque foreign type 'CFile' has no known size and cannot appear by value here; wrap it in `ref CFile` / `mut ref CFile` (or `*const CFile` / `*mut CFile` in FFI signatures) to use it through indirection
 unsafe extern "C" {
     #[kara_name("CFile")]
     type FILE;

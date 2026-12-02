@@ -1655,8 +1655,8 @@ fn test_c_string_literal_multibyte_codepoint_in_body() {
 
 #[test]
 fn test_c_string_literal_interior_nul_escape_zero_rejected() {
-    // The error carries the literal without the escape as its fix
-    // (B-2026-11-21-73).
+    // The error spans the escape alone (B-2026-12-02-240), and its fix
+    // deletes it (B-2026-11-21-73).
     let tokens = tokens_only(r#"c"a\0b""#);
     match &tokens[0] {
         Token::ErrorWithFix { message, fixed } => {
@@ -1664,7 +1664,7 @@ fn test_c_string_literal_interior_nul_escape_zero_rejected() {
                 message.contains("E_INTERIOR_NUL_IN_C_STRING"),
                 "got: {message}"
             );
-            assert_eq!(fixed, r#"c"ab""#);
+            assert_eq!(fixed, "");
         }
         other => panic!("expected ErrorWithFix token, got {other:?}"),
     }
@@ -1672,8 +1672,8 @@ fn test_c_string_literal_interior_nul_escape_zero_rejected() {
 
 #[test]
 fn test_c_string_literal_interior_nul_hex_escape_rejected() {
-    // The error carries the literal without the escape as its fix
-    // (B-2026-11-21-73).
+    // The error spans the escape alone (B-2026-12-02-240), and its fix
+    // deletes it (B-2026-11-21-73).
     let tokens = tokens_only(r#"c"a\x00b""#);
     match &tokens[0] {
         Token::ErrorWithFix { message, fixed } => {
@@ -1681,7 +1681,7 @@ fn test_c_string_literal_interior_nul_hex_escape_rejected() {
                 message.contains("E_INTERIOR_NUL_IN_C_STRING"),
                 "got: {message}"
             );
-            assert_eq!(fixed, r#"c"ab""#);
+            assert_eq!(fixed, "");
         }
         other => panic!("expected ErrorWithFix token, got {other:?}"),
     }
@@ -1689,8 +1689,8 @@ fn test_c_string_literal_interior_nul_hex_escape_rejected() {
 
 #[test]
 fn test_c_string_literal_interior_nul_unicode_escape_rejected() {
-    // The error carries the literal without the escape as its fix
-    // (B-2026-11-21-73).
+    // The error spans the escape alone (B-2026-12-02-240), and its fix
+    // deletes it (B-2026-11-21-73).
     let tokens = tokens_only(r#"c"a\u{0}b""#);
     match &tokens[0] {
         Token::ErrorWithFix { message, fixed } => {
@@ -1698,7 +1698,7 @@ fn test_c_string_literal_interior_nul_unicode_escape_rejected() {
                 message.contains("E_INTERIOR_NUL_IN_C_STRING"),
                 "got: {message}"
             );
-            assert_eq!(fixed, r#"c"ab""#);
+            assert_eq!(fixed, "");
         }
         other => panic!("expected ErrorWithFix token, got {other:?}"),
     }

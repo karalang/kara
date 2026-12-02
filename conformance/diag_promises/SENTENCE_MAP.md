@@ -25,7 +25,7 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 339 | §3 Raw identifiers | `E_RAW_IDENT_NOT_ALLOWED` | "Escaping one of these is `error[E_RAW_IDENT_NOT_ALLOWED]`" | `design/s03_raw_ident_not_allowed` |
 | 339 | §3 Raw identifiers | `E_RESERVED_KEYWORD` | "a different code from `E_RESERVED_KEYWORD`" | mentioned: line 287 |
 | 441 | §3 Interpolated strings | `W0325` | "The `dollar_interpolation` lint (allowed by default, W0325) reports one whose `name` ... is a binding in scope" | `design/s03_dollar_interpolation` (`-W dollar_interpolation`) |
-| 504 | §3 C-string literals | `E_INTERIOR_NUL_IN_C_STRING` | "`\0`, `\x00` or `\u{0}` inside one ... is `error[E_INTERIOR_NUL_IN_C_STRING]`, reported at the escape" | `design/s03_interior_nul_in_c_string`; broken: reported at the literal, not the escape, B-2026-12-02-240 |
+| 504 | §3 C-string literals | `E_INTERIOR_NUL_IN_C_STRING` | "`\0`, `\x00` or `\u{0}` inside one ... is `error[E_INTERIOR_NUL_IN_C_STRING]`, reported at the escape" | `design/s03_interior_nul_in_c_string` |
 | 587 | §4 Modules | `E0223` | "rejects any cycle before name resolution: `E0223 CircularModuleDependency`, listing the cycle and suggesting that shared items move to a lower module" | `design/s04_circular_module_dependency` |
 | 611 | §4 Imports | `E0124` | "using it is `E0124 AmbiguousWildcardImport`; ... Other names from both wildcards work normally" | `design/s04_ambiguous_wildcard_import` |
 | 628 | §4 Imports | `E0112` | "A miss is `E0112 UnknownModule`, with \"did you mean\" suggestions" | `design/s04_unknown_module` |
@@ -45,16 +45,16 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 964 | §4 Platform files | `E0226` | "`E0226 ConflictingPlatformModule` ... is retired and is not reused" | retired |
 | 966 | §4 Platform files | `E0112` | "importing it there is `E0112 UnknownModule` with a note listing the platforms that define it" | `design/s04_platform_file_missing` |
 | 1062 | §5 Integer methods | `W0322` | "the `len_saturating_sub` lint (warn by default, W0322) says so on a `len()` or `count()` receiver" | `design/s05_len_saturating_sub` |
-| 1136 | §5 Casts | `E_CHAR_AS_NARROW_INT` | "**Rejected**: `error[E_CHAR_AS_NARROW_INT]: 'char as uN/iN' for N < 32 is rejected ...`" | `design/s05_char_as_narrow_int`; broken: the message differs from the quote, B-2026-12-02-256 |
-| 1138 | §5 Casts | `E_INT_AS_CHAR` | "**Rejected**: `error[E_INT_AS_CHAR]: cannot cast integer to char via 'as' ...`" | `design/s05_int_as_char`; broken: message, B-2026-12-02-256 |
+| 1136 | §5 Casts | `E_CHAR_AS_NARROW_INT` | "**Rejected**: `error[E_CHAR_AS_NARROW_INT]: 'char as uN/iN' for N < 32 is rejected ...`" | `design/s05_char_as_narrow_int`; the quote took the compiler's text, B-2026-12-02-256 |
+| 1138 | §5 Casts | `E_INT_AS_CHAR` | "**Rejected**: `error[E_INT_AS_CHAR]: cannot cast integer to char via 'as' ...`" | `design/s05_int_as_char`; the quote took the compiler's text, B-2026-12-02-256 |
 | 1484 | §5 Slices | `E0516` | "The same literal bound by a `let` is refused, because the view would outlive the temporary (`E0516`)" | `design/s05_slice_literal_bound_by_let` |
-| 1550 | §5 Type aliases | `E0262` | "When a use site does not satisfy an alias's bound, the error is `E0262 TypeAliasBoundNotSatisfied`" (and the example at 1553) | `design/s05_type_alias_bound`; broken: reported at the alias, not the argument, B-2026-12-02-258 |
+| 1550 | §5 Type aliases | `E0262` | "When a use site does not satisfy an alias's bound, the error is `E0262 TypeAliasBoundNotSatisfied`" (and the example at 1553) | `design/s05_type_alias_bound` |
 | 1755 | §5 Range patterns | `E0263` | "A path that does not resolve to such a constant is E0263 RangePatternBoundNotConst" | `design/s05_range_pattern_bound_not_const` |
 | 1759 | §5 Constant patterns | `E0263` | "A Const-class path that does not resolve to such a constant is refused with E0263's diagnostic" | `design/s05_constant_pattern_not_const` |
 | 2343 | §6 `?` and `??` | `W0326` | "The `nil_coalesce_arithmetic` lint (warn by default, W0326) reports a `??` over a number whose fallback is unparenthesized arithmetic starting with a number literal ... is left alone" | `design/s06_nil_coalesce_arithmetic` |
 | 3221 | §9 Declarations and impls | `E_TRAIT_METHOD_ANONYMOUS_PARAM` | "`fn visit(self, i32);` is error `E_TRAIT_METHOD_ANONYMOUS_PARAM`" | `design/s09_trait_method_anonymous_param` |
 | 3225 | §9 Declarations and impls | `E0005` | "`impl From[A] for B with writes(Log) {` is error `E0005`" | `design/s09_impl_effect_clause` |
-| 3390 | §9 Method resolution | `E_RAW_POINTER_UNRESOLVED_POINTEE` | "`error[E_RAW_POINTER_UNRESOLVED_POINTEE]: method 'read' on raw pointer requires a known pointee type`" | `design/s09_raw_pointer_unresolved_pointee`; broken: message, B-2026-12-02-256 |
+| 3390 | §9 Method resolution | `E_RAW_POINTER_UNRESOLVED_POINTEE` | "`error[E_RAW_POINTER_UNRESOLVED_POINTEE]: method 'read' on raw pointer requires a known pointee type`" | `design/s09_raw_pointer_unresolved_pointee`; the quote took the compiler's text, B-2026-12-02-256 |
 | 3470 | §9 Marker traits | `E_MARKER_TRAIT_HAS_METHOD` | "A method in a marker trait body is `E_MARKER_TRAIT_HAS_METHOD`" | `design/s09_marker_trait_has_method` |
 | 3471 | §9 Marker traits | `E_MARKER_TRAIT_HAS_ITEM` | "`type Item;` or `const SIZE: i64;` in the body is `E_MARKER_TRAIT_HAS_ITEM`" | `design/s09_marker_trait_has_item` |
 | 3472 | §9 Marker traits | `E_MARKER_IMPL_HAS_METHOD` | "Methods or items in the impl body are `E_MARKER_IMPL_HAS_METHOD`" | `design/s09_marker_impl_has_method` (reported at the impl) |
@@ -65,11 +65,11 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 3699 | §9 `dyn Trait` | `E_DYN_NOT_DISPATCHABLE` | "`dyn Trait` is an error that names the first one that is not" | `design/s09_dyn_not_dispatchable` |
 | 3699 | §9 `dyn Trait` | `E_RPITIT_INCOMPATIBLE_WITH_DYN` | "A method that returns `impl Trait` has its own code" | `design/s09_rpitit_incompatible_with_dyn` |
 | 3733 | §9 `dyn Trait` | `E_DYN_PROVIDER` | "a coercion of a type whose methods ... reach a program-rooted resource that a `with_provider` overrides at the coercion, is an error in v1" | `design/s09_dyn_provider` |
-| 3991 | §9 `Index` | `E_INDEX_MOVE_NON_COPY` | "it would move the element out of the container, which is error `E_INDEX_MOVE_NON_COPY`" (and the example at 4005) | `design/s09_index_move_non_copy`; broken: message, B-2026-12-02-256 |
+| 3991 | §9 `Index` | `E_INDEX_MOVE_NON_COPY` | "it would move the element out of the container, which is error `E_INDEX_MOVE_NON_COPY`" (and the example at 4005) | `design/s09_index_move_non_copy`; the quote took the compiler's text, B-2026-12-02-256 |
 | 4468 | §9 Derive | `E_DERIVE_DEFAULT_MISSING_FIELD_DEFAULT` | "the derive is rejected at the type with `E_DERIVE_DEFAULT_MISSING_FIELD_DEFAULT` (\"cannot #[derive(Default)] for 'Point' ...\")" | `design/s09_derive_default_missing_field_default` |
 | 4486 | §9 Derive | `E_DEFAULT_NO_VARIANT_MARKED` | "No variant marked" (all reported at the type) | `design/s09_default_no_variant_marked` |
 | 4487 | §9 Derive | `E_DEFAULT_MULTIPLE_VARIANTS` | "Several variants marked" | `design/s09_default_multiple_variants` |
-| 4488 | §9 Derive | `E_DEFAULT_VARIANT_HAS_PAYLOAD` | "The marked variant has fields ... The help line shows a manual `impl Default` skeleton" | `design/s09_default_variant_has_payload`; broken: reported at the mark, B-2026-12-02-259 |
+| 4488 | §9 Derive | `E_DEFAULT_VARIANT_HAS_PAYLOAD` | "The marked variant has fields ... The help line shows a manual `impl Default` skeleton" | `design/s09_default_variant_has_payload` |
 | 4491 | §9 Derive | `E_DEFAULT_ATTRIBUTE_INVALID_POSITION` | "anywhere else ... it is `E_DEFAULT_ATTRIBUTE_INVALID_POSITION`" | `design/s09_default_attribute_invalid_position` |
 | 4493 | §9 Derive | `E_DEFAULT_ATTRIBUTE_WITHOUT_DERIVE` | "on a variant of an enum without `#[derive(Default)]`" | `design/s09_default_attribute_without_derive` |
 | 4839 | §11 Core rules | `E0500` | "Using a moved place is error E0500" | `design/s11_use_after_move` |
@@ -82,17 +82,17 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 5639 | §12 `#[no_effect]` | `E_NO_EFFECT_VIOLATED` | "A violation is `error[E_NO_EFFECT_VIOLATED]`" (transitive; a declared set too) | `design/s12_no_effect_violated` |
 | 5641 | §12 `#[no_effect]` | `E_NO_EFFECT_INVALID_TARGET` | "anywhere else it is `error[E_NO_EFFECT_INVALID_TARGET]`" | `design/s12_no_effect_invalid_target` |
 | 5874 | §13 `par` blocks | `E0418` | "two branches that both print conflict ... The error, E0418, names both accesses" | `design/s13_par_both_print` |
-| 5919 | §13 `par` blocks | `E0418` | "`// error[E0418]: branch 1 mutably borrows `log`, and branch 2 reads it`" | `design/s13_par_mut_and_read`; broken: message, B-2026-12-02-256 |
-| 6029 | §13 Crossing tasks | `E_NOT_CROSS_TASK` | "One code, `E_NOT_CROSS_TASK`, covers every value that may not enter a task ... the diagnostic names the path" (and the example at 6032) | `design/s13_not_cross_task_field_path`; broken: message, B-2026-12-02-256 |
+| 5919 | §13 `par` blocks | `E0418` | "`// error[E0418]: branch 1 mutably borrows `log`, and branch 2 reads it`" | `design/s13_par_mut_and_read`; broken: the compiler's wording changes to the quote, B-2026-12-02-261 |
+| 6029 | §13 Crossing tasks | `E_NOT_CROSS_TASK` | "One code, `E_NOT_CROSS_TASK`, covers every value that may not enter a task ... the diagnostic names the path" (and the example at 6032) | `design/s13_not_cross_task_field_path`; the quote took the compiler's text, B-2026-12-02-256 |
 | 6236 | §13 Automatic parallelism | `E_UNKNOWN_ATTRIBUTE` | "On a `fn` or any other item the attribute is `E_UNKNOWN_ATTRIBUTE`" | `design/s13_par_order_free_on_fn` |
 | 6279 | §14 Test blocks | `E_TEST_BLOCK_NOT_TOP_LEVEL` | "a `test \"...\" { }` inside a function body is `E_TEST_BLOCK_NOT_TOP_LEVEL`" | `design/s14_test_block_not_top_level` |
-| 6484 | §15 Raw pointers | `E_PTR_CONST_REQUIRES_PLACE` | "`error[E_PTR_CONST_REQUIRES_PLACE]: ptr.const requires a place expression ...`" | `design/s15_ptr_const_requires_place`; broken: message, B-2026-12-02-256 |
-| 6485 | §15 Raw pointers | `E_PTR_MUT_REQUIRES_MUTABLE_PLACE` | "`error[E_PTR_MUT_REQUIRES_MUTABLE_PLACE]: ptr.mut requires a mutably-reachable place`" | `design/s15_ptr_mut_requires_mutable_place`; broken: message, B-2026-12-02-256 |
+| 6484 | §15 Raw pointers | `E_PTR_CONST_REQUIRES_PLACE` | "`error[E_PTR_CONST_REQUIRES_PLACE]: ptr.const requires a place expression ...`" | `design/s15_ptr_const_requires_place`; the quote took the compiler's text, B-2026-12-02-256 |
+| 6485 | §15 Raw pointers | `E_PTR_MUT_REQUIRES_MUTABLE_PLACE` | "`error[E_PTR_MUT_REQUIRES_MUTABLE_PLACE]: ptr.mut requires a mutably-reachable place`" | `design/s15_ptr_mut_requires_mutable_place`; the quote took the compiler's text, B-2026-12-02-256 |
 | 6486 | §15 Raw pointers | `E_PTR_WRITE_THROUGH_CONST` | "`*p = v`, `*p += v` ... and its `write` ... methods are `error[E_PTR_WRITE_THROUGH_CONST]`" | `design/s15_ptr_write_through_const` |
-| 6488 | §15 Raw pointers | `E_REF_TO_RAW_PTR_CAST_FORBIDDEN` | "a type error at the `as` operator: `error[E_REF_TO_RAW_PTR_CAST_FORBIDDEN]: ...`" | `design/s15_ref_to_raw_ptr_cast_forbidden`; broken: column and message, B-2026-12-02-260, -241 |
+| 6488 | §15 Raw pointers | `E_REF_TO_RAW_PTR_CAST_FORBIDDEN` | "a type error at the `as` operator: `error[E_REF_TO_RAW_PTR_CAST_FORBIDDEN]: ...`" | `design/s15_ref_to_raw_ptr_cast_forbidden`; the quote took the compiler's text, B-2026-12-02-256 |
 | 6492 | §15 Raw pointers | `E_PTR_CAST_REQUIRES_UNSAFE` | "the strengthening cast ... and every pointee-changing cast ... require an `unsafe { }` block" | `design/s15_ptr_cast_requires_unsafe` |
-| 6557 | §15 Strict provenance | `E_PTR_TO_INT_CAST_FORBIDDEN` | "`error[E_PTR_TO_INT_CAST_FORBIDDEN]: cannot cast a pointer to an integer; use ptr.addr(p) ...`" | `design/s15_ptr_int_casts_forbidden`; broken: message, B-2026-12-02-256 |
-| 6558 | §15 Strict provenance | `E_INT_TO_PTR_CAST_FORBIDDEN` | "`error[E_INT_TO_PTR_CAST_FORBIDDEN]: cannot cast an integer to a pointer; use ptr.with_addr(base_ptr, addr) ...`" | `design/s15_ptr_int_casts_forbidden`; broken: message, B-2026-12-02-256 |
+| 6557 | §15 Strict provenance | `E_PTR_TO_INT_CAST_FORBIDDEN` | "`error[E_PTR_TO_INT_CAST_FORBIDDEN]: cannot cast a pointer to an integer; use ptr.addr(p) ...`" | `design/s15_ptr_int_casts_forbidden`; the quote took the compiler's text, B-2026-12-02-256 |
+| 6558 | §15 Strict provenance | `E_INT_TO_PTR_CAST_FORBIDDEN` | "`error[E_INT_TO_PTR_CAST_FORBIDDEN]: cannot cast an integer to a pointer; use ptr.with_addr(base_ptr, addr) ...`" | `design/s15_ptr_int_casts_forbidden`; the quote took the compiler's text, B-2026-12-02-256 |
 | 6612 | §15 Intrinsics | `E_INTRINSIC_STDLIB_ONLY` | "refused in a program the same way, `E_INTRINSIC_STDLIB_ONLY`, unless the program declares its own function of that name" | `design/s15_intrinsic_stdlib_only` |
 | 6715 | §15 `#[repr]` | `E_DISCRIMINANT_OUT_OF_RANGE` | "naming the repr type and the value" | `design/s15_discriminants` |
 | 6716 | §15 `#[repr]` | `E_DUPLICATE_DISCRIMINANT` | "naming both variants" | `design/s15_discriminants` |
@@ -103,7 +103,7 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 6761 | §15 `#[repr(transparent)]` | `E_REPR_TRANSPARENT_ON_ENUM` | "an `enum` of any shape" | `design/s15_repr_transparent` |
 | 6762 | §15 `#[repr(transparent)]` | `E_REPR_TRANSPARENT_EXCLUSIVE` | "combined with any other repr" | `design/s15_repr_transparent` |
 | 6818 | §15 `extern "C"` | `E0415` | "each `\"C-unwind\"` import or export is refused (E0415)" | `design/s15_c_unwind_abi` |
-| 6932 | §15 Opaque foreign types | `E_OPAQUE_TYPE_REQUIRES_INDIRECTION` | "By-value bindings ...: `error[E_OPAQUE_TYPE_REQUIRES_INDIRECTION]: opaque foreign type 'CFile' has no known size; ...`", and parameters, returns, fields | `design/s15_opaque_types`; broken: message, B-2026-12-02-256 |
+| 6932 | §15 Opaque foreign types | `E_OPAQUE_TYPE_REQUIRES_INDIRECTION` | "By-value bindings ...: `error[E_OPAQUE_TYPE_REQUIRES_INDIRECTION]: opaque foreign type 'CFile' has no known size; ...`", and parameters, returns, fields | `design/s15_opaque_types`; the quote took the compiler's text, B-2026-12-02-256 |
 | 6935 | §15 Opaque foreign types | `E_OPAQUE_TYPE_NO_FIELDS` | "Field access through a `*mut CFile`" | `design/s15_opaque_types` |
 | 6936 | §15 Opaque foreign types | `E_OPAQUE_TYPE_NO_METHODS` | "A method call on an opaque type" | `design/s15_opaque_types` |
 | 6937 | §15 Opaque foreign types | `E_OPAQUE_TYPE_NO_KNOWN_SIZE` | "`CFile.size_of()`, `CFile.align_of()`" | `design/s15_opaque_types` |

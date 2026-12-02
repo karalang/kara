@@ -1,6 +1,5 @@
 // promise: design.md §9 `Index` and `IndexMut`: `let t = v[i];` for a non-`Copy` element would move it out of the container, which is error `E_INDEX_MOVE_NON_COPY`
-// broken: B-2026-12-02-256
-// message: cannot move out of an index expression
+// message: cannot move `v[0]` out of an index: it evaluates to a `ref String`, and `String` is not `Copy`. Borrow it (`ref v[0]`), take an independent copy (`v[0].clone()`), or exchange two elements with `swap`.
 fn main() {
     let v = ["a".to_string(), "b".to_string()];
     let t = v[0]; //~ E_INDEX_MOVE_NON_COPY

@@ -7700,6 +7700,7 @@ impl<'a> TypeChecker<'a> {
         to_ty: &Type,
         span: &Span,
         fix_end: Option<usize>,
+        as_span: Option<Span>,
     ) {
         // Type::Error is a wildcard — silently accept; the original error
         // already surfaced elsewhere.
@@ -7885,16 +7886,24 @@ impl<'a> TypeChecker<'a> {
         }
 
         // Integer → pointer: forbidden under strict-provenance. The
-        // valid forms are `ptr.with_addr(base, addr)` (reseats an
+        // valid forms are `ptr.with_addr(p, addr)` (reseats an
         // existing pointer's address) and `ptr.from_exposed[T](addr)`
         // (round-trips a previously-exposed address). No automatic
         // suggested-fix span — the choice between the two depends on
         // whether a base pointer is in scope.
         if is_integer(from_ty) && matches!(to_ty, Type::Pointer { .. }) {
+            // The reseat names the parameter as design.md § Raw pointers
+            // declares it (`with_addr(p: *const T, addr: usize)`), and the
+            // `_mut` form for a `*mut` target.
+            let with_addr = if matches!(to_ty, Type::Pointer { is_mut: true, .. }) {
+                "with_addr_mut"
+            } else {
+                "with_addr"
+            };
             self.type_error(
                 format!(
                     "error[E_INT_TO_PTR_CAST_FORBIDDEN]: cannot cast an \
-                     integer to a pointer; use `ptr.with_addr(base, addr)` \
+                     integer to a pointer; use `ptr.{with_addr}(p, addr)` \
                      to reseat an existing pointer's address, or \
                      `ptr.from_exposed(addr)`, annotated with the pointer \
                      type, to round-trip a previously-exposed address \
@@ -7936,7 +7945,9 @@ impl<'a> TypeChecker<'a> {
                     type_display(from_ty),
                     type_display(to_ty)
                 ),
-                *span,
+                // design.md places it "at the `as` operator"
+                // (B-2026-12-02-260).
+                as_span.unwrap_or(*span),
                 TypeErrorKind::InvalidCast,
             );
             return;
@@ -7948,7 +7959,7 @@ impl<'a> TypeChecker<'a> {
         // prohibition so that rule keeps firing. One peel level.
         if let Type::Ref(inner) | Type::MutRef(inner) = from_ty {
             if Self::scalar_reads_as_value(inner) {
-                return self.check_cast_pair(&inner.clone(), to_ty, span, fix_end);
+                return self.check_cast_pair(&inner.clone(), to_ty, span, fix_end, as_span);
             }
         }
 

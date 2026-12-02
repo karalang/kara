@@ -1,5 +1,4 @@
 // promise: design.md §9 Derive: a marked variant with fields is `E_DEFAULT_VARIANT_HAS_PAYLOAD`, reported at the type; the help line shows a manual `impl Default` skeleton
-// broken: B-2026-12-02-259
 // message: impl Default
 #[derive(Default)]
 enum Status { //~ E_DEFAULT_VARIANT_HAS_PAYLOAD

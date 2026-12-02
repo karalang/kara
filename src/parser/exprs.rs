@@ -661,6 +661,7 @@ impl super::Parser {
                     // when it is parenthesized.
                     let operand_end = self.span_from(&lhs.span);
                     let operand_end = operand_end.offset + operand_end.length;
+                    let as_span = self.current_span();
                     self.advance();
                     let saved_cast = std::mem::replace(&mut self.cast_type, true);
                     let ty = self.parse_type();
@@ -674,6 +675,8 @@ impl super::Parser {
                         self.cast_operand_ends
                             .insert(crate::resolver::SpanKey::from_span(&cast_span), operand_end);
                     }
+                    self.cast_as_spans
+                        .insert(crate::resolver::SpanKey::from_span(&cast_span), as_span);
                     lhs = Expr {
                         id: crate::ids::NodeId::DUMMY,
                         span: cast_span,

@@ -21971,10 +21971,23 @@ impl<'a> super::TypeChecker<'a> {
                         // a named fix get it (B-2026-11-25-16): the whole
                         // cast, operand to target type, becomes the call.
                         let from = resolve_type_var_top(&from_ty, &self.env.substitutions);
+                        let as_span = self
+                            .program
+                            .cast_as_spans
+                            .get(&SpanKey::from_span(&expr.span))
+                            .copied();
+                        // A reference-to-pointer cast is reported at its
+                        // `as` (B-2026-12-02-260), so its fix is keyed there.
+                        let ref_to_ptr = matches!(from, Type::Ref(_) | Type::MutRef(_))
+                            && matches!(to_ty, Type::Pointer { .. });
+                        let error_span = match as_span {
+                            Some(s) if ref_to_ptr => s,
+                            _ => inner.span,
+                        };
                         if let Some(fixed) = pointer_cast_fix(inner, &from, &to_ty) {
                             let end = ty.span.offset + ty.span.length;
                             self.error_fix_diffs.insert(
-                                SpanKey::from_span(&inner.span),
+                                SpanKey::from_span(&error_span),
                                 vec![crate::resolver::TextEdit {
                                     offset: inner.span.offset,
                                     length: end.saturating_sub(inner.span.offset),
@@ -21983,7 +21996,7 @@ impl<'a> super::TypeChecker<'a> {
                             );
                         }
                         if !open_number {
-                            self.check_cast_pair(&from_ty, &to_ty, &inner.span, fix_end)
+                            self.check_cast_pair(&from_ty, &to_ty, &inner.span, fix_end, as_span)
                         }
                     }
                 }

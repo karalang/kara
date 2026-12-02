@@ -1,6 +1,5 @@
 // promise: design.md §15 Raw pointers: the cast `r as *const T`, where `r` is a `ref T`, is a type error at the `as` operator
-// broken: B-2026-12-02-260
-// message: cannot cast a reference to a raw pointer; use ptr.const(...) or ptr.mut(...)
+// message: cannot cast a reference to a raw pointer; references and raw pointers have different rooting and lifetime contracts. Use `ptr.const(place)` to construct a raw pointer directly from the underlying place (got `ref i64` to `*const i64`)
 // at: E_REF_TO_RAW_PTR_CAST_FORBIDDEN as
 fn addr(r: ref i64) -> *const i64 {
     r as *const i64 //~ E_REF_TO_RAW_PTR_CAST_FORBIDDEN

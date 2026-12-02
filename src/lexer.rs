@@ -932,12 +932,12 @@ impl<'a> Lexer<'a> {
                         bytes.push(b'"');
                     }
                     b'0' => {
-                        let escape = self.current - 1;
+                        let escape = (self.current - 1, self.line, self.column - 1);
                         self.advance();
                         return self.interior_nul(escape, "\\0");
                     }
                     b'x' => {
-                        let escape = self.current - 1;
+                        let escape = (self.current - 1, self.line, self.column - 1);
                         self.advance(); // consume `x`
                         match self.parse_hex_byte_escape() {
                             Ok(0) => {
@@ -948,7 +948,7 @@ impl<'a> Lexer<'a> {
                         }
                     }
                     b'u' => {
-                        let escape = self.current - 1;
+                        let escape = (self.current - 1, self.line, self.column - 1);
                         self.advance();
                         match self.parse_unicode_escape() {
                             Ok('\0') => {
@@ -1043,23 +1043,35 @@ impl<'a> Lexer<'a> {
     /// the literal, through its closing quote, goes with it, so lexing goes
     /// on after the literal rather than from inside it (B-2026-10-24-27).
     /// `E_INTERIOR_NUL_IN_C_STRING` for the NUL escape that starts at
-    /// `escape` and ends at the current position, written `shown`. The fix
-    /// is the literal without that escape (B-2026-11-21-73).
-    fn interior_nul(&mut self, escape: usize, shown: &str) -> SpannedToken {
+    /// `escape` (offset, line, column) and ends at the current position,
+    /// written `shown`. design.md §3 reports it at the escape
+    /// (B-2026-12-02-240), so the token spans the escape alone while the
+    /// rest of the literal is still consumed; the fix deletes the escape
+    /// (B-2026-11-21-73), offered once the literal is closed.
+    fn interior_nul(&mut self, escape: (usize, usize, usize), shown: &str) -> SpannedToken {
+        let (offset, line, column) = escape;
         let end = self.current;
         let message = format!(
             "error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in \
              C-string literals; remove the `{shown}` escape"
         );
         let mut tok = self.literal_error(message.clone());
-        let text = self.source_str.get(self.start..self.current);
-        let (before, after) = (escape - self.start, end - self.start);
-        if let Some(fixed) = text
-            .filter(|t| t.ends_with('"'))
-            .and_then(|t| Some(format!("{}{}", t.get(..before)?, t.get(after..)?)))
+        if self
+            .source_str
+            .get(self.start..self.current)
+            .is_some_and(|t| t.ends_with('"'))
         {
-            tok.token = Token::ErrorWithFix { message, fixed };
+            tok.token = Token::ErrorWithFix {
+                message,
+                fixed: String::new(),
+            };
         }
+        tok.span = Span {
+            line,
+            column,
+            offset,
+            length: end - offset,
+        };
         tok
     }
 

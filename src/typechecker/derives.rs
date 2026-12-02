@@ -2373,7 +2373,9 @@ impl<'a> super::TypeChecker<'a> {
                                  {{ ... }} }}' that constructs the desired starting state",
                                 only.name, only.name, e.name, e.name
                             ),
-                            only.span,
+                            // At the type, as the other two enum-derive
+                            // errors are (design.md § Derive, B-2026-12-02-259).
+                            e.span,
                             TypeErrorKind::TypeMismatch,
                         );
                     }

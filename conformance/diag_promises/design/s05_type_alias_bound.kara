@@ -1,5 +1,4 @@
 // promise: design.md §5 Type aliases: when a use site does not satisfy an alias's bound, the error is `E0262 TypeAliasBoundNotSatisfied`
-// broken: B-2026-12-02-258
 // message: 'f64' does not satisfy 'T: Eq + Hash' required by alias 'Counts'
 // at: E0262 f64
 type Counts[T: Eq + Hash] = Map[T, i64];

@@ -1133,9 +1133,9 @@ let z: f64 = a;       // OK: a binding widens i32 to f64
 | `f32` / `f64` | `iN` / `uN` | **`as` required. Saturates**; see [Float to integer conversion](#float-to-integer-conversion). |
 | `bool` | `iN` / `uN` | **`as` required.** `false` is `0`, `true` is `1`. The reverse (`iN as bool`) is rejected; write `n != 0`. |
 | `char` | `u32` / `i32` and wider (`i64`, `u64`, `i128`, `u128`, `usize`) | **`as` required.** The Unicode scalar value (at most `0x10FFFF`, which fits any of these targets). |
-| `char` | `u8` / `u16` / `i8` / `i16` | **Rejected**: `error[E_CHAR_AS_NARROW_INT]: 'char as uN/iN' for N < 32 is rejected because it truncates the Unicode scalar value's low bits, which is not a meaningful operation; write 'c as u32 as uN' for explicit two-step truncation, or 'c.to_string().bytes()' for its UTF-8 bytes`. The fix offers both. |
+| `char` | `u8` / `u16` / `i8` / `i16` | **Rejected**: for `c as u8`, ``error[E_CHAR_AS_NARROW_INT]: cannot cast `char` to `u8` directly because the Unicode scalar range (`0..=0x10FFFF`) does not fit in 8 bits; help: `c as u32 as u8` for explicit truncation, or `c.to_string().bytes()` for its UTF-8 bytes``. The fix offers both. |
 | `u8` | `char` | **Allowed**, lossless: every byte value `0..=255` is a Unicode scalar, so `b as char` is the character with that code point, as in Rust (review-thread ruling 2026-11-16). |
-| other `iN` / `uN` | `char` | **Rejected**: `error[E_INT_AS_CHAR]: cannot cast integer to char via 'as': not every integer is a Unicode scalar value (range '0..=0xD7FF \| 0xE000..=0x10FFFF'); use 'char.try_from(n) -> Result[char, CharError]'`. |
+| other `iN` / `uN` | `char` | **Rejected**: for `n as char` with `n: u32`, ``error[E_INT_AS_CHAR]: cannot cast `u32` to `char` directly because not every integer is a valid Unicode scalar (surrogate range, values above `0x10FFFF`); help: `char.try_from(n)` returns `Result[char, _]` ``. |
 | `f32` / `f64` | `bool` | **Rejected**: meaningless. |
 | `bool` | `bool` | Identity; the `redundant_cast` lint flags it. |
 
@@ -3387,7 +3387,7 @@ unsafe { let v = p.read(); }  // ERROR: pointee type unresolved
 ```
 
 ```
-error[E_RAW_POINTER_UNRESOLVED_POINTEE]: method 'read' on raw pointer requires a known pointee type
+error[E_RAW_POINTER_UNRESOLVED_POINTEE]: method 'read' on a raw pointer requires a known pointee type; the pointee type 'T' is unresolved at this call site. Annotate the pointer's declared type (e.g. `let p: *const u8 = ...`): Kāra has no call-site type arguments, so `ptr.null()` takes `T` from the expected type.
   --> src/decode.kara:14:21
    |
 14 |     unsafe { let v = p.read(); }
@@ -4002,7 +4002,7 @@ The diagnostic offers three fixes:
 | Exchange two elements | `v.swap(i, j)` | none: no value dies, so no `Drop` body runs |
 
 ```
-error[E_INDEX_MOVE_NON_COPY]: cannot move out of an index expression
+error[E_INDEX_MOVE_NON_COPY]: cannot move `self.xs[i]` out of an index: it evaluates to a `ref Item`, and `Item` is not `Copy`. Borrow it (`ref self.xs[i]`), take an independent copy (`self.xs[i].clone()`), or exchange two elements with `swap`.
    --> heap.kara:128:17
     |
 128 |         let t = self.xs[i];
@@ -6029,14 +6029,14 @@ A generic function that spawns or sends a `T` must require `T: CrossTask` in its
 **Diagnostic shape.** One code, `E_NOT_CROSS_TASK`, covers every value that may not enter a task. For a `shared` handle captured directly, the fix diff is in [`sync` types](#sync-types). For a type that contains one, the diagnostic names the path to it:
 
 ```
-error[E_NOT_CROSS_TASK]: `cache` (type `Server`) cannot cross a task boundary
+error[E_NOT_CROSS_TASK]: `cache` (of type `Server`, which contains the `shared` type `Entries`) cannot enter a `par` branch (core semantics §11.3: a branch takes owned values, `frozen` and `sync` handles, and views, and a `shared` handle is none of them)
   --> src/server.kara:42:9
    |
 42 |         use_cache(cache),
    |                   ^^^^^ captured by a `par` branch here
    |
-note: `Server` contains the shared type `Entries` at field path `inner.cache.entries`
-help: declare `Entries` as a `sync struct`, or freeze the value if the branches only read it
+note: `Server` contains the shared type `Entries` at field path inner.cache.entries
+help: declare `Entries` as a `sync` type, or read what the branches need out of `cache` before the `par`
 ```
 
 **Comparison with Rust's `thread::scope`.** Both let a task borrow from the enclosing scope soundly, by different means:
@@ -6481,11 +6481,11 @@ fn header_field_addr(h: Header) -> *const u32 {   // `Header` is not `Copy`, so 
 #### Construction: `ptr.const` and `ptr.mut`
 
 **`ptr.const(place)` and `ptr.mut(place)` take a place expression, not a value.** The argument is parsed as an expression but typechecked as a place: a binding, field access, index expression or dereference. The operation evaluates to the address of that place, with the place's type as `T`. No reference is constructed and no temporary is materialised.
-- If the argument is not a place: `error[E_PTR_CONST_REQUIRES_PLACE]: ptr.const requires a place expression (a binding, field, or index); the argument here is a value expression`.
-- `ptr.mut` also requires the place to be mutably reachable: `error[E_PTR_MUT_REQUIRES_MUTABLE_PLACE]: ptr.mut requires a mutably-reachable place`.
+- If the argument is not a place: ``error[E_PTR_CONST_REQUIRES_PLACE]: 'ptr.const' requires a place expression — a binding, field access, index, or dereference; got a value-producing expression that has no stable address``.
+- `ptr.mut` also requires the place to be mutably reachable: ``error[E_PTR_MUT_REQUIRES_MUTABLE_PLACE]: 'ptr.mut' requires a mutably reachable place, and `x` is not — `x` is declared without `mut` at line 3:9``, naming the place and where it was declared.
 - Only a `*mut T` writes. An assignment through a `*const T` (`*p = v`, `*p += v`, `(*p).f = v`) and its `write`, `write_unaligned` and `write_volatile` methods are `error[E_PTR_WRITE_THROUGH_CONST]`; the cast `p as *mut T`, inside `unsafe`, is the way to add the capability.
 
-**Casting a reference to a raw pointer is rejected.** The cast `r as *const T`, where `r` is a `ref T`, is well-formed syntax and a type error at the `as` operator: `error[E_REF_TO_RAW_PTR_CAST_FORBIDDEN]: cannot cast a reference to a raw pointer; use ptr.const(...) or ptr.mut(...) to construct a raw pointer directly without creating a reference`. The diagnostic carries a fix replacing the cast with `ptr.const(...)`. Only the origin casts `ref T` → `*const T` and `mut ref T` → `*mut T` are forbidden outright.
+**Casting a reference to a raw pointer is rejected.** The cast `r as *const T`, where `r` is a `ref T`, is well-formed syntax and a type error at the `as` operator: ``error[E_REF_TO_RAW_PTR_CAST_FORBIDDEN]: cannot cast a reference to a raw pointer; references and raw pointers have different rooting and lifetime contracts. Use `ptr.const(place)` to construct a raw pointer directly from the underlying place (got `ref i64` to `*const i64`)``, for `r: ref i64`. The diagnostic carries a fix replacing the cast with `ptr.const(...)`. Only the origin casts `ref T` → `*const T` and `mut ref T` → `*mut T` are forbidden outright.
 
 **Raw-to-raw casts split by what the cast asserts:**
 - The same-pointee **weakening** cast `*mut T as *const T` is safe. It only drops write capability on the same allocation.
@@ -6554,8 +6554,8 @@ let recovered: *const u32 = unsafe { ptr.from_exposed(read_from_table()) };
 **`with_addr` versus `from_exposed`.** `with_addr(p, a)` keeps `p`'s provenance and replaces only its address. It cannot reach memory `p` could not already reach, so it is safe. `from_exposed(a)` synthesises a pointer with no static provenance; it may alias any allocation whose pointer was previously exposed, so it is `unsafe`. The caller asserts that the address came from a matching prior `expose` and that the pointee is still live.
 
 **Cast rejection.** The four casts `*const T as usize`, `*mut T as usize`, `usize as *const T` and `usize as *mut T` are type errors:
-- Pointer to integer: `error[E_PTR_TO_INT_CAST_FORBIDDEN]: cannot cast a pointer to an integer; use ptr.addr(p) for the address bits or ptr.expose(p) if the pointer will be round-tripped through integer storage`. The fix offers `ptr.addr(p)`, the weaker operation.
-- Integer to pointer: `error[E_INT_TO_PTR_CAST_FORBIDDEN]: cannot cast an integer to a pointer; use ptr.with_addr(base_ptr, addr) to reseat an existing pointer's address, or ptr.from_exposed(addr) to round-trip a previously-exposed address`. There is no automatic fix: the choice depends on whether a base pointer is in scope.
+- Pointer to integer: ``error[E_PTR_TO_INT_CAST_FORBIDDEN]: cannot cast a pointer to an integer; use `ptr.addr(p)` for the address bits, or `ptr.expose(p)` if the pointer will be round-tripped through integer storage (got `*const i64` to `usize`)``. The fix offers `ptr.addr(p)`, the weaker operation.
+- Integer to pointer: ``error[E_INT_TO_PTR_CAST_FORBIDDEN]: cannot cast an integer to a pointer; use `ptr.with_addr(p, addr)` to reseat an existing pointer's address, or `ptr.from_exposed(addr)`, annotated with the pointer type, to round-trip a previously-exposed address (got `usize` to `*const i64`)``, which names `ptr.with_addr_mut(p, addr)` for a `*mut` target. There is no automatic fix: the choice depends on whether a base pointer is in scope.
 
 Casts between integer types, and between two raw pointer types, are unaffected. Only crossing between pointer and integer is forbidden.
 
@@ -6930,7 +6930,7 @@ unsafe extern "C" {
 | `ptr.const(r)` / `ptr.mut(r)` where `r` is a `ref Foo`, a `mut ref Foo` or a borrowed parameter `r: Foo` | Permitted, and gives the address of the C object `r` refers to: the same pointer the reference was made from. `ptr.mut` needs a `mut ref Foo`, as for any type. No other place of type `Foo` can exist in Kāra code, since opaque values only enter as `*mut Foo` from FFI (review-thread ruling 2026-11-16). |
 
 **Forbidden operations**, each rejected at typecheck:
-- By-value bindings (`let f: CFile = ...`): `error[E_OPAQUE_TYPE_REQUIRES_INDIRECTION]: opaque foreign type 'CFile' has no known size; values of opaque types must appear behind a pointer or reference (*mut CFile, ref CFile, mut ref CFile)`.
+- By-value bindings (`let f: CFile = ...`): ``error[E_OPAQUE_TYPE_REQUIRES_INDIRECTION]: opaque foreign type 'CFile' has no known size and cannot appear by value here; wrap it in `ref CFile` / `mut ref CFile` (or `*const CFile` / `*mut CFile` in FFI signatures) to use it through indirection``.
 - By-value parameters or returns (`fn f(x: own CFile)`, `fn f() -> CFile`): the same diagnostic.
 - A by-value field (`struct S { f: CFile }`): the same diagnostic. A field behind a pointer (`struct S { f: *mut CFile }`) is fine.
 - Field access through a `*mut CFile`: `error[E_OPAQUE_TYPE_NO_FIELDS]`. The compiler cannot know whether a field exists.

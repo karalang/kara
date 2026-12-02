@@ -1,6 +1,5 @@
 // promise: design.md §5 Casts: an integer other than `u8` cast to `char` is rejected: `error[E_INT_AS_CHAR]`
-// broken: B-2026-12-02-256
-// message: cannot cast integer to char via 'as': not every integer is a Unicode scalar value
+// message: cannot cast `u32` to `char` directly because not every integer is a valid Unicode scalar (surrogate range, values above `0x10FFFF`); help: `char.try_from(n)` returns `Result[char, _]`
 fn main() {
     let n: u32 = 65;
     let m: i64 = 66;

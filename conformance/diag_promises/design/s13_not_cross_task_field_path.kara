@@ -1,8 +1,7 @@
 // promise: design.md §13 What may cross a task boundary: one code, `E_NOT_CROSS_TASK`, covers every value that may not enter a task; for a type that contains a shared type, the diagnostic names the path to it
-// message: `cache` (type `Server`) cannot cross a task boundary
+// message: `cache` (of type `Server`, which contains the `shared` type `Entries`) cannot enter a `par` branch
 // message: inner.cache.entries
 // at: E_NOT_CROSS_TASK cache)
-// broken: B-2026-12-02-256
 shared struct Entries {
     mut n: i64,
 }

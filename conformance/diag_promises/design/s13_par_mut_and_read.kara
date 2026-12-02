@@ -1,5 +1,5 @@
 // promise: design.md §13 `par` blocks: a mutable borrow and a read of the same place in two branches is rejected: `error[E0418]: branch 1 mutably borrows `log`, and branch 2 reads it`; the error names both accesses
-// broken: B-2026-12-02-256
+// broken: B-2026-12-02-261
 // message: branch 1 mutably borrows `log`, and branch 2 reads it
 // message: log
 fn append_log(log: mut ref Vec[String]) {

@@ -678,6 +678,19 @@ impl Lexer {
     // literal, through its closing quote, goes with it, so lexing goes on after
     // the literal rather than from inside it. Mirrors `src/lexer.rs`
     // `literal_error` (B-2026-10-24-27).
+    // `E_INTERIOR_NUL_IN_C_STRING`: the rest of the literal is consumed as
+    // `literal_error` does, but the token spans the escape alone, which
+    // design.md §3 names as the error's place (B-2026-12-02-240).
+    // The escape ends at the current position.
+    fn interior_nul(mut ref self, esc: Span, msg: own String) -> SpannedToken {
+        let end = self.current;
+        let tok = self.literal_error(msg);
+        SpannedToken {
+            token: tok.token,
+            span: Span { line: esc.line, column: esc.column, offset: esc.offset, length: end - esc.offset },
+        }
+    }
+
     fn literal_error(mut ref self, msg: own String) -> SpannedToken {
         while self.peek() != b'"' and not self.is_at_end() {
             if self.peek() == b'\\' {
@@ -1695,6 +1708,7 @@ impl Lexer {
                 if self.is_at_end() {
                     return self.make_spanned(Token.Error("Unterminated C-string: trailing backslash".to_string()));
                 }
+                let esc = Span { line: self.line, column: self.column - 1, offset: self.current - 1, length: 0 };
                 let e = self.peek();
                 if e == b'n' {
                     bytes.push(b'\n');
@@ -1712,7 +1726,8 @@ impl Lexer {
                     bytes.push(b'"');
                     self.advance();
                 } else if e == b'0' {
-                    return self.literal_error("error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in C-string literals; remove the `\\0` escape".to_string());
+                    self.advance();
+                    return self.interior_nul(esc, "error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in C-string literals; remove the `\\0` escape".to_string());
                 } else if e == b'x' {
                     self.advance();
                     let v = self.scan_hex_byte_escape();
@@ -1721,7 +1736,7 @@ impl Lexer {
                         return self.literal_error(m);
                     }
                     if v == 0 {
-                        return self.literal_error("error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in C-string literals; remove the `\\x00` escape".to_string());
+                        return self.interior_nul(esc, "error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in C-string literals; remove the `\\x00` escape".to_string());
                     }
                     bytes.push(byte_of(v));
                 } else if e == b'u' {
@@ -1734,7 +1749,7 @@ impl Lexer {
                     }
                     // `\u{0}` would embed a NUL — same rejection as `\0` / `\x00`.
                     if cp == 0 {
-                        return self.literal_error("error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in C-string literals; remove the `\\u{0}` escape".to_string());
+                        return self.interior_nul(esc, "error[E_INTERIOR_NUL_IN_C_STRING]: interior NUL bytes are not permitted in C-string literals; remove the `\\u{0}` escape".to_string());
                     }
                     match char.try_from(cp) {
                         Ok(c) => {

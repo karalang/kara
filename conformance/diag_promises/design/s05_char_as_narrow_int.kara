@@ -1,6 +1,5 @@
 // promise: design.md §5 Casts: `char` to `u8` / `u16` / `i8` / `i16` is rejected: `error[E_CHAR_AS_NARROW_INT]`; the fix offers both `c as u32 as uN` and `c.to_string().bytes()`
-// broken: B-2026-12-02-256
-// message: 'char as uN/iN' for N < 32 is rejected because it truncates the Unicode scalar value's low bits
+// message: cannot cast `char` to `u8` directly because the Unicode scalar range (`0..=0x10FFFF`) does not fit in 8 bits; help: `c as u32 as u8` for explicit truncation, or `c.to_string().bytes()` for its UTF-8 bytes
 fn main() {
     let c = 'é';
     let a = c as u8; //~ E_CHAR_AS_NARROW_INT

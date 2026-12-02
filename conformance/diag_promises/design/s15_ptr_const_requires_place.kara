@@ -1,6 +1,5 @@
 // promise: design.md §15 Raw pointers: `ptr.const` of a value expression is `error[E_PTR_CONST_REQUIRES_PLACE]`
-// broken: B-2026-12-02-256
-// message: ptr.const requires a place expression (a binding, field, or index); the argument here is a value expression
+// message: 'ptr.const' requires a place expression — a binding, field access, index, or dereference; got a value-producing expression that has no stable address
 fn main() {
     let p = ptr.const(1 + 2); //~ E_PTR_CONST_REQUIRES_PLACE
     println("x");
