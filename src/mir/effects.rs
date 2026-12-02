@@ -1963,6 +1963,10 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
             vec![HEAP]
         }
         ("TaskHandle", "join" | "try_join") => vec![(Suspends, "", None)],
+        // A spawn that waits for a slot suspends the spawner (review-thread
+        // ruling 2026-12-02, B-2026-12-03-2); `call_effects` adds the
+        // task's own effects.
+        ("TaskGroup", "spawn") => vec![(Suspends, "", None), HEAP],
         ("Mutex", "release") => vec![],
         // D6: channels and connections key their effects by the endpoint
         // (argument 0, the receiver); files by the open file. These have no
@@ -1974,6 +1978,11 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ("Receiver", "recv") => vec![(Receives, "Channel", Some(0)), (Suspends, "", None)],
         ("Receiver", "try_recv") => vec![(Receives, "Channel", Some(0))],
         ("Receiver", "__closed") => vec![(Receives, "Channel", Some(0))],
+        // Building the iterator receives nothing; its `next` does. A
+        // blocking receive sends nothing (review-thread ruling 2026-12-02,
+        // B-2026-12-03-2). Both fell to the channels' catch-all.
+        ("Receiver", "into_iter") => vec![],
+        ("Receiver", "recv_blocking") => vec![(Receives, "Channel", Some(0)), (Blocks, "", None)],
         // A socket wait suspends its task (core-semantics §11.8); binding,
         // a shutdown and a UDP `connect` wait on no peer and carry no wait
         // effect (B-2026-11-27-72).
@@ -1991,7 +2000,7 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ("TcpListener" | "UdpSocket" | "TlsListener", "local_addr")
         | ("TcpStream" | "UdpSocket", "try_clone") => vec![HEAP],
         ("TcpStream" | "UdpSocket" | "TlsStream" | "WebSocket", "set_read_timeout") => vec![],
-        ("TcpStream", "connect") => vec![
+        ("TcpStream" | "TlsStream", "connect") => vec![
             (Sends, "Network", None),
             (Receives, "Network", None),
             (Suspends, "", None),
@@ -2007,6 +2016,14 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
             vec![(Receives, "Network", Some(0)), (Suspends, "", None)]
         }
         ("TcpStream", "shutdown_write") => vec![(Sends, "Network", Some(0))],
+        // Closing a socket sends its FIN (and a TLS stream's `close_notify`)
+        // and waits for no peer; adopting a descriptor touches no peer
+        // (review-thread ruling 2026-12-02, B-2026-12-03-2). Both fell to
+        // the sockets' catch-all.
+        ("TcpListener" | "TcpStream" | "TlsListener" | "TlsStream" | "UdpSocket", "drop") => {
+            vec![(Sends, "Network", Some(0))]
+        }
+        ("TcpStream", "__adopt") => vec![],
         ("TcpStream", "write" | "write_all" | "flush") => {
             vec![(Sends, "Network", Some(0)), (Suspends, "", None)]
         }
@@ -2112,9 +2129,10 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ],
         ("File", "open") => vec![(Reads, "FileSystem", None), (Blocks, "", None), HEAP],
         ("File", "create") => vec![(Writes, "FileSystem", None), (Blocks, "", None), HEAP],
-        // Seeking moves the open file's position, which every later read
-        // or write on it observes.
-        ("File", "seek") => vec![(Writes, "File", Some(0)), (Blocks, "", None)],
+        // Seeking moves the open file's position as a read does, so it has
+        // a read's effects (io.md: `reads(self) blocks`; review-thread
+        // ruling 2026-12-02, B-2026-12-03-2).
+        ("File", "seek") => vec![(Reads, "File", Some(0)), (Blocks, "", None)],
         // The options are run-time values, so opening has both effects
         // (B-2026-10-15-28).
         ("OpenOptions", "open") => vec![
@@ -3315,12 +3333,15 @@ impl<'p> Analysis<'p> {
         }
         // A `par` branch runs as a task (B-2026-10-21-68): the spawn has the
         // effects of the closure it starts.
-        // The task suspends, not the spawner.
+        // The task's own waits suspend the task, not the spawner; the spawn
+        // suspends the spawner while it waits for a slot (review-thread
+        // ruling 2026-12-02, B-2026-12-03-2).
         if inst.name == "TaskGroup.spawn" {
             eff.add(Effect::new(Verb::Allocates, "Heap", Key::Any));
             let mut task = self.task_effects(body, defs, args.get(1), summaries);
             task.effects.retain(|e| e.verb != Verb::Suspends);
             eff.union(task);
+            eff.add(Effect::new(Verb::Suspends, "", Key::Any));
             return;
         }
         if let Some(r) = extent_enter(&inst.name) {
@@ -5190,7 +5211,8 @@ fn io(_1: ref Vec[i64], _2: ref Vec[i64], _3: ref Vec[i64]) -> () {
         assert_eq!(
             effects(&r, "io"),
             [
-                "writes(File @ p3)",
+                // A seek has a read's effects (io.md, B-2026-12-03-2).
+                "reads(File @ p3)",
                 "sends(Network @ fresh)",
                 "sends(ProcessTable @ p1)",
                 "receives(Network @ fresh)",
@@ -6086,10 +6108,12 @@ fn main() {
         );
     }
 
-    /// A spawn does not suspend the spawner: the closure's `suspends` stays
-    /// with the task. Waiting for the tasks at the end of the `par` does.
+    /// A spawn suspends the spawner while it waits for a slot in the group
+    /// (concurrency.md, review-thread ruling 2026-12-02, B-2026-12-03-2),
+    /// so each spawn site carries `suspends` of its own; waiting for the
+    /// tasks at the end of the `par` suspends too.
     #[test]
-    fn effects_spawn_leaves_suspends_with_the_task() {
+    fn effects_spawn_suspends_the_spawner() {
         let src = "
 fn wait(x: i64) -> i64 {
     sleep_ms(1);
@@ -6120,7 +6144,7 @@ fn main() {
             if inst.name == "TaskGroup.spawn" {
                 spawns += 1;
                 assert!(
-                    !s.effects.display().contains(&"suspends".to_string()),
+                    s.effects.display().contains(&"suspends".to_string()),
                     "{:?}",
                     s.effects.display()
                 );

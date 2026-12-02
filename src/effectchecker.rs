@@ -1332,6 +1332,17 @@ pub struct DynCoercion {
     pub clause: Option<EffectList>,
 }
 
+/// The `next` a `for` loop over a value of the library type `name` calls,
+/// when that `next` has effects of its own: a channel receiver's receives
+/// (B-2026-12-02-227). The loop charges it whether or not the program writes
+/// a trait impl, so [`crate::node_type_facts`] keeps these iterables' types.
+pub fn effectful_library_iteration(name: &str) -> Option<&'static str> {
+    match name {
+        "Receiver" | "ReceiverIter" => Some("ReceiverIter.next"),
+        _ => None,
+    }
+}
+
 /// A `dyn` value whose type writes a `with` clause.
 /// The expressions the typechecker typed as a primitive integer, and those
 /// typed as a heap collection, by `NodeId` ([`crate::node_type_facts`]).
@@ -2616,6 +2627,12 @@ impl<'a> EffectChecker<'a> {
                 // A receiver iterator's `next` is a `recv`; its library body
                 // is not checked (B-2026-12-02-226).
                 ("ReceiverIter.next", &receives_channel),
+                // Asking whether every sender is gone observes the channel and
+                // waits for nothing (review-thread ruling 2026-12-02,
+                // B-2026-12-03-2). Seeded rather than written as a clause:
+                // a library clause naming `Channel` resolves to a program's
+                // own trait `Channel` when it declares one.
+                ("Receiver.__closed", &receives_channel),
                 ("Receiver.recv_blocking", &receives_channel),
                 ("Receiver.try_recv", &receives_channel),
             ] {

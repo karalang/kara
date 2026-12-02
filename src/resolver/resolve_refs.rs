@@ -884,6 +884,19 @@ impl<'a> super::Resolver<'a> {
             if self.value_resource_params.iter().any(|p| p == first) {
                 continue;
             }
+            // A resource a library clause names is the library's own
+            // (`Channel`, `Pipe`, `Network`), resolved in its scope, never in
+            // the program's: the scope here is the whole program's, where a
+            // program's own type or trait of that name would shadow it and
+            // refuse the library's clause (review-thread ruling 2026-12-02,
+            // B-2026-12-03-2).
+            if self
+                .program
+                .library_start
+                .is_some_and(|start| resource.span.offset >= start)
+            {
+                continue;
+            }
             if let Some(sym) = self.table.lookup(first) {
                 // Phase-10 (`std.web` gating): the symbol must actually be
                 // resource-shaped. Without this check any in-scope name

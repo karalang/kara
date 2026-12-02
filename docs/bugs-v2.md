@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 287 |
 | perf | 212 |
 | other | 171 |
-| soundness | 153 |
+| soundness | 154 |
 | miscompile | 117 |
 | run-vs-build | 82 |
 | crash | 75 |
@@ -84,7 +84,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | ownership | 148 |
 | interp | 125 |
 | runtime | 125 |
-| effect | 78 |
+| effect | 79 |
 | resolver | 64 |
 | other | 59 |
 | codegen | 22 |
@@ -145,6 +145,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-262 | 2026-12-02 | mir-llvm | high | `karac build` at -O2/-O3 segfaults on an own Vec param rebound by `let mut v = v;` and walked by a two-pointer `while j < n and k < m` (uninitialised loop bound reads off the Vec); -O0/-O1, `karac run`, `__mir-run` and `__mir-llvm-run` print the right answer | — |
 | B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
 | B-2026-12-03-1 | 2026-12-03 | typecheck | low | A `-> Str` function returning `table.iter().filter(..).map(|(name, _, _)| name).next()...` over its own `let table: Vec[(Str, bool, bool)]` of string literals is refused (E0509, the result borrows `table`); it checked before f0fdf31fa9 (B-2026-11-18-94) | — |
+| B-2026-12-03-2 | 2026-12-03 | effect | medium | Library effects disagree with the docs and the MIR table: socket drops, `File.seek`, a receiver's `into_iter`/`recv_blocking`, `TaskGroup.spawn`, `TlsStream.connect` and `Receiver.__closed` charged the wrong effects; `recv_timeout`/`send_timeout` left out the channel; a library clause's resource names resolved in the program's scope (a program's own `struct Network` broke `__mir-run`); and an unchecked receiver's `.next()` was charged a channel receive, which `karac fix` wrote into the program | — |
 
 ### Relocated
 

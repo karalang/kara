@@ -20,13 +20,15 @@ KARAC_CHECK_PRUNE=0`) and `KARAC_EFFECT_AUDIT` dumping a row per function
 `KARAC_EFFECT_AUDIT_STRIP=1`, which drops the clauses of the bodies written
 in Kāra so the checker infers what those bodies perform.
 
-The instrument's limits: a library body's call the checker cannot resolve
-(`self.acquire()` on a generic `self`, a native it has no seed for) reads as
-no effect, so an over-declared row is a lead to read, not a verdict; and
+The library's bodies stay in for the effect check here; a plain check sets
+them aside after type checking. The instrument's limits: a library body's
+call the checker cannot resolve (a native it has no seed for) reads as no
+effect, so an over-declared row is a lead to read, not a verdict (those read
+and found right are in ALLOWED, each with its reason); and
 park-versus-hold, what a native does at run time, is measured separately
 (a KARAC_THREADS=1 ticker beside the wait).
 
-    python3 scripts/effect-audit.py [--karac target/debug/karac] [--json]
+    python3 scripts/effect-audit.py [--karac target/debug/karac] [--json] [--check]
 """
 import argparse
 import json
@@ -37,6 +39,17 @@ import tempfile
 
 # Effects every call may have, which no clause names.
 QUIET = {"panics", "allocates(Heap)"}
+
+# Rows the instrument gets wrong, each with why: (list, key) -> reason.
+# Every entry is a lead someone read and found the clause right.
+ALLOWED = {
+    ("over_declared", "TaskGroup.with_deadline"):
+        "its body's `d.__select_at()` reads the clock (std_time.kara), and the same "
+        "call in a program is charged reads(Clock); inside group_deadline.kara the "
+        "checker infers nothing for it",
+    ("over_declared", "IsolatingGroup.with_deadline"):
+        "as TaskGroup.with_deadline",
+}
 
 PROBE = """import std.process.{Child, ChildStdin, Command};
 import std.net.{TcpListener, TcpStream, TlsListener, TlsStream, WebSocket, UdpSocket};
@@ -144,7 +157,12 @@ def audit(karac):
         if row["builtin"]:
             if row["native"] is None:
                 continue
-            clause = norm(row["declared"] if isinstance(row["declared"], list) else [])
+            # What a caller is charged: a `pub fn`'s clause, otherwise what
+            # the checker infers, which holds the clause and any seed (a
+            # seed stands in for a clause that cannot name its resource,
+            # such as `Channel`).
+            d = row["declared"]
+            clause = norm(d if (row["pub"] and isinstance(d, list)) else row["inferred"])
             table = norm(row["native"])
             if clause != table:
                 natives.append({"key": key, "line": line, "source": "clause",
@@ -170,19 +188,37 @@ def audit(karac):
         if a != b:
             natives.append({"key": key, "line": 0, "source": "seed",
                             "checker": sorted(a), "mir": sorted(b)})
-    return {"under_declared": under, "over_declared": over, "natives": natives}
+    result = {"under_declared": under, "over_declared": over, "natives": natives}
+    allowed = []
+    for name, rows in result.items():
+        for r in list(rows):
+            reason = ALLOWED.get((name, r["key"]))
+            if reason:
+                rows.remove(r)
+                allowed.append(dict(r, list=name, reason=reason))
+    result["allowed"] = allowed
+    return result
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--karac", default="target/debug/karac")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--check", action="store_true",
+                    help="exit 1 when any list but `allowed` has a row (CI)")
     args = ap.parse_args()
     result = audit(os.path.abspath(args.karac))
+    findings = sum(len(v) for k, v in result.items() if k != "allowed")
     if args.json:
         print(json.dumps(result, indent=1, ensure_ascii=False))
-        return
+        sys.exit(1 if args.check and findings else 0)
     for title, rows in result.items():
+        if title == "allowed":
+            print(f"## allowed ({len(rows)})")
+            for r in rows:
+                print(f"- {r['key']} ({r['list'].replace('_', '-')}): {r['reason']}")
+            print()
+            continue
         print(f"## {title.replace('_', '-')} ({len(rows)})")
         for r in rows:
             where = f" (library line {r['line']})" if r["line"] else ""
@@ -193,6 +229,8 @@ def main():
             else:
                 print(f"- {r['key']}{where} [{r['source']}]: checker {r['checker']}, MIR {r['mir']}")
         print()
+    if args.check and findings:
+        sys.exit(f"effect-audit: {findings} finding(s)")
 
 
 if __name__ == "__main__":

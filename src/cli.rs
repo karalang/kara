@@ -3510,8 +3510,11 @@ impl Pipeline {
         self.drop_library_diagnostics();
         // The library's bodies have been resolved and type-checked, as the
         // build needs them; what the passes after find in them is dropped,
-        // so they run without them, as when the bodies are unchecked.
-        if let LibraryBodiesState::Kept(range) = &self.library_bodies {
+        // so they run without them, as when the bodies are unchecked. The
+        // library effects audit (`KARAC_EFFECT_AUDIT`) reads what the effect
+        // check infers from them, so it keeps them in.
+        let auditing = std::env::var_os("KARAC_EFFECT_AUDIT").is_some();
+        if let (LibraryBodiesState::Kept(range), false) = (&self.library_bodies, auditing) {
             let range = range.clone();
             self.library_bodies = LibraryBodiesState::Aside(
                 crate::mir::lower::take_library_bodies(&mut self.parsed.program, range),

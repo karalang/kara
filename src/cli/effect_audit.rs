@@ -46,6 +46,41 @@ pub(crate) fn dump(
     };
     let line_of = |offset: usize| text[..offset.min(text.len())].matches('\n').count() + 1;
     let mut out = String::new();
+    // A trait's default methods and the library's trait impl methods written
+    // in Kāra are neither natives nor seeded: the seeds below skip them. A
+    // default walked with the library's bodies in reaches every
+    // implementor's methods (`Iterator.eq` a receiver's `next`), which no
+    // caller is charged at check, where those bodies are set aside.
+    let mut kara_trait_methods: std::collections::HashSet<String> = Default::default();
+    for item in &program.items {
+        match item {
+            Item::TraitDef(t) if t.span.offset >= user_len => {
+                for it in &t.items {
+                    if let crate::ast::TraitItem::Method(m) = it {
+                        if m.body.is_some() {
+                            kara_trait_methods.insert(format!("{}.{}", t.name, m.name));
+                        }
+                    }
+                }
+            }
+            Item::ImplBlock(imp) if imp.trait_name.is_some() && imp.span.offset >= user_len => {
+                let TypeKind::Path(p) = &imp.target_type.kind else {
+                    continue;
+                };
+                let Some(ty) = p.segments.last() else {
+                    continue;
+                };
+                for it in &imp.items {
+                    if let ImplItem::Method(m) = it {
+                        if !m.attributes.iter().any(|a| a.is_bare("compiler_builtin")) {
+                            kara_trait_methods.insert(format!("{ty}.{}", m.name));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
     let mut row = |key: String, ty: &str, method: &str, f: &crate::ast::Function| {
         if f.span.offset < user_len {
             return;
@@ -114,7 +149,7 @@ pub(crate) fn dump(
         .collect();
     rest.sort();
     for key in rest {
-        if !seen.insert(key.clone()) {
+        if !seen.insert(key.clone()) || kara_trait_methods.contains(key) {
             continue;
         }
         let (ty, method) = match key.split_once('.') {

@@ -1381,6 +1381,16 @@ impl<'a> super::EffectChecker<'a> {
         }
     }
 
+    /// Whether the method `key` is the library's, not the program's.
+    fn is_library_method(&self, key: Symbol) -> bool {
+        let Some(start) = self.program.library_start else {
+            return false;
+        };
+        self.method_bodies
+            .get(&key)
+            .is_some_and(|f| f.span.offset >= start)
+    }
+
     /// Whether the method `key` has a body this check reads. A library
     /// method written in Kāra has none here: a program is checked against
     /// the library's signatures (`library_bodies_unchecked`), so what such
@@ -2196,7 +2206,17 @@ impl<'a> super::EffectChecker<'a> {
                                 Some(own) => self.self_call_can_reach(own, key),
                                 None => self.fallback_can_reach(precise, key),
                             };
-                            if reached {
+                            // A receiver whose type did not check (a name
+                            // that resolved to nothing) is no evidence for a
+                            // library type's method: `set.range(..).next()`
+                            // on an undefined `BTreeSet` was charged a
+                            // receiver iterator's `receives(Channel)
+                            // suspends`, and `karac fix` wrote it into the
+                            // program (B-2026-12-03-2).
+                            let unresolved_library = precise.is_none()
+                                && own_trait.is_none()
+                                && self.is_library_method(key);
+                            if reached && !unresolved_library {
                                 calls.push((key, expr.span));
                             }
                         }
@@ -2574,8 +2594,20 @@ impl<'a> super::EffectChecker<'a> {
                 calls.extend(block_calls);
             }
             ExprKind::For { iterable, body, .. } => {
-                // The loop calls the iterator's `next` (B-2026-11-23-17).
+                // The loop calls the iterator's `next` (B-2026-11-23-17),
+                // a library iterator's own effects included (B-2026-12-02-227).
                 if let Some(ty) = self.sig_type_of(iterable.id) {
+                    let mut head = &*ty;
+                    while let crate::typechecker::Type::Ref(inner)
+                    | crate::typechecker::Type::MutRef(inner) = head
+                    {
+                        head = inner;
+                    }
+                    if let crate::typechecker::Type::Named { name, .. } = head {
+                        if let Some(key) = super::effectful_library_iteration(name) {
+                            calls.push((self.interner.intern(key), iterable.span));
+                        }
+                    }
                     self.charge_trait_bound(&ty, "Iterator", iterable.span, calls);
                 }
                 self.collect_calls_in_expr(iterable, calls, bounds);

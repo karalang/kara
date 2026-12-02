@@ -82,11 +82,11 @@ select {
 
 ```kara,fragment
 impl[T] Receiver[T] {
-    fn recv_timeout(self, d: Duration) -> Result[T, RecvTimeoutError] with receives(self) suspends
+    fn recv_timeout(self, d: Duration) -> Result[T, RecvTimeoutError] with receives(self) reads(Clock) suspends
 }
 
 impl[T: CrossTask] Sender[T] {
-    fn send_timeout(self, value: own T, d: Duration) -> Result[(), SendTimeoutError[T]] with sends(self) suspends
+    fn send_timeout(self, value: own T, d: Duration) -> Result[(), SendTimeoutError[T]] with sends(self) reads(Clock) suspends
 }
 
 enum RecvTimeoutError {

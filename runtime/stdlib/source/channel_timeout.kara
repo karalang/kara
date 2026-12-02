@@ -8,7 +8,7 @@ impl[T] Receiver[T] {
     /// The next value, waiting at most `d` for one: `TimedOut` when `d`
     /// passes first, `Closed` once every sender is gone and the channel is
     /// drained.
-    pub fn recv_timeout(ref self, d: Duration) -> Result[T, RecvTimeoutError] with reads(Clock) suspends {
+    pub fn recv_timeout(ref self, d: Duration) -> Result[T, RecvTimeoutError] with receives(Channel) reads(Clock) suspends {
         select {
             v = self.recv() => match v {
                 Some(v) => Ok(v),
@@ -23,7 +23,7 @@ impl[T] Sender[T] {
     /// Sends `value`, waiting at most `d` for room: `TimedOut(value)` when
     /// `d` passes first, `Closed(value)` when no receiver is left. The
     /// `select` written out, so the value comes back when the send loses.
-    pub fn send_timeout(ref self, value: own T, d: Duration) -> Result[(), SendTimeoutError[T]] with reads(Clock) suspends {
+    pub fn send_timeout(ref self, value: own T, d: Duration) -> Result[(), SendTimeoutError[T]] with sends(Channel) reads(Clock) suspends {
         let mut slot = Some(value);
         let at = d.__select_at();
         loop {

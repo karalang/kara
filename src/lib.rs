@@ -902,6 +902,22 @@ pub fn node_type_facts(
         facts.witness_types = typed.impl_trait_witness_types.clone();
     }
     facts.elem_index = std::sync::Arc::new(elem_index);
+    // A `for` over a channel receiver charges its `next` with or without a
+    // program impl (B-2026-12-02-227).
+    for (&node, (ty, _)) in &typed.node_types {
+        let mut t = ty;
+        while let Type::Ref(inner) | Type::MutRef(inner) = t {
+            t = inner;
+        }
+        if let Type::Named { name, .. } = t {
+            if effectchecker::effectful_library_iteration(name).is_some() {
+                facts
+                    .node_types
+                    .entry(node)
+                    .or_insert_with(|| std::sync::Arc::new(ty.clone()));
+            }
+        }
+    }
     let mut drops = DropReach::new(typed);
     // A pattern binding that takes its part by value has its type here,
     // not in `node_types` (B-2026-11-17-100).

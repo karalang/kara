@@ -20,6 +20,13 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Programs 0.8.1 accepted that are now refused
 
+- A public function that drops a socket it owns (`TcpStream`, `TlsStream`,
+  a listener, a `UdpSocket`) declares `sends(Network)`: closing sends the FIN
+  (a TLS stream's `close_notify` first) and waits for no peer. One that calls
+  `recv_timeout` declares `receives(Channel)`, and one that calls
+  `send_timeout` declares `sends(Channel)`; their clauses named only the
+  clock and the wait. A `for` loop over `rx.into_iter()` is charged the
+  receive's `receives(Channel) suspends` (B-2026-12-02-227, B-2026-12-03-2).
 - A task spawned from inside another `TaskGroup` task takes that task's own
   locals by move (core-semantics §9.5): it captured them by `ref`, so an
   inner task the outer one handed back unjoined read a freed local
@@ -1294,6 +1301,19 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Wrong behaviour fixed
 
+- A program with its own type or trait named like a library resource
+  (`struct Network`, `trait Channel`, `struct Pipe`) runs: the library's
+  clauses named it in the program's scope, and `__mir-run` refused the
+  program with "'Network' is not an effect resource (it is a struct)". A
+  library clause's names now resolve in the library's own scope. And a
+  method call whose receiver did not type-check is no longer charged a
+  library method of that name: `.next()` on a set built from an undefined
+  name was charged a channel receive, and `karac fix` wrote `with
+  receives(Channel) suspends` into the program (B-2026-12-03-2).
+- The MIR effect table follows the library docs: `File.seek` reads the file
+  (it wrote it), a receiver's `into_iter` and `recv_blocking` send nothing,
+  `TaskGroup.spawn` suspends the spawner while it waits for a slot, and
+  `TlsStream.connect` suspends as `TcpStream.connect` does (B-2026-12-03-2).
 - `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged `reads(Clock)`,
   as `Clock.now()` is; a public function reading the clock through them
   checked with no clause (B-2026-12-02-225). A receiver iterator's `next`
@@ -4232,6 +4252,10 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Tooling
 
+- `scripts/effect-audit.py` reads the core library's bodies too (the check
+  set them aside before the effect pass, so most were never audited), lists
+  the instrument's known misses in `ALLOWED` with a reason each, and
+  `--check` exits 1 on any finding (B-2026-12-03-2).
 - `karac fix` mends a Rust-shaped package: a
   `Display` built from `write!(f, ..)?` calls becomes a `String` builder;
   `mod x;` lines go; `crate::` and `{self, ..}` imports are rewritten;

@@ -403,27 +403,30 @@ impl TlsStream {
     }
 }
 
+// Closing a socket sends its FIN (a TLS stream's `close_notify` first) and
+// waits for no peer, so a drop has `sends(Network)` only (review-thread
+// ruling 2026-12-02, B-2026-12-03-2).
 impl Drop for TlsListener {
     #[compiler_builtin]
-    fn drop(mut ref self) {}
+    fn drop(mut ref self) with sends(Network) {}
 }
 
 impl Drop for TlsStream {
     #[compiler_builtin]
-    fn drop(mut ref self) {}
+    fn drop(mut ref self) with sends(Network) {}
 }
 
 impl Drop for TcpListener {
     #[compiler_builtin]
-    fn drop(mut ref self) {}
+    fn drop(mut ref self) with sends(Network) {}
 }
 
 impl Drop for TcpStream {
     #[compiler_builtin]
-    fn drop(mut ref self) {}
+    fn drop(mut ref self) with sends(Network) {}
 }
 
 impl Drop for UdpSocket {
     #[compiler_builtin]
-    fn drop(mut ref self) {}
+    fn drop(mut ref self) with sends(Network) {}
 }
