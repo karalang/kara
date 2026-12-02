@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 825 |
 | false-positive | 421 |
 | missing-feature | 280 |
-| perf | 208 |
+| perf | 209 |
 | other | 168 |
 | soundness | 146 |
 | miscompile | 115 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1014 |
 | mir | 363 |
-| mir-llvm | 343 |
+| mir-llvm | 344 |
 | cli | 333 |
 | parser | 175 |
 | ownership | 148 |
@@ -139,6 +139,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-11 | 2026-12-02 | typecheck | medium | `Pool.new`'s factory and `with_health_check`'s check are kept erased in the runtime's pool, out of the CrossTask rule's sight, so a factory that captures a `shared` value is called by every task that shares the pool: `karac check` accepts it, where the same closure in a struct's `Fn` field is E_NOT_CROSS_TASK | — |
 | B-2026-12-02-214 | 2026-12-02 | mir-llvm+runtime | low | A compiled `SortedSet[(i64, i64)]` takes about 2.9x Rust's `BTreeSet<(i64, i64)>` to remove and re-insert keys, and about 2x the same set keyed by one packed `i64`: only an `i64` key compares in place, a tuple of `i64`s calls its compare glue through a pointer at every step | — |
 | B-2026-12-02-215 | 2026-12-02 | typecheck+cli | low | A Rust index cast `nums[i as usize]` (LeetCode's Rust template for 1920, `nums.iter().map(|&i| nums[i as usize]).collect()`) passes `karac check` with no diagnostic and survives `karac fix`, though design.md §Indexing says indices are `i64` and `usize` exists only for FFI | — |
+| B-2026-12-02-216 | 2026-12-02 | mir-llvm | low | `v.iter().map(|x| ..).collect()` into a `Vec` from a `Vec` runs through the library's `IterMap`, about 15 instructions an item against 10.5 for the push loop it stands for and 8.5 for checked Rust: kata 1920's ★ arm `nums.iter().map(|x| nums[x]).collect()` takes 0.58 s against 0.32 s for the push loop and 0.25 s for Rust | — |
 
 ### Relocated
 
