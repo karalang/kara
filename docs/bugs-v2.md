@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 817 |
 | false-positive | 418 |
-| missing-feature | 273 |
+| missing-feature | 274 |
 | perf | 207 |
 | other | 166 |
 | soundness | 145 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1000 |
+| typecheck | 1001 |
 | mir | 363 |
 | mir-llvm | 342 |
 | cli | 329 |
@@ -116,8 +116,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-2 | 2026-11-27 | typecheck | medium | `f([][..])`, with `f` taking a `Slice[T]` of a concrete `T`, is refused: a range of an empty list literal does not take the slot's element type (E0516 "a type that failed to check is not lowered yet" at 83c1fcea2c; at e723cc81b8 E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION, which says nothing gives the type), where a bare `[]` into a `Vec[T]` slot passes | — |
 | B-2026-11-27-4 | 2026-11-27 | typecheck | low | `a.min(b)` / `a.max(b)` on a tuple is refused E0236 "no method 'min' on type '(i64, i64)'" with no hint and no fix, where a tuple compares and takes the free `min(a, b)` / `max(a, b)` | — |
 | B-2026-11-27-6 | 2026-11-27 | typecheck | medium | a `fold` closure with its accumulator pattern annotated, `|(prev, total): (i64, i64), x| (x, total + x.max(prev))` over `nums.iter()`, is refused "expected 'i64', found 'ref i64'" at the tuple's `x`, where the same closure unannotated and `let p: (i64, i64) = (x, 1)` pass | — |
-| B-2026-11-27-21 | 2026-11-27 | effect | low | cs.951 says a call through an escaping function value with no effect clause has every effect, but a direct call through an `escaping Fn` PARAMETER is charged its argument's effects at the call site (as cs.948 does for a non-escaping one): sound, but not the sentence; needs a ruling on which is meant | — |
-| B-2026-11-27-52 | 2026-11-27 | typecheck | low | E0509 for a generic instance that stores a view where a view may not go is reported at the generic body's line only; core-semantics §5.8 puts it at the instantiation site with a note at the body | — |
 | B-2026-11-27-67 | 2026-11-27 | mir | medium | MIR lowering moves every capture of a closure assigned to an existing function-typed local (`f = || s.len()`), even a place declared before `f` that outlives it, so `println(s)` afterwards passes `karac check` and stops every lane in the MIR move check | — |
 | B-2026-11-27-69 | 2026-11-27 | typecheck | low | Passing an `OnceFn` closure to an `own MutFn()` slot is refused with "cannot pass once-callable closure where 'Fn()' is expected": the message names the slot `Fn()` because the resolved function type carries no `MutFn` kind | — |
 | B-2026-11-27-71 | 2026-11-27 | mir | medium | `karac check` time grows as the cube of the number of borrowing loops in one function: 200 blocks of `for (i, m) in s.match_indices(",") { out.push_str(m); }` check in 0.9 s, 400 in 5.4 s, 800 in 43 s, all in borrowck's origins_dataflow / LoanSet.union | — |
@@ -135,6 +133,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-208 | 2026-12-02 | parser+typecheck | low | `karac fix` on Rust's `for (name, mut times) in map { ..; res.push(name); }` leaves `let mut times = times.clone();` inside `for (name, times) in map.into_iter()`: the clone a borrowed walk needed stays after a later edit of the same run makes the walk owning, so every item is deep-copied for nothing | — |
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-211 | 2026-12-02 | typecheck | low | A generic parameter put in a struct bound to a local and then returned (`fn hold[F](f: own F) -> Hold[F] { let h = Hold { f: f }; h }`) is still treated as stored, so the caller's `hold(|| s.len())` moves its captures and a later use of `s` is refused E0500 | — |
+| B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
 
 ### Relocated
 
@@ -2437,6 +2436,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-18 | cli | low | A REPL cell that mixes a top-level import with statements (a snippet pasted with its imports) is refused as an import inside the synthetic `fn main()… | 1f3ee9141d |
 | B-2026-11-27-19 | cli | low | The OnceCell -> OnceLock fix (E_ONCE_CELL_IN_PAR_TYPE, E_ONCE_CELL_AT_MODULE_SCOPE) renames the type but leaves `import std.sync.{OnceCell}`, which n… | 1f3ee9141d |
 | B-2026-11-27-20 | typecheck | high | A program that declares `trait C` fails before it runs, on every lane: the library's `C.from_iter(..)` under `impl[T, C: FromIterator[T]]` is read as… | 6d41149489 |
+| B-2026-11-27-21 | effect | low | cs.951 says a call through an escaping function value with no effect clause has every effect, but a direct call through an `escaping Fn` PARAMETER is… | 92d385c13c |
 | B-2026-11-27-22 | ownership | medium | A closure returned over a local closure that captures an owned value (`fn mk(pre: own String) -> Fn(String) -> String { let c = \|\| pre.clone(); \|s\| f… | 5edd60522d |
 | B-2026-11-27-24 | typecheck | high | A closure that moves a captured FIELD or tuple path out (`\|\| take(o.a)`, `\|\| take(t.0)`, `\|\| o.a`) is typed as a repeatable `Fn`, not `OnceFn`, so `k… | 40fa8397bb |
 | B-2026-11-27-23 | runtime | low | Over HTTP/2 the HTTP client refused any response whose header list was over 16 KiB (hyper's default SETTINGS_MAX_HEADER_LIST_SIZE), with the unnamed… | a6c573f3ef |
@@ -2452,6 +2452,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-48 | typecheck+mir | medium | A non-`Copy` place moved into an escaping closure (assigned to an outer binding, or sent through a channel) and used afterwards passes `karac check`;… | cae5d512b0 |
 | B-2026-11-27-49 | typecheck | medium | Reassigning a `ref`/`mut ref` local `r` while a borrow through it (`let x = ref r.f`) is live is refused E0516 "cannot assign `r` while `ref x` borro… | 06ba5f18d1 |
 | B-2026-11-27-50 | typecheck | low | A `mut ref` binding declared without `let mut` can be rebound: `let up = mut ref a; up = mut ref b;` is accepted, where core-semantics §5.1 says only… | 74a0c4a6f9 |
+| B-2026-11-27-52 | typecheck | low | E0509 for a generic instance that stores a view where a view may not go is reported at the generic body's line only; core-semantics §5.8 puts it at t… | d1b63a5d74 |
 | B-2026-11-27-53 | interp | medium | The MIR interpreter segfaults calling an extern "C" function that returns a 16-aligned #[repr(C)] struct (an i128 field) by value: its result slot is… | 08cc0362b8 |
 | B-2026-11-27-54 | other | medium | kara-lsp showed no diagnostics at all in a package's `_test.kara` file, and placed a resolve error in any module after the first (or a test file) at… | 0ba7490af3 |
 | B-2026-11-27-55 | other | medium | Editor completion offered no library type names at all, prelude or import-only, so after the prelude shrink typing `Mute` offered nothing and accepti… | 0ba7490af3 |
