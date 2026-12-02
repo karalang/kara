@@ -323,7 +323,7 @@ impl WebSocket {
 
     // Sends a close with `code` (as far as the stream takes it) and fails
     // with `Protocol`.
-    fn fail(mut ref self, code: u16) -> NetError with sends(Network) receives(Network) suspends {
+    fn fail(mut ref self, code: u16) -> NetError with sends(Network) suspends {
         if not self.close_sent {
             self.close_sent = true;
             let _ = self.send_frame(8, WebSocket.code_bytes(code));
@@ -335,7 +335,7 @@ impl WebSocket {
 
     // What the frame `op` with `payload` makes: a message, nothing yet (a
     // fragment), or a violation.
-    fn take(mut ref self, fin: bool, op: i64, payload: own Vec[u8]) -> Result[Option[WsMessage], NetError] with sends(Network) receives(Network) suspends {
+    fn take(mut ref self, fin: bool, op: i64, payload: own Vec[u8]) -> Result[Option[WsMessage], NetError] with sends(Network) suspends {
         if op == 8 {
             if payload.len() == 1 {
                 return Err(self.fail(1002u16));
@@ -415,7 +415,7 @@ impl WebSocket {
     }
 
     // A whole data message.
-    fn message(mut ref self, op: i64, bytes: own Vec[u8]) -> Result[Option[WsMessage], NetError] with sends(Network) receives(Network) suspends {
+    fn message(mut ref self, op: i64, bytes: own Vec[u8]) -> Result[Option[WsMessage], NetError] with sends(Network) suspends {
         if op == 2 {
             return Ok(Some(WsMessage.Binary(bytes)));
         }

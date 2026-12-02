@@ -36,6 +36,7 @@ pub(crate) mod editor_incremental;
 pub(crate) mod editor_members;
 pub(crate) mod editor_nav;
 pub(crate) mod editor_signature;
+mod effect_audit;
 pub mod explain;
 mod explain_item;
 mod fix_cmds;
@@ -2596,6 +2597,9 @@ impl Pipeline {
         if self.strict_core {
             fn_params_take_argument_effects(&mut self.parsed.program);
         }
+        if let Some(user_len) = self.library_len {
+            effect_audit::strip_library_clauses(&mut self.parsed.program, user_len);
+        }
         // Thread the typechecker's `method_callee_types` resolution table so
         // method-call sites can reach the same `with E` / Fn-slot / polymorphic
         // arg propagation paths the free-call form already gets. Falls back to
@@ -2658,6 +2662,14 @@ impl Pipeline {
                 .map(crate::node_type_facts)
                 .unwrap_or_default(),
         ));
+        // The library effects audit (`scripts/effect-audit.py`).
+        if let (Some(effects), Some(user_len), Some(text)) = (
+            self.effects.as_ref(),
+            self.library_len,
+            self.source.as_deref(),
+        ) {
+            effect_audit::dump(&self.parsed.program, effects, text, user_len);
+        }
         // A diagnostic names a trait impl's method as the program spells it,
         // `Connection.access`, not by its internal `#Writer` label.
         if let Some(e) = self.effects.as_mut() {

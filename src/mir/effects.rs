@@ -1748,6 +1748,26 @@ fn refers(tcx: &TyCtxt, ty: Ty, depth: u32) -> bool {
     }
 }
 
+/// The MIR table's effects for the native `(type, method)`, rendered
+/// (`receives(Network)`, `suspends`): `None` for a native the table does
+/// not know. For the library effects audit (`KARAC_EFFECT_AUDIT`), which
+/// sets it beside each library function's `with` clause.
+pub fn native_effect_names(base: &str, method: &str) -> Option<Vec<String>> {
+    let table = buffered_socket_effects(base, method)?;
+    Some(
+        table
+            .iter()
+            .map(|(verb, res, _)| {
+                if res.is_empty() {
+                    verb.name().to_string()
+                } else {
+                    format!("{}({res})", verb.name())
+                }
+            })
+            .collect(),
+    )
+}
+
 /// Whether the native `name` may panic, by its own effects: it is known to,
 /// or this table does not know it.
 pub fn native_may_panic(name: &str) -> bool {
@@ -1976,8 +1996,16 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
             (Receives, "Network", None),
             (Suspends, "", None),
         ],
-        ("TcpListener", "bind") => vec![(Sends, "Network", None), (Receives, "Network", None)],
-        ("TcpListener", "accept") => vec![(Receives, "Network", Some(0)), (Suspends, "", None)],
+        // A UDP or TLS bind as a TCP one; a TLS accept as a TCP one, its
+        // handshake running in the stream's first read or write. They fell
+        // to the sockets' catch-all, which adds `blocks` (the library
+        // effects audit, 2026-12-02).
+        ("TcpListener", "bind") | ("UdpSocket", "bind") | ("TlsListener", "bind_tls") => {
+            vec![(Sends, "Network", None), (Receives, "Network", None)]
+        }
+        ("TcpListener" | "TlsListener", "accept") => {
+            vec![(Receives, "Network", Some(0)), (Suspends, "", None)]
+        }
         ("TcpStream", "shutdown_write") => vec![(Sends, "Network", Some(0))],
         ("TcpStream", "write" | "write_all" | "flush") => {
             vec![(Sends, "Network", Some(0)), (Suspends, "", None)]

@@ -24,6 +24,9 @@ struct ReceiverIter[T] {
 impl[T] Iterator for ReceiverIter[T] {
     type Item = T;
 
+    // It waits for each value, as `recv` does: the effect checker seeds it
+    // (B-2026-12-02-226), since a clause here would name a program's own
+    // `Channel` when it declares one.
     fn next(mut ref self) -> Option[Self.Item] {
         self.rx.recv()
     }

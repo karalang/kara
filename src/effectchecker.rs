@@ -2613,6 +2613,9 @@ impl<'a> EffectChecker<'a> {
                 ("Sender.send", &sends_channel),
                 ("Sender.try_send", &sends_channel),
                 ("Receiver.recv", &receives_channel),
+                // A receiver iterator's `next` is a `recv`; its library body
+                // is not checked (B-2026-12-02-226).
+                ("ReceiverIter.next", &receives_channel),
                 ("Receiver.recv_blocking", &receives_channel),
                 ("Receiver.try_recv", &receives_channel),
             ] {
@@ -3035,7 +3038,11 @@ impl<'a> EffectChecker<'a> {
             // The other two blessed nondeterminism resources. A draw advances
             // the source, so it writes (core-semantics §14.7), as the MIR
             // effect pass charges it (B-2026-10-21-21).
-            seed("Clock.now", &[r("Clock")]);
+            // All three clock reads: `monotonic_ns` and `wall_ns` were
+            // charged nothing (B-2026-12-02-225).
+            for name in ["Clock.now", "Clock.monotonic_ns", "Clock.wall_ns"] {
+                seed(name, &[r("Clock")]);
+            }
             seed("RandomSource.next_u64", &[w("RandomSource")]);
 
             // Free `fs` functions. The stateful `File.*` / `BufReader.*` /
@@ -3166,6 +3173,7 @@ impl<'a> EffectChecker<'a> {
             for name in [
                 "Sender.send",
                 "Receiver.recv",
+                "ReceiverIter.next",
                 "TaskHandle.join",
                 "TaskGroup.spawn",
                 "IsolatingGroup.spawn",

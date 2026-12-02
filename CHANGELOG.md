@@ -1290,6 +1290,16 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Wrong behaviour fixed
 
+- `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged `reads(Clock)`,
+  as `Clock.now()` is; a public function reading the clock through them
+  checked with no clause (B-2026-12-02-225). A receiver iterator's `next`
+  (`rx.into_iter()` then `it.next()`) is charged `receives(Channel)
+  suspends`, as `recv` is (B-2026-12-02-226).
+- Four library helpers in `std.net`'s WebSocket and HTTP server code no
+  longer name a network direction their bodies never use, and the `par`
+  check's table charges a UDP or TLS bind and a TLS accept as their
+  clauses say rather than with `blocks`. `scripts/effect-audit.py`
+  compares every library clause with its body and with that table.
 - `skip(n)` with a negative `n` drops nothing all the way through, as
   iterators.md says: its `len` counted `-n` extra items, and `nth` or
   `step_by` through it came out `-n` items early (B-2026-12-02-7).
