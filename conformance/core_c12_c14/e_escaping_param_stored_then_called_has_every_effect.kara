@@ -1,0 +1,12 @@
+// §12 default 1 / cs.951 (review ruling 2026-12-02, B-2026-11-27-21): once an
+// escaping function value is stored (here in a struct field), a call through
+// it has every effect when its type writes no clause, so a public caller that
+// declares nothing is refused, though the closure passed in is pure.
+pub struct Hook { pub f: Fn(i64) -> i64 }
+pub fn run(f: escaping Fn(i64) -> i64, x: i64) -> i64 {
+    let h = Hook { f: f };
+    (h.f)(x)
+}
+fn main() {
+    println(run(|x| x + 1, 1));
+}

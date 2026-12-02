@@ -24,19 +24,20 @@ names, or make no runnable claim.
   it ran, on every lane: the library's `C.from_iter(..)` under
   `[C: FromIterator[T]]` was read as a call on the program's trait ("trait `C`
   has no method `from_iter`"). Found by `p_hidden_param_through_callees`.
-- **B-2026-11-27-21 (open, ruling).** cs.951: "With no effect clause, a call
-  through [an escaping function value] has every effect." A call through a
-  field does, but a direct call through an `escaping` parameter is charged its
-  argument's effects at the call site, as a non-escaping one is (cs.948). That
-  is sound (a printing argument still conflicts), but it is not what the
-  sentence says. `e_unresolved_callee_has_every_effect` pins today's behaviour.
+- **B-2026-11-27-21 (fixed by the doc, ruling).** cs.951 said a call through an
+  escaping function value with no effect clause has every effect, but a direct
+  call through an `escaping` parameter is charged its argument's effects at the
+  call site, as a non-escaping one is (cs.948). That is sound: during the
+  callee's call the value is still the argument. Review ruled 2026-12-02 to
+  narrow the sentence to stored values; `e_escaping_param_called_in_the_callee_takes_argument_effects`
+  and `e_escaping_param_stored_then_called_has_every_effect` pin both halves.
 
 ## Map
 
 | id | § | sentence | cell(s) | lanes |
 |---|---|---|---|---|
 | cs.931 | §12 | The effect system is as in `design.md`, with four defaults made sound: | — | existing pin (CORE_SENTENCE_MAP.md) |
-| cs.933 | §12 | A call whose callee cannot be resolved statically has every effect. | `e_unresolved_callee_has_every_effect` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
+| cs.933 | §12 | A call whose callee cannot be resolved statically has every effect. | `e_escaping_param_stored_then_called_has_every_effect` | check ✓ |
 | cs.935 | §12 | An `extern` function must declare its effects; otherwise it has every effect. | `e_extern_undeclared_every_effect` | interp ✓ jit ✓ build ✓ asan ✓ |
 | cs.937 | §12 | A drop's effects are those of the dropped type's drop glue, transitively. | `e_drop_effects_charged` | interp ✓ jit ✓ build ✓ asan ✓ |
 | cs.938 | §12 | They are charged to the scope where §7 places the drop. | `e_drop_effects_charged` | interp ✓ jit ✓ build ✓ asan ✓ |
@@ -50,7 +51,7 @@ names, or make no runnable claim.
 | cs.948 | §12 | - A call through a non-escaping function-typed parameter has the effects of the argument passed at each call site, and they are charged t… | `e_param_closure_effects_at_call_site`, `e_param_closure_printing_conflicts` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.949 | §12 | - The effects of a generic call are computed on the monomorphised instance. | `e_generic_monomorphised`, `e_generic_monomorphised_loud_conflicts` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.950 | §12 | - A call through an escaping function value has the effects its type declares (`escaping Fn(Request) -> Response with reads(Db)`); storin… | `e_escaping_value_declared_effects`, `e_escaping_value_exceeding_refused` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
-| cs.951 | §12 | With no effect clause, a call through it has every effect (default 1). | `e_unresolved_callee_has_every_effect` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓; **diverges from the sentence** (B-2026-11-27-21) |
+| cs.951 | §12 | With no effect clause, a call through it has every effect (default 1), except a call through the escaping parameter itself, or a local bou… | `e_escaping_param_called_in_the_callee_takes_argument_effects`, `e_escaping_param_stored_then_called_has_every_effect` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ (direct); check ✓ (stored) |
 | cs.952 | §12 | Effect variables for stored callbacks arrive with the services track. | — | existing pin (CORE_SENTENCE_MAP.md) |
 | cs.953 | §12 | - The `with _` annotation is removed. | `e_with_underscore_removed` | interp ✓ jit ✓ build ✓ asan ✓ |
 | cs.972 | §14.1 | **14.1 Declarations.** `effect resource R: | — | existing pin (CORE_SENTENCE_MAP.md) |

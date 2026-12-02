@@ -723,7 +723,7 @@ The effect system is as in `design.md`, with four defaults made sound:
 **Effect polymorphism needs no annotation** (D6, 2026-10-07).
 - A call through a non-escaping function-typed parameter has the effects of the argument passed at each call site, and they are charged to that caller.
 - The effects of a generic call are computed on the monomorphised instance.
-- A call through an escaping function value has the effects its type declares (`escaping Fn(Request) -> Response with reads(Db)`); storing a value whose effects exceed them is an error. With no effect clause, a call through it has every effect (default 1). Effect variables for stored callbacks arrive with the services track.
+- A call through an escaping function value has the effects its type declares (`escaping Fn(Request) -> Response with reads(Db)`); storing a value whose effects exceed them is an error. With no effect clause, a call through it has every effect (default 1), except a call through the escaping parameter itself, or a local bound to it, during the callee's body, which is charged the argument's effects at each call site, as a non-escaping parameter is; once stored (a field, a collection, a global), a call through it has every effect (review ruling 2026-12-02, B-2026-11-27-21). Effect variables for stored callbacks arrive with the services track.
 - The `with _` annotation is removed.
 
 ---

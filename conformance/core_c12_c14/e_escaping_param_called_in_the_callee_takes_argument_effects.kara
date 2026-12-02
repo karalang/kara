@@ -1,0 +1,11 @@
+// §12 / cs.951 (review ruling 2026-12-02, B-2026-11-27-21): a call through an
+// escaping parameter itself, during the callee's body, is charged the
+// argument's effects at each call site, as a non-escaping parameter is
+// (cs.948). Both arguments here are pure, so the two branches run apart. The
+// same value once stored has every effect:
+// e_escaping_param_stored_then_called_has_every_effect.
+fn run(f: escaping Fn(i64) -> i64, x: i64) -> i64 { f(x) }
+fn main() {
+    let (a, b) = par { run(|x| x + 1, 1), run(|x| x + 2, 2) };
+    println(f"{a + b}");
+}
