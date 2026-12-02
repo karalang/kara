@@ -140,8 +140,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-222 | 2026-12-02 | typecheck+cli | high | `karac check` never returns on `for t in v.iter().flatten() { let x = t; }` when `flatten` is refused (items that are collections or options, not iterators): the item is left typed `ref Vec[i64].Item`, and opening the `let`'s unsolved parameters renamed that projection's receiver to a fresh variable each round, forever | — |
 | B-2026-12-02-223 | 2026-12-02 | mir | medium | `windows(n)` over a slice of non-Copy elements (`Vec[Vec[i64]]`) checks clean, then both backends refuse it: borrow check of the internal `SliceRuns[T].next` says the result borrows the receiver (E0509); a regression from d16985f7f9 (B-2026-11-20-109) | — |
 | B-2026-12-02-224 | 2026-12-02 | typecheck | medium | A block-bodied `fold` closure hands its `ref i64` item to an accumulator slot an earlier `let` fixed as `i64`, and is refused ("expected 'i64', found 'ref i64'") though the one-expression closure is accepted | — |
-| B-2026-12-02-225 | 2026-12-02 | effect | medium | `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged no effect by the effect checker: a public function that reads the clock through them checks with no clause, though `Clock.now()` is charged reads(Clock) and the MIR table charges all three | — |
-| B-2026-12-02-226 | 2026-12-02 | effect | medium | A receiver iterator's `next` (`rx.into_iter()`, then `it.next()`) is charged no effect: `ReceiverIter.next` has no clause and its library body, which calls `recv`, is not checked, so a public function draining a channel this way needs no `receives(Channel) suspends` | — |
 | B-2026-12-02-227 | 2026-12-02 | effect | medium | A `for` loop over a library iterator whose `next` has effects (`for x in rx.into_iter()`) charges none of them when the program writes no trait impl: the loop's `next` is charged only through `charge_trait_bound`, which is off unless the program has impls | — |
 
 ### Relocated
@@ -2507,6 +2505,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
 | B-2026-12-02-220 | typecheck | medium | A bare `collect()` handed straight to a set's `insert` or `contains`, `all.insert(d.iter().collect())` on a `Set[String]`, is refused "the method cal… | bcbddfc9da |
 | B-2026-12-02-221 | typecheck | medium | `karac fix` on a `fold` whose annotated accumulator is rebound, written and handed back (`\|adj: Vec[Vec[i64]], e\| { let mut adj = adj; adj[e[0]].push… | 8a46c665c8 |
+| B-2026-12-02-225 | effect | medium | `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged no effect by the effect checker: a public function that reads the clock through them checks… | b6e55b0459 |
+| B-2026-12-02-226 | effect | medium | A receiver iterator's `next` (`rx.into_iter()`, then `it.next()`) is charged no effect: `ReceiverIter.next` has no clause and its library body, which… | b6e55b0459 |
 
 </details>
 
