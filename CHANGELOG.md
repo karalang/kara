@@ -1303,6 +1303,11 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 - `skip(n)` with a negative `n` drops nothing all the way through, as
   iterators.md says: its `len` counted `-n` extra items, and `nth` or
   `step_by` through it came out `-n` items early (B-2026-12-02-7).
+- `Map.retain` and `Set.retain` with a predicate that waits (takes a
+  `Mutex` lock, receives from a channel) run; the MIR validator refused the
+  program, because a `Map` that names no hasher and one that names the
+  default were two types to it, as they are not to the type checker
+  (B-2026-12-02-2).
 - A closure assigned to an existing function-typed local
   (`f = || s.len()`) borrows the places declared before `f`, so using `s`
   afterwards runs; it took every capture by move and the program stopped

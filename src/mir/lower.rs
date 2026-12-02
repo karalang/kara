@@ -3470,6 +3470,25 @@ impl<'a> Lcx<'a> {
                     _ => None,
                 };
                 if let Some(kind) = intrinsic {
+                    // A `Map` / `Set` that names the default hasher is the
+                    // type that names none (B-2026-10-25-31), and `hasher`
+                    // reads both as `None`; as two types, an instance whose
+                    // `H` was filled with the default (`Map.retain` over
+                    // `Map[K, V, H]`) held a `Map[i64, i64]` it was given in
+                    // a slot of the other, which a coroutine's spill of
+                    // the argument made an assignment between the two
+                    // (B-2026-12-02-2).
+                    let base = match kind {
+                        IntrinsicKind::Map => 2,
+                        IntrinsicKind::Set => 1,
+                        _ => usize::MAX,
+                    };
+                    let mut args = args;
+                    if args.len() == base.wrapping_add(1)
+                        && self.tys.display(args[base]) == "SipHash13BuildHasher"
+                    {
+                        args.truncate(base);
+                    }
                     let args = self.tys.tcx().intern_list(&args);
                     HK::Intrinsic { kind, args }
                 } else if name == "StringSlice" && std {

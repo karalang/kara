@@ -1,0 +1,20 @@
+// A `Map.retain` / `Set.retain` predicate that waits (it takes a `Mutex`
+// lock) makes `retain` a coroutine, and the receiver is held across the
+// wait. The receiver's type names no hasher and the library's `retain`
+// fills its `H` with the default, which is the same type (collections.md
+// § Hashing); the interpreter took them for two (B-2026-12-02-2).
+import std.sync.{Mutex};
+fn main() {
+    let m: Mutex[i64] = Mutex.new(0);
+    let mut mp: Map[i64, i64] = Map.new();
+    for i in 0..6 { mp.insert(i, i * 10); }
+    mp.retain(|k, v| { let mut g = m.lock(); g.value += 1; k % 2 == 0 });
+    let mut keys: Vec[i64] = mp.keys().collect();
+    keys.sort();
+    println(keys);
+    let mut st: Set[i64] = Set.new();
+    for i in 0..5 { st.insert(i); }
+    st.retain(|x| { let mut g = m.lock(); g.value += 1; x > 1 });
+    println(st.len());
+    println(m.lock().value);
+}

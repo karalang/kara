@@ -1,0 +1,9 @@
+source = "B-2026-12-02-2"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["design", "collections", "library", "concurrency"]
+expected_from = "spec"
+backends = []
+env = {}
+note = "docs/library/collections.md: Map and Set retain take a predicate that may suspend (here it takes a Mutex lock). The coroutine keeps retain's receiver across the suspension; a Map or Set that names the default hasher is the same MIR type as one that names none (B-2026-10-25-31), so the receiver's spill slot type-checks. The Map's kept keys are sorted because its order is unspecified."
