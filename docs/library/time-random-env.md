@@ -79,9 +79,18 @@ A draw advances the source, so it writes `RandomSource`: two draws keep their or
 fn env.args() -> Vec[String] with reads(Env)
 fn env.var(name: Str) -> Result[String, VarError] with reads(Env)
 fn env.set(name: Str, value: Str) with writes(Env)
+fn env.temp_dir() -> String with reads(Env)
 ```
 
 `env.args()` returns the command-line arguments, the program name first. `env.set(name, value)` sets a variable for the rest of the process and for the children it starts. A `name` that is empty or contains `=` or NUL, or a `value` that contains NUL, can name no variable: `env.set` panics with `env.set: invalid variable name or value`, as any other panic does (B-2026-11-17-59). An argument that is not valid UTF-8 reaches `env.args()` with each invalid sequence replaced by U+FFFD, under `karac run` as in a built program (B-2026-11-17-60). `env.var(name)` returns `Err(VarError.NotPresent)` when the variable is unset and `Err(VarError.NotUnicode)` when its value is not valid UTF-8. `VarError` and its conversion into `IoError` are in [io.md](io.md#errors).
+
+`env.temp_dir()` is the directory for temporary files: the value of `TMPDIR` when it is set and not empty, otherwise the platform's default, `/tmp` on Unix and what `GetTempPath` returns on Windows. On `wasm_wasi` it is `TMPDIR` when the host passes it and `/tmp` otherwise, whether or not the host has opened a directory there. It does not check that the directory exists or can be written, and a `TMPDIR` that is not valid UTF-8 reads with each invalid sequence replaced by U+FFFD. A test that needs a directory of its own joins a name to it, with the process's id from [`process.id()`](io.md#processes) when parallel runs must not collide (B-2026-11-27-100):
+
+```kara
+fn scratch(name: Str) -> String with reads(Env) {
+    f"{env.temp_dir()}/{name}-{process.id()}"
+}
+```
 
 ```kara
 fn port() -> i64 {
@@ -101,6 +110,7 @@ trait EnvProvider {
     fn args(ref self) -> Vec[String]
     fn var(ref self, name: Str) -> Result[String, VarError]
     fn set(mut ref self, name: Str, value: Str)
+    fn temp_dir(ref self) -> String
 }
 
 trait ClockProvider {

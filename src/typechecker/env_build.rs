@@ -1753,6 +1753,20 @@ impl<'a> super::TypeChecker<'a> {
             },
         );
 
+        // `process.id()`: the operating system's id for this process, an
+        // `i64` as `Child.id` is. No effect: it is fixed for the process
+        // (time-random-env.md § process.id).
+        self.env.functions.insert(
+            "process.id".to_string(),
+            FunctionSig {
+                generic_params: vec![],
+                param_names: vec![],
+                params: vec![],
+                return_type: Type::Int(IntSize::I64),
+                where_clause: None,
+            },
+        );
+
         // ── ptr namespace — strict-provenance pointer APIs ──────────────────
         // Spec: `design.md § Pointer Provenance` (v60 item 20). Seven
         // module-path functions registered programmatically because Kāra

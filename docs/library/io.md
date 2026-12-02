@@ -551,9 +551,12 @@ A URL is `http://` or `https://`. A response is framed as RFC 9112 §6.3 says: a
 
 ```kara
 fn exit(code: i32) -> Never
+fn id() -> i64
 ```
 
 `exit` is imported by name, `import std.process.{exit};`. It flushes standard output and standard error, then ends the process with `code`. On Unix an exit status is one byte, so a `code` outside `0..=255` ends the process with `1`: a failure never wraps round to a success, as `256` would (B-2026-11-17-63). No `Drop` body, `defer` or `errdefer` runs, in any frame. It declares no effects, since ending the process is not a resource access, and it exists on every target. It may be called anywhere, a `Drop` body and the panic handler included.
+
+`id` is the operating system's id for the running process, an `i64` as `Child.id` is. It is written `process.id()`, or imported by name like `exit`. It declares no effects, since the value is fixed for the life of the process. A common use is a name no other running copy of the program will choose, such as a scratch directory under [`env.temp_dir()`](time-random-env.md#env). On `wasm_wasi` there is no process id: WASI preview 1 has no call that names the process, so `process.id()` panics with `process.id: wasm_wasi has no process ids`, as any other panic does (B-2026-11-27-100).
 
 Exit codes and `main`'s return value are in [design.md §10](../design.md#the-main-function-and-exit-codes).
 

@@ -394,6 +394,8 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir_io::karac_mir_std_stream,
         mir_io::karac_mir_stdin_lines_start,
         mir_io::karac_mir_env_var,
+        mir_io::karac_mir_env_temp_dir,
+        mir_io::karac_mir_process_id,
         mir_process::karac_mir_stdio,
         mir_process::karac_mir_stdio_free,
         mir_process::karac_mir_command,

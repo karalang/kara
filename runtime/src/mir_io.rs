@@ -730,6 +730,35 @@ pub unsafe extern "C" fn karac_mir_env_var(out: *mut RawVec, p: *const u8, n: u6
     }
 }
 
+/// `env.temp_dir()`: `TMPDIR` when it is set and not empty, otherwise the
+/// platform's default, `/tmp` on Unix and on `wasm_wasi`, `GetTempPath` on
+/// Windows, as a fresh `String` at `out` (time-random-env.md §
+/// env.temp_dir). Nothing checks that it exists; a value that is not UTF-8
+/// is read lossily. The interpreter's `temp_dir_text` is the same rule.
+///
+/// # Safety
+/// `out` is writable for a `String`.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_env_temp_dir(out: *mut RawVec) {
+    let dir = match std::env::var_os("TMPDIR") {
+        Some(d) if !d.is_empty() => d.to_string_lossy().into_owned(),
+        // Rust's `temp_dir` is `GetTempPath2W` there; on `wasm_wasi` it
+        // panics, which is why the default is spelled out.
+        _ if cfg!(windows) => std::env::temp_dir().to_string_lossy().into_owned(),
+        _ => "/tmp".to_string(),
+    };
+    // SAFETY: the caller's contract.
+    unsafe { string_of(out, dir.as_bytes()) };
+}
+
+/// `process.id()`: the operating system's id for this process. `wasm_wasi`
+/// has no process ids, and a build for it panics at the call without
+/// reaching here (time-random-env.md § process.id).
+#[no_mangle]
+pub extern "C" fn karac_mir_process_id() -> i64 {
+    i64::from(std::process::id())
+}
+
 /// Drops a `BufReader` or `BufWriter`, closing its file; a writer flushes
 /// first and ignores a failure, as io.md has it.
 ///

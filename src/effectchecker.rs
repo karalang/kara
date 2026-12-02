@@ -3028,7 +3028,7 @@ impl<'a> EffectChecker<'a> {
             // read half design.md § Nondeterminism names explicitly ("`env.args()`
             // and `env.var()` are `reads(Env)`"), including the § Entry Point
             // claim that `env.args()` propagates into `main()` automatically.
-            for name in ["Env.args", "Env.var"] {
+            for name in ["Env.args", "Env.var", "Env.temp_dir"] {
                 seed(name, &[r("Env")]);
             }
 
@@ -3092,6 +3092,7 @@ impl<'a> EffectChecker<'a> {
                 "Stdin.read_to_string",
                 "Env.args",
                 "Env.var",
+                "Env.temp_dir",
                 "FileSystem.read_to_string",
                 "FileSystem.read_lines",
                 "FileSystem.read_dir",

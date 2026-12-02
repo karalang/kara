@@ -1874,7 +1874,9 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
             let effects = native_effects(resource, &method)?;
             return Some(effects.into_iter().map(|(v, r, _)| (v, r, None)).collect());
         }
-        ("Env", "args" | "var") => vec![(Reads, "Env", None), HEAP],
+        ("Env", "args" | "var" | "temp_dir") => vec![(Reads, "Env", None), HEAP],
+        // Fixed for the process, so reading it touches nothing.
+        ("process", "id") => vec![],
         ("Env", "set" | "remove") => vec![(Writes, "Env", None), HEAP],
         ("Clock", "now" | "monotonic_ns" | "wall_ns") => vec![(Reads, "Clock", None)],
         // Drawing a number advances the source, so two draws on one source

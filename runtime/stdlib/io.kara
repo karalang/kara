@@ -348,6 +348,12 @@ trait EnvProvider {
     fn set(mut ref self, name: Str, value: Str) {
         panic("Env.set called on a provider that does not implement it")
     }
+
+    // The directory for temporary files: TMPDIR when it is set and not
+    // empty, otherwise the platform's default. Nothing checks it exists.
+    fn temp_dir(ref self) -> String {
+        panic("Env.temp_dir called on a provider that does not implement it")
+    }
 }
 
 trait ClockProvider {
@@ -570,6 +576,9 @@ impl Env {
 
     #[compiler_builtin]
     fn set(name: Str, value: Str) { }
+
+    #[compiler_builtin]
+    fn temp_dir() -> String { String.new() }
 }
 
 struct Clock { }

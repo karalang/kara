@@ -19,6 +19,10 @@ use crate::mir::{
 };
 use crate::token::Span;
 
+/// `process.id()`'s panic in a `wasm_wasi` build: WASI preview 1 has no
+/// call that names the process (time-random-env.md § process.id).
+const PROCESS_ID_WASM: &str = "process.id: wasm_wasi has no process ids";
+
 fn e<T: ToString>(x: T) -> String {
     x.to_string()
 }
@@ -1395,6 +1399,17 @@ impl<'ctx> Cx<'ctx, '_> {
                 let k = self.operand_scalar(&args[0])?.into_int_value();
                 self.rt("panic_kind", &[k.into()])
             }
+            ("process", "id") => {
+                // `wasm_wasi` has no process ids, so a build for it panics
+                // here (time-random-env.md § process.id).
+                if crate::target::active_target_is_wasm() {
+                    let no = self.llcx.bool_type().const_zero();
+                    return self.abort_unless(no, PROCESS_ID_WASM);
+                }
+                let id = self.rt_int("process_id", &[], 64)?;
+                let d = self.place_ptr(dest)?;
+                self.store(d, id.into())
+            }
             ("process", "exit") => {
                 let code = self.operand_scalar(&args[0])?.into_int_value();
                 let code = self
@@ -2199,6 +2214,10 @@ impl<'ctx> Cx<'ctx, '_> {
             ("Env", "args") => {
                 let d = self.place_ptr(dest)?;
                 self.rt("env_args", &[d.into()])
+            }
+            ("Env", "temp_dir") => {
+                let d = self.place_ptr(dest)?;
+                self.rt("env_temp_dir", &[d.into()])
             }
             (
                 "Map" | "Set" | "SortedMap" | "SortedSet" | "VecDeque",

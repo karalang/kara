@@ -26561,6 +26561,14 @@ impl<'l, 'a> Bx<'l, 'a> {
                 return self.raw_ptr_to(e, p, method == "mut", dest);
             }
         }
+        // `process.id()`: the process's own id (time-random-env.md §
+        // process.id).
+        if let (ExprKind::Identifier(m), "id", []) = (&object.kind, method, args) {
+            if m == "process" && !matches!(self.lcx.res.get(&object.id), Some(Res::Local(_))) {
+                self.call_native("process.id", Vec::new(), dest);
+                return Ok(());
+            }
+        }
         // `ptr.null()`, `ptr.is_null(p)`, `ptr.addr(p)`, ...
         if let ExprKind::Identifier(m) = &object.kind {
             if m == "ptr"

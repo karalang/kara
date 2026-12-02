@@ -99,6 +99,24 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 return Some(Type::Bool);
             }
+            // `process.id() -> i64` (time-random-env.md § process.id): no
+            // argument, the same shadow rule.
+            if mod_name == "process"
+                && self.local_scope.lookup("process").is_none()
+                && method == "id"
+            {
+                if !args.is_empty() {
+                    self.type_error(
+                        format!("'process.id' expects 0 argument(s), found {}", args.len()),
+                        *span,
+                        TypeErrorKind::WrongNumberOfArgs,
+                    );
+                    for arg in args {
+                        self.infer_expr(&arg.value);
+                    }
+                }
+                return Some(Type::Int(IntSize::I64));
+            }
             if mod_name == "ptr"
                 && self.local_scope.lookup("ptr").is_none()
                 && (method == "const" || method == "mut")

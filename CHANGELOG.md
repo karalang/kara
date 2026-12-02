@@ -630,6 +630,12 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Added
 
+- `env.temp_dir() -> String with reads(Env)`, the directory for temporary
+  files (`TMPDIR` when set and not empty, else `/tmp` on Unix and
+  `wasm_wasi` and `GetTempPath` on Windows), and `process.id() -> i64`,
+  with no effect; on `wasm_wasi` `process.id()` panics, as WASI has no
+  process ids (time-random-env.md § Env, io.md § Processes,
+  B-2026-11-27-100).
 - `SortedMap.range_from(from)` and `SortedSet.range_from(from)` walk the
   entries from `from` to the end, for a key type no open range can name:
   Rust's `m.range(prefix.to_string()..)` over `String` keys, which `karac

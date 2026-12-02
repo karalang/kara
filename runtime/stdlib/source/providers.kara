@@ -23,6 +23,9 @@ impl EnvProvider for OsEnv {
 
     #[compiler_builtin]
     fn set(mut ref self, name: Str, value: Str) { }
+
+    #[compiler_builtin]
+    fn temp_dir(ref self) -> String { String.new() }
 }
 
 struct OsClock {}

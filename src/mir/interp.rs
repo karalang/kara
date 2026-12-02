@@ -1303,6 +1303,19 @@ impl From<String> for Stop {
 
 type R<T> = Result<T, Stop>;
 
+/// `env.temp_dir()`: `TMPDIR` when it is set and not empty, otherwise the
+/// platform's default, `/tmp` on Unix and `GetTempPath` on Windows
+/// (time-random-env.md § env.temp_dir). Nothing checks that it exists; a
+/// value that is not UTF-8 is read lossily. The runtime's
+/// `karac_mir_env_temp_dir` is the same rule.
+fn temp_dir_text() -> String {
+    match std::env::var_os("TMPDIR") {
+        Some(d) if !d.is_empty() => d.to_string_lossy().into_owned(),
+        _ if cfg!(windows) => std::env::temp_dir().to_string_lossy().into_owned(),
+        _ => "/tmp".to_string(),
+    }
+}
+
 /// `env.set`'s panic for a name or value no environment can hold.
 const ENV_SET_INVALID: &str = "env.set: invalid variable name or value";
 
@@ -2546,6 +2559,9 @@ impl<'a> Interp<'a> {
                 [Value::Int(code)] => Err(Stop::Exit(*code as i32)),
                 _ => err(format!("{name} takes an exit code")),
             },
+            // The interpreter runs as a native process, so it has an id
+            // (time-random-env.md § process.id).
+            ("process", "id") => Ok(Value::Int(i128::from(std::process::id()))),
             ("mem", "swap") => {
                 let [Value::Ref(a), Value::Ref(b)] = args.as_slice() else {
                     return err(format!("{name} takes two references"));
@@ -2688,6 +2704,7 @@ impl<'a> Interp<'a> {
                 }
                 Ok(Value::Unit)
             }
+            ("Env", "temp_dir") => Ok(self.alloc_box("String", Value::Str(temp_dir_text()))),
             ("Stdout" | "Stderr", "print" | "println" | "flush") => {
                 if let [s] = args.as_slice() {
                     let mut text = self.string_at(s)?;
