@@ -200,6 +200,13 @@ pub const STARTER_LINTS: &[LintInfo] = &[
              prints as written. `karac fix` writes the f-string.",
     },
     LintInfo {
+        name: "nil_coalesce_arithmetic",
+        default_level: LintLevel::Warn,
+        description: "`a ?? 0 + c` over a number: `??` binds loosest, so the `+ c` applies \
+             only to the fallback `0`. Fires when the fallback is unparenthesized arithmetic \
+             starting with a number literal; `karac fix` writes `(a ?? 0) + c`.",
+    },
+    LintInfo {
         name: "redundant_cast",
         default_level: LintLevel::Warn,
         description: "An `as` cast to the type its operand already has.",

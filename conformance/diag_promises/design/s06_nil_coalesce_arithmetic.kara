@@ -1,0 +1,10 @@
+// promise: design.md §6 `?` and `??`: the `nil_coalesce_arithmetic` lint (warn by default, W0326) reports a `??` over a number whose fallback is unparenthesized arithmetic starting with a number literal, and not a fallback starting with a name, `0 - 7`, or one in parentheses
+// message: binds more loosely than `+`
+fn main() {
+    let o: Option[i64] = Some(4);
+    let n = 2;
+    println(o ?? 0 + 1); //~ W0326
+    println(o ?? n + 1);
+    println(o ?? 0 - 7);
+    println(o ?? (0 + 1));
+}

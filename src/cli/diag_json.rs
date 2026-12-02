@@ -3739,6 +3739,7 @@ pub(crate) const LINT_CODES: &[(&str, &str, &str)] = &[
     ("self_rebinding", "W0323", "E0323"),
     ("unused_variable", "W0324", "E0324"),
     ("dollar_interpolation", "W0325", "E0325"),
+    ("nil_coalesce_arithmetic", "W0326", "E0326"),
 ];
 
 /// The code of lint `lint` at `severity` (`"warning"` or `"error"`), when it

@@ -1,0 +1,4 @@
+fn main() {
+    let o: Option[i64] = Some(4);
+    println(o ?? 0 + 1);
+}

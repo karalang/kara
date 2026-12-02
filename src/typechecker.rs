@@ -112,6 +112,7 @@ mod method_temp_receiver;
 mod method_ufcs;
 mod method_user_impl;
 mod method_vec_mutation;
+mod nil_coalesce_arithmetic_lint;
 mod old_read_to_string;
 mod open_receiver;
 mod package_coherence;

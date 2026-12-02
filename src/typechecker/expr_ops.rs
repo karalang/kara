@@ -7967,6 +7967,9 @@ impl<'a> super::TypeChecker<'a> {
         };
         if r_ty != Type::Error {
             self.check_assignable(&payload, &r_ty, right.span);
+            // `m.get(k) ?? 0 + 1` meant `(m.get(k) ?? 0) + 1`
+            // (B-2026-12-02-205).
+            self.lint_nil_coalesce_arithmetic(left, right, &payload, span);
         }
 
         // Feed the evaluators' `unwrap_or` lowering. The key must match what

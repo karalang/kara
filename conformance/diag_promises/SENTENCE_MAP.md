@@ -51,6 +51,7 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 1550 | §5 Type aliases | `E0262` | "When a use site does not satisfy an alias's bound, the error is `E0262 TypeAliasBoundNotSatisfied`" (and the example at 1553) | `design/s05_type_alias_bound`; broken: reported at the alias, not the argument, B-2026-12-02-258 |
 | 1755 | §5 Range patterns | `E0263` | "A path that does not resolve to such a constant is E0263 RangePatternBoundNotConst" | `design/s05_range_pattern_bound_not_const` |
 | 1759 | §5 Constant patterns | `E0263` | "A Const-class path that does not resolve to such a constant is refused with E0263's diagnostic" | `design/s05_constant_pattern_not_const` |
+| 2343 | §6 `?` and `??` | `W0326` | "The `nil_coalesce_arithmetic` lint (warn by default, W0326) reports a `??` over a number whose fallback is unparenthesized arithmetic starting with a number literal ... is left alone" | `design/s06_nil_coalesce_arithmetic` |
 | 3221 | §9 Declarations and impls | `E_TRAIT_METHOD_ANONYMOUS_PARAM` | "`fn visit(self, i32);` is error `E_TRAIT_METHOD_ANONYMOUS_PARAM`" | `design/s09_trait_method_anonymous_param` |
 | 3225 | §9 Declarations and impls | `E0005` | "`impl From[A] for B with writes(Log) {` is error `E0005`" | `design/s09_impl_effect_clause` |
 | 3390 | §9 Method resolution | `E_RAW_POINTER_UNRESOLVED_POINTEE` | "`error[E_RAW_POINTER_UNRESOLVED_POINTEE]: method 'read' on raw pointer requires a known pointee type`" | `design/s09_raw_pointer_unresolved_pointee`; broken: message, B-2026-12-02-256 |
@@ -122,6 +123,7 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 7799 | §17 Lint levels | `W0323` | "`self_rebinding` (warn by default, W0323)" | `design/s17_self_rebinding` |
 | 7799 | §17 Lint levels | `W0324` | "`unused_variable` (allowed by default, W0324)" | `design/s17_unused_variable` (`-W unused_variable`) |
 | 7799 | §17 Lint levels | `W0325` | "`dollar_interpolation` (allowed by default, W0325)" | `design/s03_dollar_interpolation` |
+| 7800 | §17 Lint levels | `W0326` | "`nil_coalesce_arithmetic` (warn by default, W0326)" | `design/s06_nil_coalesce_arithmetic` |
 | 7803 | §17 Attributes | `E_UNKNOWN_ATTRIBUTE` | "A bare-name attribute that is not in the registry is `error[E_UNKNOWN_ATTRIBUTE]`" | `design/s17_bare_attribute_unknown` |
 | 7825 | §17 Attributes | `E0115` | "`#[observability]` ... Standard library only; `E0115` in a program" | `design/s17_observability_in_program` |
 | 7830 | §17 Attributes | `E_TEST_ATTR_INVALID_TARGET` | "on a `fn` either is `error[E_TEST_ATTR_INVALID_TARGET]`" | `design/s17_test_attr_invalid_target` |
