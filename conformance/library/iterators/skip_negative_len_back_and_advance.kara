@@ -1,0 +1,12 @@
+// `skip(n)` with `n < 0` drops nothing: its `len`, its back and an
+// `advance_by` through it (as `nth` does) see the whole iterator.
+fn main() {
+    let v: Vec[i64] = [10, 20, 30, 40];
+    println(v.iter().skip(-2).len());
+    println(v.chunks(2).into_iter().skip(-3).len());
+    let back: Vec[i64] = v.iter().cloned().skip(-1).rev().collect();
+    println(back);
+    println(v.iter().cloned().skip(-2).nth(1));
+    let stepped: Vec[i64] = v.iter().cloned().skip(-2).step_by(3).collect();
+    println(stepped);
+}

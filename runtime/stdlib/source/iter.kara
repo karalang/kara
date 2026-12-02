@@ -74,7 +74,9 @@ trait Iterator {
 
     /// Drops the first `n` items.
     fn skip(own self, n: i64) -> IterSkip[Self] {
-        IterSkip { it: self, left: n }
+        // A negative count is zero here, once, so `len`, `next_back` and
+        // `advance_by` never see one (B-2026-12-02-7).
+        IterSkip { it: self, left: if n > 0 { n } else { 0 } }
     }
 
     /// Pairs each item with its index, from 0.
