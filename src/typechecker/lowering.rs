@@ -1355,7 +1355,8 @@ impl<'a> super::TypeChecker<'a> {
             args: _,
         } = ty
         {
-            if self.env.type_aliases.contains_key(inner) {
+            // `type Result[T] = Result[T, E]` names the outer `Result`.
+            if *inner != name && self.env.type_aliases.contains_key(inner) {
                 return self.resolve_alias_deep(inner.clone(), visited);
             }
         }

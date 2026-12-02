@@ -103,6 +103,10 @@ pub struct Module {
 pub struct ModuleGraph {
     pub edges: Vec<(ModuleId, ModuleId)>,
     pub by_path: HashMap<ModulePath, ModuleId>,
+    /// The edges only a merged test companion's imports make. A test file
+    /// is a leaf nothing imports, so they close no cycle (design.md §
+    /// Colocated tests; example:litesql's `stmt_test` importing `conn`).
+    pub test_only_edges: std::collections::HashSet<(ModuleId, ModuleId)>,
 }
 
 impl ModuleGraph {
@@ -246,6 +250,60 @@ pub struct DepPackageWalk {
     /// reaches only through another is not its to import.
     pub direct: bool,
     pub walked: WalkResult,
+}
+
+/// Each dependency's `[link]` table joins the program's, every package's
+/// libraries before those of the packages it depends on (design.md §
+/// Linking foreign libraries, review-thread ruling 2026-12-02; example:litesql,
+/// whose demo could not call the `sqlite3` its library links).
+fn install_dependency_links(deps: &[DepPackageWalk]) {
+    // Depth-first over `declares`, each package after everything it
+    // depends on; reversed, each comes before them.
+    fn visit<'a>(
+        d: &'a DepPackageWalk,
+        deps: &'a [DepPackageWalk],
+        seen: &mut std::collections::HashSet<&'a str>,
+        out: &mut Vec<&'a DepPackageWalk>,
+    ) {
+        if !seen.insert(d.import_name.as_str()) {
+            return;
+        }
+        for name in d.declares.iter().flatten() {
+            if let Some(next) = deps.iter().find(|x| &x.import_name == name) {
+                visit(next, deps, seen, out);
+            }
+        }
+        out.push(d);
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut order = Vec::new();
+    for d in deps.iter().filter(|d| d.direct) {
+        visit(d, deps, &mut seen, &mut order);
+    }
+    for d in deps {
+        visit(d, deps, &mut seen, &mut order);
+    }
+    for d in order.into_iter().rev() {
+        let Some(root) = d.walked.src_dir.parent() else {
+            continue;
+        };
+        let Ok(m) = crate::manifest::load_from_root(root) else {
+            continue;
+        };
+        let paths: Vec<String> = m
+            .link_search_paths
+            .iter()
+            .map(|p| {
+                let p = std::path::Path::new(p);
+                if p.is_absolute() {
+                    p.display().to_string()
+                } else {
+                    root.join(p).display().to_string()
+                }
+            })
+            .collect();
+        crate::target::extend_native_link_config(&d.name, &m.link_libs, &paths);
+    }
 }
 
 /// Per-call options for tree construction.
@@ -780,6 +838,8 @@ pub fn build_program_tree_with_overlay(
         }
     }
 
+    install_dependency_links(deps);
+
     // CR-24 slice 8: append the synthetic `std.prelude` placeholder so that
     // `import std.prelude.X;` resolves against a real module entry. The
     // module carries stub items for every prelude name; per-module passes
@@ -929,6 +989,7 @@ pub fn build_program_tree_with_overlay(
     let graph = ModuleGraph {
         edges: Vec::new(),
         by_path,
+        test_only_edges: Default::default(),
     };
 
     let mut tree = ProgramTree {
@@ -1540,33 +1601,53 @@ fn extract_imports_from_items(items: &[Item]) -> Vec<ImportDecl> {
 /// tail segment stripped. Paths that match nothing are dropped silently so
 /// slice 5 can own `E0112`/`E0113`.
 fn collect_import_edges(modules: &[Module], graph: &mut ModuleGraph) {
+    let mut production = std::collections::HashSet::new();
+    let mut tests = std::collections::HashSet::new();
     for m in modules {
+        // A merged companion's imports come after its sibling's, shifted
+        // past them (`test_span_base`); a module that is only a test file
+        // is all test.
+        let from_test = |imp: &ImportDecl| {
+            m.is_test_file || (m.test_span_base > 0 && imp.span.offset >= m.test_span_base)
+        };
         for imp in &m.imports {
-            // A wildcard whose module exists but exports nothing importable
-            // expands to zero items, yet still depends on that module — the
-            // edge has to come from the path, or an import cycle closed only
-            // by wildcards would slip past `E0223 CircularModuleDependency`.
-            if imp.is_wildcard {
-                if let Some(&id) = graph.by_path.get(&imp.path) {
-                    graph.add_edge(m.id, id);
-                }
-            }
-            for item in &imp.items {
-                let mut full = imp.path.clone();
-                full.push(item.name.clone());
-                if let Some(&id) = graph.by_path.get(&full) {
-                    graph.add_edge(m.id, id);
-                } else if let Some(&id) = graph.by_path.get(&imp.path) {
-                    // `import z;` names an item of the crate root. From the
-                    // root itself the edge would be a cycle of `main.kara`
-                    // with itself, so `import utils;` naming no module was
-                    // reported as E0223 instead of the resolver's unknown
-                    // module (B-2026-11-05-42): a module importing from
-                    // itself adds no edge.
-                    if id != m.id {
-                        graph.add_edge(m.id, id);
-                    }
-                }
+            let before = graph.edges.len();
+            import_edges(m, imp, graph);
+            let set = if from_test(imp) {
+                &mut tests
+            } else {
+                &mut production
+            };
+            set.extend(graph.edges[before..].iter().copied());
+        }
+    }
+    graph.test_only_edges = tests.difference(&production).copied().collect();
+}
+
+fn import_edges(m: &Module, imp: &ImportDecl, graph: &mut ModuleGraph) {
+    // A wildcard whose module exists but exports nothing importable
+    // expands to zero items, yet still depends on that module — the
+    // edge has to come from the path, or an import cycle closed only
+    // by wildcards would slip past `E0223 CircularModuleDependency`.
+    if imp.is_wildcard {
+        if let Some(&id) = graph.by_path.get(&imp.path) {
+            graph.add_edge(m.id, id);
+        }
+    }
+    for item in &imp.items {
+        let mut full = imp.path.clone();
+        full.push(item.name.clone());
+        if let Some(&id) = graph.by_path.get(&full) {
+            graph.add_edge(m.id, id);
+        } else if let Some(&id) = graph.by_path.get(&imp.path) {
+            // `import z;` names an item of the crate root. From the
+            // root itself the edge would be a cycle of `main.kara`
+            // with itself, so `import utils;` naming no module was
+            // reported as E0223 instead of the resolver's unknown
+            // module (B-2026-11-05-42): a module importing from
+            // itself adds no edge.
+            if id != m.id {
+                graph.add_edge(m.id, id);
             }
         }
     }
@@ -1723,7 +1804,7 @@ pub fn detect_cycles(tree: &ProgramTree) -> Vec<Cycle> {
     // Build an adjacency list keyed by ModuleId (which is a 0..n index).
     let mut adj: Vec<Vec<ModuleId>> = vec![Vec::new(); n];
     for &(u, v) in &tree.graph.edges {
-        if u < n && v < n {
+        if u < n && v < n && !tree.graph.test_only_edges.contains(&(u, v)) {
             adj[u].push(v);
         }
     }
@@ -2049,6 +2130,7 @@ mod tests {
             graph: ModuleGraph {
                 edges: edges.to_vec(),
                 by_path,
+                test_only_edges: Default::default(),
             },
             target_tombstones: HashMap::new(),
             wildcard_ambiguities: HashMap::new(),

@@ -11919,11 +11919,11 @@ impl<'a> super::TypeChecker<'a> {
                     ("Result", Some("Err")) => args.get(1),
                     _ => None,
                 };
+                // A `Str` payload lends a `String` place the same way, as a
+                // `Str` parameter does (example:litesql's `Some(s)`).
                 vec![slot.is_some_and(|t| {
-                    matches!(
-                        resolve_type_var_top(t, &self.env.substitutions),
-                        Type::Ref(_)
-                    )
+                    let t = resolve_type_var_top(t, &self.env.substitutions);
+                    matches!(t, Type::Ref(_)) || super::exprs::is_str_view(&t)
                 })]
             }
             _ => Vec::new(),

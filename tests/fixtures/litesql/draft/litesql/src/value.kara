@@ -1,0 +1,104 @@
+// A value as SQLite stores it: one of its five storage classes.
+
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(String),
+    Blob(Vec<u8>),
+}
+
+impl Value {
+    // The storage class's name, as SQL's `typeof` spells it.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Value::Null => "null",
+            Value::Integer(_) => "integer",
+            Value::Real(_) => "real",
+            Value::Text(_) => "text",
+            Value::Blob(_) => "blob",
+        }
+    }
+
+    pub fn as_i64(&self) -> Option<i64> {
+        match self {
+            Value::Integer(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Value::Text(s) => Some(s),
+            _ => None,
+        }
+    }
+}
+
+// SQL's literal spelling, with a real number at two places.
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Value::Null => write!(f, "NULL"),
+            Value::Integer(n) => write!(f, "{}", n),
+            Value::Real(x) => write!(f, "{:.2}", x),
+            Value::Text(s) => write!(f, "'{}'", s),
+            Value::Blob(b) => {
+                write!(f, "x'")?;
+                for byte in b {
+                    write!(f, "{:02x}", byte)?;
+                }
+                write!(f, "'")
+            }
+        }
+    }
+}
+
+impl From<i64> for Value {
+    fn from(n: i64) -> Value {
+        Value::Integer(n)
+    }
+}
+
+impl From<f64> for Value {
+    fn from(x: f64) -> Value {
+        Value::Real(x)
+    }
+}
+
+impl From<&str> for Value {
+    fn from(s: &str) -> Value {
+        Value::Text(s.to_string())
+    }
+}
+
+impl From<Vec<u8>> for Value {
+    fn from(b: Vec<u8>) -> Value {
+        Value::Blob(b)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_spells_each_class() {
+        assert_eq!(Value::Null.to_string(), "NULL");
+        assert_eq!(Value::from(-7).to_string(), "-7");
+        assert_eq!(Value::from(2.718).to_string(), "2.72");
+        assert_eq!(Value::from("it's").to_string(), "'it's'");
+        assert_eq!(Value::from(vec![0u8, 171, 255]).to_string(), "x'00abff'");
+    }
+
+    #[test]
+    fn accessors_see_only_their_class() {
+        assert_eq!(Value::from(5).as_i64(), Some(5));
+        assert_eq!(Value::from("5").as_i64(), None);
+        assert_eq!(Value::from("q").as_str(), Some("q"));
+        assert_eq!(Value::Blob(Vec::new()).type_name(), "blob");
+    }
+}

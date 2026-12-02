@@ -963,7 +963,8 @@ impl<'ctx> Cx<'ctx, '_> {
         {
             return Ok(());
         }
-        if (matches!(base, "CStr" | "CString") || (base, method) == ("String", "to_cstring"))
+        if (matches!(base, "CStr" | "CString")
+            || matches!((base, method), ("String" | "str", "to_cstring")))
             && self.cstr_native(base, method, args, dest)?.is_some()
         {
             return Ok(());

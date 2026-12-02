@@ -99,8 +99,10 @@ fn main() {
     assert_eq!(run_stdout(&path), "msg a bad P<3>\n");
 }
 
+/// Once reported with no fix; since example:litesql's Display (its arms and
+/// a block that end in `write!`), each write is a push onto the text.
 #[test]
-fn a_display_body_that_writes_twice_is_reported_with_no_fix() {
+fn a_display_body_that_writes_twice_is_fixed_to_a_builder() {
     let path = scratch(
         "display_twice.rs.kara",
         "struct P {
@@ -119,14 +121,17 @@ fn main() {
 }
 ",
     );
-    let check = karac(&["check"], &path);
-    let out = text(&check);
-    assert!(
-        out.contains("building the text where the body writes to the formatter"),
-        "{out}"
+    let fix = karac(&["fix"], &path);
+    assert!(text(&fix).contains("fix(es)"), "{}", text(&fix));
+    let fixed = std::fs::read_to_string(&path).unwrap();
+    assert!(fixed.contains("fn to_string(self) -> String {"), "{fixed}");
+    let run = karac(&["run", "--interp"], &path);
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "a1\n",
+        "{fixed}\n{}",
+        text(&run)
     );
-    let fix = karac(&["fix", "--dry-run"], &path);
-    assert!(!text(&fix).contains("fix(es)"), "{}", text(&fix));
 }
 
 #[test]

@@ -17,7 +17,11 @@
 //!   as a bound that is no integer or `char` constant, rather than binding.
 //!
 //! Only names of the constant class (`SCREAMING_CASE`) are constants in a
-//! pattern, so a lower-case binding is never rewritten.
+//! pattern, so a lower-case binding is never rewritten. A Const-class name
+//! or path this module does not declare (an imported constant, or
+//! `ffi.SQLITE_ROW`) is rewritten to the one-value range as well, which the
+//! typechecker evaluates or refuses with E0263 (design.md § Constant
+//! patterns).
 
 use crate::ast::{
     Expr, ExprKind, Item, LiteralPattern, Pattern, PatternKind, Program, RangeBound, Stmt,
@@ -71,6 +75,12 @@ fn is_const_class(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Const-class as the naming rules have it (CN-3): a single capital letter
+/// is a type parameter's name, not a constant's.
+fn const_class_name(name: &str) -> bool {
+    crate::lexer::classify_ident(name) == crate::lexer::IdentClass::Const
+}
+
 fn one_value_range(segments: Vec<String>, span: Span) -> PatternKind {
     let bound = || {
         Some(RangeBound::Path {
@@ -102,6 +112,13 @@ impl Rewrite {
                     Some(Shape::Ordinal | Shape::Other) => {
                         p.kind = one_value_range(vec![name.clone()], span)
                     }
+                    // A constant another module declares (`import ffi.{DONE}`),
+                    // which only the checker can see: a Const-class name never
+                    // binds (design.md § Constant patterns), so it is compared,
+                    // and refused with E0263 if it names no such constant.
+                    None if const_class_name(name) => {
+                        p.kind = one_value_range(vec![name.clone()], span)
+                    }
                     None => {}
                 }
             }
@@ -110,7 +127,12 @@ impl Rewrite {
                 if let [ty, limit] = segments.as_slice() {
                     if INT_TYPES.contains(&ty.as_str()) && matches!(limit.as_str(), "MAX" | "MIN") {
                         p.kind = one_value_range(segments, span);
+                        return;
                     }
+                }
+                // `ffi.SQLITE_ROW`: a module's constant, by its path.
+                if segments.last().is_some_and(|last| const_class_name(last)) {
+                    p.kind = one_value_range(segments, span);
                 }
             }
             PatternKind::AtBinding { pattern, .. } => self.rewrite(pattern),
@@ -165,8 +187,14 @@ impl MutVisitor for Rewrite {
 /// Rewrite every named constant in a refutable pattern of `program` into the
 /// value it names. See the module note.
 pub fn rewrite_const_patterns(program: &mut Program) {
-    let consts: HashMap<String, Shape> = program
-        .items
+    rewrite_const_patterns_in(&mut program.items);
+}
+
+/// [`rewrite_const_patterns`] over one file's items, so a pass that reads
+/// the file's bindings (a package's flat-name edits) does not take a
+/// constant in a pattern for a local that hides an import.
+pub fn rewrite_const_patterns_in(items: &mut [Item]) {
+    let consts: HashMap<String, Shape> = items
         .iter()
         .filter_map(|item| match item {
             Item::ConstDecl(c) => Some((c.name.clone(), shape(&c.ty, &c.value))),
@@ -174,7 +202,7 @@ pub fn rewrite_const_patterns(program: &mut Program) {
         })
         .collect();
     let mut rewrite = Rewrite { consts };
-    for item in program.items.iter_mut() {
+    for item in items.iter_mut() {
         walk_item_mut_with(item, &mut rewrite);
     }
 }

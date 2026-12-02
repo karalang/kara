@@ -1,0 +1,188 @@
+// A program that uses litesql the way an application would: a schema with
+// constraints, prepared statements run again and again, transfers in
+// transactions (one committed, two rolled back), NULLs, reals and blobs,
+// errors SQLite reports, and a reopen that finds everything committed.
+
+use litesql::{Connection, Error, Value};
+use std::fs;
+
+const PATH: &str = "litesql-demo.db";
+
+const SCHEMA: &str = "
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    balance INTEGER NOT NULL CHECK (balance >= 0),
+    rate REAL,
+    avatar BLOB
+);
+CREATE TABLE ledger (
+    id INTEGER PRIMARY KEY,
+    src TEXT NOT NULL,
+    dst TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    memo TEXT
+);
+";
+
+fn show_row(row: &[Value]) -> String {
+    let cells: Vec<String> = row.iter().map(|v| v.to_string()).collect();
+    cells.join(" | ")
+}
+
+fn print_query(db: &Connection, title: &str, sql: &str) -> Result<(), Error> {
+    let mut st = db.prepare(sql)?;
+    let rows = st.query(&[])?;
+    println!("{} [{}]:", title, st.column_names().join(", "));
+    for row in &rows {
+        println!("  {}", show_row(row));
+    }
+    Ok(())
+}
+
+fn insert_account(
+    db: &Connection,
+    name: Value,
+    balance: i64,
+    rate: Value,
+    avatar: Value,
+) -> Result<i64, Error> {
+    let n = db.execute(
+        "INSERT INTO accounts (name, balance, rate, avatar) VALUES (?1, ?2, ?3, ?4)",
+        &[name, Value::Integer(balance), rate, avatar],
+    )?;
+    assert_eq!(n, 1);
+    Ok(db.last_insert_rowid())
+}
+
+// Moves `amount` from `src` to `dst` and records it, all or nothing.
+fn transfer(db: &Connection, src: &str, dst: &str, amount: i64, memo: &str) -> Result<(), Error> {
+    db.transaction(|tx| {
+        let mut debit = tx.prepare("UPDATE accounts SET balance = balance - ?2 WHERE name = ?1")?;
+        if debit.execute(&[Value::from(src), Value::Integer(amount)])? != 1 {
+            return Err(Error::new(12, &format!("no account named {}", src)));
+        }
+        let mut credit = tx.prepare("UPDATE accounts SET balance = balance + ?2 WHERE name = ?1")?;
+        if credit.execute(&[Value::from(dst), Value::Integer(amount)])? != 1 {
+            return Err(Error::new(12, &format!("no account named {}", dst)));
+        }
+        tx.execute(
+            "INSERT INTO ledger (src, dst, amount, memo) VALUES (?1, ?2, ?3, ?4)",
+            &[Value::from(src), Value::from(dst), Value::Integer(amount), Value::from(memo)],
+        )?;
+        Ok(())
+    })
+}
+
+fn try_transfer(db: &Connection, src: &str, dst: &str, amount: i64, memo: &str) {
+    match transfer(db, src, dst, amount, memo) {
+        Ok(()) => println!("transfer {} -> {} {}: committed", src, dst, amount),
+        Err(e) => println!("transfer {} -> {} {}: rolled back: {}", src, dst, amount, e),
+    }
+}
+
+fn balances(db: &Connection) -> Result<String, Error> {
+    let rows = db.query("SELECT name, balance FROM accounts ORDER BY id", &[])?;
+    let parts: Vec<String> = rows
+        .iter()
+        .map(|r| format!("{}={}", r[0].as_str().unwrap_or("?"), r[1]))
+        .collect();
+    Ok(parts.join(" "))
+}
+
+fn main() -> Result<(), Error> {
+    let _ = fs::remove_file(PATH);
+    {
+        let db = Connection::open(PATH)?;
+        db.execute_batch(SCHEMA)?;
+        let tables = db.query_one("SELECT count(*) FROM sqlite_master WHERE type = 'table'", &[])?;
+        println!("opened {}: {} tables", PATH, tables.unwrap_or(Value::Null));
+
+        let accounts = vec![
+            (Value::from("ada"), 120, Value::Real(1.5), Value::Blob(vec![0, 1, 2, 255])),
+            (Value::from("bob"), 40, Value::Null, Value::Null),
+            (Value::from("zoë"), 75, Value::Real(2.25), Value::Blob(Vec::new())),
+            (Value::from("chen"), 0, Value::Real(0.1 + 0.2), Value::Blob(vec![0x6b, 0x00, 0x61])),
+        ];
+        for (name, balance, rate, avatar) in accounts {
+            let shown = name.to_string();
+            let id = insert_account(&db, name, balance, rate, avatar)?;
+            println!("insert {} -> rowid {}", shown, id);
+        }
+
+        for (name, balance) in [(Value::from("bob"), 10), (Value::Null, 10), (Value::from("eve"), -5)] {
+            let shown = name.to_string();
+            match insert_account(&db, name, balance, Value::Null, Value::Null) {
+                Ok(id) => println!("insert {} -> rowid {}", shown, id),
+                Err(e) => println!(
+                    "insert {} -> {} (constraint: {})",
+                    shown,
+                    e,
+                    e.is_constraint()
+                ),
+            }
+        }
+
+        println!("balances: {}", balances(&db)?);
+        try_transfer(&db, "ada", "bob", 30, "lunch, split 'evenly'");
+        try_transfer(&db, "bob", "chen", 500, "too much");
+        try_transfer(&db, "zoë", "dan", 5, "nobody");
+        try_transfer(&db, "chen", "zoë", 0, "café ☕");
+        println!("balances: {}", balances(&db)?);
+
+        print_query(&db, "accounts", "SELECT name, balance, rate, avatar FROM accounts ORDER BY name")?;
+        print_query(&db, "ledger", "SELECT id, src, dst, amount, memo FROM ledger ORDER BY id")?;
+        print_query(
+            &db,
+            "totals",
+            "SELECT count(*), sum(balance), avg(balance), total(rate), typeof(avg(balance)) FROM accounts",
+        )?;
+        print_query(
+            &db,
+            "classes",
+            "SELECT name, typeof(rate), typeof(avatar), length(avatar) FROM accounts ORDER BY id",
+        )?;
+
+        let mut lookup = db.prepare("SELECT balance FROM accounts WHERE name = ?1")?;
+        for name in ["zoë", "dan", "ada"] {
+            let rows = lookup.query(&[Value::from(name)])?;
+            match rows.first() {
+                Some(row) => println!("lookup {}: {}", name, row[0]),
+                None => println!("lookup {}: no row", name),
+            }
+        }
+
+        match db.prepare("SELEC name FROM accounts") {
+            Ok(_) => println!("prepare: unexpectedly compiled"),
+            Err(e) => println!("prepare: {}", e),
+        }
+        match db.execute("INSERT INTO nowhere VALUES (?1)", &[Value::Integer(1)]) {
+            Ok(n) => println!("execute: {} rows", n),
+            Err(e) => println!("execute: {}", e),
+        }
+        let mut one = db.prepare("SELECT ?1 + 1")?;
+        match one.bind(2, &Value::Integer(1)) {
+            Ok(()) => println!("bind 2: bound"),
+            Err(e) => println!("bind 2: {}", e),
+        }
+        match db.execute_batch("UPDATE accounts SET balance = -1 WHERE name = 'ada'") {
+            Ok(()) => println!("batch: ran"),
+            Err(e) => println!("batch: {}", e),
+        }
+    }
+
+    let db = Connection::open(PATH)?;
+    let count = db.query_one("SELECT count(*) FROM accounts", &[])?;
+    let total = db.query_one("SELECT sum(balance) FROM accounts", &[])?;
+    let entries = db.query_one("SELECT count(*) FROM ledger", &[])?;
+    println!(
+        "reopened: {} accounts, total balance {}, {} ledger entries",
+        count.unwrap_or(Value::Null),
+        total.unwrap_or(Value::Null),
+        entries.unwrap_or(Value::Null)
+    );
+    drop(db);
+    fs::remove_file(PATH).map_err(|e| Error::new(10, &e.to_string()))?;
+    println!("removed {}", PATH);
+    Ok(())
+}

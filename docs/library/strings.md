@@ -141,6 +141,7 @@ These types exist for FFI. `CStr` is a run of bytes ending in a NUL that its sur
 | `bytes` | `fn bytes(self) -> Slice[u8]` | The bytes, without the NUL |
 | `to_str` | `fn to_str(self) -> Result[Str, Utf8Error]` | A `Str` view, if the bytes are valid UTF-8 |
 | `to_string` | `fn to_string(self) -> Result[String, Utf8Error]` | An owned copy, if the bytes are valid UTF-8 |
+| `to_string_lossy` | `fn to_string_lossy(self) -> String` | An owned copy, with each sequence that is not valid UTF-8 replaced by U+FFFD, as `String.from_utf8_lossy` does. This is the usual way to read a message a C library returns (`sqlite3_errmsg`) |
 
 A `CStr` never converts implicitly, even when its bytes are valid UTF-8.
 

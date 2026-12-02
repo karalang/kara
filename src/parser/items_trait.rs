@@ -952,7 +952,20 @@ impl super::Parser {
             && matches!(tok(body_close - 3), Some(Token::LeftParen))
             && matches!(tok(body_close - 2), Some(Token::RightParen))
             && matches!(tok(body_close - 1), Some(Token::RightParen));
-        let builder = fixable && total > 0 && questioned == total && tail_ok;
+        // Or a body whose writes that return their result do so as the
+        // value of a `match` arm or a block (`Value::Null => write!(f,
+        // "NULL"),`, a block ending in `write!(f, "'")`): each becomes a
+        // push too, and the text is the body's value after them.
+        let tails_only = writes
+            .iter()
+            .filter(|w| !w.2)
+            .all(|w| matches!(tok(w.1 + 1), Some(Token::Comma | Token::RightBrace)))
+            && write_strs
+                .iter()
+                .filter(|w| !w.3)
+                .all(|w| matches!(tok(w.2 + 1), Some(Token::Comma | Token::RightBrace)));
+        let tail_value = !tail_ok && questioned > 0 && tails_only;
+        let builder = fixable && total > 0 && ((questioned == total && tail_ok) || tail_value);
         if builder {
             let first = toks[body_open + 1].span.offset;
             let indent = self
@@ -978,39 +991,48 @@ impl super::Parser {
             // Each `write!(f, "..", args)?` becomes `out.push_str(f"..")`
             // directly: a `format!` per write would leave more errors than
             // the one diagnostic it fixes.
-            for &(i, c, _) in &writes {
+            for &(i, c, question) in &writes {
                 let Some(fstr) = self.format_rewrite_at(i - 2, i + 2) else {
                     fixable = false;
                     continue;
                 };
-                let q = toks[c + 1].span;
+                let q = toks[if question { c + 1 } else { c }].span;
                 edits.push(crate::resolver::TextEdit {
                     offset: fstr.offset,
                     length: q.offset + q.length - fstr.offset,
                     replacement: format!("out.push_str({})", fstr.replacement),
                 });
             }
-            for &(i, lit, c, _) in &write_strs {
+            for &(i, lit, c, question) in &write_strs {
                 let from = toks[i].span.offset;
                 edits.push(crate::resolver::TextEdit {
                     offset: from,
                     length: toks[lit].span.offset - from,
                     replacement: "out.push_str(".to_string(),
                 });
-                let q = toks[c + 1].span;
+                let q = toks[if question { c + 1 } else { c }].span;
                 edits.push(crate::resolver::TextEdit {
                     offset: toks[c].span.offset,
                     length: q.offset + q.length - toks[c].span.offset,
                     replacement: ")".to_string(),
                 });
             }
-            let ok = toks[body_close - 5].span;
-            let shut = toks[body_close - 1].span;
-            edits.push(crate::resolver::TextEdit {
-                offset: ok.offset,
-                length: shut.offset + shut.length - ok.offset,
-                replacement: "out".to_string(),
-            });
+            if tail_ok {
+                let ok = toks[body_close - 5].span;
+                let shut = toks[body_close - 1].span;
+                edits.push(crate::resolver::TextEdit {
+                    offset: ok.offset,
+                    length: shut.offset + shut.length - ok.offset,
+                    replacement: "out".to_string(),
+                });
+            } else {
+                let last = toks[body_close - 1].span;
+                edits.push(crate::resolver::TextEdit {
+                    offset: last.offset + last.length,
+                    length: 0,
+                    replacement: format!("\n{indent}out"),
+                });
+            }
         } else if fixable && questioned == 0 {
             for &(i, _, _) in &writes {
                 let from = toks[i - 3].span.offset;

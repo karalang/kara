@@ -1,0 +1,156 @@
+// A prepared statement, finalized when it is dropped.
+
+import error.{last_error, Result};
+import ffi;
+import value.Value;
+
+
+pub struct Statement {
+    db: *mut ffi.Sqlite3,
+    stmt: *mut ffi.Sqlite3Stmt,
+}
+
+impl Statement {
+    fn new(db: *mut ffi.Sqlite3, stmt: *mut ffi.Sqlite3Stmt) -> Statement {
+        Statement { db, stmt }
+    }
+
+    fn check(self, rc: i32) -> Result[()] {
+        if rc == ffi.SQLITE_OK {
+            Ok(())
+        } else {
+            Err(last_error(self.db))
+        }
+    }
+
+    pub fn parameter_count(self) -> i64 {
+        unsafe { ffi.sqlite3_bind_parameter_count(self.stmt) }
+    }
+
+    // Binds `value` to parameter `index`, counting from 1. SQLite copies
+    // text and blobs before this returns.
+    pub fn bind(mut ref self, index: i64, value: ref Value) -> Result[()] {
+        let i = index as i32;
+        let rc = unsafe {
+            match value {
+                Value.Null => ffi.sqlite3_bind_null(self.stmt, i),
+                Value.Integer(n) => ffi.sqlite3_bind_int64(self.stmt, i, n),
+                Value.Real(x) => ffi.sqlite3_bind_double(self.stmt, i, x),
+                Value.Text(s) => ffi.sqlite3_bind_text(
+                    self.stmt,
+                    i,
+                    s.as_ptr() as *const u8,
+                    s.len() as i32,
+                    ffi.SQLITE_TRANSIENT,
+                ),
+                Value.Blob(b) => ffi.sqlite3_bind_blob(
+                    self.stmt,
+                    i,
+                    b.as_ptr() as *const u8,
+                    b.len() as i32,
+                    ffi.SQLITE_TRANSIENT,
+                ),
+            }
+        };
+        self.check(rc)
+    }
+
+    pub fn bind_all(mut ref self, params: Slice[Value]) -> Result[()] {
+        for (k, v) in params.iter().enumerate() {
+            self.bind(k + 1, v)?;
+        }
+        Ok(())
+    }
+
+    // Moves to the next row: `true` while there is one.
+    pub fn step(mut ref self) -> Result[bool] {
+        match unsafe { ffi.sqlite3_step(self.stmt) } {
+            ffi.SQLITE_ROW => Ok(true),
+            ffi.SQLITE_DONE => Ok(false),
+            _ => Err(last_error(self.db)),
+        }
+    }
+
+    pub fn column_count(self) -> i64 {
+        unsafe { ffi.sqlite3_column_count(self.stmt) }
+    }
+
+    pub fn column_name(self, i: i64) -> String {
+        unsafe {
+            CStr.from_ptr(ffi.sqlite3_column_name(self.stmt, i as i32))
+                .to_string_lossy()
+                .to_string()
+        }
+    }
+
+    pub fn column_names(self) -> Vec[String] {
+        (0..self.column_count()).map(|i| self.column_name(i)).collect()
+    }
+
+    // Column `i` of the current row, counting from 0.
+    pub fn column(self, i: i64) -> Value {
+        let i = i as i32;
+        unsafe {
+            match ffi.sqlite3_column_type(self.stmt, i) {
+                ffi.SQLITE_INTEGER => Value.Integer(ffi.sqlite3_column_int64(self.stmt, i)),
+                ffi.SQLITE_FLOAT => Value.Real(ffi.sqlite3_column_double(self.stmt, i)),
+                ffi.SQLITE_TEXT => {
+                    let p = ffi.sqlite3_column_text(self.stmt, i);
+                    let n = ffi.sqlite3_column_bytes(self.stmt, i) as i64;
+                    let bytes = Vec.copy_from_raw(p, n);
+                    Value.Text(String.from_utf8_lossy(bytes).to_string())
+                }
+                ffi.SQLITE_BLOB => {
+                    // An empty blob's pointer is null.
+                    let n = ffi.sqlite3_column_bytes(self.stmt, i) as i64;
+                    if n == 0 {
+                        Value.Blob(Vec.new())
+                    } else {
+                        let p = ffi.sqlite3_column_blob(self.stmt, i) as *const u8;
+                        Value.Blob(Vec.copy_from_raw(p, n))
+                    }
+                }
+                _ => Value.Null,
+            }
+        }
+    }
+
+    pub fn row(self) -> Vec[Value] {
+        (0..self.column_count()).map(|i| self.column(i)).collect()
+    }
+
+    // Back to before the first row, with every parameter NULL again.
+    pub fn reset(mut ref self) {
+        unsafe {
+            ffi.sqlite3_reset(self.stmt);
+            ffi.sqlite3_clear_bindings(self.stmt);
+        }
+    }
+
+    // Runs the statement with `params` from the start: every row.
+    pub fn query(mut ref self, params: Slice[Value]) -> Result[Vec[Vec[Value]]] {
+        self.reset();
+        self.bind_all(params)?;
+        let mut rows = Vec.new();
+        while self.step()? {
+            rows.push(self.row());
+        }
+        Ok(rows)
+    }
+
+    // Runs the statement with `params` from the start: the rows it changed.
+    pub fn execute(mut ref self, params: Slice[Value]) -> Result[i64] {
+        self.reset();
+        self.bind_all(params)?;
+        while self.step()? {}
+        Ok(unsafe { ffi.sqlite3_changes(self.db) as i64 })
+    }
+}
+
+impl Drop for Statement {
+    fn drop(mut ref self) {
+        unsafe {
+            ffi.sqlite3_finalize(self.stmt);
+        }
+    }
+}

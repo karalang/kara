@@ -1,0 +1,176 @@
+// A connection to one database, open until it is dropped.
+
+use crate::error::{last_error, Error, Result};
+use crate::ffi;
+use crate::stmt::Statement;
+use crate::value::Value;
+use std::ffi::{CStr, CString};
+use std::os::raw::{c_char, c_void};
+use std::ptr;
+
+pub struct Connection {
+    db: *mut ffi::sqlite3,
+}
+
+// `s` as C text, which cannot hold a NUL.
+fn c_text(s: &str) -> Result<CString> {
+    CString::new(s).map_err(|_| Error::new(ffi::SQLITE_MISUSE, "text holds a NUL byte"))
+}
+
+impl Connection {
+    // Opens the database file at `path`, creating it if it does not exist.
+    pub fn open(path: &str) -> Result<Connection> {
+        let c_path = c_text(path)?;
+        let mut db: *mut ffi::sqlite3 = ptr::null_mut();
+        let flags = ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_CREATE;
+        let rc = unsafe { ffi::sqlite3_open_v2(c_path.as_ptr(), &mut db, flags, ptr::null()) };
+        if rc != ffi::SQLITE_OK {
+            let err = if db.is_null() {
+                Error::new(rc, "out of memory")
+            } else {
+                last_error(db)
+            };
+            unsafe {
+                ffi::sqlite3_close_v2(db);
+            }
+            return Err(err);
+        }
+        Ok(Connection { db })
+    }
+
+    // A private database that lives in memory until it is dropped.
+    pub fn open_in_memory() -> Result<Connection> {
+        Connection::open(":memory:")
+    }
+
+    // Runs one or more statements, separated by `;`, that return no rows.
+    pub fn execute_batch(&self, sql: &str) -> Result<()> {
+        let c_sql = c_text(sql)?;
+        let mut errmsg: *mut c_char = ptr::null_mut();
+        let rc = unsafe {
+            ffi::sqlite3_exec(self.db, c_sql.as_ptr(), ptr::null(), ptr::null_mut(), &mut errmsg)
+        };
+        if rc == ffi::SQLITE_OK {
+            return Ok(());
+        }
+        let code = unsafe { ffi::sqlite3_extended_errcode(self.db) };
+        if errmsg.is_null() {
+            return Err(Error::new(code, "unknown error"));
+        }
+        let message = unsafe { CStr::from_ptr(errmsg) }.to_string_lossy().into_owned();
+        unsafe { ffi::sqlite3_free(errmsg as *mut c_void) };
+        Err(Error { code, message })
+    }
+
+    // Compiles one statement.
+    pub fn prepare(&self, sql: &str) -> Result<Statement> {
+        let c_sql = c_text(sql)?;
+        let mut stmt: *mut ffi::sqlite3_stmt = ptr::null_mut();
+        let rc = unsafe {
+            ffi::sqlite3_prepare_v2(self.db, c_sql.as_ptr(), -1, &mut stmt, ptr::null_mut())
+        };
+        if rc != ffi::SQLITE_OK {
+            return Err(last_error(self.db));
+        }
+        Ok(Statement::new(self.db, stmt))
+    }
+
+    // Prepares and runs `sql` with `params`: the number of rows it changed.
+    pub fn execute(&self, sql: &str, params: &[Value]) -> Result<usize> {
+        let mut stmt = self.prepare(sql)?;
+        stmt.execute(params)
+    }
+
+    // Prepares and runs `sql` with `params`: every row it returns.
+    pub fn query(&self, sql: &str, params: &[Value]) -> Result<Vec<Vec<Value>>> {
+        let mut stmt = self.prepare(sql)?;
+        stmt.query(params)
+    }
+
+    // The first column of the first row, or `None` when there is no row.
+    pub fn query_one(&self, sql: &str, params: &[Value]) -> Result<Option<Value>> {
+        let rows = self.query(sql, params)?;
+        Ok(rows.into_iter().next().and_then(|row| row.into_iter().next()))
+    }
+
+    pub fn last_insert_rowid(&self) -> i64 {
+        unsafe { ffi::sqlite3_last_insert_rowid(self.db) }
+    }
+
+    // Rows changed by the most recent INSERT, UPDATE or DELETE.
+    pub fn changes(&self) -> usize {
+        unsafe { ffi::sqlite3_changes(self.db) as usize }
+    }
+
+    // Runs `body` in a transaction: commits when it returns `Ok`, and rolls
+    // back when it returns `Err`, passing the error on.
+    pub fn transaction<T, F>(&self, body: F) -> Result<T>
+    where
+        F: FnOnce(&Connection) -> Result<T>,
+    {
+        self.execute_batch("BEGIN")?;
+        match body(self) {
+            Ok(v) => {
+                self.execute_batch("COMMIT")?;
+                Ok(v)
+            }
+            Err(e) => {
+                self.execute_batch("ROLLBACK")?;
+                Err(e)
+            }
+        }
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        // `_v2` waits for statements still open to be finalized.
+        unsafe {
+            ffi::sqlite3_close_v2(self.db);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batch_then_query() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE t(a INTEGER, b TEXT); INSERT INTO t VALUES (1, 'x'), (2, 'y');")
+            .unwrap();
+        let rows = db.query("SELECT a, b FROM t ORDER BY a DESC", &[]).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], vec![Value::Integer(2), Value::from("y")]);
+        assert_eq!(db.query_one("SELECT count(*) FROM t", &[]).unwrap(), Some(Value::Integer(2)));
+    }
+
+    #[test]
+    fn errors_carry_code_and_message() {
+        let db = Connection::open_in_memory().unwrap();
+        let e = db.execute_batch("CREATE TABLE").unwrap_err();
+        assert_eq!(e.primary(), 1);
+        assert_eq!(e.message, "incomplete input");
+        let e = db.prepare("SELECT * FROM missing").err().unwrap();
+        assert_eq!(e.message, "no such table: missing");
+    }
+
+    #[test]
+    fn a_failed_transaction_rolls_back() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE t(n INTEGER UNIQUE)").unwrap();
+        let r: Result<()> = db.transaction(|tx| {
+            tx.execute("INSERT INTO t VALUES (?1)", &[Value::Integer(1)])?;
+            tx.execute("INSERT INTO t VALUES (?1)", &[Value::Integer(1)])?;
+            Ok(())
+        });
+        assert!(r.unwrap_err().is_constraint());
+        assert_eq!(db.query_one("SELECT count(*) FROM t", &[]).unwrap(), Some(Value::Integer(0)));
+        let n = db
+            .transaction(|tx| tx.execute("INSERT INTO t VALUES (?1), (?2)", &[Value::Integer(4), Value::Integer(5)]))
+            .unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(db.last_insert_rowid(), 2);
+    }
+}

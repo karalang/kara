@@ -1,0 +1,83 @@
+// The C API of SQLite 3, as much of it as the library uses.
+
+pub const SQLITE_OK: i32 = 0;
+pub const SQLITE_MISUSE: i32 = 21;
+pub const SQLITE_ROW: i32 = 100;
+pub const SQLITE_DONE: i32 = 101;
+
+pub const SQLITE_INTEGER: i32 = 1;
+pub const SQLITE_FLOAT: i32 = 2;
+pub const SQLITE_TEXT: i32 = 3;
+pub const SQLITE_BLOB: i32 = 4;
+
+pub const SQLITE_OPEN_READWRITE: i32 = 0x02;
+pub const SQLITE_OPEN_CREATE: i32 = 0x04;
+
+// SQLITE_TRANSIENT, the destructor that tells SQLite to copy the bytes
+// before the bind returns.
+pub const SQLITE_TRANSIENT: isize = -1;
+
+unsafe extern "C" {
+    #[kara_name("Sqlite3")]
+    pub type sqlite3;
+    #[kara_name("Sqlite3Stmt")]
+    pub type sqlite3_stmt;
+
+    pub fn sqlite3_open_v2(
+        filename: *const u8,
+        db: *mut *mut Sqlite3,
+        flags: i32,
+        vfs: *const u8,
+    ) -> i32;
+    pub fn sqlite3_close_v2(db: *mut Sqlite3) -> i32;
+    pub fn sqlite3_errmsg(db: *mut Sqlite3) -> *const u8;
+    pub fn sqlite3_extended_errcode(db: *mut Sqlite3) -> i32;
+    pub fn sqlite3_exec(
+        db: *mut Sqlite3,
+        sql: *const u8,
+        callback: *const u8,
+        arg: *mut u8,
+        errmsg: *mut *mut u8,
+    ) -> i32;
+    pub fn sqlite3_free(p: *mut u8);
+    pub fn sqlite3_changes(db: *mut Sqlite3) -> i32;
+    pub fn sqlite3_last_insert_rowid(db: *mut Sqlite3) -> i64;
+
+    pub fn sqlite3_prepare_v2(
+        db: *mut Sqlite3,
+        sql: *const u8,
+        n: i32,
+        stmt: *mut *mut Sqlite3Stmt,
+        tail: *mut *const u8,
+    ) -> i32;
+    pub fn sqlite3_finalize(stmt: *mut Sqlite3Stmt) -> i32;
+    pub fn sqlite3_reset(stmt: *mut Sqlite3Stmt) -> i32;
+    pub fn sqlite3_clear_bindings(stmt: *mut Sqlite3Stmt) -> i32;
+    pub fn sqlite3_bind_parameter_count(stmt: *mut Sqlite3Stmt) -> i32;
+    pub fn sqlite3_bind_null(stmt: *mut Sqlite3Stmt, i: i32) -> i32;
+    pub fn sqlite3_bind_int64(stmt: *mut Sqlite3Stmt, i: i32, v: i64) -> i32;
+    pub fn sqlite3_bind_double(stmt: *mut Sqlite3Stmt, i: i32, v: f64) -> i32;
+    pub fn sqlite3_bind_text(
+        stmt: *mut Sqlite3Stmt,
+        i: i32,
+        text: *const u8,
+        n: i32,
+        destructor: isize,
+    ) -> i32;
+    pub fn sqlite3_bind_blob(
+        stmt: *mut Sqlite3Stmt,
+        i: i32,
+        data: *const u8,
+        n: i32,
+        destructor: isize,
+    ) -> i32;
+    pub fn sqlite3_step(stmt: *mut Sqlite3Stmt) -> i32;
+    pub fn sqlite3_column_count(stmt: *mut Sqlite3Stmt) -> i32;
+    pub fn sqlite3_column_name(stmt: *mut Sqlite3Stmt, i: i32) -> *const u8;
+    pub fn sqlite3_column_type(stmt: *mut Sqlite3Stmt, i: i32) -> i32;
+    pub fn sqlite3_column_int64(stmt: *mut Sqlite3Stmt, i: i32) -> i64;
+    pub fn sqlite3_column_double(stmt: *mut Sqlite3Stmt, i: i32) -> f64;
+    pub fn sqlite3_column_text(stmt: *mut Sqlite3Stmt, i: i32) -> *const u8;
+    pub fn sqlite3_column_blob(stmt: *mut Sqlite3Stmt, i: i32) -> *const u8;
+    pub fn sqlite3_column_bytes(stmt: *mut Sqlite3Stmt, i: i32) -> i32;
+}

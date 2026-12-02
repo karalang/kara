@@ -564,6 +564,33 @@ impl super::Parser {
                     return None;
                 }
             } else if self.eat(&Token::Colon) {
+                // Rust's `F: FnOnce(&C) -> R`, with Rust's names: parsed
+                // as the function type and recorded, so the function's own
+                // parse can move it onto the parameter as its type
+                // (`rust_closure_bound`). Kāra's `F: OnceFn(..)` is a bound,
+                // read below.
+                if let Some(kind) = self.fn_type_bound_kind() {
+                    let from = self.pos;
+                    if self.parse_type().is_some() {
+                        self.rust_fn_bounds
+                            .push(super::rust_closure_bound::FnBound {
+                                param: type_name.clone(),
+                                kind,
+                                pred_from: saved,
+                                ty_from: from,
+                                to: self.pos,
+                            });
+                        constraints.push(WhereConstraint::TypeBound {
+                            type_name,
+                            bounds: Vec::new(),
+                            span: self.span_from(&cstart),
+                        });
+                        if !self.eat(&Token::Comma) {
+                            break;
+                        }
+                        continue;
+                    }
+                }
                 let mut bounds = Vec::new();
                 while let Some(bound) = self.parse_trait_bound() {
                     bounds.push(bound);

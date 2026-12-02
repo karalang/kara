@@ -878,6 +878,9 @@ pub(super) fn resolve_modules(
         // to the resolver pass itself.
         let mut program = PackageLibrary::program(lib, &m.items);
         crate::desugar::desugar_multi_assigns(&mut program.items);
+        // A constant in a pattern compares, as the whole program's desugar
+        // has it (design.md § Constant patterns).
+        crate::const_patterns::rewrite_const_patterns(&mut program);
         // A package is checked by the v2 pipeline, which admits a user
         // operator-trait impl as a lone file's does (B-2026-11-05-21).
         // Every command refuses a module `let` with E_MODULE_LET, whose fix
@@ -1268,6 +1271,9 @@ pub(super) fn typecheck_modules(
         }
         let mut program = PackageLibrary::program(lib, &m.items);
         crate::desugar::desugar_multi_assigns(&mut program.items);
+        // A constant in a pattern compares, as the whole program's desugar
+        // has it (design.md § Constant patterns).
+        crate::const_patterns::rewrite_const_patterns(&mut program);
         let resolved = Resolver::new(&program)
             .with_tree(tree, id as ModuleId)
             .with_user_operator_impls(true)
@@ -1415,6 +1421,9 @@ pub(crate) fn editor_module_tables(path: &std::path::Path, source: &str) -> Opti
     borrow_bare_params_of(&mut tree, lib.as_ref());
     let mut program = PackageLibrary::program(lib.as_ref(), &tree.modules[id].items);
     crate::desugar::desugar_multi_assigns(&mut program.items);
+    // A constant in a pattern compares, as the whole program's desugar
+    // has it (design.md § Constant patterns).
+    crate::const_patterns::rewrite_const_patterns(&mut program);
     let resolved = Resolver::new(&program)
         .with_tree(&tree, id as ModuleId)
         .with_user_operator_impls(true)
@@ -1554,6 +1563,9 @@ pub(super) fn package_module_type_results(
         }
         let mut program = PackageLibrary::program(lib.as_ref(), &m.items);
         crate::desugar::desugar_multi_assigns(&mut program.items);
+        // A constant in a pattern compares, as the whole program's desugar
+        // has it (design.md § Constant patterns).
+        crate::const_patterns::rewrite_const_patterns(&mut program);
         let resolved = Resolver::new(&program)
             .with_tree(&tree, id as ModuleId)
             .with_user_operator_impls(true)

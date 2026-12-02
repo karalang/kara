@@ -476,6 +476,7 @@ impl super::Parser {
                     || self.reject_rust_fmt_import()
                     || self.reject_rust_io_trait_import()
                     || self.reject_rust_fs_io_import()
+                    || self.reject_rust_c_type_import()
                 {
                     return None;
                 }
@@ -503,6 +504,7 @@ impl super::Parser {
                     || self.reject_rust_fmt_import()
                     || self.reject_rust_io_trait_import()
                     || self.reject_rust_fs_io_import()
+                    || self.reject_rust_c_type_import()
                 {
                     return None;
                 }
@@ -629,6 +631,31 @@ impl super::Parser {
                 {
                     self.parse_extern_export_fn(attributes, is_pub, is_private)
                         .map(Item::Function)
+                } else if matches!(self.peek_token_ref_at(1), Token::StringLiteral(_))
+                    && matches!(self.peek_token_ref_at(2), Token::LeftBrace)
+                {
+                    // Rust's `extern "C" { .. }` block: the same block with
+                    // the trust boundary written, which the fix inserts, and
+                    // the block parses as the `unsafe extern` it means.
+                    let at = self.current_span();
+                    self.error_at(
+                        "a foreign-import block is written `unsafe extern \"ABI\" { ... }` \
+                         in Kāra: the `unsafe` marks the trust boundary at which the \
+                         programmer asserts the foreign signatures, ABI and effects \
+                         (design.md § FFI > `unsafe extern { ... }` block requirement)",
+                        at,
+                    );
+                    self.fix_edits.insert(
+                        crate::resolver::SpanKey::from_span(&at),
+                        crate::resolver::TextEdit {
+                            offset: at.offset,
+                            length: 0,
+                            replacement: "unsafe ".to_string(),
+                        },
+                    );
+                    self.tokens.insert(self.pos, Self::synth(Token::Unsafe, at));
+                    self.parse_unsafe_extern_block(attributes, is_pub, is_private)
+                        .map(Item::ExternBlock)
                 } else {
                     // `extern "ABI" fn name(...);` (semicolon, no body) is a
                     // bare foreign *import* declaration — still rejected;
@@ -759,7 +786,9 @@ impl super::Parser {
         // per-param doc collection inside `parse_fn_params` would otherwise
         // overwrite it.
         let doc_comment = self.take_pending_doc();
+        let generics_from = self.pos;
         let generic_params = self.parse_optional_generic_params();
+        let generics_to = self.pos;
         let effect_vars = self.push_effect_scope(generic_params.as_ref());
 
         self.expect(&Token::LeftParen)?;
@@ -790,7 +819,18 @@ impl super::Parser {
         let effects = self.parse_optional_effect_list(&effect_vars);
         let requires = self.parse_requires_clauses();
         let ensures = self.parse_ensures_clauses();
+        let bounds_before = self.rust_fn_bounds.len();
+        let where_from = self.pos;
         let where_clause = self.parse_optional_where_clause();
+        if self.rust_fn_bounds.len() > bounds_before {
+            let bounds = self.rust_fn_bounds.split_off(bounds_before);
+            self.move_rust_fn_bounds(
+                bounds,
+                (generics_from, generics_to),
+                &params,
+                (where_from, self.pos),
+            );
+        }
         let mut body = self.parse_block()?;
         if return_type.as_ref().is_some_and(|t| {
             !matches!(&t.kind, TypeKind::Unit | TypeKind::Error)

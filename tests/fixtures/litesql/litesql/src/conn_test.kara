@@ -1,0 +1,35 @@
+test "batch then query" {
+    let db = Connection.open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE t(a INTEGER, b TEXT); INSERT INTO t VALUES (1, 'x'), (2, 'y');")
+        .unwrap();
+    let rows = db.query("SELECT a, b FROM t ORDER BY a DESC", []).unwrap();
+    assert_eq(rows.len(), 2);
+    assert_eq(rows[0], [Value.Integer(2), Value.from("y")]);
+    assert_eq(db.query_one("SELECT count(*) FROM t", []).unwrap(), Some(Value.Integer(2)));
+}
+
+test "errors carry code and message" {
+    let db = Connection.open_in_memory().unwrap();
+    let e = db.execute_batch("CREATE TABLE").unwrap_err();
+    assert_eq(e.primary(), 1);
+    assert_eq(e.message, "incomplete input");
+    let e = db.prepare("SELECT * FROM missing").err().unwrap();
+    assert_eq(e.message, "no such table: missing");
+}
+
+test "a failed transaction rolls back" {
+    let db = Connection.open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE t(n INTEGER UNIQUE)").unwrap();
+    let r: Result[()] = db.transaction(|tx| {
+        tx.execute("INSERT INTO t VALUES (?1)", [Value.Integer(1)])?;
+        tx.execute("INSERT INTO t VALUES (?1)", [Value.Integer(1)])?;
+        Ok(())
+    });
+    assert(r.unwrap_err().is_constraint());
+    assert_eq(db.query_one("SELECT count(*) FROM t", []).unwrap(), Some(Value.Integer(0)));
+    let n = db
+        .transaction(|tx| tx.execute("INSERT INTO t VALUES (?1), (?2)", [Value.Integer(4), Value.Integer(5)]))
+        .unwrap();
+    assert_eq(n, 2);
+    assert_eq(db.last_insert_rowid(), 2);
+}

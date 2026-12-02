@@ -1198,6 +1198,13 @@ impl<'a> super::TypeChecker<'a> {
                     ],
                 }
             }
+            // `CStr.to_string_lossy() -> String`: each bad UTF-8 sequence
+            // becomes U+FFFD, as `String.from_utf8_lossy` (strings.md § C
+            // strings; review ruling 2026-12-02).
+            "to_string_lossy" => {
+                require_no_args(self, "to_string_lossy");
+                Type::Str
+            }
             // `CStr.to_string_slice() -> Result[StringSlice, Utf8Error]` — the
             // zero-copy sibling of `to_string`. Validates UTF-8 but yields a
             // borrowed `StringSlice` view over the receiver's bytes (no owning
@@ -1225,7 +1232,15 @@ impl<'a> super::TypeChecker<'a> {
             _ => self.require_known_method(
                 "CStr",
                 method,
-                &["as_ptr", "bytes", "is_empty", "len", "to_str", "to_string"],
+                &[
+                    "as_ptr",
+                    "bytes",
+                    "is_empty",
+                    "len",
+                    "to_str",
+                    "to_string",
+                    "to_string_lossy",
+                ],
                 args,
                 span,
             ),
@@ -1284,13 +1299,21 @@ impl<'a> super::TypeChecker<'a> {
             }
             // `CString` owns what `ref CStr` borrows, with the same reading
             // surface (strings.md; B-2026-11-06-32).
-            "to_str" | "to_string" | "to_string_slice" => {
+            "to_str" | "to_string" | "to_string_slice" | "to_string_lossy" => {
                 self.infer_cstr_method(method, args, span)
             }
             _ => self.require_known_method(
                 "CString",
                 method,
-                &["as_ptr", "bytes", "is_empty", "len", "to_str", "to_string"],
+                &[
+                    "as_ptr",
+                    "bytes",
+                    "is_empty",
+                    "len",
+                    "to_str",
+                    "to_string",
+                    "to_string_lossy",
+                ],
                 args,
                 span,
             ),

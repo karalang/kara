@@ -7103,6 +7103,7 @@ impl<'a> super::TypeChecker<'a> {
                 // around the arg so sibling args don't inherit, and
                 // `infer_field_access` takes() on the first union access
                 // so nested non-borrow reads still fire slice 2a.
+                let mut address_taken = false;
                 let saved_borrow_ctx = self.borrow_context;
                 let saved_mut_through = self.mut_through_param_arg;
                 self.borrow_context = borrow_context_for_param(param_ty);
@@ -7140,6 +7141,10 @@ impl<'a> super::TypeChecker<'a> {
                     self.fn_ref_slot_args
                         .insert(SpanKey::from_span(&arg.value.span));
                     self.check_expr(&arg.value, &lent)
+                } else if let Some(t) = self.address_of_place_arg(arg, param_ty) {
+                    // The marker is part of what the fix rewrites.
+                    address_taken = true;
+                    t
                 } else {
                     self.settle_binding_lent_to_ref(&arg.value, param_ty);
                     self.check_expr(&arg.value, param_ty)
@@ -7182,7 +7187,7 @@ impl<'a> super::TypeChecker<'a> {
                 // B-2026-09-04-15 — the RC-owner spelling of the same shape,
                 // and it inherits that rule's borrow gate identically.
                 self.reject_shared_field_move(&arg.value, param_ty);
-                if apply_call_site_marker {
+                if apply_call_site_marker && !address_taken {
                     self.check_call_site_marker(arg, param_ty, &arg_ty);
                 }
             }

@@ -1,0 +1,6 @@
+[package]
+name = "litesql"
+version = "0.1.0"
+# Prototyping: the draft names no effects for its C functions, so each has
+# every effect and a public function could declare none (see README).
+public_effects = "inferred"

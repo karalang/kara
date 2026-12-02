@@ -2683,6 +2683,12 @@ pub(crate) fn jit_link_env(cmd: &mut process::Command) {
     if let Some(link) = crate::target::native_link_config() {
         cmd.env("KARAC_JIT_LINK_LIBS", link.libs.join("\u{1F}"));
         cmd.env("KARAC_JIT_LINK_PATHS", link.search_paths.join("\u{1F}"));
+        let origins: Vec<String> = link
+            .origins
+            .iter()
+            .map(|(l, p)| format!("{l}={p}"))
+            .collect();
+        cmd.env("KARAC_JIT_LINK_ORIGINS", origins.join("\u{1F}"));
     }
 }
 

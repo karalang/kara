@@ -104,9 +104,13 @@ fn open_libs(flags: c_int) -> Result<Vec<Handle>, String> {
             match opened {
                 Some(h) => handles.push(h),
                 None => {
+                    let whose = match link.origin_of(lib) {
+                        Some(package) => format!("the dependency `{package}`'s"),
+                        None => "kara.toml's".to_string(),
+                    };
                     return Err(format!(
-                        "cannot load the library `{lib}` that kara.toml's [link] table names: {why}"
-                    ))
+                        "cannot load the library `{lib}` that {whose} [link] table names: {why}"
+                    ));
                 }
             }
         }

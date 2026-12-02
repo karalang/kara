@@ -12048,10 +12048,13 @@ fn unsafe_extern_import_block_reserves_future_calling_conventions() {
 #[test]
 fn bare_extern_import_block_still_rejected_at_module_scope() {
     // `extern "C" { ... }` (no `unsafe`, no `fn`) is a bare foreign-import
-    // block — still rejected; imports need `unsafe extern { ... }`.
+    // block — still rejected; imports need `unsafe extern { ... }`, which
+    // the error's fix inserts (example:litesql).
     let (_, errors) = parse_with_errors("extern \"C\" { fn write(fd: i32); }");
     assert!(
-        errors.iter().any(|e| e.message.contains("bare `extern")),
+        errors.iter().any(|e| e
+            .message
+            .contains("is written `unsafe extern \"ABI\" { ... }`")),
         "expected the bare-extern diagnostic, got: {:?}",
         errors
     );

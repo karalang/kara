@@ -58,16 +58,16 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 830 |
-| false-positive | 427 |
-| missing-feature | 281 |
+| diagnostics | 835 |
+| false-positive | 429 |
+| missing-feature | 287 |
 | perf | 211 |
 | other | 171 |
 | soundness | 152 |
-| miscompile | 115 |
-| run-vs-build | 81 |
+| miscompile | 116 |
+| run-vs-build | 82 |
 | crash | 75 |
-| codegen-gap | 51 |
+| codegen-gap | 52 |
 | use-after-free | 14 |
 | leak | 5 |
 | double-free | 2 |
@@ -76,20 +76,20 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1024 |
-| mir | 368 |
-| mir-llvm | 348 |
-| cli | 336 |
-| parser | 178 |
+| typecheck | 1030 |
+| mir | 369 |
+| mir-llvm | 352 |
+| cli | 339 |
+| parser | 180 |
 | ownership | 148 |
 | runtime | 125 |
-| interp | 122 |
+| interp | 124 |
 | effect | 77 |
-| resolver | 61 |
+| resolver | 63 |
 | other | 59 |
 | codegen | 22 |
 | autopar | 7 |
-| lexer | 2 |
+| lexer | 3 |
 ## Current state
 
 _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-02). Do not edit this block by hand; edit the ledger and regenerate._
@@ -139,6 +139,22 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-02-237 | 2026-12-02 | typecheck | low | `items.last() == Some(None)` over a `Vec[Option[i32]]` is refused (E0208, cannot compare `Option[ref Option[i32]]` and `Option[Option[i32]]`), while `v.last() == Some(2)` over `Vec[i32]` checks; accepted before 5fdf9d7035 (B-2026-11-19-65) | — |
 | B-2026-12-02-239 | 2026-12-02 | interp+mir-llvm | medium | A `TlsStream.write` (and a `BufWriter` over a `TlsStream`) larger than the send buffer holds the worker after its first readiness: the readiness ask parks only until the socket is writable, then the write blocks for the rest | — |
+| B-2026-12-02-240 | 2026-12-02 | lexer | low | `E_INTERIOR_NUL_IN_C_STRING` is reported at the start of the `c"..."` literal, not at the escape as design.md § C-string literals says | — |
+| B-2026-12-02-241 | 2026-12-02 | typecheck | medium | A module-level constant's path was no pattern: `match rc { ffi.SQLITE_ROW => .., ffi.SQLITE_DONE => .., _ => .. }`, the natural way to match a C return code against its named constants, bound or failed to resolve instead of comparing | — |
+| B-2026-12-02-242 | 2026-12-02 | resolver | medium | `pub type Result[T] = Result[T, DbError];` was refused as an alias cycle (E0104): an alias could not reuse the outer name it narrows, the shape every Rust library's error module has | — |
+| B-2026-12-02-243 | 2026-12-02 | typecheck+interp+mir-llvm | medium | No way to read C memory into Kāra values: no `Vec.copy_from_raw(p, n)` for Rust's `slice::from_raw_parts(p, n).to_vec()` and no `CStr.to_string_lossy()`, which an SQLite binding needs for every blob and every column name | — |
+| B-2026-12-02-244 | 2026-12-02 | parser+cli | medium | Rust's FFI declarations had no fixes: `use std::os::raw::{c_char, c_int}` and their uses, `#[link(name = "sqlite3")]`, `extern "C" { .. }` without `unsafe`, `pub enum sqlite3 {}` opaque handles, and `std::slice::from_raw_parts(p, n).to_vec()` | — |
+| B-2026-12-02-245 | 2026-12-02 | parser | low | Rust's closure bound `fn transaction[T, F](self, body: F) -> Result[T] where F: FnOnce(&Connection) -> Result[T]` and a `fmt::Display` impl whose arms `write!(f, ..)` had no fix | — |
+| B-2026-12-02-246 | 2026-12-02 | typecheck | medium | Rust's FFI calls had no fixes: `CString::new(s)` was E0236 with no edit, `&mut db` handed to a `*mut *mut Sqlite3` out-pointer was mended to a plain `db` that then failed as E0200, and a `*mut u8` handed to `CStr.from_ptr` had no ` as *const u8` | — |
+| B-2026-12-02-247 | 2026-12-02 | typecheck | medium | `Value.Text(s) => Some(s)` in a `fn as_text(self) -> Option[Str]` was refused (borrow_projection_copy: "cannot move 's'"): a String payload lent into an Option[Str] result is a view, not a move | — |
+| B-2026-12-02-248 | 2026-12-02 | cli | high | `karac fix` of a module while another file of its package did not parse wrote wrong edits: a `with writes(Stdout)` clause the package's `public_effects = "inferred"` owes nothing, and it deleted every match arm naming a variant of an enum from another module | — |
+| B-2026-12-02-249 | 2026-12-02 | resolver | medium | A test companion's import was a cycle edge: `stmt_test.kara` importing `conn.Conn` while conn.kara imports stmt was refused as E0223 circular module dependency | — |
+| B-2026-12-02-250 | 2026-12-02 | typecheck | medium | A test companion did not see its sibling's imports in the package build: `Result[()]` in conn_test.kara, where conn.kara imports error's `Result[T]` alias, was refused as E0200 | — |
+| B-2026-12-02-251 | 2026-12-02 | typecheck+mir | high | `Value.from("lit")` with `impl From[i64]` and `impl From[Str]` was refused ("no impl From[String]"), and once checked it ran `From[i64]`'s body on the string, printing a garbage integer | — |
+| B-2026-12-02-252 | 2026-12-02 | mir-llvm | high | An empty `Vec`'s or `Str`'s `as_ptr()` was null when compiled and non-null on the interpreter, so `sqlite3_bind_blob` stored an empty blob as NULL in a built program only | — |
+| B-2026-12-02-253 | 2026-12-02 | mir-llvm | medium | `s.to_cstring()` on a `Str` view did not compile: "native `str.to_cstring` is not lowered yet" (it ran on the interpreter) | — |
+| B-2026-12-02-254 | 2026-12-02 | cli+mir-llvm | high | A dependency's `[link]` table was ignored: a program using litesql (whose kara.toml names `sqlite3`) failed on every backend with `sqlite3_open_v2` in no library the program links | — |
+| B-2026-12-02-255 | 2026-12-02 | interp | medium | The interpreter could not run an SQLite binding: `CStr.from_ptr` of an address C returned (`sqlite3_errmsg`), an out-pointer to a pointer (`*mut *mut Sqlite3`), and an empty Vec's pointer handed to C each failed | — |
 
 ### Relocated
 

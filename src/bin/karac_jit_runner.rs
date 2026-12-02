@@ -433,6 +433,24 @@ fn load_link_libraries() -> Result<(), String> {
             .collect()
     };
     let paths = std::env::var("KARAC_JIT_LINK_PATHS").unwrap_or_default();
-    karac::target::set_native_link_config(split(libs), split(paths));
+    let origins = std::env::var("KARAC_JIT_LINK_ORIGINS").unwrap_or_default();
+    let libs = split(libs);
+    // A dependency's libraries, named with it so a missing one says whose.
+    let from_dependency: Vec<(String, String)> = split(origins)
+        .into_iter()
+        .filter_map(|o| {
+            o.split_once('=')
+                .map(|(l, p)| (l.to_string(), p.to_string()))
+        })
+        .collect();
+    let own: Vec<String> = libs
+        .iter()
+        .filter(|l| !from_dependency.iter().any(|(d, _)| d == *l))
+        .cloned()
+        .collect();
+    karac::target::set_native_link_config(own, split(paths));
+    for (lib, package) in &from_dependency {
+        karac::target::extend_native_link_config(package, std::slice::from_ref(lib), &[]);
+    }
     karac::mir::foreign::load_link_libraries_globally()
 }

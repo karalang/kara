@@ -14885,20 +14885,35 @@ impl<'l, 'a> Bx<'l, 'a> {
             let t = self.expr_ty(&a.value)?;
             have.push(self.strip_ty_full(t).1);
         }
+        // Exactly, and failing that with a `String` passed as a `Str`
+        // parameter, as at any call (`Value.from("text")` beside `impl
+        // From[Str]` and `impl From[i64]`, example:litesql).
         let mut fits = Vec::new();
-        for s in sibs {
-            let f = self.lcx.fns[&s].f;
-            let mut all = true;
-            for (p, &h) in f.params.iter().zip(&have) {
-                let t = self.lcx.node_types.get(&p.pattern.id).copied();
-                let pt = t.and_then(|t| self.lcx.mir_ty(t, &[]).ok());
-                if pt.is_none_or(|pt| self.strip_ty_full(pt).1 != h) {
-                    all = false;
-                    break;
+        for loose in [false, true] {
+            for &s in &sibs {
+                let f = self.lcx.fns[&s].f;
+                let mut all = true;
+                for (p, &h) in f.params.iter().zip(&have) {
+                    let t = self.lcx.node_types.get(&p.pattern.id).copied();
+                    let pt = t.and_then(|t| self.lcx.mir_ty(t, &[]).ok());
+                    let fit = pt.is_some_and(|pt| {
+                        let (pk, pt) = self.strip_ty_full(pt);
+                        pt == h
+                            || (loose
+                                && matches!(pk, HK::StaticStr)
+                                && matches!(self.tys().tcx().kind(h), HK::Str | HK::StaticStr))
+                    });
+                    if !fit {
+                        all = false;
+                        break;
+                    }
+                }
+                if all {
+                    fits.push(s);
                 }
             }
-            if all {
-                fits.push(s);
+            if !fits.is_empty() {
+                break;
             }
         }
         Ok(match fits.as_slice() {
@@ -34562,6 +34577,10 @@ pub fn rename_compiler_name_shadows(src: &str) -> (String, Vec<(String, String)>
         return (src.to_string(), Vec::new());
     }
     let idents = identifiers_with_offsets(src, 0);
+    // Inside its own right-hand side an alias's name means the type
+    // outside it (`type Result[T] = Result[T, DbError]`, design.md § Type
+    // aliases): those uses are the prelude's and keep their name.
+    let outer_uses = alias_self_rhs_ranges(src);
     let mut renames = Vec::new();
     let mut out = src.as_bytes().to_vec();
     for name in declared {
@@ -34574,7 +34593,10 @@ pub fn rename_compiler_name_shadows(src: &str) -> (String, Vec<(String, String)>
             continue;
         };
         for (n, at) in &idents {
-            if n == name && src.get(*at..*at + name.len()) == Some(name) {
+            let outer = outer_uses
+                .iter()
+                .any(|(alias, r)| alias == name && r.contains(at));
+            if n == name && !outer && src.get(*at..*at + name.len()) == Some(name) {
                 out[*at..*at + name.len()].copy_from_slice(new.as_bytes());
             }
         }
@@ -34582,6 +34604,55 @@ pub fn rename_compiler_name_shadows(src: &str) -> (String, Vec<(String, String)>
     }
     let text = String::from_utf8(out).unwrap_or_else(|_| src.to_string());
     (text, renames)
+}
+
+/// The right-hand side of each `type NAME[..] = ..;` whose right-hand side
+/// names `NAME`, as `(NAME, byte range)`.
+pub(crate) fn alias_self_rhs_ranges(src: &str) -> Vec<(String, std::ops::Range<usize>)> {
+    use crate::token::Token;
+    let toks = crate::tokenize(src);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < toks.len() {
+        let name = match (&toks[i].token, &toks[i + 1].token) {
+            (Token::Type, Token::Identifier { name, .. }) => name.clone(),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let mut j = i + 2;
+        let mut depth = 0i32;
+        while j < toks.len() {
+            match toks[j].token {
+                Token::LeftBracket | Token::LeftParen => depth += 1,
+                Token::RightBracket | Token::RightParen => depth -= 1,
+                Token::Equal if depth == 0 => break,
+                Token::Semicolon | Token::LeftBrace | Token::EOF => break,
+                _ => {}
+            }
+            j += 1;
+        }
+        if !matches!(toks.get(j).map(|t| &t.token), Some(Token::Equal)) {
+            i += 1;
+            continue;
+        }
+        let from = toks[j].span.offset;
+        let mut k = j + 1;
+        let mut named = false;
+        while k < toks.len() && !matches!(toks[k].token, Token::Semicolon | Token::EOF) {
+            if matches!(&toks[k].token, Token::Identifier { name: n, .. } if *n == name) {
+                named = true;
+            }
+            k += 1;
+        }
+        if named {
+            let to = toks.get(k).map_or(src.len(), |t| t.span.offset);
+            out.push((name, from..to));
+        }
+        i = k;
+    }
+    out
 }
 
 /// Every non-raw identifier of `src` with its absolute offset, including

@@ -3135,6 +3135,10 @@ rather than silently falling back to `"C"`.
 
 A parameter or field typed `extern "C" fn(..) -> ..` (what `qsort`, `signal`, `atexit` and event-loop C libraries take) is not in v1: it is a parse error today. A later design gives Kāra a C function-pointer type, lets a non-capturing `extern "C" fn` definition coerce to it, and keeps a capturing closure out (C has no environment slot; libraries that take a `void *user_data` pair it with a raw pointer). Found by the spec probe's FFI pass (probe-core/ffi/f06_qsort, 2026-11-15). No committed design.
 
+#### A slice view over C memory: `Slice.from_raw_parts`
+
+Rust's `std::slice::from_raw_parts(p, n)` makes a slice that views `n` elements C owns, with no copy. v1 has the copying form only, `unsafe fn Vec.copy_from_raw(p: *const T, n: i64) -> Vec[T]` for `T: Copy` ([library/collections.md](library/collections.md#vect)). A view whose origin the `unsafe` block promises would break the rule that a view returned by a call with no view parameter borrows nothing ([core-semantics.md §5.4](core-semantics.md#5-references-and-views-c5), cs.364): the checker would have no place for the view to borrow from, so nothing would stop it outliving the C buffer, such as a SQLite row that the next `sqlite3_step` overwrites. A later design names the owner of the memory (a handle the view borrows) and gives the view that handle's lifetime. Raised by the litesql app (review ruling 2026-12-02).
+
 #### FFI Unions: `union Foo { ... }`
 
 C unions — the type whose storage is shared by every named field rather than partitioned among them — exist in Kāra solely as an FFI shape. They are spelled with the `union` keyword as a top-level item, take `#[repr(C)]` for C-ABI compatibility, and require `unsafe { }` at every field *read*.

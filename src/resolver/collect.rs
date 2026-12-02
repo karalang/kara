@@ -122,6 +122,28 @@ impl<'a> super::Resolver<'a> {
             .enumerate()
             .map(|(i, a)| (a.name.as_str(), i))
             .collect();
+        // An alias's own name in its right-hand side means what the name
+        // means outside the alias, the prelude's type or an imported one
+        // (`type Result[T] = Result[T, DbError]`, design.md § Type aliases),
+        // so it is an edge only when there is no such type.
+        let imported: std::collections::HashSet<&str> = self
+            .program
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                Item::Import(imp) => Some(imp),
+                _ => None,
+            })
+            .flat_map(|imp| imp.items.iter())
+            .map(|it| it.alias.as_deref().unwrap_or(&it.name))
+            .collect();
+        let outer = |name: &str| {
+            imported.contains(name)
+                || crate::prelude::PRELUDE_TYPES.contains(&name)
+                || name == "String"
+                || (crate::prelude::LIBRARY_SOURCE_TYPES.contains(&name)
+                    && !crate::library_imports::is_import_required(name))
+        };
         let edges: Vec<Vec<usize>> = aliases
             .iter()
             .map(|a| {
@@ -135,6 +157,7 @@ impl<'a> super::Resolver<'a> {
                 let mut to: Vec<usize> = out
                     .iter()
                     .filter(|n| !own.contains(&n.as_str()))
+                    .filter(|n| *n != &a.name || !outer(n))
                     .filter_map(|n| index.get(n.as_str()).copied())
                     .collect();
                 to.sort_unstable();

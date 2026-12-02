@@ -127,7 +127,8 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, slot.into())?;
                 return Ok(Some(()));
             }
-            ("String", "to_cstring") => {
+            // A `Str` view converts as its `String` does (example:litesql).
+            ("String" | "str", "to_cstring") => {
                 let (p, n) = self.str_parts(&args[0])?;
                 let d = self.place_ptr(dest)?;
                 let ok = self.variant_of(dty, "Ok")?;
@@ -176,6 +177,25 @@ impl<'ctx> Cx<'ctx, '_> {
                 let d = self.place_ptr(dest)?;
                 self.store(d, h.into())?;
                 self.store(self.offset(d, 8)?, n.into())?;
+            }
+            "to_string_lossy" => {
+                // A `String` whatever the bytes (strings.md § C strings).
+                let d = self.place_ptr(dest)?;
+                let f = self.extern_fn(
+                    "karac_mir_cstr_to_string",
+                    self.llcx.i32_type().fn_type(
+                        &[
+                            self.ptr_ty().into(),
+                            self.ptr_ty().into(),
+                            self.llcx.i8_type().into(),
+                        ],
+                        false,
+                    ),
+                );
+                let lossy = self.llcx.i8_type().const_int(2, false);
+                self.builder
+                    .build_call(f, &[d.into(), h.into(), lossy.into()], "")
+                    .map_err(e)?;
             }
             "to_string" | "to_str" | "to_string_slice" => {
                 let d = self.place_ptr(dest)?;

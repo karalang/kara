@@ -1,0 +1,48 @@
+// An error SQLite reported: its extended result code and its message.
+
+import ffi;
+
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Error {
+    pub code: i32,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(code: i32, message: Str) -> Error {
+        Error {
+            code,
+            message: message.to_string(),
+        }
+    }
+
+    // The primary result code, the low byte of the extended one.
+    pub fn primary(self) -> i32 {
+        self.code & 0xff
+    }
+
+    // SQLITE_CONSTRAINT: a UNIQUE, NOT NULL, CHECK or key constraint failed.
+    pub fn is_constraint(self) -> bool {
+        self.primary() == 19
+    }
+}
+
+impl Display for Error {
+    fn to_string(self) -> String {
+        f"{self.message} (code {self.code})"
+    }
+}
+
+pub type Result[T] = Result[T, Error];
+
+// The error SQLite holds for the last call on `db` that failed.
+fn last_error(db: *mut ffi.Sqlite3) -> Error {
+    unsafe {
+        let code = ffi.sqlite3_extended_errcode(db);
+        let message = CStr.from_ptr(ffi.sqlite3_errmsg(db))
+            .to_string_lossy()
+            .to_string();
+        Error { code, message }
+    }
+}

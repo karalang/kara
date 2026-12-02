@@ -2097,7 +2097,8 @@ pub unsafe extern "C" fn karac_mir_cstring_free(p: *mut u8) {
     unsafe { free(p.cast()) };
 }
 
-/// `CStr.to_string` (`view` 0) or `to_string_slice` (1): validates the
+/// `CStr.to_string` (`view` 0), `to_string_slice` (1) or `to_string_lossy`
+/// (2, which always writes a `String`, each bad sequence U+FFFD): validates the
 /// NUL-terminated bytes at `p` as UTF-8; on success writes a `String`
 /// copy (or, for a view, the bytes' `{ptr, len}`) at `out` and returns
 /// 0, else returns 1 for a cut-off final sequence or 2 for any other bad
@@ -2110,6 +2111,12 @@ pub unsafe extern "C" fn karac_mir_cstring_free(p: *mut u8) {
 pub unsafe extern "C" fn karac_mir_cstr_to_string(out: *mut RawVec, p: *const u8, view: u8) -> i32 {
     // SAFETY: the caller's contract.
     let b = unsafe { std::ffi::CStr::from_ptr(p.cast()) }.to_bytes();
+    if view == 2 {
+        // `to_string_lossy`: always a `String`, each bad sequence U+FFFD.
+        // SAFETY: as above.
+        unsafe { string_of(out, String::from_utf8_lossy(b).as_bytes()) };
+        return 0;
+    }
     match std::str::from_utf8(b) {
         Ok(_) if view != 0 => {
             // Two words of the `Str` layout, which are 8 bytes on wasm32

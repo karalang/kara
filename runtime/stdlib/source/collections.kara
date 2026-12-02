@@ -2624,6 +2624,28 @@ impl[T] Vec[T] {
     }
 }
 
+impl[T] Vec[T] {
+    /// A new vector of copies of the `n` elements starting at `p`: how
+    /// bytes or values a C function hands back (`sqlite3_column_blob`,
+    /// `getenv`'s buffer) become Kāra's. `p` must point at `n` readable
+    /// elements, which the `unsafe` call promises; `n == 0` reads nothing,
+    /// so a null `p` is fine then. A negative `n` panics (library/
+    /// collections.md § Vec; review ruling 2026-12-02).
+    unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T] where T: Copy {
+        if n < 0 {
+            panic("Vec.copy_from_raw: negative length");
+        }
+        let mut out: Vec[T] = Vec.with_capacity(n);
+        let mut k = 0;
+        while k < n {
+            // Safety: the caller promises `n` readable elements at `p`.
+            out.push(unsafe { p.offset(k).read() });
+            k = k + 1;
+        }
+        out
+    }
+}
+
 impl[T] VecDeque[T] {
     /// The elements, front to back, each borrowed.
     fn iter(ref self) -> DequeIter[T] {

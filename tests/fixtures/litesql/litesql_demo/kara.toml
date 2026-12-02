@@ -1,0 +1,6 @@
+[package]
+name = "litesql_demo"
+version = "0.1.0"
+
+[dependencies]
+litesql = { path = "../litesql" }

@@ -6892,6 +6892,7 @@ search-paths = ["/opt/homebrew/opt/llvm@18/lib"] # -L/opt/homebrew/opt/llvm@18/l
 - Both follow the emitted object and the runtime archive on the link line, so the object's undefined foreign symbols resolve against these libraries.
 - An absent or empty `[link]` table leaves the link line unchanged.
 - `karac run` and `karac test` read the same table: the MIR interpreter opens each library with `dlopen` (the `search-paths` first, then the loader's own path), and the JIT runner opens them before it resolves the program's foreign calls (B-2026-11-22-55). A built binary finds a shared library at run time the way the loader does (`LD_LIBRARY_PATH`, the system paths); the build adds no `rpath`.
+- A dependency's `[link]` table joins the program's (review-thread ruling 2026-12-02): the root package's libraries come first, then each dependency's, with every package's before those of the packages it depends on, a library named twice keeps its first place, and a dependency's `search-paths` resolve against that dependency's own root.
 - The table applies to native targets only; wasm builds link with `wasm-ld`, which ignores it.
 - The compiler does not check that a library exists when it reads the manifest. A missing library or path is an ordinary linker error at build time.
 

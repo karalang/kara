@@ -1,0 +1,82 @@
+// A value as SQLite stores it: one of its five storage classes.
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(String),
+    Blob(Vec[u8]),
+}
+
+impl Value {
+    // The storage class's name, as SQL's `typeof` spells it.
+    pub fn type_name(self) -> Str {
+        match self {
+            Value.Null => "null",
+            Value.Integer(_) => "integer",
+            Value.Real(_) => "real",
+            Value.Text(_) => "text",
+            Value.Blob(_) => "blob",
+        }
+    }
+
+    pub fn as_i64(self) -> Option[i64] {
+        match self {
+            Value.Integer(n) => Some(n),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> Option[Str] {
+        match self {
+            Value.Text(s) => Some(s),
+            _ => None,
+        }
+    }
+}
+
+// SQL's literal spelling, with a real number at two places.
+impl Display for Value {
+    fn to_string(self) -> String {
+        let mut out = String.new();
+        match self {
+            Value.Null => out.push_str(f"NULL"),
+            Value.Integer(n) => out.push_str(f"{n}"),
+            Value.Real(x) => out.push_str(f"{x:.2}"),
+            Value.Text(s) => out.push_str(f"'{s}'"),
+            Value.Blob(b) => {
+                out.push_str(f"x'");
+                for byte in b {
+                    out.push_str(f"{byte:02x}");
+                }
+                out.push_str(f"'")
+            }
+        }
+        out
+    }
+}
+
+impl From[i64] for Value {
+    fn from(n: i64) -> Value {
+        Value.Integer(n)
+    }
+}
+
+impl From[f64] for Value {
+    fn from(x: f64) -> Value {
+        Value.Real(x)
+    }
+}
+
+impl From[Str] for Value {
+    fn from(s: Str) -> Value {
+        Value.Text(s.to_string())
+    }
+}
+
+impl From[Vec[u8]] for Value {
+    fn from(b: own Vec[u8]) -> Value {
+        Value.Blob(b)
+    }
+}

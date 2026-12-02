@@ -137,10 +137,26 @@ pub fn plan(tree: &ProgramTree) -> FlatRenames {
     // take the name from every module that means the library's (a `take`
     // in ast.kara read by main.kara's `take(mut x)`, B-2026-10-25-38).
     let library = library_function_names();
+    // A type a module other than the root declares under a prelude type's
+    // name (`pub type Result[T] = Result[T, DbError]`) shadows the prelude
+    // for that module and its importers alone: in the flat unit it would
+    // take the name from every module that means the prelude's
+    // (example:litesql, design.md § Type aliases).
+    let prelude_type = |id: ModuleId, name: &str| {
+        id != tree.root
+            && crate::prelude::PRELUDE_TYPES.contains(&name)
+            && tree.module(id).items.iter().any(|it| match it {
+                Item::TypeAlias(t) => t.name == name,
+                Item::StructDef(t) => t.name == name,
+                Item::EnumDef(t) => t.name == name,
+                _ => false,
+            })
+    };
     let mut colliding: Vec<&str> = declared_by
         .iter()
         .filter(|(name, mods)| {
             mods.len() > 1
+                || mods.iter().any(|&id| prelude_type(id, name))
                 || library.contains(**name)
                     && mods.iter().any(|&id| {
                         id != tree.root

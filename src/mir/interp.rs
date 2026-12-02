@@ -2578,7 +2578,7 @@ impl<'a> Interp<'a> {
                 let v = v.clone();
                 Ok(std::mem::replace(self.slot_mut(a)?, v))
             }
-            ("CStr" | "CString", _) | ("String", "to_cstring")
+            ("CStr" | "CString", _) | ("String" | "str", "to_cstring")
                 if !self.user_c_string(arg_tys.first().copied().unwrap_or(ret)) =>
             {
                 self.c_string_method(name, base, method, args, ret)
@@ -10061,6 +10061,31 @@ impl<'a> Interp<'a> {
             return Ok(Value::Agg(bytes));
         }
         if (base, method) == ("CStr", "from_ptr") {
+            // A native address C gave (`sqlite3_errmsg`'s): its bytes up to
+            // the NUL, which the program's `unsafe` promises is there.
+            if let [Value::Int(at)] = args.as_slice() {
+                if *at == 0 {
+                    return err(format!("{name} of a null pointer"));
+                }
+                // SAFETY: the caller's `unsafe` block promises a C string.
+                let text =
+                    unsafe { std::ffi::CStr::from_ptr(*at as usize as *const std::ffi::c_char) };
+                let bytes = text
+                    .to_bytes_with_nul()
+                    .iter()
+                    .map(|b| Value::Int(i128::from(*b)))
+                    .collect();
+                let id = self.alloc(HeapObj {
+                    count: 1,
+                    weak: 0,
+                    value: Value::Agg(bytes),
+                });
+                self.snapshots.insert(id);
+                return Ok(Value::Ref(Addr {
+                    root: Root::Heap(id),
+                    path: Path::new(),
+                }));
+            }
             // The bytes from the pointed-at element of a byte sequence up
             // to its first NUL (or its end).
             let [Value::Ref(p)] = args.as_slice() else {
@@ -10098,11 +10123,11 @@ impl<'a> Interp<'a> {
         let Some(recv) = args.first() else {
             return err(format!("{name} needs a receiver"));
         };
-        if base == "String" || (base, method) == ("CString", "from_bytes") {
+        if base == "String" || base == "str" || (base, method) == ("CString", "from_bytes") {
             // `to_cstring`: the text's bytes, unless C would cut it short
             // at an interior NUL. `CString.from_bytes` borrows its bytes
             // (B-2026-11-06-32).
-            let text = if base == "String" {
+            let text = if base != "CString" {
                 self.string_at(recv)?.into_bytes()
             } else {
                 let (b, lo, len) = self.view_of(recv)?;
@@ -10168,6 +10193,10 @@ impl<'a> Interp<'a> {
             // UTF-8-validated into a `String` (a `StringSlice` is held as
             // one): a cut-off final sequence is `IncompleteSequence`, any
             // other bad byte `InvalidByte`, as `String.from_utf8`.
+            "to_string_lossy" => Ok(self.alloc_box(
+                "String",
+                Value::Str(String::from_utf8_lossy(&bytes).into_owned()),
+            )),
             "to_string" | "to_str" | "to_string_slice" => match String::from_utf8(bytes) {
                 Ok(text) => {
                     let s = self.alloc_box("String", Value::Str(text));
@@ -21082,6 +21111,10 @@ impl<'a> Interp<'a> {
             TyKind::Int(it) => ((it.bits() / 8) as usize, it.signed()),
             TyKind::Bool | TyKind::Unit => (1, false),
             TyKind::Char => (4, false),
+            // An out-pointer C fills with a pointer (`sqlite3_open_v2`'s
+            // `*mut *mut Sqlite3`): the address C gave is an integer here,
+            // as a pointer C returns is.
+            TyKind::RawPtr { .. } => (std::mem::size_of::<usize>(), false),
             _ => {
                 return err(format!(
                     "`{name}`: a pointer to {} cannot cross to C yet",
@@ -21096,6 +21129,10 @@ impl<'a> Interp<'a> {
                 Value::Agg(xs) if xs.get(i as usize).is_some_and(scalar) => {
                     Some((i, xs[i as usize..].to_vec()))
                 }
+                // One past the last element, an empty vector's `as_ptr()`
+                // among them: a pointer to no elements, valid to hand C
+                // with a length of 0 (example:litesql's empty blob).
+                Value::Agg(xs) if i as usize == xs.len() => Some((i, Vec::new())),
                 _ => None,
             },
             None => None,

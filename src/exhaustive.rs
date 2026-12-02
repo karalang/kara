@@ -480,8 +480,28 @@ pub fn is_pattern_irrefutable(pat: &Pattern, ty: &Type, env: &TypeEnv) -> Option
 /// pattern of an earlier unguarded arm is still unreachable) but never
 /// contribute to coverage themselves — the guard might fail at runtime,
 /// so a following arm with the same pattern can still be reached.
+/// An arm whose pattern is a dotted variant name (`Value.Null`) of an enum
+/// the checker does not know, as when its module failed to load: the
+/// pattern covers what it names, not everything, so neither half of the
+/// engine can say anything about the match (example:litesql, where `karac
+/// fix` deleted every arm after the first and then filled the match with
+/// `todo()` arms).
+fn names_unknown_variant(scrutinee_type: &Type, arms: &[MatchArm], env: &TypeEnv) -> bool {
+    let known = match scrutinee_type {
+        Type::Named { name, .. } => env.enums.contains_key(name),
+        Type::Ref(inner) | Type::MutRef(inner) => {
+            return names_unknown_variant(inner, arms, env);
+        }
+        _ => false,
+    };
+    !known
+        && arms
+            .iter()
+            .any(|a| matches!(&a.pattern.kind, PatternKind::Binding(name) if name.contains('.')))
+}
+
 pub fn unreachable_arms(scrutinee_type: &Type, arms: &[MatchArm], env: &TypeEnv) -> Vec<usize> {
-    if !is_handled_scrutinee(scrutinee_type) {
+    if !is_handled_scrutinee(scrutinee_type) || names_unknown_variant(scrutinee_type, arms, env) {
         return Vec::new();
     }
     let head_types = vec![scrutinee_type.clone()];
@@ -505,7 +525,7 @@ pub fn check_match_exhaustive(
     arms: &[MatchArm],
     env: &TypeEnv,
 ) -> ExhaustiveResult {
-    if !is_handled_scrutinee(scrutinee_type) {
+    if !is_handled_scrutinee(scrutinee_type) || names_unknown_variant(scrutinee_type, arms, env) {
         return ExhaustiveResult::Skipped;
     }
 

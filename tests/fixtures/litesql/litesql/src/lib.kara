@@ -1,0 +1,10 @@
+// litesql: a binding to the system's SQLite 3 library. A `Connection` owns
+// a database handle and closes it when dropped; a `Statement` owns a
+// prepared statement and finalizes it when dropped. Values cross as
+// `Value`, and every failure SQLite reports comes back as an `Error` with
+// its extended result code and message.
+
+pub import conn.Connection;
+pub import error.{Error, Result};
+pub import stmt.Statement;
+pub import value.Value;

@@ -23,7 +23,7 @@ pub struct Replay {
 impl Wal {
     pub fn open(path: Str) -> Result[Wal, IoError] with blocks reads(FileSystem) writes(FileSystem) {
         let file = File.options().create(true).append(true).open(path)?;
-        let size = fs.metadata(path)?.len as u64;
+        let size = file.metadata()?.len as u64;
         Ok(Wal { path: path.to_string(), file, size })
     }
 

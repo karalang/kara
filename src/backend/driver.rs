@@ -853,7 +853,11 @@ pub(crate) fn link_executable_impl(
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("Linker failed: {}", stderr));
+            return Err(format!(
+                "Linker failed: {}{}",
+                stderr,
+                dependency_link_note(&stderr)
+            ));
         }
         if !link_args.trim().is_empty() {
             eprint!("{}", String::from_utf8_lossy(&output.stderr));
@@ -1511,9 +1515,11 @@ fn link_shared_library_unix(
     }
     let output = cmd.output().map_err(|e| linker_spawn_error("cc", &e))?;
     if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!(
-            "Linker failed: {}",
-            String::from_utf8_lossy(&output.stderr)
+            "Linker failed: {}{}",
+            stderr,
+            dependency_link_note(&stderr)
         ));
     }
     Ok(())
@@ -2628,6 +2634,24 @@ pub(crate) fn backend_optimization_level() -> OptimizationLevel {
         "3" => OptimizationLevel::Aggressive,
         _ => OptimizationLevel::Default,
     }
+}
+
+/// Which dependency's `[link]` table names a library the linker could not
+/// find, as a closing line, or nothing: the program's own `kara.toml` is
+/// where the reader looks otherwise (review-thread ruling 2026-12-02).
+fn dependency_link_note(stderr: &str) -> String {
+    let Some(link) = crate::target::native_link_config() else {
+        return String::new();
+    };
+    let mut out = String::new();
+    for (lib, package) in &link.origins {
+        if stderr.contains(&format!("-l{lib}")) || stderr.contains(&format!("library '{lib}'")) {
+            out.push_str(&format!(
+                "(the library `{lib}` is named by the dependency `{package}`'s [link] table)\n"
+            ));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

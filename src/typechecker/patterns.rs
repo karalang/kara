@@ -2648,7 +2648,12 @@ impl<'a> super::TypeChecker<'a> {
         for _ in 0..8 {
             if let Some(c) = self.env.type_alias_canonical.get(&n) {
                 n = c.clone();
-            } else if let Some(Type::Named { name: t, .. }) = self.env.type_aliases.get(&n) {
+            } else if let Some(Type::Named { name: t, .. }) = self
+                .env
+                .type_aliases
+                .get(&n)
+                .filter(|t| !matches!(t, Type::Named { name, .. } if *name == n))
+            {
                 n = t.clone();
             } else {
                 break;
@@ -3362,7 +3367,32 @@ impl<'a> super::TypeChecker<'a> {
                 match resolved {
                     Some((v, ty)) => Some((v, declared.unwrap_or(ty), true)),
                     None => {
-                        let message = if const_pattern {
+                        let name =
+                            crate::block_consts::source_name(&segments.join(".")).to_string();
+                        let unknown =
+                            segments.len() == 1 && !self.env.constants.contains_key(&segments[0]);
+                        let message = if const_pattern && unknown {
+                            // A Const-class name never binds, so one that
+                            // names no constant is refused rather than read
+                            // as a catch-all binding (design.md § Constant
+                            // patterns).
+                            let visible: Vec<&str> =
+                                self.env.constants.keys().map(String::as_str).collect();
+                            let hint =
+                                crate::edit_distance::suggest_similar(&segments[0], &visible)
+                                    .map(|s| {
+                                        format!(
+                                            "; did you mean `{}`?",
+                                            crate::block_consts::source_name(&s)
+                                        )
+                                    })
+                                    .unwrap_or_default();
+                            format!(
+                                "pattern '{name}' names no constant: a constant-case name \
+                                 never binds, so in a pattern it must name a module-level \
+                                 integer or `char` const{hint}"
+                            )
+                        } else if const_pattern {
                             format!(
                                 "constant '{}' in a pattern must be of an integer or `char` \
                                  type, or have a literal value",
@@ -3390,7 +3420,20 @@ impl<'a> super::TypeChecker<'a> {
         if arms.is_empty() && matches!(self.resolved_now(scrutinee_type), Type::Never) {
             return;
         }
-        for idx in unreachable_arms(scrutinee_type, arms, &self.env) {
+        // A range bound or constant pattern already refused covers nothing
+        // the checker can tell, so the arms after it are not called
+        // unreachable on its account.
+        let refused = self.errors.iter().any(|e| {
+            matches!(e.kind, TypeErrorKind::RangePatternBoundNotConst)
+                && e.span.offset >= span.offset
+                && arms
+                    .last()
+                    .is_some_and(|a| e.span.offset < a.span.offset + a.span.length)
+        });
+        for idx in unreachable_arms(scrutinee_type, arms, &self.env)
+            .into_iter()
+            .filter(|_| !refused)
+        {
             // The fix deletes the arm: from the end of the arm before it, so
             // the separator between them goes too (`karac fix` widens it to
             // the arm's whole lines when they hold nothing else). An arm is

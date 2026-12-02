@@ -274,6 +274,8 @@ pub(super) fn cmd_fix_project(dry_run: bool, lints: &crate::lints::CliLintOverri
         let shown = path.strip_prefix(&cwd).unwrap_or(path);
         moved |= move_test_module(&shown.to_string_lossy(), dry_run).is_some();
     }
+    move_opaque_structs(&files, dry_run);
+    move_link_attributes(&root, &files, dry_run);
     // A moved test module is a new `_test.kara` file to fix.
     let files = if moved && !dry_run {
         kara_files_under(&root.join("src"))
@@ -366,6 +368,100 @@ fn move_test_module(filename: &str, dry_run: bool) -> Option<String> {
     }
     println!("moved the test module of {filename} to {sibling}");
     Some(sibling)
+}
+
+/// Turns each Rust zero-sized `#[repr(C)]` struct, the stand-in for an
+/// opaque C type, into an opaque type in its file's `unsafe extern` block,
+/// with its uses in every file of the package taking the Kāra name
+/// (design.md § Opaque foreign types, CN-8). A dry run only says it would.
+fn move_opaque_structs(files: &[std::path::PathBuf], dry_run: bool) {
+    let mut names: Vec<(String, String)> = Vec::new();
+    let mut moved: Vec<(&std::path::PathBuf, String)> = Vec::new();
+    for path in files {
+        let Ok(source) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        if let Some((rest, found)) = super::fix_link_attr::split_opaque_structs(&source) {
+            names.extend(found);
+            moved.push((path, rest));
+        }
+    }
+    if names.is_empty() {
+        return;
+    }
+    let shown: Vec<&str> = names.iter().map(|(c, _)| c.as_str()).collect();
+    let shown = shown.join(", ");
+    if dry_run {
+        println!("would declare the opaque C types {shown} in their extern blocks");
+        return;
+    }
+    for path in files {
+        if moved.iter().any(|(p, _)| *p == path) {
+            continue;
+        }
+        let Ok(source) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        if let Some(text) = super::fix_link_attr::rename_opaque_uses(&source, &names) {
+            if let Err(e) = std::fs::write(path, text) {
+                eprintln!("error: could not write {}: {e}", path.display());
+                return;
+            }
+        }
+    }
+    for (path, rest) in moved {
+        if let Err(e) = std::fs::write(path, rest) {
+            eprintln!("error: could not write {}: {e}", path.display());
+            return;
+        }
+    }
+    println!("declared the opaque C types {shown} in their extern blocks");
+}
+
+/// Moves each Rust `#[link(name = "..")]` on an `extern` block into the
+/// package's `kara.toml` `[link] libs` (design.md § Linking foreign
+/// libraries). A dry run only says it would.
+fn move_link_attributes(root: &std::path::Path, files: &[std::path::PathBuf], dry_run: bool) {
+    let manifest_path = root.join("kara.toml");
+    let Ok(manifest) = std::fs::read_to_string(&manifest_path) else {
+        return;
+    };
+    let mut libs: Vec<String> = Vec::new();
+    let mut moved: Vec<(&std::path::PathBuf, String)> = Vec::new();
+    for path in files {
+        let Ok(source) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        if let Some((rest, named)) = super::fix_link_attr::split_link_attributes(&source) {
+            for l in named {
+                if !libs.contains(&l) {
+                    libs.push(l);
+                }
+            }
+            moved.push((path, rest));
+        }
+    }
+    if moved.is_empty() {
+        return;
+    }
+    let shown = libs.join(", ");
+    if dry_run {
+        println!("would move `#[link]` ({shown}) into kara.toml's [link] libs");
+        return;
+    }
+    if let Some(updated) = super::fix_link_attr::add_link_libs(&manifest, &libs) {
+        if let Err(e) = std::fs::write(&manifest_path, updated) {
+            eprintln!("error: could not write {}: {e}", manifest_path.display());
+            return;
+        }
+    }
+    for (path, rest) in moved {
+        if let Err(e) = std::fs::write(path, rest) {
+            eprintln!("error: could not write {}: {e}", path.display());
+            return;
+        }
+    }
+    println!("moved `#[link]` ({shown}) into kara.toml's [link] libs");
 }
 
 /// [`cmd_fix`]'s work: whether the file checks without an error afterwards.
@@ -473,6 +569,15 @@ fn fix_pass(
         // as `karac check` and `karac run` read it (B-2026-10-25-26).
         fixes = member;
     } else {
+        // A module checked alone, while another file of its package does
+        // not parse yet, is still held to its package's `public_effects`:
+        // under "inferred" no public function owes a clause, and the one a
+        // lone file's partial view would write is wrong (example:litesql).
+        if let Some(mf) = super::run_check_cmds::package_root_of_member(filename)
+            .and_then(|root| manifest::load_from_root(&root).ok())
+        {
+            pipeline.profile_config.public_effects = mf.profile_config.public_effects;
+        }
         pipeline.run_all_checks();
         collect_fixes(&pipeline, &source, &mut fixes);
     }

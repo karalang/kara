@@ -1,0 +1,11 @@
+test "primary is the low byte" {
+    let e = Error.new(2067, "UNIQUE constraint failed: t.a");
+    assert_eq(e.primary(), 19);
+    assert(e.is_constraint());
+    assert(not Error.new(1, "near \"x\": syntax error").is_constraint());
+}
+
+test "display shows message and code" {
+    let e = Error.new(275, "CHECK constraint failed: n > 0");
+    assert_eq(e.to_string(), "CHECK constraint failed: n > 0 (code 275)");
+}

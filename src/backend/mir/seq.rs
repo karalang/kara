@@ -1409,6 +1409,8 @@ impl<'ctx> Cx<'ctx, '_> {
             // `s.as_ptr()` (design.md §15): the address of the first byte.
             ("as_ptr", [s]) => {
                 let (p, _) = self.str_parts(s)?;
+                // Empty text's is dangling, not null, as a vector's is.
+                let p = self.non_null_or_dangling(p, 1)?;
                 let d = self.place_ptr(dest)?;
                 self.store(d, p.into())?;
             }
@@ -2074,6 +2076,25 @@ impl<'ctx> Cx<'ctx, '_> {
         Ok((p, n, el))
     }
 
+    /// `p`, or the address `align` when `p` is null: the dangling, aligned
+    /// pointer of an empty buffer.
+    pub(super) fn non_null_or_dangling(
+        &mut self,
+        p: PointerValue<'ctx>,
+        align: u64,
+    ) -> R<PointerValue<'ctx>> {
+        let null = self.builder.build_is_null(p, "").map_err(e)?;
+        let dangling = self
+            .builder
+            .build_int_to_ptr(self.i64(align), self.ptr_ty(), "dangling")
+            .map_err(e)?;
+        Ok(self
+            .builder
+            .build_select(null, dangling, p, "")
+            .map_err(e)?
+            .into_pointer_value())
+    }
+
     /// The pointer to element `i` of a view, aborting out of bounds.
     pub(super) fn checked_elem(
         &mut self,
@@ -2348,7 +2369,13 @@ impl<'ctx> Cx<'ctx, '_> {
             // of element 0 (design.md § 15; B-2026-11-14-36). No bounds
             // check: an empty sequence's pointer is valid to hold, not to
             // read through.
+            // An empty one with no buffer gives a dangling pointer aligned
+            // for `T`, never null, as Rust's does and as `--interp` already
+            // did: C reads a null pointer as "no value" (SQLite binds a
+            // zero-length blob from a null pointer as NULL, example:litesql).
             ("as_ptr" | "as_mut_ptr", []) => {
+                let align = self.layout(el)?.align.max(1);
+                let p = self.non_null_or_dangling(p, align)?;
                 let d = self.place_ptr(dest)?;
                 self.store(d, p.into())?;
             }

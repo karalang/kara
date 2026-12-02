@@ -1,0 +1,16 @@
+// litesql: a binding to the system's SQLite 3 library. A `Connection` owns
+// a database handle and closes it when dropped; a `Statement` owns a
+// prepared statement and finalizes it when dropped. Values cross as
+// `Value`, and every failure SQLite reports comes back as an `Error` with
+// its extended result code and message.
+
+mod conn;
+mod error;
+mod ffi;
+mod stmt;
+mod value;
+
+pub use crate::conn::Connection;
+pub use crate::error::{Error, Result};
+pub use crate::stmt::Statement;
+pub use crate::value::Value;

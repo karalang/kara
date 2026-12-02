@@ -1,0 +1,14 @@
+test "display spells each class" {
+    assert_eq(Value.Null.to_string(), "NULL");
+    assert_eq(Value.from(-7).to_string(), "-7");
+    assert_eq(Value.from(2.718).to_string(), "2.72");
+    assert_eq(Value.from("it's").to_string(), "'it's'");
+    assert_eq(Value.from([0u8, 171, 255]).to_string(), "x'00abff'");
+}
+
+test "accessors see only their class" {
+    assert_eq(Value.from(5).as_i64(), Some(5));
+    assert_eq(Value.from("5").as_i64(), None);
+    assert_eq(Value.from("q").as_str(), Some("q"));
+    assert_eq(Value.Blob(Vec.new()).type_name(), "blob");
+}

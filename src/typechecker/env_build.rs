@@ -4277,7 +4277,18 @@ impl<'a> super::TypeChecker<'a> {
 
     fn env_add_type_alias(&mut self, t: &TypeAliasDef) {
         let gp = Self::generic_param_names(&t.generic_params);
+        // Inside its own right-hand side the alias's name means the type
+        // outside it (`type Result[T] = Result[T, DbError]`, design.md
+        // § Type aliases), so an earlier registration of it is out of sight.
+        let own = self.env.type_aliases.remove(&t.name);
+        let own_params = self.env.type_alias_params.remove(&t.name);
         let mut ty = self.lower_type_expr(&t.ty, &gp);
+        if let Some(o) = own {
+            self.env.type_aliases.insert(t.name.clone(), o);
+        }
+        if let Some(o) = own_params {
+            self.env.type_alias_params.insert(t.name.clone(), o);
+        }
         // `impl Trait` slice 6 — propagate the TAIT alias name into
         // the lowered `Type::Existential` when the alias RHS is
         // `type X = impl Trait;`. The marker drives the slice-6

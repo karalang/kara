@@ -1,0 +1,68 @@
+// An error SQLite reported: its extended result code and its message.
+
+use crate::ffi;
+use std::ffi::CStr;
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Error {
+    pub code: i32,
+    pub message: String,
+}
+
+impl Error {
+    pub fn new(code: i32, message: &str) -> Error {
+        Error {
+            code,
+            message: message.to_string(),
+        }
+    }
+
+    // The primary result code, the low byte of the extended one.
+    pub fn primary(&self) -> i32 {
+        self.code & 0xff
+    }
+
+    // SQLITE_CONSTRAINT: a UNIQUE, NOT NULL, CHECK or key constraint failed.
+    pub fn is_constraint(&self) -> bool {
+        self.primary() == 19
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{} (code {})", self.message, self.code)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+// The error SQLite holds for the last call on `db` that failed.
+pub(crate) fn last_error(db: *mut ffi::sqlite3) -> Error {
+    unsafe {
+        let code = ffi::sqlite3_extended_errcode(db);
+        let message = CStr::from_ptr(ffi::sqlite3_errmsg(db))
+            .to_string_lossy()
+            .into_owned();
+        Error { code, message }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn primary_is_the_low_byte() {
+        let e = Error::new(2067, "UNIQUE constraint failed: t.a");
+        assert_eq!(e.primary(), 19);
+        assert!(e.is_constraint());
+        assert!(!Error::new(1, "near \"x\": syntax error").is_constraint());
+    }
+
+    #[test]
+    fn display_shows_message_and_code() {
+        let e = Error::new(275, "CHECK constraint failed: n > 0");
+        assert_eq!(e.to_string(), "CHECK constraint failed: n > 0 (code 275)");
+    }
+}

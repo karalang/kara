@@ -375,23 +375,73 @@ pub fn target_features_override() -> Option<&'static str> {
 pub struct NativeLinkConfig {
     pub libs: Vec<String>,
     pub search_paths: Vec<String>,
+    /// `(lib, package)` for each library a dependency's manifest names, so
+    /// a library that cannot be found is reported with the package that
+    /// asked for it. The root package's are not listed.
+    pub origins: Vec<(String, String)>,
 }
 
-/// Build-wide native-library link directive for this process. `OnceLock` so
-/// first-set wins (the `set_target_cpu_override` posture — one artifact per
-/// invocation). Unset (the common case) leaves the link line untouched.
-static NATIVE_LINK_CONFIG: std::sync::OnceLock<NativeLinkConfig> = std::sync::OnceLock::new();
+impl NativeLinkConfig {
+    /// The dependency whose `[link]` table names `lib`, if one does.
+    pub fn origin_of(&self, lib: &str) -> Option<&str> {
+        self.origins
+            .iter()
+            .find(|(l, _)| l == lib)
+            .map(|(_, p)| p.as_str())
+    }
+}
+
+/// Build-wide native-library link directive for this process. The root
+/// manifest's table is set first (first set wins, the
+/// `set_target_cpu_override` posture), and each dependency's joins it when
+/// the program's packages are loaded. Unset (the common case) leaves the
+/// link line untouched.
+static NATIVE_LINK_CONFIG: std::sync::Mutex<Option<NativeLinkConfig>> = std::sync::Mutex::new(None);
 
 /// Install the resolved `[link]` directive. First-set wins; a no-op second
 /// call mirrors [`set_target_cpu_override`]. Setting an all-empty config is
 /// harmless — the link line then gains no flags.
 pub fn set_native_link_config(libs: Vec<String>, search_paths: Vec<String>) {
-    let _ = NATIVE_LINK_CONFIG.set(NativeLinkConfig { libs, search_paths });
+    let mut held = NATIVE_LINK_CONFIG.lock().unwrap_or_else(|p| p.into_inner());
+    if held.is_none() {
+        *held = Some(NativeLinkConfig {
+            libs,
+            search_paths,
+            origins: Vec::new(),
+        });
+    }
+}
+
+/// A dependency's `[link]` table, after what is installed: its libraries
+/// after those of the packages that depend on it, which a static link needs,
+/// a duplicate keeping its first place, and its search paths already
+/// resolved against its own root (design.md § Linking foreign libraries,
+/// review-thread ruling 2026-12-02).
+pub fn extend_native_link_config(package: &str, libs: &[String], search_paths: &[String]) {
+    if libs.is_empty() && search_paths.is_empty() {
+        return;
+    }
+    let mut held = NATIVE_LINK_CONFIG.lock().unwrap_or_else(|p| p.into_inner());
+    let link = held.get_or_insert_with(NativeLinkConfig::default);
+    for lib in libs {
+        if !link.libs.contains(lib) {
+            link.libs.push(lib.clone());
+            link.origins.push((lib.clone(), package.to_string()));
+        }
+    }
+    for path in search_paths {
+        if !link.search_paths.contains(path) {
+            link.search_paths.push(path.clone());
+        }
+    }
 }
 
 /// The native-library link directive for this process, if any was set.
-pub fn native_link_config() -> Option<&'static NativeLinkConfig> {
-    NATIVE_LINK_CONFIG.get()
+pub fn native_link_config() -> Option<NativeLinkConfig> {
+    NATIVE_LINK_CONFIG
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone()
 }
 
 /// Is WASM SIMD-128 effectively enabled for the active wasm target?

@@ -21,6 +21,8 @@ mod kotlin_swift_habits;
 mod patterns;
 mod py_go_habits;
 mod rust_bound;
+mod rust_c_types;
+mod rust_closure_bound;
 mod rust_fn_turbofish;
 mod rust_io_import;
 mod rust_rc;
@@ -916,6 +918,13 @@ pub struct Parser {
     /// The offsets of import names [`Self::reject_rust_io_trait_import`]
     /// reported as Rust's alone (`Shutdown`), which the import drops.
     pub(crate) rust_only_import_leaves: Vec<usize>,
+    /// The C type names (`c_int`) a Rust import of `std::os::raw` /
+    /// `std::ffi` named, whose uses are rewritten to their widths.
+    pub(crate) rust_c_type_names: std::collections::HashSet<String>,
+    /// The function-type bounds of the where clause just parsed (`F:
+    /// FnOnce(&C) -> R`), for the function's parse to move onto the
+    /// parameter whose type is `F`.
+    pub(crate) rust_fn_bounds: Vec<rust_closure_bound::FnBound>,
     /// Whether the import statement being parsed is `pub import`: a
     /// `{self, ..}` group's fix writes the module's own import with the
     /// same visibility.
@@ -1087,6 +1096,8 @@ impl Parser {
             item_start: None,
             deleted_use_lines: Vec::new(),
             rust_only_import_leaves: Vec::new(),
+            rust_c_type_names: std::collections::HashSet::new(),
+            rust_fn_bounds: Vec::new(),
             import_is_pub: false,
             rust_result_error: None,
             turbofishes: Vec::new(),
@@ -3780,6 +3791,96 @@ impl Parser {
     /// text would (B-2026-11-04-5). Leaves turbofish (`f::<T>`) alone.
     /// Answers how many leading segments the fix deletes, so a type path can
     /// step past them (B-2026-11-19-34).
+    /// Rust's `std::slice::from_raw_parts(p, n)` (or `slice::..`), a view
+    /// of `n` elements at `p`, is Kāra's `Vec.copy_from_raw(p, n)`, which
+    /// copies them: a view over C memory would outlive nothing the borrow
+    /// rules can see (deferred.md § A slice view over C memory, review ruling
+    /// 2026-12-02, example:litesql). A `.to_vec()` after the call goes, since
+    /// the copy is a `Vec` already. The number of leading segments the parse
+    /// skips, or `None` for another path.
+    fn rewrite_rust_slice_from_raw_parts(
+        &mut self,
+        segments: &[usize],
+        names: &[String],
+    ) -> Option<usize> {
+        let n = names.len();
+        let rooted = n == 2 || (n == 3 && matches!(names[0].as_str(), "std" | "core"));
+        if !rooted || names[n - 2] != "slice" || names[n - 1] != "from_raw_parts" {
+            return None;
+        }
+        let tok = |i: usize| self.tokens.get(i).map(|t| &t.token);
+        let first = self.tokens[segments[0]].span;
+        let last = self.tokens[segments[n - 1]].span;
+        let path = Span {
+            length: last.offset + last.length - first.offset,
+            ..first
+        };
+        let mut edits = vec![crate::resolver::TextEdit {
+            offset: path.offset,
+            length: path.length,
+            replacement: "Vec.copy_from_raw".to_string(),
+        }];
+        // `.to_vec()` after the call's `)`.
+        let open = segments[n - 1] + 1;
+        if matches!(tok(open), Some(Token::LeftParen)) {
+            let mut depth = 0usize;
+            let mut close = None;
+            for i in open..self.tokens.len() {
+                match tok(i) {
+                    Some(Token::LeftParen | Token::LeftBracket | Token::LeftBrace) => depth += 1,
+                    Some(Token::RightParen | Token::RightBracket | Token::RightBrace) => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = Some(i);
+                            break;
+                        }
+                    }
+                    Some(Token::EOF) | None => break,
+                    _ => {}
+                }
+            }
+            if let Some(c) = close {
+                let to_vec = matches!(tok(c + 1), Some(Token::Dot))
+                    && matches!(tok(c + 2), Some(Token::Identifier { name, .. }) if name == "to_vec")
+                    && matches!(tok(c + 3), Some(Token::LeftParen))
+                    && matches!(tok(c + 4), Some(Token::RightParen));
+                if to_vec {
+                    let from = self.tokens[c + 1].span.offset;
+                    let end = self.tokens[c + 4].span;
+                    edits.push(crate::resolver::TextEdit {
+                        offset: from,
+                        length: end.offset + end.length - from,
+                        replacement: String::new(),
+                    });
+                    // The parse reads the call alone.
+                    self.tokens.drain(c + 1..=c + 4);
+                }
+            }
+        }
+        self.error_at(
+            &format!(
+                "`{}` is Rust's view of C memory -- Kāra copies it: \
+                 `Vec.copy_from_raw(p, n)` (an `unsafe fn`) makes a `Vec` of the `n` elements \
+                 at `p`",
+                names.join("::")
+            ),
+            path,
+        );
+        self.fix_diffs
+            .insert(crate::resolver::SpanKey::from_span(&path), edits);
+        let dropped = n - 2;
+        let set = |p: &mut Self, i: usize, name: &str| {
+            p.tokens[i].token = Token::Identifier {
+                name: name.to_string(),
+                raw: false,
+            };
+        };
+        set(self, segments[n - 2], "Vec");
+        set(self, segments[n - 1], "copy_from_raw");
+        self.tokens[segments[n - 2] + 1].token = Token::Dot;
+        Some(dropped)
+    }
+
     pub(crate) fn rewrite_rust_path(&mut self) -> usize {
         let is_segment = |t: Option<&Token>| matches!(t, Some(Token::Identifier { .. }));
         let at = self.pos;
@@ -3818,6 +3919,9 @@ impl Parser {
         }
         if self.rewrite_rust_path_exists(&segments, &names) {
             return 0;
+        }
+        if let Some(dropped) = self.rewrite_rust_slice_from_raw_parts(&segments, &names) {
+            return dropped;
         }
         // A `std::` / `core::` path, or one through a module Rust code
         // imports by name (`cmp::max` after `use std::cmp;`), loses its

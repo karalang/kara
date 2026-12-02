@@ -1,0 +1,177 @@
+// A program that uses litesql the way an application would: a schema with
+// constraints, prepared statements run again and again, transfers in
+// transactions (one committed, two rolled back), NULLs, reals and blobs,
+// errors SQLite reports, and a reopen that finds everything committed.
+
+import litesql.{Connection, Error, Value};
+
+const PATH: Str = "litesql-demo.db";
+
+const SCHEMA: Str = "
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    balance INTEGER NOT NULL CHECK (balance >= 0),
+    rate REAL,
+    avatar BLOB
+);
+CREATE TABLE ledger (
+    id INTEGER PRIMARY KEY,
+    src TEXT NOT NULL,
+    dst TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    memo TEXT
+);
+";
+
+fn show_row(row: Slice[Value]) -> String {
+    let cells: Vec[String] = row.iter().map(|v| v.to_string()).collect();
+    cells.join(" | ")
+}
+
+fn print_query(db: ref Connection, title: Str, sql: Str) -> Result[(), Error] {
+    let mut st = db.prepare(sql)?;
+    let rows = st.query([])?;
+    println(f"{title} [{st.column_names().join(", ")}]:");
+    for row in ref rows {
+        println(f"  {show_row(row)}");
+    }
+    Ok(())
+}
+
+fn insert_account(
+    db: ref Connection,
+    name: own Value,
+    balance: i64,
+    rate: own Value,
+    avatar: own Value,
+) -> Result[i64, Error] {
+    let n = db.execute(
+        "INSERT INTO accounts (name, balance, rate, avatar) VALUES (?1, ?2, ?3, ?4)",
+        [name, Value.Integer(balance), rate, avatar],
+    )?;
+    assert_eq(n, 1);
+    Ok(db.last_insert_rowid())
+}
+
+// Moves `amount` from `src` to `dst` and records it, all or nothing.
+fn transfer(db: ref Connection, src: Str, dst: Str, amount: i64, memo: Str) -> Result[(), Error] {
+    db.transaction(|tx| {
+        let mut debit = tx.prepare("UPDATE accounts SET balance = balance - ?2 WHERE name = ?1")?;
+        if debit.execute([Value.from(src), Value.Integer(amount)])? != 1 {
+            return Err(Error.new(12, f"no account named {src}"));
+        }
+        let mut credit = tx.prepare("UPDATE accounts SET balance = balance + ?2 WHERE name = ?1")?;
+        if credit.execute([Value.from(dst), Value.Integer(amount)])? != 1 {
+            return Err(Error.new(12, f"no account named {dst}"));
+        }
+        tx.execute(
+            "INSERT INTO ledger (src, dst, amount, memo) VALUES (?1, ?2, ?3, ?4)",
+            [Value.from(src), Value.from(dst), Value.Integer(amount), Value.from(memo)],
+        )?;
+        Ok(())
+    })
+}
+
+fn try_transfer(db: ref Connection, src: Str, dst: Str, amount: i64, memo: Str) {
+    match transfer(db, src, dst, amount, memo) {
+        Ok(()) => println(f"transfer {src} -> {dst} {amount}: committed"),
+        Err(e) => println(f"transfer {src} -> {dst} {amount}: rolled back: {e}"),
+    }
+}
+
+fn balances(db: ref Connection) -> Result[String, Error] {
+    let rows = db.query("SELECT name, balance FROM accounts ORDER BY id", [])?;
+    let parts: Vec[String] = rows
+        .iter()
+        .map(|r| f"{r[0].as_str().unwrap_or("?")}={r[1]}")
+        .collect();
+    Ok(parts.join(" "))
+}
+
+fn main() -> Result[(), Error] {
+    let _ = fs.remove_file(PATH);
+    {
+        let db = Connection.open(PATH)?;
+        db.execute_batch(SCHEMA)?;
+        let tables = db.query_one("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [])?;
+        println(f"opened {PATH}: {tables.unwrap_or(Value.Null)} tables");
+
+        let accounts = [
+            (Value.from("ada"), 120, Value.Real(1.5), Value.Blob([0, 1, 2, 255])),
+            (Value.from("bob"), 40, Value.Null, Value.Null),
+            (Value.from("zoë"), 75, Value.Real(2.25), Value.Blob(Vec.new())),
+            (Value.from("chen"), 0, Value.Real(0.1 + 0.2), Value.Blob([0x6b, 0x00, 0x61])),
+        ];
+        for (name, balance, rate, avatar) in accounts.into_iter() {
+            let shown = name.to_string();
+            let id = insert_account(db, name, balance, rate, avatar)?;
+            println(f"insert {shown} -> rowid {id}");
+        }
+
+        for (name, balance) in [(Value.from("bob"), 10), (Value.Null, 10), (Value.from("eve"), -5)] {
+            let shown = name.to_string();
+            match insert_account(db, name.clone(), balance, Value.Null, Value.Null) {
+                Ok(id) => println(f"insert {shown} -> rowid {id}"),
+                Err(e) => println(f"insert {shown} -> {e} (constraint: {e.is_constraint()})"),
+            }
+        }
+
+        println(f"balances: {balances(db)?}");
+        try_transfer(db, "ada", "bob", 30, "lunch, split 'evenly'");
+        try_transfer(db, "bob", "chen", 500, "too much");
+        try_transfer(db, "zoë", "dan", 5, "nobody");
+        try_transfer(db, "chen", "zoë", 0, "café ☕");
+        println(f"balances: {balances(db)?}");
+
+        print_query(db, "accounts", "SELECT name, balance, rate, avatar FROM accounts ORDER BY name")?;
+        print_query(db, "ledger", "SELECT id, src, dst, amount, memo FROM ledger ORDER BY id")?;
+        print_query(
+            db,
+            "totals",
+            "SELECT count(*), sum(balance), avg(balance), total(rate), typeof(avg(balance)) FROM accounts",
+        )?;
+        print_query(
+            db,
+            "classes",
+            "SELECT name, typeof(rate), typeof(avatar), length(avatar) FROM accounts ORDER BY id",
+        )?;
+
+        let mut lookup = db.prepare("SELECT balance FROM accounts WHERE name = ?1")?;
+        for name in ["zoë", "dan", "ada"] {
+            let rows = lookup.query([Value.from(name.clone())])?;
+            match rows.first() {
+                Some(row) => println(f"lookup {name}: {row[0]}"),
+                None => println(f"lookup {name}: no row"),
+            }
+        }
+
+        match db.prepare("SELEC name FROM accounts") {
+            Ok(_) => println("prepare: unexpectedly compiled"),
+            Err(e) => println(f"prepare: {e}"),
+        }
+        match db.execute("INSERT INTO nowhere VALUES (?1)", [Value.Integer(1)]) {
+            Ok(n) => println(f"execute: {n} rows"),
+            Err(e) => println(f"execute: {e}"),
+        }
+        let mut one = db.prepare("SELECT ?1 + 1")?;
+        match one.bind(2, Value.Integer(1)) {
+            Ok(()) => println("bind 2: bound"),
+            Err(e) => println(f"bind 2: {e}"),
+        }
+        match db.execute_batch("UPDATE accounts SET balance = -1 WHERE name = 'ada'") {
+            Ok(()) => println("batch: ran"),
+            Err(e) => println(f"batch: {e}"),
+        }
+    }
+
+    let db = Connection.open(PATH)?;
+    let count = db.query_one("SELECT count(*) FROM accounts", [])?;
+    let total = db.query_one("SELECT sum(balance) FROM accounts", [])?;
+    let entries = db.query_one("SELECT count(*) FROM ledger", [])?;
+    println(f"reopened: {count.unwrap_or(Value.Null)} accounts, total balance {total.unwrap_or(Value.Null)}, {entries.unwrap_or(Value.Null)} ledger entries");
+    drop(db);
+    fs.remove_file(PATH).map_err(|e| Error.new(10, e.to_string()))?;
+    println(f"removed {PATH}");
+    Ok(())
+}

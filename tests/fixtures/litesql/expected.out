@@ -1,0 +1,38 @@
+opened litesql-demo.db: 2 tables
+insert 'ada' -> rowid 1
+insert 'bob' -> rowid 2
+insert 'zoë' -> rowid 3
+insert 'chen' -> rowid 4
+insert 'bob' -> UNIQUE constraint failed: accounts.name (code 2067) (constraint: true)
+insert NULL -> NOT NULL constraint failed: accounts.name (code 1299) (constraint: true)
+insert 'eve' -> CHECK constraint failed: balance >= 0 (code 275) (constraint: true)
+balances: ada=120 bob=40 zoë=75 chen=0
+transfer ada -> bob 30: committed
+transfer bob -> chen 500: rolled back: CHECK constraint failed: balance >= 0 (code 275)
+transfer zoë -> dan 5: rolled back: no account named dan (code 12)
+transfer chen -> zoë 0: committed
+balances: ada=90 bob=70 zoë=75 chen=0
+accounts [name, balance, rate, avatar]:
+  'ada' | 90 | 1.50 | x'000102ff'
+  'bob' | 70 | NULL | NULL
+  'chen' | 0 | 0.30 | x'6b0061'
+  'zoë' | 75 | 2.25 | x''
+ledger [id, src, dst, amount, memo]:
+  1 | 'ada' | 'bob' | 30 | 'lunch, split 'evenly''
+  2 | 'chen' | 'zoë' | 0 | 'café ☕'
+totals [count(*), sum(balance), avg(balance), total(rate), typeof(avg(balance))]:
+  4 | 235 | 58.75 | 4.05 | 'real'
+classes [name, typeof(rate), typeof(avatar), length(avatar)]:
+  'ada' | 'real' | 'blob' | 4
+  'bob' | 'null' | 'null' | NULL
+  'zoë' | 'real' | 'blob' | 0
+  'chen' | 'real' | 'blob' | 3
+lookup zoë: 75
+lookup dan: no row
+lookup ada: 90
+prepare: near "SELEC": syntax error (code 1)
+execute: no such table: nowhere (code 1)
+bind 2: column index out of range (code 25)
+batch: CHECK constraint failed: balance >= 0 (code 275)
+reopened: 4 accounts, total balance 235, 2 ledger entries
+removed litesql-demo.db

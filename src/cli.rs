@@ -40,6 +40,7 @@ mod effect_audit;
 pub mod explain;
 mod explain_item;
 mod fix_cmds;
+mod fix_link_attr;
 mod fix_test_module;
 mod help;
 mod maintenance_cmds;

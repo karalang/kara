@@ -3311,6 +3311,76 @@ impl<'a> super::TypeChecker<'a> {
             }
         }
 
+        // Rust's `CString::new(s)`: Kāra builds the C string from the text,
+        // `s.to_cstring()`, or from bytes, `CString.from_bytes(b)`, with the
+        // same `Result[CString, NulError]` (library/strings.md;
+        // example:litesql).
+        if let ExprKind::Path { segments, .. } = &callee.kind {
+            if segments.len() == 2
+                && segments[0] == "CString"
+                && segments[1] == "new"
+                && args.len() == 1
+                && args[0].label.is_none()
+            {
+                let arg = &args[0].value;
+                let arg_ty = self.infer_expr(arg);
+                let text = matches!(arg_ty, Type::Str)
+                    || super::exprs::is_str_view(&arg_ty)
+                    || matches!(&arg_ty, Type::Ref(t) if matches!(**t, Type::Str) || super::exprs::is_str_view(t));
+                let rendered = crate::formatter::render_expr_one_line(arg);
+                let replacement = if text {
+                    let postfix = matches!(
+                        arg.kind,
+                        ExprKind::Identifier(_)
+                            | ExprKind::Path { .. }
+                            | ExprKind::StringLit(_)
+                            | ExprKind::Call { .. }
+                            | ExprKind::MethodCall { .. }
+                            | ExprKind::FieldAccess { .. }
+                            | ExprKind::Index { .. }
+                            | ExprKind::SelfValue
+                    );
+                    if postfix {
+                        format!("{rendered}.to_cstring()")
+                    } else {
+                        format!("({rendered}).to_cstring()")
+                    }
+                } else {
+                    format!("CString.from_bytes({rendered})")
+                };
+                if arg_ty != Type::Error {
+                    self.type_error_with_fix_it(
+                        format!(
+                            "no associated function 'new' on type 'CString': Rust's \
+                             `CString::new` is `{replacement}` in Kāra, which returns the \
+                             same `Result[CString, NulError]`"
+                        ),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
+                        FixIt {
+                            span: *span,
+                            replacement,
+                        },
+                    );
+                }
+                let ty = Type::Named {
+                    name: "Result".to_string(),
+                    args: vec![
+                        Type::Named {
+                            name: "CString".to_string(),
+                            args: vec![],
+                        },
+                        Type::Named {
+                            name: "NulError".to_string(),
+                            args: vec![],
+                        },
+                    ],
+                };
+                self.record_expr_type(span, &ty);
+                return ty;
+            }
+        }
+
         // `CStr.from_ptr(p: *const u8) -> ref CStr` — unsafe associated
         // constructor that wraps a raw, caller-owned C string pointer
         // (asserted non-null and NUL-terminated) as a borrowed `CStr`,
@@ -3338,7 +3408,14 @@ impl<'a> super::TypeChecker<'a> {
                     is_mut: false,
                     inner: Box::new(Type::UInt(UIntSize::U8)),
                 };
-                if arg_ty != Type::Error && arg_ty != expected {
+                if matches!(arg_ty, Type::Pointer { is_mut: true, ref inner } if **inner == Type::UInt(UIntSize::U8))
+                {
+                    // `CStr.from_ptr(errmsg)` with the `*mut u8` C filled in:
+                    // the mismatch every `*mut` -> `*const` site has, with
+                    // its ` as *const u8` fix (design.md § Raw pointers;
+                    // example:litesql).
+                    self.check_assignable(&expected, &arg_ty, args[0].value.span);
+                } else if arg_ty != Type::Error && arg_ty != expected {
                     self.type_error(
                         format!(
                             "CStr.from_ptr expects a `*const u8`, but got `{}`",
@@ -4206,6 +4283,55 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A binding handed where a raw pointer to its own type is wanted:
+    /// Rust's `f(&mut out)` for a C out-parameter, which the `&` fix leaves
+    /// as `f(mut out)`. The argument is the place's address, `ptr.mut(out)`
+    /// (`ptr.const(x)` for a `*const`), and the fix writes it so (design.md
+    /// § Raw pointers; example:litesql). `Some(param)` when it reported.
+    pub(super) fn address_of_place_arg(&mut self, arg: &CallArg, param_ty: &Type) -> Option<Type> {
+        let Type::Pointer { is_mut, inner } = param_ty else {
+            return None;
+        };
+        let ExprKind::Identifier(name) = &arg.value.kind else {
+            return None;
+        };
+        let found = self
+            .local_scope
+            .lookup(name)
+            .map(|t| self.resolved_now(t))?;
+        if found != **inner {
+            return None;
+        }
+        let form = if *is_mut { "ptr.mut" } else { "ptr.const" };
+        let from = arg
+            .mut_marker_span
+            .as_ref()
+            .map_or(arg.value.span.offset, |m| {
+                m.offset.min(arg.value.span.offset)
+            });
+        let end = arg.value.span.offset + arg.value.span.length;
+        let span = Span {
+            offset: from,
+            length: end - from,
+            ..arg.value.span
+        };
+        self.type_error_with_fix_it(
+            format!(
+                "expected '{}', found '{}': a pointer to `{name}` is its address, \
+                 `{form}({name})`",
+                type_display(param_ty),
+                type_display(&found),
+            ),
+            arg.value.span,
+            TypeErrorKind::TypeMismatch,
+            FixIt {
+                span,
+                replacement: format!("{form}({name})"),
+            },
+        );
+        Some(param_ty.clone())
+    }
+
     /// Report an illegal call-site `mut` marker, carrying the machine-applicable
     /// deletion when the marker's source span is on record — B-2026-08-10-2.
     ///
@@ -4826,17 +4952,32 @@ impl super::TypeChecker<'_> {
         if arg_ty == Type::Error {
             return Some(Type::Error);
         }
-        let resolved = if trait_name == "From" {
-            self.env.find_from_impl(&arg_ty, type_name, &[])
-        } else {
-            self.env.find_tryfrom_impl(&arg_ty, type_name, &[])
-        }
-        .map(|imp| {
-            (
-                imp.target_span,
-                imp.methods.get(member).map(|s| s.return_type.clone()),
-            )
-        });
+        let find = |t: &Type| {
+            if trait_name == "From" {
+                self.env.find_from_impl(t, type_name, &[])
+            } else {
+                self.env.find_tryfrom_impl(t, type_name, &[])
+            }
+        };
+        // A `String` (a literal among them) passes as the `Str` parameter of
+        // an `impl From[Str]`, as at any call (design.md § Strings;
+        // example:litesql's `Value.from("text")`).
+        let str_view = Type::Named {
+            name: "StringSlice".to_string(),
+            args: vec![],
+        };
+        let resolved = find(&arg_ty)
+            .or_else(|| {
+                super::exprs::is_string_place_type(&arg_ty)
+                    .then(|| find(&str_view))
+                    .flatten()
+            })
+            .map(|imp| {
+                (
+                    imp.target_span,
+                    imp.methods.get(member).map(|s| s.return_type.clone()),
+                )
+            });
         let Some((target_span, ret)) = resolved else {
             // Name every source type that DOES convert. The pre-fix message
             // reported the first impl's parameter as if it were the only one,

@@ -777,6 +777,7 @@ pub(super) fn amalgamate(
     let mut header: Vec<(String, String, usize)> = Vec::new();
     let mut seen_std: std::collections::HashSet<(Vec<String>, String)> = Default::default();
     let mut bodies: Vec<(String, Vec<Run>)> = Vec::new();
+    let mut sibling_subst: HashMap<usize, HashMap<String, String>> = HashMap::new();
     for (index, f) in files.iter().enumerate() {
         let mut edits = Vec::new();
         // The names this file's text must read differently in the flat
@@ -846,6 +847,20 @@ pub(super) fn amalgamate(
             for (name, flat) in wild {
                 if !own.contains(&name) {
                     subst.entry(name).or_insert(flat);
+                }
+            }
+        }
+        // A test companion is part of its module, so it reads the names its
+        // production file imports as that file does (`Result` from an alias
+        // that narrows the prelude's, example:litesql), unless it declares
+        // or imports the name itself. The production file comes first.
+        if f.path == f.module.file.as_path() {
+            sibling_subst.insert(f.module.id, subst.clone());
+        } else if let Some(sib) = sibling_subst.get(&f.module.id) {
+            let own = crate::import_alias::declared_names(&f.items);
+            for (name, flat) in sib {
+                if !own.contains(name) {
+                    subst.entry(name.clone()).or_insert_with(|| flat.clone());
                 }
             }
         }
@@ -1121,6 +1136,8 @@ impl Flat {
                 continue;
             }
             let mut items = f.items.clone();
+            // `DONE => ..` compares with a constant; it binds nothing.
+            crate::const_patterns::rewrite_const_patterns_in(&mut items);
             let bound = crate::import_alias::bound_value_names(&mut items);
             let hidden = crate::import_alias::local_uses(&mut items);
             let quals: Vec<_> = quals.iter().collect();
@@ -1415,6 +1432,8 @@ fn flat_names(
     quals: &[(String, Vec<String>)],
 ) -> Result<Vec<Edit>, String> {
     let mut items = f.items.clone();
+    // `DONE => ..` compares with a constant; it hides no import.
+    crate::const_patterns::rewrite_const_patterns_in(&mut items);
     let hidden = crate::import_alias::local_uses(&mut items);
     let quals: Vec<_> = quals.iter().collect();
     let mut toks = Vec::new();
@@ -1434,8 +1453,17 @@ fn flat_names(
             }
         }
     }
+    // An alias's own name in its right-hand side is the type outside it
+    // (`type Result[T] = Result[T, DbError]`), which keeps its name.
+    let outer = crate::mir::lower::alias_self_rhs_ranges(&f.text);
     for (t, _) in toks.iter().zip(&skip).filter(|(_, s)| !**s) {
         if t.after_dot || (t.before_colon && !t.declared) || hidden.hides(t.offset, &t.name) {
+            continue;
+        }
+        if outer
+            .iter()
+            .any(|(name, r)| *name == t.name && r.contains(&t.offset))
+        {
             continue;
         }
         if let Some(flat) = subst.get(&t.name) {

@@ -1275,7 +1275,13 @@ impl super::Parser {
         self.pos += 2 * dropped;
         let result_error = self.rust_result_error.is_some();
         let start = self.current_span();
-        let segments = self.parse_path_segments()?;
+        let mut segments = self.parse_path_segments()?;
+        // `c_int`, imported from Rust's `std::os::raw`, is `i32`.
+        if let [only] = segments.as_slice() {
+            if let Some(width) = self.rust_c_type_use(&only.clone(), start) {
+                segments = vec![width];
+            }
+        }
         if self.check(&Token::LessThan) && !self.cast_type {
             let name = segments.last().map_or("", |s| s.as_str()).to_string();
             self.angle_generic_args(&name);

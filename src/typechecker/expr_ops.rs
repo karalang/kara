@@ -2460,7 +2460,7 @@ impl<'a> super::TypeChecker<'a> {
         let mut seen = std::collections::HashSet::new();
         let mut cur = name.to_string();
         while let Some(Type::Named { name: inner, args }) = self.env.type_aliases.get(&cur) {
-            if !args.is_empty() || !seen.insert(cur.clone()) {
+            if !args.is_empty() || !seen.insert(cur.clone()) || *inner == cur {
                 return None;
             }
             cur = inner.clone();
