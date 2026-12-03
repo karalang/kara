@@ -108,7 +108,7 @@ The prelude's free functions compare two or three values of one type and return 
 | `max` | `fn max[T: PartialOrd](a: own T, b: own T) -> T` | `b` when `a < b`, otherwise `a` |
 | `clamp` | `fn clamp[T: Ord](value: own T, low: own T, high: own T) -> T` | `low` below it, `high` above it, otherwise `value`; `low` wins when `low > high` |
 
-A tie returns the first argument, for `min` and `max` alike. An unordered pair also returns the first argument. Two floats follow IEEE 754 `minNum` and `maxNum`, as the methods `f64.min` and `f64.max` do: a NaN argument yields the other one, so `min(gap, 360.0 - gap)` and `gap.min(360.0 - gap)` agree, and `min(nan, 1.0)` is `1.0` (review-thread ruling 2026-11-25, B-2026-11-24-48). `clamp` takes `Ord`, so on floats it is the method `x.clamp(lo, hi)`.
+A tie returns the first argument, for `min` and `max` alike. An unordered pair also returns the first argument. Two floats follow IEEE 754 `minNum` and `maxNum`, as the methods `f64.min` and `f64.max` do: a NaN argument yields the other one, so `min(gap, 360.0 - gap)` and `gap.min(360.0 - gap)` agree, and `min(nan, 1.0)` is `1.0` (review-thread ruling 2026-11-25, B-2026-11-24-48). `0.0` and `-0.0` compare equal, so they are a tie: `max(-0.0, 0.0)` and `(-0.0).max(0.0)` are `-0.0`, and `0.0.min(-0.0)` is `0.0`. The function returns its first argument and the method returns `self`, on every backend and at every optimization level, so a lowering that leaves the sign of a zero to the target (LLVM's `minnum` and `maxnum`) does not meet this (review-thread ruling 2026-12-03, B-2026-12-03-27). `clamp` takes `Ord`, so on floats it is the method `x.clamp(lo, hi)`.
 
 ### `Reverse`
 
