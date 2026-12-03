@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 841 |
-| false-positive | 429 |
+| false-positive | 430 |
 | missing-feature | 287 |
 | perf | 212 |
 | other | 171 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1034 |
+| typecheck | 1035 |
 | mir | 369 |
 | mir-llvm | 353 |
 | cli | 339 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-02). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-03). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -144,6 +144,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-261 | 2026-12-02 | effect | low | E0418 for two `par` branches that send on one channel names an internal location (`sends(Channel @ l2)`), not the channel binding `tx` the spec's message shows | — |
 | B-2026-12-02-262 | 2026-12-02 | mir-llvm | high | `karac build` at -O2/-O3 segfaults on an own Vec param rebound by `let mut v = v;` and walked by a two-pointer `while j < n and k < m` (uninitialised loop bound reads off the Vec); -O0/-O1, `karac run`, `__mir-run` and `__mir-llvm-run` print the right answer | — |
 | B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
+| B-2026-12-03-1 | 2026-12-03 | typecheck | low | A `-> Str` function returning `table.iter().filter(..).map(|(name, _, _)| name).next()...` over its own `let table: Vec[(Str, bool, bool)]` of string literals is refused (E0509, the result borrows `table`); it checked before f0fdf31fa9 (B-2026-11-18-94) | — |
 
 ### Relocated
 
