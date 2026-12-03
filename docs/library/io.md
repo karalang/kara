@@ -15,7 +15,7 @@ The streams are reached through the prelude aliases `stdin`, `stdout` and `stder
 // stdin
 fn stdin.read_line() -> Result[String, IoError] with writes(Stdin) blocks
 fn stdin.read_to_string() -> Result[String, IoError] with writes(Stdin) blocks
-fn stdin.lines() -> StdinLines
+fn stdin.lines() -> StdinLines with writes(Stdin) blocks
 
 // stdout and stderr
 fn stdout.print(s: Str) with writes(Stdout)
@@ -147,7 +147,7 @@ struct Metadata { len: i64, is_file: bool, is_dir: bool, modified_ms: i64, is_sy
 | `flush` | `fn flush(self) -> Result[(), IoError] with writes(self) blocks` | Pushes buffered bytes to the OS |
 | `sync_all` | `fn sync_all(self) -> Result[(), IoError] with writes(self) blocks` | Flushes and makes contents and metadata durable |
 | `sync_data` | `fn sync_data(self) -> Result[(), IoError] with writes(self) blocks` | As `sync_all`, but may skip metadata |
-| `seek` | `fn seek(self, whence: SeekFrom, offset: i64) -> Result[i64, IoError] with reads(self) blocks` | Moves the cursor; returns the new position from the start. `f.seek(SeekFrom.Current, 0)` is the current position |
+| `seek` | `fn seek(self, whence: own SeekFrom, offset: i64) -> Result[i64, IoError] with reads(self) blocks` | Moves the cursor; returns the new position from the start. `f.seek(SeekFrom.Current, 0)` is the current position |
 | `set_len` | `fn set_len(self, len: i64) -> Result[(), IoError] with writes(self) blocks` | Cuts the file to `len` bytes, or extends it with zero bytes. The cursor does not move |
 | `metadata` | `fn metadata(self) -> Result[Metadata, IoError] with reads(self) blocks` | The open file's [`Metadata`](#files), with the fields and meaning `fs.metadata` gives a path. It asks about the handle, not a path, so it still answers after the file is renamed or removed |
 
@@ -193,7 +193,7 @@ A file updated in place opens with `File.options().read(true).write(true).open(p
 | `read_to_string` | `fn read_to_string(self, buf: mut ref String) -> Result[i64, IoError] with reads(self) blocks` |
 | `read` | `fn read(self, buf: mut Slice[u8]) -> Result[i64, IoError] with reads(self) blocks` |
 | `read_exact` | `fn read_exact(self, buf: mut Slice[u8]) -> Result[(), IoError] with reads(self) blocks` |
-| `lines` | `fn lines(self) -> LinesIter` |
+| `lines` | `fn lines(self) -> LinesIter[R] with reads(self) blocks` |
 | `fill_buf` | `fn fill_buf(mut ref self) -> Result[Slice[u8], IoError] with reads(self) blocks` |
 | `consume` | `fn consume(mut ref self, n: i64)` |
 | `BufWriter.new` | `fn new(writer: own W) -> BufWriter[W]` |
@@ -406,8 +406,8 @@ A failed connection fails with `NetError.Tls`, and every later call on it fails 
 import std.net.{TcpListener, TlsListener, WebSocket};
 
 impl WebSocket {
-    fn accept(listener: TcpListener) -> Result[WebSocket, NetError] with receives(listener) suspends
-    fn accept_tls(listener: TlsListener) -> Result[WebSocket, NetError] with receives(listener) suspends
+    fn accept(listener: TcpListener) -> Result[WebSocket, NetError] with receives(listener) sends(Network) suspends
+    fn accept_tls(listener: TlsListener) -> Result[WebSocket, NetError] with receives(listener) sends(Network) suspends
     fn recv(mut ref self) -> Result[WsMessage, NetError] with receives(self) sends(self) suspends
     fn send_text(mut ref self, text: Str) -> Result[(), NetError] with sends(self) suspends
     fn send_binary(mut ref self, data: Slice[u8]) -> Result[(), NetError] with sends(self) suspends
@@ -648,7 +648,7 @@ impl ChildStdin {
     fn write(self, buf: Slice[u8]) -> Result[i64, IoError] with sends(self) suspends
     fn write_all(self, buf: Slice[u8]) -> Result[(), IoError] with sends(self) suspends
     fn flush(self) -> Result[(), IoError] with sends(self) blocks
-    fn close(self) -> Result[(), IoError]
+    fn close(self) -> Result[(), IoError] with sends(self)
 }
 ```
 

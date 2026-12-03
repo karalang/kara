@@ -716,8 +716,10 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 } else {
                     let arg_ty = self.infer_expr(&args[0].value);
+                    // A borrowed form is read as one: the enum is `Copy`,
+                    // and a bare parameter of it borrows (B-2026-12-03-42).
                     let is_form = matches!(
-                        &arg_ty,
+                        Self::peel_borrow(&arg_ty),
                         Type::Named { name, .. } if name == "NormalizationForm"
                     ) || matches!(arg_ty, Type::Error);
                     if !is_form {

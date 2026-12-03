@@ -1137,8 +1137,25 @@ impl<'a> super::TypeChecker<'a> {
                 let at = self.infer_expr(&first.value);
                 self.errors.truncate(mark.0);
                 self.warnings.truncate(mark.1);
-                let at = self.read_as_value(&at);
-                let item = self.element_type_of(&at);
+                let mut at = self.read_as_value(&at);
+                let mut item = self.element_type_of(&at);
+                // A type parameter's items are what its bound fixes:
+                // `items: own I` under `I: IntoIterator[Item = char]` picks
+                // `Extend[char]` (B-2026-12-03-43).
+                if let Type::TypeParam(p) = Self::peel_borrow(&at) {
+                    let te = self
+                        .enclosing_assoc_eqs
+                        .iter()
+                        .find(|((param, assoc, _), _)| param == p && assoc == "Item")
+                        .map(|(_, te)| te.clone());
+                    if let Some(te) = te {
+                        let scope: Vec<String> = self.enclosing_bounds.keys().cloned().collect();
+                        item = self.lower_assoc_eq(&te, &scope);
+                        // A bare parameter fits every impl's argument, so
+                        // the item is what is matched.
+                        at = item.clone();
+                    }
+                }
                 Some((at, item))
             }
             _ => None,

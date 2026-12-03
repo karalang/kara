@@ -970,13 +970,27 @@ impl<'a> super::TypeChecker<'a> {
         // are those declared on `trait_name`. `find_trait_method`
         // walks `program.items` for the trait def and returns the
         // matching method; receiver-form requires `self_param`.
-        let trait_method = self.find_trait_method(trait_name, method).and_then(|m| {
-            // Only methods (with self_param) are receiver-form
-            // candidates; associated functions reach dispatch only
-            // through type-prefixed `Trait.fn()`.
-            m.self_param.as_ref()?;
-            Some(m.clone())
-        });
+        // A supertrait's methods are the trait's too: `impl
+        // DoubleEndedIterator[Item = char]` has `Iterator`'s `next`
+        // (B-2026-12-03-41). The declaring trait stands in for the named
+        // one below, so its `Self.Item` takes the inline binding.
+        let found = self
+            .env
+            .supertrait_closure_traits(trait_name)
+            .into_iter()
+            .find_map(|t| {
+                let m = self.find_trait_method(&t, method)?;
+                // Only methods (with self_param) are receiver-form
+                // candidates; associated functions reach dispatch only
+                // through type-prefixed `Trait.fn()`.
+                m.self_param.as_ref()?;
+                Some((t, m.clone()))
+            });
+        let named_trait = trait_name;
+        let (trait_name, trait_method) = match &found {
+            Some((t, m)) => (t.as_str(), Some(m.clone())),
+            None => (named_trait, None),
+        };
         if let Some(m) = trait_method {
             // The ownership check reads the trait method's modes here, as
             // for a `dyn` receiver: a `mut ref self` method needs a `let

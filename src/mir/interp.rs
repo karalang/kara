@@ -4092,22 +4092,33 @@ impl<'a> Interp<'a> {
                 }
                 _ => err(format!("{name} takes bytes and two keys")),
             },
-            ("String", "normalize") => match args.as_slice() {
-                [s, Value::Variant(form, _)] => {
-                    let s = self.string_at(s)?;
-                    let t = match form {
-                        0 => icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(&s),
-                        1 => icu_normalizer::DecomposingNormalizerBorrowed::new_nfd().normalize(&s),
-                        2 => icu_normalizer::ComposingNormalizerBorrowed::new_nfkc().normalize(&s),
-                        _ => {
-                            icu_normalizer::DecomposingNormalizerBorrowed::new_nfkd().normalize(&s)
+            ("String", "normalize") => {
+                // A borrowed form, from a bare parameter, is read through
+                // (B-2026-12-03-42).
+                let form = match args.get(1) {
+                    Some(f) => self.through_refs(f)?,
+                    None => return err(format!("{name} takes a NormalizationForm")),
+                };
+                match (args.as_slice(), form) {
+                    ([s, _], Value::Variant(form, _)) => {
+                        let s = self.string_at(s)?;
+                        let t = match form {
+                            0 => {
+                                icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(&s)
+                            }
+                            1 => icu_normalizer::DecomposingNormalizerBorrowed::new_nfd()
+                                .normalize(&s),
+                            2 => icu_normalizer::ComposingNormalizerBorrowed::new_nfkc()
+                                .normalize(&s),
+                            _ => icu_normalizer::DecomposingNormalizerBorrowed::new_nfkd()
+                                .normalize(&s),
                         }
+                        .into_owned();
+                        Ok(self.alloc_box("String", Value::Str(t)))
                     }
-                    .into_owned();
-                    Ok(self.alloc_box("String", Value::Str(t)))
+                    _ => err(format!("{name} takes a NormalizationForm")),
                 }
-                _ => err(format!("{name} takes a NormalizationForm")),
-            },
+            }
             ("char", "try_from") => match args.as_slice() {
                 // `Err` holds the codepoint that is not a Unicode scalar.
                 [Value::Int(n)] => match u32::try_from(*n).ok().and_then(char::from_u32) {

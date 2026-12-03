@@ -1,0 +1,227 @@
+# Owners for the sections whose heading does not name the type, the sections
+# that hold no library signatures, and per-cell settings.
+#
+# [[section]]: page, and optionally heading (without the #s), block (the
+#   `impl ... {` / `trait ... {` line) and kind (table, block, prose).
+#   owner = "Type[T]"  the receiver type; as = "type" | "trait";
+#   imports = [...]    paths to import; skip = "why"  a non-cell.
+# [[cell]]: id (as the runner prints it), and any of
+#   skip = "why", broken = "B-...", subst = { T = "i64" },
+#   call = true (probe by a call, not the value), no_effects = true.
+
+# The rows that hold every std method whose function value (design.md §
+# Function values) is missing or typed unlike its call; the runner probes
+# those methods by their calls and prints them on its KNOWN lines.
+value_gap_row = "B-2026-12-03-47"
+value_disagree_row = "B-2026-12-03-48"
+
+# The kara-data package is library code outside std, not yet on the v2 pipeline.
+[[section]]
+page = "data.md"
+skip = "kara-data is a post-v1 package, not std (data.md: not yet implemented)"
+
+[[section]]
+page = "core-types.md"
+heading = "`min`, `max` and `clamp`"
+as = "free"
+
+[[section]]
+page = "crypto.md"
+heading = "`std.crypto.sha2`"
+as = "free"
+imports = ["std.crypto.sha2.*"]
+
+[[section]]
+page = "crypto.md"
+heading = "`std.crypto.hmac`"
+as = "free"
+imports = ["std.crypto.hmac.*"]
+
+[[section]]
+page = "crypto.md"
+heading = "`std.crypto.legacy`"
+as = "free"
+imports = ["std.crypto.legacy.*"]
+
+[[section]]
+page = "crypto.md"
+heading = "`std.crypto`"
+as = "free"
+imports = ["std.crypto.*"]
+
+[[section]]
+page = "encoding.md"
+heading = "Items"
+as = "free"
+imports = ["std.encoding.*"]
+
+[[section]]
+page = "path.md"
+heading = "Functions"
+as = "free"
+imports = ["std.path.*"]
+
+[[section]]
+page = "json.md"
+heading = "Items"
+owner = "Json"
+imports = ["std.json.{Json}"]
+
+[[section]]
+page = "log.md"
+heading = "Items"
+as = "free"
+imports = ["std.log.*"]
+
+[[section]]
+page = "secret.md"
+heading = "Access"
+owner = "Secret[T]"
+imports = ["std.secret.{Secret}"]
+
+[[section]]
+page = "iterators.md"
+heading = "Sources"
+as = "free"
+
+[[section]]
+page = "iterators.md"
+heading = "Adaptors"
+owner = "Iterator"
+as = "generic"
+
+[[section]]
+page = "iterators.md"
+heading = "Terminal methods"
+owner = "Iterator"
+as = "generic"
+
+[[section]]
+page = "io.md"
+heading = "Processes"
+as = "free"
+imports = ["std.process.*"]
+
+[[section]]
+page = "concurrency.md"
+heading = "Channels"
+block = ""
+as = "free"
+
+[[section]]
+page = "design.md"
+heading = "Assertions"
+as = "free"
+
+[[section]]
+page = "design.md"
+heading = "Slices"
+owner = "Slice[T]"
+
+[[section]]
+page = "design.md"
+heading = "The `main` function and exit codes"
+as = "free"
+imports = ["std.process.*"]
+
+# design.md holds a program's own code as often as std's: an owner outside
+# this list is an example, not a library promise.
+design_std = ["Add", "Default", "FromStr", "Ord", "PartialOrd", "Iterator", "Index", "IndexMut", "IndexSet",
+  "From", "Into", "TryFrom", "TryInto", "Clone", "Hasher", "Hash", "Display", "Debug", "Iterable",
+  "IntoIterator", "Extend", "Serializer", "Serialize", "Deserializer", "Deserialize", "MaybeUninit[T]",
+  "Slice[T]"]
+
+# Imports every probe program of a page starts with.
+[imports]
+"collections.md" = ["std.hash.{SipHash13BuildHasher}"]
+"regex.md" = ["std.regex.{Regex, Captures}"]
+
+[trait.BuildHasher]
+assoc = { Hasher = "SigHasher" }
+extra = """struct SigHasher {}
+impl Hasher for SigHasher {
+    fn write(mut ref self, bytes: Slice[u8]) { todo() }
+    fn finish(self) -> u64 { todo() }
+}"""
+
+[[section]]
+page = "concurrency.md"
+heading = "Atomics"
+subst = { T = "i64" }
+
+[[section]]
+page = "io.md"
+intro = "**Buffered I/O**"
+subst = { R = "File", W = "File" }
+
+[[cell]]
+id = "collections.md:Slice[T].try_into_array"
+subst = { T = "i64", N = "4" }
+
+[[cell]]
+id = "collections.md:Slice[T].concat"
+skip = "two forms the element type chooses (`Vec[U]` or `String`), written in prose around the signature"
+
+[[cell]]
+id = "collections.md:Vec[T].copy_from_raw"
+subst = { T = "i64" }
+
+[[cell]]
+id = "core-types.md:Option[T].cloned"
+self_type = "Option[ref String]"
+
+[[cell]]
+id = "core-types.md:Option[T].flatten"
+self_type = "Option[Option[String]]"
+
+[[cell]]
+id = "iterators.md:Iterator.reduce"
+subst = { V = "String" }
+
+[[cell]]
+id = "iterators.md:Iterator.sum"
+bound = "Iterator[Item = i64]"
+subst = { V = "i64" }
+
+[[cell]]
+id = "iterators.md:Iterator.product"
+bound = "Iterator[Item = i64]"
+subst = { V = "i64" }
+
+[[cell]]
+id = "strings.md:Str.substring"
+call = true
+
+[[cell]]
+id = "iterators.md:DoubleEndedIterator.rposition"
+recv_from = ["v: Vec[String]", "v.iter()"]
+subst = { T = "String" }
+
+[[cell]]
+id = "iterators.md:Iterator.flatten"
+bound = "Iterator[Item = VecIntoIter[String]]"
+subst = { "Self.Item.Item" = "String", "Self.Item" = "VecIntoIter[String]" }
+
+[[cell]]
+id = "iterators.md:Iterator.zip"
+subst = { "Other.Item" = "i64", Other = "VecIntoIter[i64]" }
+
+[[cell]]
+id = "iterators.md:Iterator.collect"
+subst = { C = "Vec[String]" }
+
+[[cell]]
+id = "iterators.md:Iterator.flat_map"
+subst = { "U.Item" = "i64", U = "VecIntoIter[i64]" }
+
+[[cell]]
+id = "concurrency.md:TaskGroup.spawn"
+arg_types = { f = "own OnceFn() -> T + CrossTask" }
+
+[[cell]]
+id = "concurrency.md:TaskGroup.new"
+no_return = true
+
+[[cell]]
+id = "regex.md:Regex.split"
+broken = "B-2026-12-03-46"

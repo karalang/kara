@@ -87,7 +87,7 @@ If `log.init` is never called, records at `Info` and above go to `log.json_backe
 | `Level` | `enum Level { Debug, Info, Warn, Error }` | Ordered as written; `Copy`, `Eq`, `Ord` |
 | `Record` | `struct Record { level: Level, msg: String, fields: Vec[(String, Json)], trace_id: Option[String], span_id: Option[String], task_id: Option[i64] }` | `fields` in the order the call wrote them. `Json` is [`std.json.Json`](json.md) |
 | `Backend` | `trait Backend { fn emit(mut ref self, record: Record); }` | `record` is borrowed |
-| `init` | `fn init[B: Backend](backend: own B; level: Level = Level.Info)` | Replaces the backend and the lowest level kept. `B` must cross tasks (`CrossTask`, [core-semantics.md §6.3](../core-semantics.md#6-sharing-c7)), since `emit` runs on whichever task logs |
+| `init` | `fn init[B: Backend + CrossTask](backend: own B; level: Level = Level.Info)` | Replaces the backend and the lowest level kept. `B` must cross tasks (`CrossTask`, [core-semantics.md §6.3](../core-semantics.md#6-sharing-c7)), since `emit` runs on whichever task logs |
 | `Stream` | `enum Stream { Stdout, Stderr }` | Where a built-in backend writes |
 | `json_backend` | `fn json_backend(to: Stream) -> JsonBackend` | One JSON object per line |
 | `text_backend` | `fn text_backend(to: Stream) -> TextBackend` | One line of text per record |

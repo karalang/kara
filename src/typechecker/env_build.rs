@@ -2332,7 +2332,13 @@ impl<'a> super::TypeChecker<'a> {
         let string_add = FunctionSig {
             generic_params: vec![],
             param_names: vec![Some("self".into()), Some("rhs".into())],
-            params: vec![Type::Ref(Box::new(Type::Str)), Type::Str],
+            // The right operand borrows too (core-semantics §3.1, strings.md
+            // `+`): `a.add(b)` leaves `b` usable, as `a + b` does
+            // (B-2026-12-03-44).
+            params: vec![
+                Type::Ref(Box::new(Type::Str)),
+                Type::Ref(Box::new(Type::Str)),
+            ],
             return_type: Type::Str,
             where_clause: None,
         };

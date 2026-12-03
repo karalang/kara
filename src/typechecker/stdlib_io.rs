@@ -10,7 +10,8 @@ use crate::resolver::SpanKey;
 use crate::token::Span;
 
 use super::inference::resolve_type_var_top;
-use super::types::{IntSize, Type, UIntSize};
+use super::stdlib_seq::is_str_like;
+use super::types::{type_display, IntSize, Type, UIntSize};
 use super::TypeErrorKind;
 
 impl<'a> super::TypeChecker<'a> {
@@ -348,8 +349,21 @@ impl<'a> super::TypeChecker<'a> {
                         TypeErrorKind::WrongNumberOfArgs,
                     );
                 }
+                // `name: Str`, as io.md gives it: a `Str` and a `String`
+                // both pass (B-2026-11-19-119 left these two checking
+                // against `String`; B-2026-12-03-40).
                 for arg in args {
-                    self.check_expr(&arg.value, &Type::Str);
+                    let at = self.infer_expr(&arg.value);
+                    if !is_str_like(&at) {
+                        self.type_error(
+                            format!(
+                                "'header' expects the header name as a Str, found '{}'",
+                                type_display(&at)
+                            ),
+                            arg.value.span,
+                            TypeErrorKind::TypeMismatch,
+                        );
+                    }
                 }
                 Type::Named {
                     name: "Option".to_string(),
@@ -429,8 +443,21 @@ impl<'a> super::TypeChecker<'a> {
                         TypeErrorKind::WrongNumberOfArgs,
                     );
                 }
+                // `name: Str`, as io.md gives it: a `Str` and a `String`
+                // both pass (B-2026-11-19-119 left these two checking
+                // against `String`; B-2026-12-03-40).
                 for arg in args {
-                    self.check_expr(&arg.value, &Type::Str);
+                    let at = self.infer_expr(&arg.value);
+                    if !is_str_like(&at) {
+                        self.type_error(
+                            format!(
+                                "'header' expects the header name as a Str, found '{}'",
+                                type_display(&at)
+                            ),
+                            arg.value.span,
+                            TypeErrorKind::TypeMismatch,
+                        );
+                    }
                 }
                 Type::Named {
                     name: "Option".to_string(),

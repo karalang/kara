@@ -164,7 +164,7 @@ fn main() {
         ("ms(", "fn ms(ms: i64) -> Duration"),
         ("sleep(", "fn sleep(d: Duration)"),
         ("parse(", "fn parse(s: Str) -> Result[i64, ParseError]"),
-        ("init(", "fn init[B: Backend](backend: own B"),
+        ("init(", "fn init[B: Backend + CrossTask](backend: own B"),
         ("text_backend(", "fn text_backend("),
         ("f(2", "f: Fn(i64) -> i64"),
     ] {

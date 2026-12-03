@@ -481,6 +481,13 @@ jobs:
       - name: Audit the standard library's effect clauses
         run: python3 scripts/effect-audit.py --karac target/debug/karac --check
 
+      # Every `fn` signature docs/library/*.md and design.md state matches
+      # the std declaration: parameter modes, types, return type and the
+      # effect clause (conformance/sig_promises/SENTENCE_MAP.md). A cell
+      # that does not hold yet names its row in sig_promises/owners.toml.
+      - name: Hold the library docs' signatures
+        run: KARAC=target/debug/karac python3 conformance/sig_promises.py
+
   # The `--features llvm` clippy surface — the ENTIRE codegen backend
   # (`src/codegen.rs` + every `src/codegen/*.rs`, the largest and most
   # actively-developed part of the compiler) is gated behind

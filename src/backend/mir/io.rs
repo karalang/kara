@@ -2310,8 +2310,9 @@ impl<'ctx> Cx<'ctx, '_> {
     /// the forms in; the interpreter calls the same `icu_normalizer`.
     fn normalize_native(&mut self, args: &[Operand], dest: &Place) -> R<()> {
         let (p, n) = self.str_parts(&args[0])?;
-        let fty = self.operand_type(&args[1])?;
-        let at = self.operand_ptr(&args[1])?;
+        // A borrowed form, from a bare parameter, is read through
+        // (B-2026-12-03-42).
+        let (at, fty) = self.behind_refs(&args[1])?;
         let tag = self.load_tag(at, fty)?;
         let form = self
             .builder

@@ -372,6 +372,40 @@ impl<'a> super::TypeChecker<'a> {
                 declared.push(&a.name);
             }
         }
+        // A supertrait's associated type is the subtrait's too:
+        // `impl DoubleEndedIterator[Item = char]` binds `Iterator`'s `Item`
+        // (B-2026-12-03-41). A supertrait with no AST here fails open, as
+        // the trait itself does above.
+        let mut seen: Vec<&str> = vec![trait_name];
+        let mut stack: Vec<&str> = t
+            .supertraits
+            .iter()
+            .filter_map(|b| b.path.last().map(String::as_str))
+            .collect();
+        while let Some(name) = stack.pop() {
+            if seen.contains(&name) {
+                continue;
+            }
+            seen.push(name);
+            let Some(st) = self.program.items.iter().find_map(|item| match item {
+                Item::TraitDef(t) if t.name == name => Some(t),
+                _ => None,
+            }) else {
+                return;
+            };
+            for ti in &st.items {
+                if let TraitItem::AssocType(a) = ti {
+                    if a.name == assoc {
+                        return;
+                    }
+                }
+            }
+            stack.extend(
+                st.supertraits
+                    .iter()
+                    .filter_map(|b| b.path.last().map(String::as_str)),
+            );
+        }
         let known = if declared.is_empty() {
             format!("trait `{trait_name}` declares no associated types")
         } else {
