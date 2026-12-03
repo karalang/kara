@@ -4952,6 +4952,44 @@ impl MirPool {
     }
 }
 
+/// The tasks waiting in a pool's `acquire`, with the pool each waits on. A
+/// waiter leaves the pool's count when its `__ready` is asked again; one
+/// cancelled at the wait is torn down there and never asks, so its task's
+/// end takes it off instead ([`pool_waiter_ended`], B-2026-12-03-14).
+static POOL_WAITERS: std::sync::Mutex<Vec<(u64, usize)>> = std::sync::Mutex::new(Vec::new());
+
+/// Records task `task` as waiting on the pool at `h`, and hooks this
+/// thread's task ends once (each executor's own tasks end on its thread).
+fn pool_waiter_joined(task: u64, h: *mut MirPool) {
+    thread_local! {
+        static HOOKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if !HOOKED.with(|k| k.replace(true)) {
+        crate::mir_task::on_task_end(pool_waiter_ended);
+    }
+    POOL_WAITERS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .push((task, h as usize));
+}
+
+/// The pool task `task` waited on, which it no longer waits on.
+fn pool_waiter_left(task: u64) -> Option<*mut MirPool> {
+    let mut w = POOL_WAITERS.lock().unwrap_or_else(|p| p.into_inner());
+    let i = w.iter().position(|&(t, _)| t == task)?;
+    Some(w.swap_remove(i).1 as *mut MirPool)
+}
+
+/// A task ended: if it was still counted among a pool's waiters (it was
+/// torn down at the wait), it waits no more. The pool is live: the task
+/// borrowed it, so it outlives the task's group.
+fn pool_waiter_ended(task: u64) {
+    if let Some(h) = pool_waiter_left(task) {
+        // SAFETY: as above.
+        unsafe { with_pool(h, |p| p.waiting -= 1) };
+    }
+}
+
 thread_local! {
     /// What the waiting `acquire` that `karac_mir_ready_pool` let through
     /// comes to without a value: 1 `Busy`, 0 `Timeout`.
@@ -4974,24 +5012,29 @@ pub unsafe extern "C" fn karac_mir_ready_pool(h: *mut MirPool, ns: i64) -> u8 {
         return 1;
     }
     // SAFETY: the caller's contract.
-    let (free, turned) = unsafe {
+    let (free, turned, joined) = unsafe {
         with_pool(h, |p| {
             let free = p.free();
             if !free && !waiting {
                 if p.waiting >= p.max_waiters {
-                    return (free, true);
+                    return (free, true, false);
                 }
                 p.waiting += 1;
+                return (free, false, true);
             }
-            (free, false)
+            (free, false, false)
         })
     };
+    let task = crate::mir_task::current_task().unwrap_or(0);
+    if joined {
+        pool_waiter_joined(task, h);
+    }
     if turned {
         POOL_VERDICT.with(|v| v.set(Some(1)));
         return crate::mir_task::ready_by(true, ns).0;
     }
     let (ready, timed_out) = crate::mir_task::ready_by(free, ns);
-    if ready != 0 && (waiting || !free) {
+    if ready != 0 && (waiting || !free) && pool_waiter_left(task).is_some() {
         // SAFETY: as above.
         unsafe { with_pool(h, |p| p.waiting -= 1) };
     }
