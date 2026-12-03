@@ -1,7 +1,11 @@
 source = "kara-katas/leetcode/1601-1700/1660-correct-a-binary-tree/differential.kara"
 dedup_of = []
+expect = "stdout"
+exit = 0
 tags = ["differential", "lib:map", "lib:set", "lib:vecdeque"]
 class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures, run at e47c04f5fb once B-2026-12-02-237 was fixed (probe 2026-12-03)"
 bucket = "check-refuses:E0208"
 classified_with = "8726d1fce"
 extracted_src = "e4e82903"

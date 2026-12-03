@@ -10,7 +10,7 @@ legacy_exit = 0
 rules = []
 backends = []
 env = {}
-note = "first literal of the holding test: 'kara_fxhasher_{}' e-spec: legacy differs from the drop model; v2 matches it"
+note = "expected.out re-recorded 2026-12-03 under the corpus runner's KARAC_HASH_SEED=1 at e47c04f5fb (probe, corpus/KNOWN_FAILURES.md): the holding test asserts properties of the walk order (unordered, or stable across processes), not this order, so the recorded order went stale when the hash changed"
 bucket = "e-spec"
 classified_with = "9913c6855"
 extracted_src = "968c6400"

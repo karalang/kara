@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2001-2100/2089-find-target-indices-after-sorting-array/bench/target.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2001-2100/2089-find-target-indices-after-sorting-array/bench/target.py), which the arm matches on mir-llvm (probe 2026-12-03). The entry was never committed before: .gitignore's `target/` hid a directory named target"
+bucket = "timeout"
+classified_with = "821694857"
+extracted_src = "a048bfdd"

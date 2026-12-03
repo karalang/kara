@@ -1,6 +1,6 @@
 source = "tests/codegen/attrs_ir.rs::test_e2e_extern_link_name_binds_foreign_symbol"
 dedup_of = []
-expect = "stdout"
+expect = "skip"
 exit = 0
 tags = []
 class = "e"
@@ -10,6 +10,7 @@ legacy_exit = 0
 rules = []
 backends = []
 env = {}
+note = "calls the extern \"C\" function `measure`, which only its test's host or link step provides; run alone it cannot link (probe 2026-12-03, corpus/KNOWN_FAILURES.md)"
 bucket = "mir-gap:runtime: in main at bbN[term]: the `_` function `_` is in no library the progra"
 classified_with = "9913c6855"
 extracted_src = "1b84414c"

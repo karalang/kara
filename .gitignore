@@ -1,5 +1,7 @@
 # Rust
 target/
+# ...but not a corpus entry named `target` (kata 2089's arm is target.kara).
+!/corpus/**/target/
 
 # Binaries
 a.out

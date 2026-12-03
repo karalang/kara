@@ -13,6 +13,7 @@ env = {}
 note = "first literal of the holding test: 'LazyExpr.lit expects a scalar literal'"
 bucket = "mir-gap:runtime: in main at bbN[term]: in lit[iN] at bbN[term]: call of unknown functio"
 classified_with = "9913c6855"
+deferred = "deferred.md § M4c data (docs/library/data.md: the kara-data package is not in 0.8)"
 extracted_src = "8188431f"
 model_rev = "3acf4472"
 model_src = "8188431f"

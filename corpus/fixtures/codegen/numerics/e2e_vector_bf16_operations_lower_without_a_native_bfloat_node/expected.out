@@ -1,6 +1,6 @@
-add=10 sub=6
-mul=4 div=16
+add=10.0 sub=6.0
+mul=4.0 div=16.0
 cmp=true false false
-red=1.5 2.5 4
-round=6 10
+red=1.5 2.5 4.0
+round=6.0 10.0
 sqrt=5.625

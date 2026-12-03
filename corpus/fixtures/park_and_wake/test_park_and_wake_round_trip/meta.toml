@@ -1,6 +1,6 @@
 source = "tests/park_and_wake.rs::test_park_and_wake_round_trip"
 dedup_of = []
-expect = "error:codegen"
+expect = "skip"
 exit = 1
 tags = []
 class = "e"
@@ -10,6 +10,7 @@ legacy_exit = 1
 rules = []
 backends = []
 env = {}
+note = "calls the extern \"C\" function `karac_runtime_test_bind_and_print_port`, which only its test's host or link step provides; run alone it cannot link (probe 2026-12-03, corpus/KNOWN_FAILURES.md)"
 bucket = "mir-gap:runtime: in main at bbN[term]: the `_` function `_` is in no library the progra"
 classified_with = "9913c6855"
 extracted_src = "fd4501c7"

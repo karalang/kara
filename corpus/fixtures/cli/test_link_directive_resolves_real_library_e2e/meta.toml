@@ -1,10 +1,10 @@
 source = "tests/cli.rs::test_link_directive_resolves_real_library_e2e"
 dedup_of = []
-expect = "error:codegen"
-exit = 1
+expect = "stdout"
+exit = 0
 tags = ["src:legacy-tests"]
 class = "e"
-expected_from = "legacy-run"
+expected_from = "oracle"
 legacy_backend = "legacy-build"
 legacy_exit = 1
 rules = []

@@ -4,13 +4,13 @@ expect = "stdout"
 exit = 0
 tags = ["literal-unmatched", "post-m1:simd"]
 class = "e"
-expected_from = "legacy-run"
+expected_from = "spec"
 legacy_backend = "legacy-build"
 legacy_exit = 0
 rules = []
 backends = []
 env = {}
-note = "first literal of the holding test: 'output line count; got: {out}'"
+note = "expected.out re-derived 2026-12-03 (probe, corpus/KNOWN_FAILURES.md): the recorded output predates the correctly rounded results (exp(1) = 2.718281828459045, exp(-1) = 0.36787944117144233, as Python's math.exp); legacy printed values 1 ulp off"
 bucket = "e-differs:stdout"
 classified_with = "9913c6855"
 extracted_src = "7bd1ad03"

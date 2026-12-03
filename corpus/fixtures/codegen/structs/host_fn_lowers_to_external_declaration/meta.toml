@@ -1,6 +1,6 @@
 source = "tests/codegen/structs.rs::host_fn_lowers_to_external_declaration"
 dedup_of = []
-expect = "error:codegen"
+expect = "skip"
 exit = 1
 tags = ["src:legacy-tests", "post-m1:wasm"]
 class = "e"
@@ -10,6 +10,7 @@ legacy_exit = 1
 rules = []
 backends = []
 env = {}
+note = "calls the extern \"C\" function `host_paint`, which only its test's host or link step provides; run alone it cannot link (probe 2026-12-03, corpus/KNOWN_FAILURES.md)"
 bucket = "mir-gap:runtime: in main at bbN[term]: call of unknown function host_paint"
 classified_with = "9913c6855"
 extracted_src = "f301a0b1"

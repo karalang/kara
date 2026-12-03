@@ -1,7 +1,7 @@
-arith=14 -2 12 3 2
+arith=14.0 -2.0 12.0 3.0 2.0
 cmp=true false true true false false
 math=4.8125 20.25 2.765625
 act=3.21875 3.453125
-round=6 6 6 6
-red=1 2 4 12
-lanes=6 6 6 1
+round=6.0 6.0 6.0 6.0
+red=1.0 2.0 4.0 12.0
+lanes=6.0 6.0 6.0 1.0
