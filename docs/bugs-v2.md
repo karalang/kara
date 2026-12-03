@@ -64,7 +64,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | perf | 213 |
 | other | 175 |
 | soundness | 157 |
-| miscompile | 119 |
+| miscompile | 120 |
 | run-vs-build | 83 |
 | crash | 76 |
 | codegen-gap | 54 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1059 |
 | mir | 376 |
-| mir-llvm | 360 |
+| mir-llvm | 361 |
 | cli | 344 |
 | parser | 189 |
 | ownership | 150 |
@@ -2597,6 +2597,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-59 | effect | low | A pub fn that builds a value holding a closure through a call (`Pool.new(\|\| {...}, 1, 4)`, a constructor taking `escaping Fn() + CrossTask with F`) i… | a0783a856c |
 | B-2026-12-03-60 | effect | medium | A value passed to a parameter whose type spells its effect variable's set is not checked to fit it: `fn host(p: ref Pool[i64, String, with reads(Cloc… | a0783a856c |
 | B-2026-12-03-61 | effect | medium | UNDER-REPORT: a call whose clause names a type's effect variable (`bus.emit(e)`) is charged nothing, and B-2026-11-19-22's storing rule skips the cha… | a0783a856c |
+| B-2026-12-03-62 | mir-llvm | high | `sort_by`, `sort_by_key` and `retain` on a `Vec[Str]` hand the closure a one-word slot holding the element's address where a `ref str` is the view's… | 8b65d65aae |
 
 </details>
 
