@@ -1004,6 +1004,7 @@ fn run_with(
         trace,
         stream,
         needs_drop: Default::default(),
+        is_copy: Default::default(),
         boxed_fields: Vec::new(),
         holds_str: Vec::new(),
         output: String::new(),
@@ -1775,6 +1776,8 @@ struct Interp<'a> {
     /// walks the type each time.
     /// By type index: 0 unknown, 1 no, 2 yes.
     needs_drop: std::cell::RefCell<Vec<u8>>,
+    /// `is_copy` per type, the same way: every clone asks it.
+    is_copy: std::cell::RefCell<Vec<u8>>,
     /// The boxed fields ([`crate::mir::layout::boxed_field`]) of each
     /// plain ADT type and variant (0 for a struct), asked when one is
     /// built: by type index, an empty entry for a type with none.
@@ -3552,12 +3555,27 @@ impl<'a> Interp<'a> {
                     _ => return err(format!("{name} into {}", self.tys.display(ret))),
                 };
                 let (base, lo, len) = self.view_of(view)?;
-                let mut out = Vec::with_capacity(len as usize);
-                for i in 0..len {
-                    let x = self.slot(&base.child(lo + i))?;
-                    out.push(self.clone_value(&x, e)?);
-                }
-                let vname = self.tys.display(ret);
+                // Plain elements are copied as one run out of the
+                // aggregate the view is into (B-2026-12-03-71).
+                let run = (lo as usize)..((lo + len) as usize);
+                let plain = match self.slot_ref(&base)? {
+                    Value::Agg(fs) if self.is_copy(e) && run.end <= fs.len() => {
+                        Some(fs[run].to_vec())
+                    }
+                    _ => None,
+                };
+                let out = match plain {
+                    Some(out) => out,
+                    None => {
+                        let mut out = Vec::with_capacity(len as usize);
+                        for i in 0..len {
+                            let x = self.slot(&base.child(lo + i))?;
+                            out.push(self.clone_value(&x, e)?);
+                        }
+                        out
+                    }
+                };
+                let vname = self.box_name(ret);
                 Ok(self.alloc_box(&vname, Value::Agg(out)))
             }
             ("Vec", "reserve" | "reserve_exact" | "shrink_to_fit" | "capacity" | "presize") => {
@@ -4548,11 +4566,15 @@ impl<'a> Interp<'a> {
                 if elems.try_reserve_exact(n).is_err() {
                     return self.out_of_memory();
                 }
-                for i in 0..n {
-                    if i + 1 == n {
-                        elems.push(val.clone());
-                    } else {
-                        elems.push(self.clone_value(val, e)?);
+                if self.is_copy(e) {
+                    elems.resize(n, val.clone());
+                } else {
+                    for i in 0..n {
+                        if i + 1 == n {
+                            elems.push(val.clone());
+                        } else {
+                            elems.push(self.clone_value(val, e)?);
+                        }
                     }
                 }
                 if n == 0 {
@@ -4564,10 +4586,7 @@ impl<'a> Interp<'a> {
                 let id = self.box_behind(v)?;
                 let e = self.vec_elem_ty(arg_tys, &name.to_string())?;
                 let elems = self.vec_elems(id)?.clone();
-                let mut out = Vec::with_capacity(elems.len());
-                for x in &elems {
-                    out.push(self.clone_value(x, e)?);
-                }
+                let out = self.clone_elems(elems, e)?;
                 Ok(self.alloc_box(ty_name, Value::Agg(out)))
             }
             (true, "contains", [v, needle]) => {
@@ -4982,10 +5001,7 @@ impl<'a> Interp<'a> {
             }
             // An `Array` passed by value is its elements (B-2026-10-22-38).
             ("extend_from_slice", [Value::Agg(fs)]) => {
-                let mut copies = Vec::with_capacity(fs.len());
-                for x in fs {
-                    copies.push(self.clone_value(x, e)?);
-                }
+                let copies = self.clone_elems(fs.clone(), e)?;
                 self.vec_elems(id)?.extend(copies);
                 Ok(Value::Unit)
             }
@@ -5042,14 +5058,18 @@ impl<'a> Interp<'a> {
                     }
                 }
                 let from = if method == "fill" { 0 } else { len.min(want) };
-                for i in from..len {
+                let plain = self.is_copy(e);
+                for i in (from..len).filter(|_| !plain) {
                     self.drop_at(&elem(i), e)?;
                 }
                 self.vec_elems(id)?.truncate(from);
                 if from == want {
                     self.drop_value(val.clone(), e)?;
                 }
-                for i in from..want {
+                if from < want && plain {
+                    self.vec_elems(id)?.resize(want, val.clone());
+                }
+                for i in self.vec_elems(id)?.len()..want {
                     let v = if i + 1 == want {
                         val.clone()
                     } else {
@@ -11016,7 +11036,7 @@ impl<'a> Interp<'a> {
                 // Plain keys (or values) are copied straight out of the
                 // entries.
                 let slots = self.table_walk(id, sorted)?;
-                if !by_ref && self.tys.is_copy(part_ty) {
+                if !by_ref && self.is_copy(part_ty) {
                     let elems = self.vec_elems(id)?;
                     let copied: Option<Vec<Value>> = slots
                         .iter()
@@ -13310,7 +13330,7 @@ impl<'a> Interp<'a> {
             });
             return Ok(Value::Boxed(b));
         }
-        if self.tys.is_copy(ty) {
+        if self.is_copy(ty) {
             return Ok(v.clone());
         }
         match (self.tys.kind(ty), v) {
@@ -13322,11 +13342,8 @@ impl<'a> Interp<'a> {
                 let id = self.box_behind(v)?;
                 let off = self.deque_off(id);
                 let elems = self.vec_elems(id)?[off..].to_vec();
-                let mut out = Vec::with_capacity(elems.len());
-                for x in &elems {
-                    out.push(self.clone_value(x, e)?);
-                }
-                let name = self.tys.display(ty);
+                let out = self.clone_elems(elems, e)?;
+                let name = self.box_name(ty);
                 Ok(self.alloc_box(&name, Value::Agg(out)))
             }
             (TyKind::Tuple(ts), Value::Agg(fs)) => {
@@ -13337,11 +13354,7 @@ impl<'a> Interp<'a> {
                 Ok(Value::Agg(out))
             }
             (TyKind::Array(e, _), Value::Agg(fs)) => {
-                let mut out = Vec::with_capacity(fs.len());
-                for f in fs {
-                    out.push(self.clone_value(f, e)?);
-                }
-                Ok(Value::Agg(out))
+                Ok(Value::Agg(self.clone_elems(fs.clone(), e)?))
             }
             // A new handle to the same object (core semantics §6.1).
             (TyKind::Shared(_), Value::Shared(id)) => {
@@ -13372,7 +13385,7 @@ impl<'a> Interp<'a> {
                     let cv = self.clone_value(&pair[1], val)?;
                     out.push(Value::Agg(vec![ck, cv]));
                 }
-                let name = self.tys.display(ty);
+                let name = self.box_name(ty);
                 let c = self.alloc_box(&name, Value::Agg(out));
                 self.clone_unkeyed(id, &c)?;
                 Ok(c)
@@ -13380,11 +13393,8 @@ impl<'a> Interp<'a> {
             (TyKind::Intrinsic(IntrinsicTy::Set(e) | IntrinsicTy::SortedSet(e)), _) => {
                 let id = self.box_behind(v)?;
                 let elems = self.table_entries(id)?;
-                let mut out = Vec::with_capacity(elems.len());
-                for x in &elems {
-                    out.push(self.clone_value(x, e)?);
-                }
-                let name = self.tys.display(ty);
+                let out = self.clone_elems(elems, e)?;
+                let name = self.box_name(ty);
                 let c = self.alloc_box(&name, Value::Agg(out));
                 self.clone_unkeyed(id, &c)?;
                 Ok(c)
@@ -14956,6 +14966,31 @@ impl<'a> Interp<'a> {
             out.push(Value::Agg(row));
         }
         Ok(self.alloc_box("Vec", Value::Agg(out)))
+    }
+
+    /// Copies of `xs`, elements of type `e`. A plain element is its own
+    /// copy, so the type is asked once rather than once per element: a
+    /// `Vec.filled(100000, 0)` or a `Vec[u64]` clone was the interpreter's
+    /// hottest path in the katas it timed out (B-2026-12-03-71).
+    fn clone_elems(&mut self, xs: Vec<Value>, e: Ty) -> R<Vec<Value>> {
+        if self.is_copy(e) {
+            return Ok(xs);
+        }
+        let mut out = Vec::with_capacity(xs.len());
+        for x in &xs {
+            out.push(self.clone_value(x, e)?);
+        }
+        Ok(out)
+    }
+
+    /// The type name a new box's trace event carries: only a traced run
+    /// shows it, so an untraced one spells none.
+    fn box_name(&self, ty: Ty) -> String {
+        if self.trace {
+            self.tys.display(ty)
+        } else {
+            String::new()
+        }
     }
 
     fn alloc_box(&mut self, ty_name: &str, value: Value) -> Value {
@@ -18339,6 +18374,22 @@ impl<'a> Interp<'a> {
     /// A fieldless variant, or one whose payload was moved out, owns
     /// nothing, so leaving it in place at a return or overwriting it is
     /// not a missing drop.
+    /// Whether `ty` is `Copy` (core semantics §1.1), remembered per type.
+    fn is_copy(&self, ty: Ty) -> bool {
+        match self.is_copy.borrow().get(ty.index()) {
+            Some(1) => return false,
+            Some(2) => return true,
+            _ => {}
+        }
+        let c = self.tys.is_copy(ty);
+        let mut table = self.is_copy.borrow_mut();
+        if table.len() <= ty.index() {
+            table.resize(ty.index() + 1, 0);
+        }
+        table[ty.index()] = if c { 2 } else { 1 };
+        c
+    }
+
     fn needs_drop(&self, ty: Ty) -> bool {
         match self.needs_drop.borrow().get(ty.index()) {
             Some(1) => return false,

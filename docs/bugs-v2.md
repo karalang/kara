@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 853 |
 | false-positive | 446 |
 | missing-feature | 298 |
-| perf | 213 |
+| perf | 214 |
 | other | 176 |
 | soundness | 157 |
 | miscompile | 120 |
@@ -82,7 +82,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | cli | 348 |
 | parser | 189 |
 | ownership | 150 |
-| interp | 126 |
+| interp | 127 |
 | runtime | 125 |
 | effect | 85 |
 | resolver | 64 |
@@ -142,6 +142,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
 | B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
+| B-2026-12-03-71 | 2026-12-03 | interp | medium | MIR interpreter: copying a run of plain elements (`Vec.filled`, `clone`, `resize`/`fill`, `extend_from_slice`, a slice's `to_vec`) asks the element type whether it is `Copy` once per element and clones each through `clone_value`, the hottest path in 9 of the katas that time out at 60 s | — |
 
 ### Relocated
 
