@@ -1,0 +1,14 @@
+YYNY -> 2
+NNNNN -> 0
+YYYY -> 4
+Y -> 1
+N -> 0
+YN -> 1
+NY -> 0
+YNYN -> 1
+10^5 Y -> 100000
+10^5 N -> 0
+"YN" x 50000 -> 1
+10^5 random at 50 in 100 -> 3901
+10^5 random at 60 in 100 -> 99958
+3000 random: checksum 365804198

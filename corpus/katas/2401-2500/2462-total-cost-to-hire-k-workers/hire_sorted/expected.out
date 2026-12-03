@@ -1,0 +1,11 @@
+[17, 12, 10, 2, 7, 2, 11, 20, 8], k = 3, candidates = 4 -> 11
+[1, 2, 4, 1], k = 3, candidates = 3 -> 4
+[5], k = 1, candidates = 1 -> 5
+[3, 1, 2], k = 2, candidates = 2 -> 3
+[4, 9, 9, 4], k = 1, candidates = 1 -> 4
+[6, 5, 4, 3, 2, 1], k = 6, candidates = 1 -> 21
+[9, 8, 1, 1, 1, 7, 9], k = 4, candidates = 2 -> 10
+2000 of 10^5, k = 2000, candidates = 1: 200000000
+2000 random, k = 1000, candidates = 2: 49699402
+2000 random, k = 2000, candidates = 1500: 99858121
+3000 random: checksum 228936358

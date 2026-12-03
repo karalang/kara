@@ -1,0 +1,9 @@
+[1,3,4,2,null,6,5,null,null,null,null,null,7] [4] -> [2]
+[5,8,9,2,1,3,7,4,6] [3, 2, 4, 8] -> [3, 2, 3, 2]
+[1,2,3] [2, 3] -> [1, 1]
+[1,2,null,3,null,4] [2, 3, 4] -> [0, 1, 2]
+[1,null,2,null,3,null,4,null,5] [2, 5] -> [0, 3]
+[1,2,3,4,null,null,5,6,null,null,null,7] [2, 4, 6, 7, 3, 5] -> [2, 2, 2, 3, 4, 4]
+2000 trees, every node asked: checksum 907028438
+2000 nodes, 2000 queries: checksum 151836102
+chain of 2000, 2000 queries: checksum 287627592

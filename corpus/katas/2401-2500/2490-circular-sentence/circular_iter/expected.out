@@ -1,0 +1,16 @@
+"leetcode exercises sound delightful" -> true
+"eetcode" -> true
+"Leetcode is cool" -> false
+"a" -> true
+"ab" -> false
+"aa a" -> true
+"Aa a" -> false
+"ab ba" -> true
+"ab bc ca" -> true
+"ab bc cb" -> false
+"I Ii iI" -> true
+3000 random from 3 letters: 333 circular, checksum 173268717
+3000 random from 52 letters: 89 circular, checksum 794735878
+one word of 500 -> true
+250 words of one letter -> true
+the last one changed -> false

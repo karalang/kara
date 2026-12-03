@@ -1,0 +1,8 @@
+example 1: [word, note, wood]
+example 2: []
+one letter: [a, z]
+two letters: [ab, zz]
+three letters: [abc, xyc]
+100 of 100 letters from 26: 65 words, checksum 573763891
+100 of 100 letters from 2: 95 words, checksum 818542997
+3000 random: 6574 words, checksum 613832944

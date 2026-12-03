@@ -1,0 +1,12 @@
+"abaccdbbd", k 3 -> 2
+"adbcda", k 2 -> 0
+"abc", k 1 -> 3
+"aaaaaa", k 2 -> 3
+"racecar", k 7 -> 1
+"xabbay", k 4 -> 1
+"aabaaba", k 3 -> 2
+2000 of one letter, k 1 -> 2000
+2000 of one letter, k 7 -> 285
+2000 of two letters, k 3 -> 541
+2000 of 26 letters, k 2 -> 149
+3000 random: checksum 490117950

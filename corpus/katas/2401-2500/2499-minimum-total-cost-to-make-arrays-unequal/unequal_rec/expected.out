@@ -1,0 +1,18 @@
+5 places -> 10
+5 places -> 10
+3 places -> -1
+1 places -> -1
+1 places -> 0
+2 places -> 0
+2 places -> 1
+5 places -> -1
+6 places -> 8
+2000 random, agreeing 0 in 4: 1870 can, checksum 135010323
+2000 random, agreeing 1 in 4: 1804 can, checksum 422881318
+2000 random, agreeing 2 in 4: 1800 can, checksum 448682598
+2000 random, agreeing 3 in 4: 1731 can, checksum 65347302
+2000 random, agreeing 4 in 4: 1697 can, checksum 792900468
+10^5 same -> 4999950000
+10^5 two values -> -1
+10^5 a third of 7s -> 2500097939
+10^5 two thirds of 7s -> -1

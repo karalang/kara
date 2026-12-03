@@ -1,0 +1,15 @@
+"this is really a very awesome message", 9 -> [thi<1/14>, s i<2/14>, s r<3/14>, eal<4/14>, ly <5/14>, a v<6/14>, ery<7/14>,  aw<8/14>, eso<9/14>, me<10/14>,  m<11/14>, es<12/14>, sa<13/14>, ge<14/14>]
+"short message", 15 -> [short mess<1/2>, age<2/2>]
+"abc", 9 -> [abc<1/1>]
+"abc", 5 -> []
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 7 -> []
+"hello", 7 -> [he<1/3>, ll<2/3>, o<3/3>]
+"abcdefghij", 6 -> []
+"abcdefghijk", 7 -> [ab<1/6>, cd<2/6>, ef<3/6>, gh<4/6>, ij<5/6>, k<6/6>]
+"abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz ab", 20 -> [abcdefghijklmn<1/10>, opqrstuvwxyz a<2/10>, bcdefghijklmno<3/10>, pqrstuvwxyz ab<4/10>, cdefghijklmnop<5/10>, qrstuvwxyz abc<6/10>, defghijklmnopq<7/10>, rstuvwxyz abcd<8/10>, efghijklmnopqr<9/10>, stuvwxyz ab<10/10>]
+10^4 letters, limit 6: 0 parts, checksum 0
+10^4 letters, limit 11: 0 parts, checksum 0
+10^4 letters, limit 12: 8893 parts, checksum 665921025
+10^4 letters, limit 100: 109 parts, checksum 497860726
+10^4 letters, limit 10000: 2 parts, checksum 345401186
+3000 random: checksum 318803705

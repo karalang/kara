@@ -1,0 +1,10 @@
+443: true
+63: false
+181: true
+0: true
+1: false
+10: true
+100000: false
+0 to 1000: 112 hold, checksum 628255410
+30 random: verdicts 2097152
+30 sums and 30 sums plus one: 30 hold

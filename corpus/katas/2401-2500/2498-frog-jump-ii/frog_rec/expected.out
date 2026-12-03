@@ -1,0 +1,14 @@
+5 stones, last 7 -> 5
+3 stones, last 9 -> 9
+2 stones, last 1 -> 1
+2 stones, last 1000000000 -> 1000000000
+6 stones, last 5 -> 2
+3 stones, last 100 -> 100
+3 stones, last 100 -> 100
+5 stones, last 30 -> 19
+7 stones, last 21 -> 11
+2000 random to 10: checksum 949703418
+2000 random to 1000000: checksum 965978429
+10^5 steps, last 99999 -> 2
+10^5 random, last 499914618 -> 19956
+10^5 spread, last 999990004 -> 20002

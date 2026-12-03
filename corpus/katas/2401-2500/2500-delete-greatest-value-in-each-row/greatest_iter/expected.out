@@ -1,0 +1,13 @@
+2 by 3 -> 8
+1 by 1 -> 10
+3 by 1 -> 100
+1 by 5 -> 15
+2 by 2 -> 2
+2 by 2 -> 101
+3 by 3 -> 24
+2 by 4 -> 106
+2000 random to 100: checksum 44505114
+2000 random to 3: checksum 684787410
+50 by 50 hundreds -> 5000
+50 by 50 turned -> 1275
+20 random 50 by 50: checksum 3222520

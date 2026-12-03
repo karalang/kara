@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2401-2500/2475-number-of-unequal-triplets-in-array/triplets_sorted.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2401-2500/2475-number-of-unequal-triplets-in-array/triplets.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "22446ae88"
+extracted_src = "dcd3f779"

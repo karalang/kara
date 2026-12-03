@@ -1,0 +1,8 @@
+15: [2, 4, 64]
+2: [2]
+1: [1]
+536870911: [733922348, 268435456, 845845078]
+536870911, every query: checksum 200326856
+1000000000, every query: checksum 242485393
+999999999, 10^5 random queries: checksum 269690179
+3000 random: checksum 154337581

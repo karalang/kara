@@ -1,0 +1,15 @@
+6 nodes, 6 edges -> 4
+3 nodes, 3 edges -> -1
+2 nodes, 1 edges -> 2
+4 nodes, 1 edges -> 4
+4 nodes, 4 edges -> 3
+5 nodes, 4 edges -> 5
+7 nodes, 4 edges -> -1
+8 nodes, 7 edges -> 7
+6 nodes, 5 edges -> 3
+2000 random across a cut: 2000 divide, checksum 879695080
+2000 random drawn freely: 602 divide, checksum 675690199
+500 path: 499 edges -> 500
+500 grid: 955 edges -> 44
+500 two sides: 10000 edges -> 303
+500 random: 4777 edges -> 5

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2401-2500/2467-most-profitable-path-in-a-tree/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map", "lib:set"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "22446ae88"
+extracted_src = "5f9b0881"

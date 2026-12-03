@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2401-2500/2469-convert-the-temperature/convert_exact.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2401-2500/2469-convert-the-temperature/convert.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "22446ae88"
+extracted_src = "8524863c"

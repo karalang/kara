@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2401-2500/2463-minimum-total-distance-traveled/bench/distance.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:set", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2401-2500/2463-minimum-total-distance-traveled/bench/distance.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "22446ae88"
+extracted_src = "31c658a8"

@@ -1,0 +1,21 @@
+5 strings, first alic3 -> 5
+4 strings, first 1 -> 1
+1 strings, first a -> 1
+1 strings, first 0 -> 0
+2 strings, first 0000 -> 1
+2 strings, first 999999999 -> 999999999
+3 strings, first 12a -> 7
+3 strings, first 000000012 -> 12
+3 strings, first x1 -> 10
+2000 random, digits 0 in 8: checksum 305875055
+2000 random, digits 1 in 8: checksum 3484943
+2000 random, digits 2 in 8: checksum 495323647
+2000 random, digits 3 in 8: checksum 868320048
+2000 random, digits 4 in 8: checksum 38535385
+2000 random, digits 5 in 8: checksum 157098759
+2000 random, digits 6 in 8: checksum 367179765
+2000 random, digits 7 in 8: checksum 734691241
+2000 random, digits 8 in 8: checksum 344381997
+100 nines -> 999999999
+100 letters -> 9
+100 last -> 100000000

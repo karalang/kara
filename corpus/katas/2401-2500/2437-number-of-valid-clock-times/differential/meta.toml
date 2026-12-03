@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2401-2500/2437-number-of-valid-clock-times/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "22446ae88"
+extracted_src = "13bafb53"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"
