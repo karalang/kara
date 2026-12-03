@@ -1375,6 +1375,14 @@ impl<'a> super::TypeChecker<'a> {
         span: &Span,
     ) -> Type {
         let elem = element.clone();
+        // Rust's `split_mut` / `chunks_mut` family (B-2026-12-02-4).
+        let slice_ty = Type::Slice {
+            element: Box::new(elem.clone()),
+            mutable,
+        };
+        if let Some(t) = self.reject_rust_mut_runs(method, args, span, &slice_ty) {
+            return t;
+        }
         // get/first/last return a BORROW of the element — `Option[ref T]`
         // (design.md § Feature 4 Part 3 — Option[ref T] accessors). At runtime
         // the borrow is a by-value alias of the element with codegen cleanup

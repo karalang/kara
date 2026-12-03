@@ -3896,6 +3896,9 @@ impl<'a> super::TypeChecker<'a> {
         if let Some(t) = self.reject_deque_method_on_vec(object, method, args, span, &obj_ty) {
             return t;
         }
+        if let Some(t) = self.reject_rust_mut_runs(method, args, span, &obj_ty) {
+            return t;
+        }
         if let Some(t) = self.try_vec_mutation_method(method, args, &obj_ty) {
             return t;
         }

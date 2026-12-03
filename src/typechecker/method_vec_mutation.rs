@@ -1205,6 +1205,55 @@ impl<'a> super::TypeChecker<'a> {
         Some(Type::Error)
     }
 
+    /// Rust's `split_mut`, `chunks_mut`, `chunks_exact_mut`, `rchunks_mut`
+    /// and `chunk_by_mut` on a `Vec`, an array or a slice. collections.md
+    /// has the read-only `split`, `chunks` and `chunk_by` and, for writing,
+    /// only `split_at_mut`'s two halves, so the generic "did you mean
+    /// 'split_at'?" pointed at a read-only index split. The refusal names the
+    /// form that writes through each run, its index range (kata 1861,
+    /// B-2026-12-02-4).
+    pub(super) fn reject_rust_mut_runs(
+        &mut self,
+        method: &str,
+        args: &[CallArg],
+        span: &Span,
+        obj_ty: &Type,
+    ) -> Option<Type> {
+        let base = match method {
+            "split_mut" | "rsplit_mut" | "splitn_mut" | "rsplitn_mut" => "split",
+            "chunks_mut" | "chunks_exact_mut" | "rchunks_mut" | "rchunks_exact_mut" => "chunks",
+            "chunk_by_mut" => "chunk_by",
+            _ => return None,
+        };
+        let inner = match obj_ty {
+            Type::Ref(t) | Type::MutRef(t) => t.as_ref(),
+            t => t,
+        };
+        let sequence = match inner {
+            Type::Named { name, .. } => name == "Vec",
+            Type::Array { .. } | Type::Slice { .. } => true,
+            _ => false,
+        };
+        if !sequence {
+            return None;
+        }
+        for arg in args {
+            self.infer_expr(&arg.value);
+        }
+        self.type_error(
+            format!(
+                "no method '{method}' on type '{}': the library's `{base}` hands out \
+                 read-only runs, and its one mutable split is `split_at_mut`'s two halves \
+                 (docs/library/collections.md); write through each run by its index range, \
+                 `v[start..end].sort()`, with the bounds a loop over the indices finds",
+                type_display(inner)
+            ),
+            *span,
+            TypeErrorKind::NoMethodFound,
+        );
+        Some(Type::Error)
+    }
+
     /// Rust's `sort_unstable`, `sort_unstable_by` and `sort_unstable_by_key`
     /// on a `Vec`, an array or a slice. collections.md gives only the stable
     /// sorts, and a stable sort is also a valid unstable one, so on v2 the
