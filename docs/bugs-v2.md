@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 859 |
-| false-positive | 447 |
+| false-positive | 448 |
 | missing-feature | 298 |
 | perf | 217 |
 | other | 177 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1064 |
+| typecheck | 1065 |
 | mir | 378 |
 | mir-llvm | 363 |
 | cli | 349 |
@@ -147,6 +147,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-80 | 2026-12-03 | cli | medium | `karac fmt` re-renders every literal from its value instead of keeping its spelling (design.md § karac fmt, "Literals keep their spelling", 7dc78dbb2): `0x55` → `85`, `0b1010` → `10`, `1_000` → `1000`, `10_i64` → `10i64`, `0.00001` → `1e-5`, `1e3` → `1000.0`, `"\u{7f}"` → `"\u{7F}"`, `r"raw\n"` → `"raw\\n"`, and a `\u{..}` escape becomes the raw character | — |
 | B-2026-12-03-81 | 2026-12-03 | parser | low | `karac fix` never converges on a stray token between `unsafe` and `extern "C" { .. }` (`unsafe ; extern "C" {}`, `😀extern "C" {}`): each pass inserts another `unsafe ` before `extern`, and `unsafe unsafe extern "C" {}` is itself refused as missing its `unsafe` | — |
 | B-2026-12-03-82 | 2026-12-03 | ownership | medium | `karac check` takes time exponential in block nesting depth: `fn main() { {{{ .. println(1); .. }}} }` checks in 0.46 s at 24 nested blocks, 1.8 s at 26 and about 53 s at 30 nested `if`s, because moved_field_refill's for_each_stmt re-walks every nested block once per enclosing block | — |
+| B-2026-12-03-83 | 2026-12-03 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (E0516): `let mut x0 = 1;` then `let xk = (x{k-1} * 3 + k) % 1000003;` checks at 683 statements and fails at 684, because resolve_type_vars' RESOLVE_DEPTH_LIMIT (2048) treats a long acyclic substitution chain as a cycle | — |
 
 ### Relocated
 
