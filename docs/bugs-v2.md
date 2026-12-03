@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 853 |
-| false-positive | 442 |
+| false-positive | 443 |
 | missing-feature | 294 |
 | perf | 213 |
 | other | 175 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1057 |
+| typecheck | 1058 |
 | mir | 376 |
 | mir-llvm | 360 |
 | cli | 344 |
@@ -138,6 +138,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-47 | 2026-12-03 | typecheck+mir | medium | 71 documented std methods are not function values (design.md § Function values: `Type.m` is a value whose first parameter is the receiver): `Slice.len`, `Sender.send`, `Atomic.load`, `Option.take`, `Str.rfind`, `CStr.len` and others are E0236 "no associated function", and some that check, `String.add` and `fs.read_to_string`, stop at lowering (E0516 "a type that failed to check is not lowered yet") | — |
 | B-2026-12-03-48 | 2026-12-03 | typecheck | medium | 69 documented std methods are values whose type disagrees with their call: the receiver is dropped (`File.read` is `Fn(mut Slice[u8]) -> ...`, as are `OpenOptions.*`, `BufReader.*`, `BufWriter.*`, `Semaphore.*`, `TaskHandle.join`, `Request.with_header`), `Slice` methods take `ref Slice` and an unsolved element, `Option.as_deref` keeps the projection `T.View`, and `SortedSet.min` returns `Option[T]` for the call's `Option[ref T]` | — |
 | B-2026-12-03-49 | 2026-12-03 | effect | medium | A std function's effects are not carried into its value's type: `let f: (Fn(Str) -> Result[String, IoError] with ()) = fs.read_to_string;` checks, and `pub fn a(p: Str) -> bool { let f = fs.read_to_string; f(p).is_ok() }` checks with no effect clause, where design.md § Function values says a value's type keeps the function's effects | — |
+| B-2026-12-03-56 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals in a list literal whose `Vec` slot wants a narrower integer was refused E0200 ("implicit coercion from 'i64' to 'i32' would narrow") at every element, with no fix: `let c: Vec[i32] = [1 << 3, 4 - 1];`, where `[31, 33]` and `[1 << 3, 4 - 1].to_vec()` pass | — |
 
 ### Relocated
 

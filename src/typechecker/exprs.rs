@@ -6398,6 +6398,22 @@ impl<'a> super::TypeChecker<'a> {
                         if self.check_literal_join_element(e, elem) {
                             continue;
                         }
+                        // Arithmetic of unsuffixed literals (`1 << 3`, `4 - 1`)
+                        // is a constant as a bare literal is, and takes the
+                        // element type when its value fits it: `let c:
+                        // Vec[i32] = [1 << 3, 4 - 1];` as `[31, 33]` does
+                        // (kata 3064, B-2026-12-03-56). One past the type
+                        // keeps the coercion error below.
+                        if !matches!(e.kind, ExprKind::Integer(..))
+                            && Self::is_int_literal_operator_tree(e)
+                            && is_integer(elem)
+                            && self.eval_const_expr(e, elem).is_ok()
+                        {
+                            self.promote_literal_tree(e, elem);
+                            self.record_node_type(e.id, elem);
+                            self.record_expr_type(&e.span, elem);
+                            continue;
+                        }
                         if let Some(v) = Self::unsuffixed_int_literal_value(e) {
                             all_fit &= self.check_int_literal_fits(v, elem, &e.span, None);
                         }
