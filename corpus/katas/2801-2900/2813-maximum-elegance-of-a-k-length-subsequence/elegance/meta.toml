@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2801-2900/2813-maximum-elegance-of-a-k-length-subsequence/elegance.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:set"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2801-2900/2813-maximum-elegance-of-a-k-length-subsequence/elegance.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "bb03844cd"
+extracted_src = "f6905820"

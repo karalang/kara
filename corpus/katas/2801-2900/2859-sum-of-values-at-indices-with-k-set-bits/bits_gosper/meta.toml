@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2801-2900/2859-sum-of-values-at-indices-with-k-set-bits/bits_gosper.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:set"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2801-2900/2859-sum-of-values-at-indices-with-k-set-bits/bits.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "bb03844cd"
+extracted_src = "fdfe1f62"

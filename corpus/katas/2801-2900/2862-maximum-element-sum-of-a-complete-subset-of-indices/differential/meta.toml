@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2801-2900/2862-maximum-element-sum-of-a-complete-subset-of-indices/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "bb03844cd"
+extracted_src = "6e5d93db"

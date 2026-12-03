@@ -1,0 +1,8 @@
+true
+false
+true
+true
+true
+false
+3000 small arrays: 2470 can split, checksum 124310556
+50 large arrays: 43 can split, checksum 770749679

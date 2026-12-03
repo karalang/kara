@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2801-2900/2864-maximum-odd-binary-number/bench/odd.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2801-2900/2864-maximum-odd-binary-number/bench/odd.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "bb03844cd"
+extracted_src = "883c10f0"

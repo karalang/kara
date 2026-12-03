@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2801-2900/2900-longest-unequal-adjacent-groups-subsequence-i/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:map"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "bb03844cd"
+extracted_src = "7e636600"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

@@ -1,0 +1,6 @@
+[2, 1, -1] [1, 2, 1]
+100 answers: first -1, last -1
+50 answers: first 50, last 1
+50 answers: first 1, last 99
+3000 small arrays: answers total 8982, checksum 612328030
+1000 arrays of 100: answers total 1641604, checksum 167000809

@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2801-2900/2842-count-k-subsequences-of-a-string-with-maximum-beauty/beauty_grouped.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:sortedmap"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2801-2900/2842-count-k-subsequences-of-a-string-with-maximum-beauty/beauty.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "bb03844cd"
+extracted_src = "949f4f25"

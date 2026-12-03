@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2801-2900/2847-smallest-number-with-given-digit-product/product_memo.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2801-2900/2847-smallest-number-with-given-digit-product/product.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "bb03844cd"
+extracted_src = "23f32093"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

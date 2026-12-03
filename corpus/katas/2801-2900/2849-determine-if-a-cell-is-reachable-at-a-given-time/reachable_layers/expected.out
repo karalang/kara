@@ -1,0 +1,5 @@
+true false
+true false true
+true false
+1280 small cases: 808 true, checksum 813557027
+20000 random cases: 11425 true, checksum 449580720
