@@ -142,10 +142,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
 | B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
-| B-2026-12-03-72 | 2026-12-03 | typecheck | low | `karac fix` on `for made in [a, b] { next.push(made) }` wrote `next.push(made.clone())`, though its message named `.into_iter()` first: a list literal is a temporary the loop can consume, but the `.into_iter()` fix took only owned locals and calls | — |
-| B-2026-12-03-73 | 2026-12-03 | typecheck | low | After `karac fix` turns a Rust solution's `as usize` into `as i64`, `(j - i).min(i.abs_diff(x) + 1 + j.abs_diff(y))` is refused (`min` expects `i64`, got `u64`) with no machine fix: `abs_diff` on `i64` is a `u64`, where Rust's on `usize` was a `usize` | — |
-| B-2026-12-03-74 | 2026-12-03 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | — |
-| B-2026-12-03-75 | 2026-12-03 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `usize` for FFI and indices are `i64`: the `as usize` → `as i64` fix fired only when the `usize` later met an `i64` in an error | — |
 
 ### Relocated
 
@@ -2611,6 +2607,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-67 | cli | low | In a module of a package, go-to-definition on a field named in a struct literal of another module's struct goes to the struct, so renaming a `pub` fi… | 337c242a0a |
 | B-2026-12-03-71 | interp | medium | MIR interpreter: copying a run of plain elements (`Vec.filled`, `clone`, `resize`/`fill`, `extend_from_slice`, a slice's `to_vec`) asks the element t… | 7b6d0cf29f |
 | B-2026-12-03-70 | interp | medium | MIR interpreter: the questions it asks about a type on every table lookup and field read allocate or walk each time (`TyInterner::kind` copies a `Map… | 6928d3960f |
+| B-2026-12-03-72 | typecheck | low | `karac fix` on `for made in [a, b] { next.push(made) }` wrote `next.push(made.clone())`, though its message named `.into_iter()` first: a list litera… | b519fcabe1 |
+| B-2026-12-03-73 | typecheck | low | After `karac fix` turns a Rust solution's `as usize` into `as i64`, `(j - i).min(i.abs_diff(x) + 1 + j.abs_diff(y))` is refused (`min` expects `i64`,… | 70e0b4b99f |
+| B-2026-12-03-74 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | 5bdb720f96 |
+| B-2026-12-03-75 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `us… | 5bc778a386 |
 
 </details>
 
