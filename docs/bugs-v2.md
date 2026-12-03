@@ -143,7 +143,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 | B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
-| B-2026-12-03-78 | 2026-12-03 | typecheck | low | An `if` whose one branch is an item of a literal array's `.iter()` and whose other an `i64` was refused E0212 ("expected 'ref i64', found 'i64'") when a later operand had fixed the item's literal type: `counts.iter().map(|f| if f < t { f } else if f > t + k { f - t - k } else { 0 })` over `[0; 26]` | — |
 
 ### Relocated
 
@@ -2614,6 +2613,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-73 | typecheck | low | After `karac fix` turns a Rust solution's `as usize` into `as i64`, `(j - i).min(i.abs_diff(x) + 1 + j.abs_diff(y))` is refused (`min` expects `i64`,… | 70e0b4b99f |
 | B-2026-12-03-74 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | 5bdb720f96 |
 | B-2026-12-03-75 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `us… | 5bc778a386 |
+| B-2026-12-03-78 | typecheck | low | An `if` whose one branch is an item of a literal array's `.iter()` and whose other an `i64` was refused E0212 ("expected 'ref i64', found 'i64'") whe… | c8066fd153 |
 
 </details>
 
