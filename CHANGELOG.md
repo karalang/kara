@@ -1347,6 +1347,13 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
   the counter's test on every path through the loop, in any arm of an
   `and` or `or`, and under `j <= n` it narrows the step's overflow check to
   `n == MAX`, where `j + 1` still traps (B-2026-12-03-29).
+- `x.max(y)` and `x.min(y)` on `f64` and `f32` return `self` on a tie,
+  `0.0` against `-0.0` included, and the other operand when `self` is NaN,
+  as library/core-types.md says, on every backend and at every optimization
+  level. `karac run --interp` returned the second argument on the zero
+  pair, a build at -O0 the first, a build at -O2 `0.0` both ways, and a
+  literal pair could fold differently from the same values at runtime
+  (B-2026-12-03-27).
 - `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged `reads(Clock)`,
   as `Clock.now()` is; a public function reading the clock through them
   checked with no clause (B-2026-12-02-225). A receiver iterator's `next`

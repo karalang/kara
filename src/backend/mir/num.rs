@@ -2578,8 +2578,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 let Some(y) = self.float_peer(x, xt, y)? else {
                     return Ok(None);
                 };
-                let name = if method == "max" { "maxnum" } else { "minnum" };
-                self.float_intrinsic(name, &[x, y])?
+                self.float_min_max(method, x, y)?
             }
             ("signum", []) => {
                 // NaN stays NaN; anything else is 1 with its sign.

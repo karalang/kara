@@ -3367,6 +3367,30 @@ impl<'ctx> Cx<'ctx, '_> {
 }
 
 impl<'ctx> Cx<'ctx, '_> {
+    /// `x.max(y)` or `x.min(y)` on floats (`method` names which): `y` when
+    /// `x` is NaN or `y` is past `x`, else `x`, so a tie, `0.0` against
+    /// `-0.0` included, keeps `x` and a NaN yields the other operand
+    /// (library/core-types.md § min, max and clamp; B-2026-12-03-27).
+    /// `llvm.maxnum` and `llvm.minnum` leave a zero's sign to the target
+    /// and the folder, which answered differently by opt level.
+    pub(super) fn float_min_max(
+        &self,
+        method: &str,
+        x: inkwell::values::FloatValue<'ctx>,
+        y: inkwell::values::FloatValue<'ctx>,
+    ) -> R<inkwell::values::FloatValue<'ctx>> {
+        use inkwell::FloatPredicate::{OGT, OLT, UNO};
+        let b = &self.builder;
+        let nan = b.build_float_compare(UNO, x, x, "").map_err(e)?;
+        let past = b
+            .build_float_compare(if method == "max" { OLT } else { OGT }, x, y, "")
+            .map_err(e)?;
+        let take = b.build_or(nan, past, "").map_err(e)?;
+        Ok(b.build_select(take, y, x, "")
+            .map_err(e)?
+            .into_float_value())
+    }
+
     /// `llvm.<name>` over the float type of `v`.
     pub(super) fn float_intrinsic(
         &self,
@@ -3599,11 +3623,9 @@ impl<'ctx> Cx<'ctx, '_> {
                 let name = if method == "abs" { "fabs" } else { method };
                 self.float_intrinsic(name, &[x.into_float_value()])?.into()
             }
-            (TyKind::Float(_), "max" | "min", [x, y]) => {
-                let name = if method == "max" { "maxnum" } else { "minnum" };
-                self.float_intrinsic(name, &[x.into_float_value(), y.into_float_value()])?
-                    .into()
-            }
+            (TyKind::Float(_), "max" | "min", [x, y]) => self
+                .float_min_max(method, x.into_float_value(), y.into_float_value())?
+                .into(),
             _ => return Ok(None),
         };
         let d = self.place_ptr(dest)?;

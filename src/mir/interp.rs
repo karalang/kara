@@ -14519,8 +14519,14 @@ impl<'a> Interp<'a> {
         match (method, args) {
             ("max", [Value::Int(a), Value::Int(b)]) => Ok(Value::Int(*a.max(b))),
             ("min", [Value::Int(a), Value::Int(b)]) => Ok(Value::Int(*a.min(b))),
-            ("max", [Value::Float(a), Value::Float(b)]) => Ok(Value::Float(a.max(*b))),
-            ("min", [Value::Float(a), Value::Float(b)]) => Ok(Value::Float(a.min(*b))),
+            // A tie, `0.0` against `-0.0` included, keeps `self`, and a NaN
+            // yields the other operand; Rust's `f64::max` leaves a zero's
+            // sign open (library/core-types.md § min, max and clamp;
+            // B-2026-12-03-27).
+            ("max" | "min", [Value::Float(a), Value::Float(b)]) => {
+                let past = if method == "max" { a < b } else { a > b };
+                Ok(Value::Float(if a.is_nan() || past { *b } else { *a }))
+            }
             ("clamp", [Value::Int(a), Value::Int(l), Value::Int(h)]) => Ok(Value::Int(if a < l {
                 *l
             } else if a > h {
