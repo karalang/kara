@@ -1,0 +1,17 @@
+
+/// Reads.
+///
+/// # Safety
+///
+/// p valid.
+unsafe fn rd(p: *const i64) -> i64 {
+    // Safety: caller.
+    unsafe { *p }
+}
+/// Reads twice.
+///
+/// # Safety
+///
+/// p valid.
+unsafe fn rd2(p: *const i64) -> i64 { rd(p) + rd(p) }
+fn main() { println(1); }

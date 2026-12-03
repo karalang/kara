@@ -1,0 +1,8 @@
+
+trait Sh { fn area(self) -> i64; }
+struct Loud { s: i64 }
+impl Sh for Loud { fn area(self) -> i64 { println("hi"); self.s } }
+fn total(x: ref dyn Sh) -> i64 { x.area() }
+#[no_effect(writes(Stdout))]
+fn caller() -> i64 { let l = Loud { s: 1 }; total(l) }
+fn main() { println(caller()); }

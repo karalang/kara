@@ -1,0 +1,5 @@
+import std.io.{BufWriter};
+fn main() {
+    let c = Command.new("true").stdout(Stdio.piped()).spawn().unwrap();
+    let w = BufWriter.new(c.stdout().unwrap());
+}

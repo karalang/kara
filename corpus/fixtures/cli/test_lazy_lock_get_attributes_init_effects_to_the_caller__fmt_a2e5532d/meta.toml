@@ -1,0 +1,10 @@
+source = "tests/cli.rs::test_lazy_lock_get_attributes_init_effects_to_the_caller__fmt"
+dedup_of = []
+expect = "error:E_MODULE_LET"
+tags = ["format-filled", "src:legacy-tests"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/cli.rs::test_lazy_lock_get_attributes_init_effects_to_the_caller__fmt) names E_MODULE_LET; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "d52f0b28"

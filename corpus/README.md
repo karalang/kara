@@ -62,6 +62,8 @@ kata/example file stem. A second distinct program in the same test gets `_<hash8
 | `deferred` | the `deferred.md` section of a feature not in 0.8 that the program uses (a post-v1 package, GPU compute, contracts, SIMD, layout, FFI unions); the runner skips it and counts it as `deferred=` in its summary, and `expect` records the refusal `karac check` gives today (B-2026-11-25-70) |
 | `source_gone` | the test or kata that held the program no longer has it at this name (`<file>:<name> no longer matches (reordered/removed by <sha or unknown>)`); the entry keeps its text and baseline, and `extract.py` never pairs another program with it or prunes it |
 | `interp_skip` | measured to time out on the interpreter (`timeout >60s on mir-interp at <sha>`); `run.py` skips it on mir-interp only and counts it as `interp-skip=`. Only a timeout qualifies: an interpreter failure still fails |
+
+`corpus/excluded.tsv` lists programs a test or kata still holds that were judged and left out (no spec source, a snippet, a fix input, a refusal its test matches by message, a server), keyed by a hash of their text; `extract.py` counts them as `excluded`, never as new.
 | `note` | free text |
 | `bucket` | the classifier rule that decided `class`, or the failure (`mir-gap:<construct>`, `timeout`, `check-refuses:<code>`, ...) |
 | `classified_with` | the karac commit the classification ran at |

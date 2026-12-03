@@ -1,0 +1,7 @@
+trait T { fn get(self) -> i64; fn same(self, o: ref Self) -> bool; }
+struct S { n: i64 }
+impl T for S { fn get(self) -> i64 { self.n } fn same(self, o: ref Self) -> bool { true } }
+fn main() {
+    let d: dyn T = S { n: 2 };
+    println(d.get());
+}

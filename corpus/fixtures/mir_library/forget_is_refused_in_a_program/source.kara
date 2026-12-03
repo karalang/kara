@@ -1,0 +1,7 @@
+
+struct R { id: i64 }
+impl Drop for R { fn drop(mut ref self) { println(f"drop {self.id}") } }
+fn main() {
+    let a = R { id: 1 };
+    forget(a);
+}

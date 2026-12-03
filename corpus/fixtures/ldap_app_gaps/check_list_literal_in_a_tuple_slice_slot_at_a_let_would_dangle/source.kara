@@ -1,0 +1,5 @@
+
+fn main() {
+    let t: (Str, Slice[Str]) = ("a", ["x"]);
+    println(t.1.len());
+}

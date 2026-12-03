@@ -1,0 +1,10 @@
+source = "tests/mir_provider_refusals.rs::REACHED"
+dedup_of = []
+expect = "error:E_PROVIDER_UNSUPPORTED"
+tags = ["post-m1:net", "post-m1:provider"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/mir_provider_refusals.rs::REACHED) names E_PROVIDER_UNSUPPORTED; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "1bd7a663"

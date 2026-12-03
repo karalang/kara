@@ -1,0 +1,4 @@
+trait Pair { fn pair(self) -> Vec[Self]; fn one(self) -> i64; }
+struct P { n: i64 }
+impl Pair for P { fn pair(self) -> Vec[P] { vec![P { n: self.n }] } fn one(self) -> i64 { self.n } }
+fn main() { let d: dyn Pair = P { n: 1 }; let x = d.one(); let v = d.pair(); }

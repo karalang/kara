@@ -1,0 +1,10 @@
+source = "tests/buffered_io_sources.rs::a_buffered_writer_over_an_output_pipe_is_refused"
+dedup_of = []
+expect = "error:E0297"
+tags = ["post-m1:par", "post-m1:process"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/buffered_io_sources.rs::a_buffered_writer_over_an_output_pipe_is_refused) names E0297; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "f4dcf487"

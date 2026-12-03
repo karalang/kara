@@ -1,0 +1,10 @@
+source = "tests/buffered_io_sources.rs::a_buffered_wrapper_over_a_value_is_refused"
+dedup_of = []
+expect = "error:E0297"
+tags = []
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/buffered_io_sources.rs::a_buffered_wrapper_over_a_value_is_refused) names E0297; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "4a257bc0"

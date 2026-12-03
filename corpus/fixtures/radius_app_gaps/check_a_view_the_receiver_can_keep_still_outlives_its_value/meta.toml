@@ -1,0 +1,10 @@
+source = "tests/radius_app_gaps.rs::check_a_view_the_receiver_can_keep_still_outlives_its_value"
+dedup_of = []
+expect = "error:E0516"
+tags = []
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/radius_app_gaps.rs::check_a_view_the_receiver_can_keep_still_outlives_its_value) names E0516; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "e374152b"

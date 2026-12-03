@@ -1,0 +1,16 @@
+struct Own { v: Vec[i64], i: i64 }
+impl Iterator for Own {
+    type Item = ref i64;
+    fn next(mut ref self) -> Option[ref i64] {
+        let r = self.v.get(self.i);
+        self.i += 1;
+        r
+    }
+}
+fn main() {
+    let mut o = Own { v: vec![1, 2, 3], i: 0 };
+    let mut kept: Vec[ref i64] = Vec.new();
+    for x in o.by_ref() { kept.push(x); }
+    o.v.push(4);
+    println(f"{kept.len()}");
+}

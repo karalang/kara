@@ -1,0 +1,10 @@
+source = "tests/cli.rs::test_operators_page_quotes_live_diagnostics"
+dedup_of = []
+expect = "error:E0200"
+tags = ["src:legacy-tests"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/cli.rs::test_operators_page_quotes_live_diagnostics) names E0200; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "0dab2f72"

@@ -1,0 +1,5 @@
+
+trait Sh { fn area(self) -> i64; }
+#[no_effect(writes(Stdout))]
+fn total(v: Vec[dyn Sh]) -> i64 { let mut t = 0; for s in v.iter() { t += s.area(); } t }
+fn main() { println(1); }

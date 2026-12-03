@@ -1,0 +1,5 @@
+trait Shape {
+    fn area(self) -> i64;
+}
+fn f(s: ref dyn Shape + Display) -> i64 { s.area() }
+fn main() {}

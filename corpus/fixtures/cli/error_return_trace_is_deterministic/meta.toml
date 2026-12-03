@@ -1,0 +1,10 @@
+source = "tests/cli.rs::error_return_trace_is_deterministic"
+dedup_of = []
+expect = "error:E0002"
+tags = ["src:legacy-tests"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/cli.rs::error_return_trace_is_deterministic) names E0002; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "3f294832"

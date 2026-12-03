@@ -1,0 +1,10 @@
+source = "tests/cli.rs::every_type_the_module_mut_binding_warning_names_actually_runs"
+dedup_of = []
+expect = "error:E_MODULE_LET"
+tags = ["src:legacy-tests"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/cli.rs::every_type_the_module_mut_binding_warning_names_actually_runs) names E_MODULE_LET; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "284ed664"

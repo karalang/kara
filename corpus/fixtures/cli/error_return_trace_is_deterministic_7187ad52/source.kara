@@ -1,0 +1,7 @@
+
+fn main() -> Result[(), String] {
+    cases();
+    let v = parse("[1, [2, { \"a\": tru }]]")?;
+    println(serialize(v));
+    Ok(())
+}

@@ -1,0 +1,568 @@
+# Programs a test or kata still holds that were judged and left out of corpus/ (scripts/corpus/extract.py
+# skips them by text). sha256[:16] of the text<TAB>source<TAB>reason. Review ruling 2026-12-03.
+191d27c6da42df14	kara-katas/apps/loadtest/kv_serve.kara	server (runs until stopped)
+6a570ee599ee83cc	kara-katas/apps/loadtest/proxy_serve.kara	server (runs until stopped)
+15402791876cc7c8	tests/announce_port_flushes_stdout.rs::SRC	server (runs until stopped)
+2375fdc13c08b8ba	tests/array_type_without_length_fix.rs::PAIRS	fix-input
+9292e424462a674f	tests/assoc_fn_resolution.rs::an_inherent_assoc_fn_hides_a_traits_in_either_impl_order	no spec source
+8f308e3d82a729d4	tests/autopar_worker_stack.rs::DEEP	no spec source
+6a61f2af02749451	tests/autopar_worker_stack.rs::OVERFLOW	no spec source
+5276b506edeae9e6	tests/buffered_io_sources.rs::a_socket_buffer_has_the_network_effects	no spec source
+6b2cb4d2d29e5f98	tests/buffered_io_sources.rs::a_socket_buffer_has_the_network_effects	message-match refusal
+7e48e3c58c5dbe4c	tests/buffered_io_sources.rs::buffered_wrappers_take_a_tcp_stream	no spec source
+361ca0a242ae8324	tests/buffered_io_sources.rs::buffered_wrappers_take_a_tls_stream	no spec source
+007ff8e943bef65f	tests/buffered_io_sources.rs::buffered_wrappers_take_files_and_child_pipes	no spec source
+c6f8d0525cdd1937	tests/buffered_pipes_park_2026_12_02.rs::HEAD	snippet
+de4aa824bd7ec78b	tests/buffered_pipes_park_2026_12_02.rs::buffered_pipes_outside_a_task_still_carry_every_byte	no spec source
+40d0c951badcdf8d	tests/buffered_socket_writes_park_2026_12_02.rs::HEAD	snippet
+e761122d2d87b01e	tests/buffered_socket_writes_park_2026_12_02.rs::a_buffered_socket_write_outside_a_task_carries_every_byte	no spec source
+d03bb22c77664198	tests/buffered_sockets.rs::ECHO	no spec source
+a7551d3524f761c3	tests/buffered_sockets.rs::EDGES	no spec source
+2ec11ffd0aa18ab2	tests/buffered_sockets.rs::FILL	no spec source
+76d843f991eab403	tests/buffered_sockets.rs::TIMEOUT	no spec source
+698bd76f96d39397	tests/buffered_tls.rs::SRC	no spec source
+c2ceeb252c31f39d	tests/check_derive_bodies_once.rs::PROGRAM	no spec source
+4dbfed6e6f821637	tests/check_derive_shared_front.rs::PROGRAM	no spec source
+3d739fb65e814d9b	tests/cli.rs::MT_NETWORK_PROBE	no spec source
+0ab91cdd152ae45a	tests/cli.rs::fatal_ownership_diagnostic_still_renders_as_error	no spec source
+c1d5ecd815d67d0b	tests/cli.rs::fix_inside_an_fstring_interpolation_edits_only_the_marker	no spec source
+f6482fbe4333600e	tests/cli.rs::fix_inside_an_fstring_interpolation_edits_only_the_marker	no spec source
+ffcfbd5ebd074324	tests/cli.rs::fix_inside_an_fstring_interpolation_edits_only_the_marker	fix-input
+9815beed6271244c	tests/cli.rs::lint_backed_resolve_warnings_name_their_lint_on_both_lanes	no spec source
+0dbca67268bc05b0	tests/cli.rs::run_via_jit_executes_network_boundary_fn_body	no spec source
+0bf59af3b2ecf39c	tests/cli.rs::target_cpu_valid_override_builds	no spec source
+aad8e9fb0d237ae8	tests/cli.rs::test_fix_applies_no_concurrent_plain_struct_migration	no spec source
+57842b6fabb5ef09	tests/cli.rs::test_fix_applies_no_concurrent_shared_struct_migration	fix-input
+70f8d63d3470f478	tests/cli.rs::test_fix_module_binding_rename_updates_use_sites	no spec source
+b58ddb33230538a8	tests/cli.rs::test_par_branch_runtime_error_fails_the_run	no spec source
+149f9df8dbd72f0b	tests/cli.rs::test_query_cost_summary_allow_rc_fallback_has_nothing_to_suppress	no spec source
+093fa0c08e193221	tests/cli.rs::test_query_queries_no_rc_fallback_query_under_the_core_rules	no spec source
+0267e4b4cdb9415f	tests/cli.rs::test_ref_scalar_closure_tail_coerces_and_runs	no spec source
+841a949c4b8affd1	tests/cli.rs::test_stable_hash_page_claims_match_the_compiler	no spec source
+7494b81b83231fd8	tests/cli.rs::test_string_slice_routes_match_the_interpreter	no spec source
+d2c29e7541c73c80	tests/cli.rs::test_unrenderable_main_error_is_a_build_error_not_an_empty_message	no spec source
+5c651ac5c4a7ea16	tests/cli.rs::test_with_provider_fixture_of_a_trait_less_resource_is_refused	no spec source
+ee9ff98f737c3604	tests/cli.rs::test_with_provider_user_resource_fixtures_dispatch	no spec source
+084fb435663877ee	tests/cli.rs::uncalled_network_boundary_fn_builds_at_o0_and_runs_on_the_jit__fmt	no spec source
+72029573b11dd4f1	tests/cli.rs::use_after_move_renders_as_error_under_check	no spec source
+97527fd18bce0baa	tests/cli/dev_deps_check.rs::package	no spec source
+536e506bb90914c2	tests/cli/registry_proxy_help.rs::registry_dep_refusal_help_names_the_registry_proxy	no spec source
+c2304b6942c88396	tests/closure_annotated_param_solves_slot.rs::PROGRAM	no spec source
+2b770991b0cac7d2	tests/closure_capture_borrow_names.rs::a_conflict_on_a_closure_capture_names_the_captured_variable	no spec source
+461fd1197c7aa583	tests/closure_moves_on_exclusive_paths.rs::a_use_after_the_if_still_sees_the_move	message-match refusal
+fef5022335bbd8ff	tests/closure_moves_on_exclusive_paths.rs::a_value_declared_outside_the_loop_still_moves_once	message-match refusal
+ef8815dbaf67734d	tests/closure_moves_on_exclusive_paths.rs::tasks_in_each_arm_inside_a_loop_still_move_twice	message-match refusal
+82d645098597b411	tests/closure_moves_on_exclusive_paths.rs::two_tasks_in_a_row_still_move_twice	message-match refusal
+91d26288a2e405ab	tests/closure_param_operator_later_use.rs::PROGRAM	no spec source
+9ba26e6f4a93dc10	tests/const_class_type_rename_fix.rs::H2O	fix-input
+71344119c77bf99b	tests/core_dyn_not_dispatchable.rs::a_default_method_and_a_clone_supertrait_need_no_slot	no spec source
+68a238d5350396de	tests/core_dyn_type_forms.rs::dyn_type_forms_are_refused_where_the_spec_refuses_them	message-match refusal
+fa4a1d9381227927	tests/core_dyn_type_forms.rs::dyn_type_forms_are_refused_where_the_spec_refuses_them	message-match refusal
+618002e70f73718f	tests/core_dyn_type_forms.rs::dyn_type_forms_check_and_run	no spec source
+625735731be601df	tests/core_dyn_type_forms.rs::dyn_type_forms_check_and_run	no spec source
+f672d640c97264e5	tests/core_dyn_type_forms.rs::dyn_type_forms_check_and_run	no spec source
+2fb691bc26149e48	tests/core_impl_signature.rs::an_impl_associated_type_the_trait_does_not_declare_is_refused	message-match refusal
+69b4af4b83bbe2a3	tests/core_impl_signature.rs::an_impl_parameter_or_generic_return_other_than_the_traits_is_refused	message-match refusal
+88f5d65148ab9ece	tests/core_impl_signature.rs::an_impl_return_type_other_than_the_traits_is_refused	message-match refusal
+f03d183b75fd12d9	tests/core_operator_traits.rs::MIXED	snippet
+43a8f488e7049835	tests/core_operator_traits.rs::an_operator_impl_must_bind_output_and_karac_fix_binds_it	fix-input
+6947234a3ca58c25	tests/core_provider_escape_through_callers.rs::OVERRIDDEN	message-match refusal
+76322ba6cf1f7e19	tests/core_provider_escape_through_callers.rs::a_stored_callback_is_refused_under_a_test_with_provider	no spec source
+b507737cd91b59a9	tests/core_strict_check.rs::check_a_serde_program_reads_the_library	fix-input
+d26805516420ed10	tests/core_temp_into_view_elements.rs::PUSH_CLONE	message-match refusal
+9d472838f8c7f944	tests/core_temp_into_view_elements.rs::temp_view_elem_views_and_owners_are_accepted	no spec source
+bb9054d13dd4271f	tests/core_temp_into_view_elements.rs::temp_view_elem_views_and_owners_are_accepted	no spec source
+eae8a12dfa97cf69	tests/effects_ambient_module_methods.rs::ambient_fs_and_stdin_calls_keep_their_own_effects_beside_sockets	message-match refusal
+6de3e90ca2f64083	tests/effects_ambient_module_methods.rs::ambient_fs_and_stdin_calls_keep_their_own_effects_beside_sockets__fmt	no spec source
+b4b6ebe4a1eda7c5	tests/effects_ambient_module_methods.rs::ambient_fs_call_is_still_charged_its_own_effect_beside_sockets	message-match refusal
+a970d60b06512fea	tests/effects_ambient_module_methods.rs::ambient_fs_call_is_still_charged_its_own_effect_beside_sockets__fmt	message-match refusal
+8c8b7a37ce3fbfdf	tests/effects_stable_order.rs::SRC	snippet
+a29dbda5e7fbaf88	tests/enum_variant_rename_fix.rs::PIECES	fix-input
+6db281999dc7468b	tests/file_metadata_2026_12_02.rs::OPEN_FILE	no spec source
+d8ed3014acfe4584	tests/file_metadata_2026_12_02.rs::PROVIDED	no spec source
+f054e323b1655a14	tests/fix_last_mut_write.rs::last_mut_unwrap_write_becomes_an_index_write	fix-input
+0ae27ac4f7ec4690	tests/fix_rc_ptr_eq.rs::TEMPLATE	fix-input
+3a8d9747c859bccc	tests/fix_rust_rc_refcell.rs::TEMPLATE	fix-input
+04b5db61de19fea0	tests/fix_usize_every_use.rs::every_usize_cast_and_max_follows_the_written_types_to_i64	fix-input
+9c3c3872572054e0	tests/fn_type_effect_clause.rs::a_stored_callback_with_several_effects_runs	message-match refusal
+f8a1350a1279411d	tests/fold_seed_literal_items.rs::an_integer_seed_still_refuses_a_float_item	message-match refusal
+c0ab957f545efad8	tests/format_macro_literal_args.rs::format_macro_arguments_with_escapes_braces_and_colons_are_rewritten	message-match refusal
+fcae393dd73ef524	tests/format_spec_parts_by_type.rs::PADDED	no spec source
+1c595b9b53f2b820	tests/format_spec_radix_align.rs::ALIGN	no spec source
+094f8f2f91dddea6	tests/format_spec_radix_align.rs::RADIX	no spec source
+7960cba6fc2d5055	tests/generic_fn_bound_borrowed_slot.rs::PROGRAM	no spec source
+2c6aab06f16a2923	tests/http_bytes_body.rs::CLIENT_SRC	no spec source
+018d6395024977bc	tests/http_bytes_body.rs::SERVER_SRC	server (runs until stopped)
+f2963cb1f21fa625	tests/http_bytes_body.rs::a_slice_u8_response_body_is_refused_naming_string_and_vec_u8	message-match refusal
+0a0beb9d255392a8	tests/http_client_3xx_and_timeout_floor.rs::SRC	no spec source
+e0a25ddbc4ea1033	tests/http_client_head_limits.rs::SRC	no spec source
+e86bcf1468b21511	tests/http_client_head_limits.rs::SRC_H2	no spec source
+615e9fdc83c00e2c	tests/http_client_non_utf8_body.rs::BYTES_SRC	server (runs until stopped)
+3e423a4e1d2f9a66	tests/http_client_non_utf8_body.rs::SERVER_SRC	server (runs until stopped)
+36c4be9fe5db0077	tests/http_client_non_utf8_body.rs::SRC	no spec source
+3d62460303050f13	tests/http_client_one_client.rs::SRC	no spec source
+18845be599cdb73b	tests/http_client_redirect_resolution.rs::SRC	no spec source
+e644cfbb633bc1d6	tests/http_conformance_2026_11_21.rs::ACCEPT	server (runs until stopped)
+546389751d7d7704	tests/http_conformance_2026_11_21.rs::ECHO	server (runs until stopped)
+a3c8ea31c1b624fe	tests/http_handler_panic.rs::SRC	no spec source
+4905bb3804d46e14	tests/http_hardening_2026_11_17.rs::CLIENT	no spec source
+49217d1377def46e	tests/http_hardening_2026_11_17.rs::ECHO	server (runs until stopped)
+ecea36ca28ce0c66	tests/http_hardening_2026_11_17.rs::WS	server (runs until stopped)
+ced74a6534ce2613	tests/http_hardening_2026_11_17.rs::client_reaches_an_ipv6_literal	no spec source
+6e12addcfd9f7939	tests/http_request_bytes_body.rs::BUILT_SRC	no spec source
+955567098cff30ae	tests/http_request_bytes_body.rs::CLIENT_SRC	no spec source
+378c19cece823b0c	tests/http_served_request_in_task.rs::SRC	no spec source
+2f9db1afc9c3d994	tests/http_server.rs::kara_escape	message-match refusal
+e434d18f6650c45e	tests/identity_keys.rs::DROPS	no spec source
+f338a8f0e68a06e2	tests/identity_keys.rs::identity_of_a_value_is_refused	message-match refusal
+0b92f49070758ea8	tests/impl_holds_only_trait_items.rs::impl_associated_type_the_trait_lacks_is_refused	message-match refusal
+db823612be7942a2	tests/impl_holds_only_trait_items.rs::impl_method_the_trait_lacks_is_refused	message-match refusal
+c3e4eb728adfc891	tests/impl_holds_only_trait_items.rs::impl_with_the_traits_own_items_is_accepted	no spec source
+9aa77febef2d6d85	tests/int_byte_order.rs::ORDER	no spec source
+afe4018a2158b7ae	tests/interp_bytes_snapshot_owner_2026_11_24.rs::NESTED	no spec source
+17106152fe231bd3	tests/interp_bytes_snapshot_owner_2026_11_24.rs::SEMANTICS	no spec source
+2e58043b2b6e1074	tests/interp_fake_file_child_stream_exit.rs::PROGRAM	needs the provider its test installs
+36d2fd9c39294d29	tests/interp_socket_errors.rs::REFUSED	no spec source
+9053d7ac9ffcdd8e	tests/interp_socket_errors.rs::RESET	no spec source
+9200cc88a63cef93	tests/interp_sorted_table_order_2026_11_24.rs::PROGRAM	no spec source
+3bfa0842b41bf573	tests/io_review_rulings_2026_11_20.rs::PROG	no spec source
+a8420ab5d4fecffc	tests/io_rulings_2026_11_16.rs::LINES	no spec source
+958da7b751b1e60a	tests/io_rulings_2026_11_16.rs::SERVER	server (runs until stopped)
+57ac9cdf6bd5087c	tests/isolating_alloc_failure.rs::program	message-match refusal
+e93dad32eea6b75e	tests/kata_1056_iter_gaps.rs::borrowed_values_inside_some_do_not_make_an_owned_collection	message-match refusal
+f1a6fa73f81a9f31	tests/kata_1056_iter_gaps.rs::borrowed_values_inside_some_do_not_make_an_owned_collection	message-match refusal
+20f3ea747284802f	tests/kata_1086_priority_queue_iter.rs::kata_1086_a_refutable_parameter_of_another_reverse_keeps_its_error	fix-input
+76c73c36cbfb8932	tests/kata_1086_priority_queue_iter.rs::kata_1086_the_reverse_heap_template_is_fixed_to_a_clean_check	fix-input
+9aab3393eacc2c26	tests/kata_1088_auto_par_in_order.rs::NOTHING_PARALLEL	no spec source
+f08e67caf4d7b144	tests/kata_1165_usize_index_cast.rs::kata_1165_usize_cast_inside_a_larger_index_or_let_becomes_i64	fix-input
+367000ac8527caaf	tests/kata_1165_usize_index_cast.rs::kata_1165_usize_cast_of_a_whole_i64_let_value_takes_its_parentheses	fix-input
+a53d94ee9488dff1	tests/kata_1165_usize_index_cast.rs::kata_1165_usize_index_cast_over_a_u8_goes_in_one_round	fix-input
+8b26301ef2f96964	tests/kata_1167_collected_reverse_heap.rs::BUILT	fix-input
+a00c60aba770d85e	tests/kata_1167_collected_reverse_heap.rs::COLLECTED	fix-input
+0e511ed425a45cf0	tests/kata_1171_list_cursor.rs::kata_1171_cursor_message_names_the_ref_fix	fix-input
+df5b8dcc3ebaa6b6	tests/kata_1171_list_cursor.rs::kata_1171_cursor_over_a_borrowed_list_takes_ref_in_one_round	fix-input
+9d3decf7e1abfbb7	tests/kata_1171_list_cursor.rs::kata_1171_move_out_of_a_bare_parameter_takes_its_own	no spec source
+39f01354e476f12f	tests/kata_1171_list_cursor.rs::kata_1171_recursive_struct_is_offered_clone_not_copy	no spec source
+86290cfc4657dbef	tests/kata_1172_reverse_heap_peek.rs::kata_1172_kept_std_cmp_reverse_heap_is_largest_first	fix-input
+cc6b20e9f871ca1a	tests/kata_1172_reverse_heap_peek.rs::kata_1172_peeked_reverse_heap_drops_reverse_and_pops_smallest	fix-input
+618fb90e30ffee83	tests/kata_1175_usize_widening_cast.rs::kata_1175_usize_cast_to_u64_survives_the_usize_fix	fix-input
+f0450951ec3e943d	tests/kata_1176_closure_literal_join.rs::kata_1176_scoring_closure_takes_the_return_type	fix-input
+a0ac9faab69f002a	tests/kata_2115_ref_key_not_stored.rs::kata_2115_a_stored_view_still_borrows_its_owner	message-match refusal
+a7f5cb0aef7bdaf8	tests/kata_2115_ref_key_not_stored.rs::kata_2115_a_stored_view_still_borrows_its_owner	message-match refusal
+2bc6d27ac464f1cd	tests/kata_2154_leading_trailing_ones.rs::SRC	no spec source
+5274fcccdaaa18d9	tests/kata_2359_2419_rows.rs::DAYS	fix-input
+c3e282986f123602	tests/kata_2359_2419_rows.rs::GRID	fix-input
+9c513d3226cced4f	tests/kata_2359_2419_rows.rs::TRAVEL	fix-input
+a8005233527ffed5	tests/kata_2359_2419_rows.rs::WALK	fix-input
+d89025cb72a16017	tests/kata_2851_list_literal_copy_hint.rs::kata_2851_list_literal_and_its_copy_both_used_take_one_annotation	no spec source
+b090dc496f940a2c	tests/kata_2851_list_literal_copy_hint.rs::kata_2851_list_literal_copy_given_another_vec_gets_no_fix	fix-input
+6f730a2e125fd4fe	tests/kata_2851_list_literal_copy_hint.rs::kata_2851_list_literal_copy_used_as_array_declares_the_literal	fix-input
+e459fe541265e8b6	tests/kvlog_app_gaps.rs::kvlog_a_display_of_questioned_writes_mends_to_a_builder	fix-input
+4a9d6cc6fbfa1957	tests/kvlog_app_gaps.rs::kvlog_a_package_with_a_rust_test_module_mends_in_one_run	fix-input
+97e6d3c0fa6eb02d	tests/kvlog_app_gaps.rs::kvlog_a_prefix_range_cast_and_byte_constant_mend	fix-input
+132bf8439f95a2e9	tests/kvlog_app_gaps.rs::kvlog_rust_io_and_fs_spellings_mend_to_the_kara_library	fix-input
+c4a6e9f01d99285b	tests/ldap_app_gaps.rs::ASCII	no spec source
+a4cf56f492256a11	tests/ldap_app_gaps.rs::LENDS	no spec source
+112cf86f1369a963	tests/ldap_app_gaps.rs::fix_assert_macros_with_format_arguments	fix-input
+adeabac0b427fbae	tests/ldap_app_gaps.rs::fix_constructor_named_as_a_value_to_a_closure	fix-input
+7b2956817a38e863	tests/ldap_app_gaps.rs::fix_map_err_on_an_option_to_ok_or_else	fix-input
+43211b1b7b618032	tests/ldap_app_gaps.rs::fix_rust_rest_parens_pattern	fix-input
+3c1b3b8616c3aaae	tests/library_signature_rows_2026_11_19.rs::secret_ct_eq_on_any_other_payload_is_refused_naming_both_types	message-match refusal
+d5129fc6a8d08ee7	tests/library_signature_rows_2026_11_19.rs::stdin_lines_type_can_be_named	no spec source
+b58ffbeb4781654c	tests/mir_auto_par.rs::mir_auto_par_loops_in_hot_functions_stay_in_order	no spec source
+ca1d2569b14070b6	tests/mir_auto_par.rs::mir_auto_par_operator_chains_fold__over	no spec source
+a685366b7ee66503	tests/mir_auto_par.rs::mir_auto_par_pushes_and_sums_at_several_sites	message-match refusal
+d6725fa2717db9a2	tests/mir_auto_par.rs::mir_auto_par_reductions_under_if_and_match__over	no spec source
+a852bf5f4c9b3f9d	tests/mir_auto_par.rs::mir_auto_par_sums_overflow_only_where_the_loop_does__over	no spec source
+a3711e6a18093bbf	tests/mir_auto_par_array_capture.rs::SRC	no spec source
+cd57b1adac98242a	tests/mir_auto_par_body_limit.rs::APP	no spec source
+574f5f0d0be5fd95	tests/mir_auto_par_body_limit.rs::SRC	no spec source
+c3109481c324ec18	tests/mir_auto_par_bounded_sum.rs::src	message-match refusal
+753378a0dbbccbb6	tests/mir_auto_par_constants.rs::mir_auto_par_task_reads_captured_constants	no spec source
+1a306ce839ecc10b	tests/mir_auto_par_cost.rs::SRC	no spec source
+51a6add385e27580	tests/mir_auto_par_log.rs::PANICS	no spec source
+427ff59186187032	tests/mir_auto_par_narrow_run.rs::SRC	no spec source
+ea42c4e372b541e3	tests/mir_auto_par_nested_reduction.rs::REDS__over	no spec source
+d8454c8466a59003	tests/mir_auto_par_nested_reduction.rs::mir_auto_par_reduction_in_an_inner_loop_folds_in_the_outer_one	no spec source
+9370fdc08688d981	tests/mir_auto_par_one_worker.rs::SRC	no spec source
+b0734b488cc18860	tests/mir_auto_par_provider_writes.rs::src	message-match refusal
+9349ad782e4be0f7	tests/mir_auto_par_range_facts.rs::SRC	no spec source
+e966d9fe98e7c12d	tests/mir_auto_par_rising_sum.rs::src	message-match refusal
+759063b6c61248e1	tests/mir_auto_par_stmt_chunks.rs::SRC	no spec source
+82be803d4ea3d49d	tests/mir_auto_par_wasm.rs::SRC	no spec source
+97223fe8553c7b0d	tests/mir_auto_par_wide_sums.rs::mir_auto_par_sum_whose_runs_leave_its_type_on_either_side__over	no spec source
+0f3f8f771f163964	tests/mir_auto_par_window.rs::CANCELLED	no spec source
+33adf2ab95db2813	tests/mir_auto_par_window.rs::PANICS	no spec source
+f8aa0c80fef76159	tests/mir_auto_par_window.rs::src_with	message-match refusal
+bf33fc4a7f10e687	tests/mir_bool_range_attr.rs::SRC	no spec source
+96b5347dfda4c3cd	tests/mir_borrow_flags_pool.rs::ALIAS	no spec source
+c7e7ffc6f4cb2561	tests/mir_branch_align.rs::SRC	no spec source
+0ae0f18475497e90	tests/mir_build.rs::SRC	no spec source
+25d20761139701c3	tests/mir_build.rs::SRC	no spec source
+3d205bccddfba33f	tests/mir_build.rs::SRC	no spec source
+3e7007b05666f68e	tests/mir_build.rs::SRC	no spec source
+44544ec5a633ba11	tests/mir_build.rs::SRC	no spec source
+52ec94d5cf444431	tests/mir_build.rs::SRC	no spec source
+58bf2cb52c3b6402	tests/mir_build.rs::SRC	no spec source
+5d11dcafe62ba418	tests/mir_build.rs::SRC	no spec source
+5f42d2393c322ff9	tests/mir_build.rs::SRC	no spec source
+789d7f88db0f303b	tests/mir_build.rs::SRC	no spec source
+9eed74c98bbf8a79	tests/mir_build.rs::SRC	no spec source
+aebece0b3e64bbb5	tests/mir_build.rs::SRC	no spec source
+af59631bfbae8f29	tests/mir_build.rs::SRC	no spec source
+b494b484ef035c99	tests/mir_build.rs::SRC	no spec source
+b4b9bfeba6897eb9	tests/mir_build.rs::SRC	no spec source
+c25bff8e38320c88	tests/mir_build.rs::SRC	no spec source
+c2a83d25eb1201b0	tests/mir_build.rs::SRC	no spec source
+cf6be8b427b3d6e9	tests/mir_build.rs::SRC	no spec source
+db36edb15fb48080	tests/mir_build.rs::SRC	no spec source
+e01d9cb55e424d56	tests/mir_build.rs::SRC	no spec source
+e20774bbeb451265	tests/mir_build.rs::SRC	no spec source
+e7551adecf019de0	tests/mir_build.rs::SRC	no spec source
+f520094ae42da42e	tests/mir_build.rs::SRC	no spec source
+fa1526e415ba255c	tests/mir_build.rs::SRC	no spec source
+f775824c4f4215f0	tests/mir_build.rs::mir_a_failed_assertion_shows_its_operands	no spec source
+fbf70ade2d5202c5	tests/mir_build.rs::mir_a_ref_read_through_a_borrowed_holder_keeps_its_loan	message-match refusal
+b0c2342c1abf3f91	tests/mir_build.rs::mir_a_user_fn_named_debug_string_is_its_own	no spec source
+6c3a25b82443d5e5	tests/mir_build.rs::mir_providers_reach_the_bound_provider	no spec source
+c42260ce464982a1	tests/mir_build.rs::mir_result_expect_err_and_map_or	no spec source
+ef220cf8c8345099	tests/mir_channel_send_retries.rs::SRC	no spec source
+b04bb200ad99bfaf	tests/mir_char_str.rs::SRC	no spec source
+8ceb88b4892c1443	tests/mir_chars_ascii_falls_through.rs::SRC	no spec source
+27cfc765a2c229d4	tests/mir_chars_collect_reserved.rs::CHARS	no spec source
+9e97b9bd5be52c3a	tests/mir_chars_step.rs::SRC	no spec source
+5cc77cd5b8c29ab0	tests/mir_closure_into_iterator_slot.rs::PROGRAM	no spec source
+a3abb31a8b6bcce6	tests/mir_closure_into_iterator_slot.rs::PROGRAM_HANDS_BACK	message-match refusal
+7e08f8414f93935d	tests/mir_collections.rs::POOL_FALLIBLE	no spec source
+b63fa0fcad9c55ca	tests/mir_concat_chains.rs::SRC	no spec source
+cbd6b87cdef86882	tests/mir_concat_chains.rs::mir_concat_chain_reserves_once	no spec source
+64a90654f882c5d9	tests/mir_contract_predicate.rs::mir_a_fault_after_a_predicate_is_not_the_predicate_s	no spec source
+6bd71bca06b0ed0d	tests/mir_contract_predicate.rs::mir_a_fault_after_a_predicate_is_not_the_predicate_s	no spec source
+64d57f77a5ef37fd	tests/mir_contract_predicate.rs::mir_a_fault_in_a_predicate_s_callee_is_the_predicate_s_panic	no spec source
+c1b83b19401b07bb	tests/mir_cut_views.rs::SRC	no spec source
+b898295bfd4c4b2e	tests/mir_cut_views.rs::mir_cut_view_inside_a_char_panics_as_the_copy_does	no spec source
+5d1e56ca0556aa68	tests/mir_deadlock_report.rs::CASES	no spec source
+3ea6e1e1daff83fd	tests/mir_deadlock_report.rs::CASES	no spec source
+59d76a36fab27127	tests/mir_deadlock_report.rs::CASES	no spec source
+ea1bd4bc65e06cea	tests/mir_deadlock_report.rs::CASES	no spec source
+c6a0f345b2b2ec38	tests/mir_deadlock_waits.rs::CHANNELS	no spec source
+82fa33511734a639	tests/mir_deadlock_waits.rs::LOCKS	no spec source
+cc58b64b8f5c1b75	tests/mir_debug_metadata.rs::PAR	no spec source
+c7c3c9ba0f0cc542	tests/mir_debug_metadata.rs::TASKS	no spec source
+07dd97e8b62fbfea	tests/mir_deque_truncate_order.rs::deque_truncate_after_wrapping_keeps_the_front	message-match refusal
+4f833fae18644af0	tests/mir_deque_truncate_order.rs::deque_truncate_drops_front_to_back	message-match refusal
+87265b32f2723557	tests/mir_deref_params.rs::SRC	no spec source
+8a47e7bd70eb6e2a	tests/mir_dyn.rs::mir_dyn_calls_each_values_own_method	message-match refusal
+08d37ab57d84faf6	tests/mir_dyn.rs::mir_dyn_fills_a_generic_parameter	message-match refusal
+8d24610deb93cd60	tests/mir_dyn.rs::mir_dyn_holds_numbers_strings_and_vectors	no spec source
+bd55952b1e171f41	tests/mir_dyn.rs::mir_dyn_runs_iterator_default_methods	message-match refusal
+c2f8973d1c27abc2	tests/mir_dyn.rs::mir_dyn_suspends_in_a_slot	no spec source
+6eb47b0165efa613	tests/mir_dyn.rs::mir_dyn_takes_a_bounded_type_parameter	message-match refusal
+f1133b40583cde99	tests/mir_dyn.rs::mir_dyn_view_passes_through_a_branch	message-match refusal
+d7db4c2700b8b3ab	tests/mir_error_trace.rs::CHAIN	no spec source
+d5c8bc57b908155f	tests/mir_error_trace.rs::mir_error_trace_ends_at_a_panic	no spec source
+a1554ea738bc0730	tests/mir_error_trace.rs::mir_error_trace_ends_at_a_panic_on_a_result	no spec source
+5bce02b55abb9ff6	tests/mir_error_trace.rs::mir_error_trace_is_cleared_by_a_question_that_succeeds	no spec source
+114e1aa82479c45a	tests/mir_error_trace.rs::mir_error_trace_is_cleared_by_a_question_that_succeeds	no spec source
+84337292cf5226bf	tests/mir_error_trace.rs::mir_error_trace_keeps_the_most_recent_64_frames	no spec source
+188d551626659728	tests/mir_error_trace_context.rs::SRC	snippet
+ca4a75dad674152b	tests/mir_error_trace_tasks.rs::SPLIT	no spec source
+75eab70e1273018b	tests/mir_error_trace_tasks.rs::mir_error_trace_within_one_task_keeps_its_frames	no spec source
+ed9ed368148dd17c	tests/mir_escaping_literals.rs::SRC	no spec source
+2dd101f8c9fa6c5b	tests/mir_escaping_literals.rs::mir_escaping_literal_return_allocates_nothing	no spec source
+8a4f37b0fb698b8d	tests/mir_exit_cancel_scopes.rs::PANIC_IN_EXIT	no spec source
+75d0ede84cd8be6a	tests/mir_exit_cancel_scopes.rs::SERVED_PATCH	server (runs until stopped)
+a65ee1088db1e861	tests/mir_extend.rs::WRONG_ITEM	message-match refusal
+d927e5cf0d40cf3e	tests/mir_filter_count.rs::SRC	no spec source
+ccf8abdc3b56014d	tests/mir_fn_value_lent.rs::SRC	no spec source
+9f7bd5c1b6073f9e	tests/mir_frozen_option_match.rs::WALK	no spec source
+176b71ce0ac151e0	tests/mir_frozen_uncounted.rs::ALIAS	no spec source
+7c9c26a98572bdbf	tests/mir_frozen_uncounted.rs::WORKLIST	no spec source
+31903475819dcb1b	tests/mir_generic_own_arg_temp.rs::SRC	no spec source
+d151a22cc473a76f	tests/mir_guard_bounds.rs::NEGATIVE	no spec source
+7ca9008706bb4001	tests/mir_guard_bounds.rs::OTHER_VEC	no spec source
+1901a97f5e659a7e	tests/mir_guard_bounds.rs::SHORT_FILL	no spec source
+0f597262585fbb62	tests/mir_guard_bounds.rs::SHRUNK	no spec source
+1e498d069b34bcc3	tests/mir_guard_bounds.rs::WRITTEN_AFTER	no spec source
+0795dee685044eeb	tests/mir_guard_bounds_fields.rs::NEGATIVE	no spec source
+ae5c42796a5e5e11	tests/mir_guard_bounds_fields.rs::OTHER_FIELD	no spec source
+934496ab42971973	tests/mir_guard_bounds_fields.rs::SHRINKS	no spec source
+fba4735b7aec662a	tests/mir_guard_bounds_local.rs::POPPED	message-match refusal
+3d924b47602e05cc	tests/mir_guard_bounds_local.rs::REASSIGNED	message-match refusal
+76da44e9893d9879	tests/mir_guard_bounds_local.rs::REPEATS	message-match refusal
+d1027beb7b8295f2	tests/mir_guard_bounds_local.rs::RUNS	message-match refusal
+5c3737e38169fa48	tests/mir_hasher_fields.rs::SRC	no spec source
+0fbebfd4d5db6738	tests/mir_hasher_in_type.rs::SRC	message-match refusal
+1f8d36afd4ef2a90	tests/mir_hasher_library_methods.rs::collect_into_user_hasher_table_runs_its_hasher	message-match refusal
+bba8261b036f7148	tests/mir_hasher_library_methods.rs::user_hasher_table_keeps_keys_through_library_methods	message-match refusal
+67db5b01bb156e50	tests/mir_hasher_returns.rs::SRC	no spec source
+0d05f93d14abe5eb	tests/mir_hasher_runs_code.rs::BYTES	no spec source
+ee102cacf4c7e035	tests/mir_hasher_runs_code.rs::OWN	no spec source
+3f765aed0b43db06	tests/mir_hasher_turbofish.rs::SRC	no spec source
+d148469c14875720	tests/mir_http_client_wire.rs::fetch_program	message-match refusal
+269606249c6ea787	tests/mir_i128_abs.rs::ABS_MIN	no spec source
+a01f690d738f3aaa	tests/mir_i128_abs.rs::DIFF	no spec source
+bed584020a2f0a60	tests/mir_interp_boxed_fields.rs::LIST	no spec source
+33158c39b2e49427	tests/mir_interp_boxed_fields.rs::TREE	no spec source
+3b9833545ed24fe9	tests/mir_interp_boxed_fields.rs::WALK	snippet
+f11501f40efcfd53	tests/mir_into_iterator.rs::FOR_OVER_INTO_ITERATOR	fix-input
+6458182bb3476a1d	tests/mir_io.rs::HTTP_ERROR_RESPONSE	no spec source
+0951c1f7368f8e41	tests/mir_io.rs::QUIET_SERVER	no spec source
+688e1d7b69741f06	tests/mir_io.rs::http_error_a_program_builds_keeps_no_response	no spec source
+9cf465d6211fbc29	tests/mir_isolating.rs::mir_isolating_a_panic_elsewhere_still_ends_the_process	no spec source
+48fe2d8b2e6ab122	tests/mir_isolating.rs::mir_isolating_a_panic_elsewhere_still_ends_the_process	no spec source
+7fe6c23f6536c89e	tests/mir_isolating.rs::mir_isolating_a_panic_elsewhere_still_ends_the_process	no spec source
+9eff2817fe03d512	tests/mir_isolating.rs::mir_isolating_teardown_and_cancellation	no spec source
+d96a98939aa9a14a	tests/mir_isolating_built.rs::mir_isolating_built_ends_the_native_a_panic_is_in	no spec source
+ceaa91e721775f17	tests/mir_isolating_location.rs::mir_isolating_panic_in_a_library_body_is_placed_at_the_call	no spec source
+d7d2001e6b2325f3	tests/mir_iterable.rs::MOVE_OUT	message-match refusal
+da757616ee52809b	tests/mir_iterable_collections.rs::RANGE	message-match refusal
+f84d5dd46057d6ce	tests/mir_iterators.rs::a_map_adaptor_in_kara_type_checks_up_to_its_stored_closure	message-match refusal
+0872cbb3433fe869	tests/mir_jit_layout_and_unit_slots.rs::CHARS	no spec source
+e9cea28e48ea91a5	tests/mir_join_park.rs::STUCK	no spec source
+a14e434c92f0bbc1	tests/mir_jump_table_floor.rs::SRC	no spec source
+e6bf1c2874c5a31b	tests/mir_kata_sweep2_perf.rs::PROG	no spec source
+696696e9cbfec741	tests/mir_kata_sweep_perf.rs::PROG	no spec source
+afdf8071e3cc463f	tests/mir_lazy_runs.rs::WALKS	no spec source
+2842b051f74e0872	tests/mir_length_divisor.rs::USER_LEN	no spec source
+c884334c1ac96a80	tests/mir_length_divisor.rs::ZERO_LEN	no spec source
+3cfb0b6f78c13602	tests/mir_map_clear_refill.rs::SRC	no spec source
+c009cdfbc9e86772	tests/mir_map_entry_insert.rs::SRC	no spec source
+15732fc6346950cf	tests/mir_map_lazy_walk.rs::SRC	no spec source
+339163ad05ecfe75	tests/mir_map_remove_cell.rs::mir_map_remove_cell_leaves_a_searched_key_to_remove_entry	no spec source
+870f718c42ca319c	tests/mir_map_slot_reuse.rs::PROGRAM	no spec source
+e9ce21c150827795	tests/mir_map_walk_order.rs::SRC	no spec source
+32949c46c20ab148	tests/mir_map_walk_reciprocal.rs::SRC	no spec source
+e104ba817c9ee63b	tests/mir_midpoint.rs::PAST_END	no spec source
+e56c96e86aea56b9	tests/mir_midpoint.rs::SRC	no spec source
+b5aa2c9618d9ff33	tests/mir_midpoint_entry_bounds.rs::PAST_END	no spec source
+f97dc0931ccdafe1	tests/mir_midpoint_entry_bounds.rs::SRC	no spec source
+c7d5d7b13fa84046	tests/mir_monotone_facts.rs::SRC	no spec source
+d8c05de61588aced	tests/mir_mut_ref_field_match.rs::a_part_reached_through_a_shared_ref_stays_ref	no spec source
+702b1acf74933573	tests/mir_mut_slice_view.rs::VIEWS	no spec source
+cd513c85c547c9eb	tests/mir_network_owned_text.rs::client_get_and_post_take_a_string_url_under_a_fake	message-match refusal
+79fe8ca3ea8a760d	tests/mir_network_owned_text.rs::client_get_and_post_take_literals_under_a_fake	message-match refusal
+4f72be894b6fb559	tests/mir_nil_coalesce_borrowed.rs::BARE_PARAMETER	snippet
+f9b9ca4aa0423ef8	tests/mir_nil_coalesce_borrowed.rs::FOR_ELEMENT	snippet
+f2c8658500bded49	tests/mir_noalias_frozen_ref.rs::SRC	no spec source
+2eda95d09bb27993	tests/mir_open_value_needle.rs::SRC	no spec source
+0ed7cab74682f279	tests/mir_operator_impl_choice.rs::operator_with_own_self_refuses_a_ref_operand	no spec source
+848b624c05d5f8ee	tests/mir_ord_select.rs::SRC	no spec source
+8e3cc6d8c64786ad	tests/mir_overflow_flag.rs::DOWN	no spec source
+920365455143a8f1	tests/mir_overflow_flag.rs::UP	no spec source
+95e47126b980cbab	tests/mir_pair_and_sret_calls.rs::SRC	no spec source
+5fba08abf939307e	tests/mir_panic_free_messages.rs::mir_formatted_panic_reports_without_the_panic_hook	no spec source
+78a9680793fb8962	tests/mir_panic_free_messages.rs::mir_unwrap_on_err_reports_without_the_panic_hook	no spec source
+1b8b6a1d29c6305b	tests/mir_panic_free_messages.rs::mir_unwrap_that_may_fire_links_no_panic_hook	no spec source
+0ab502206b1a356b	tests/mir_panic_free_natives.rs::FLOATS	no spec source
+d26dcedce8cecac5	tests/mir_panic_free_natives.rs::PARSE	no spec source
+75e94d0077b5ff3d	tests/mir_par_stored_callback.rs::SRC	snippet
+79a2033f8d2ea5f8	tests/mir_par_stored_callback.rs::mir_par_stored_callback_captured_from_a_let_has_its_effects__writes	message-match refusal
+47d2ccbbda02ebfd	tests/mir_parse_negative.rs::SRC	no spec source
+8149edb0f09a3a66	tests/mir_parse_short_slice.rs::PARSES	no spec source
+4e1ae01dff5434c6	tests/mir_pool.rs::DEADLOCK	no spec source
+cc1c8ca456b7adca	tests/mir_pool_race.rs::SRC	no spec source
+1e32189dbe438ecd	tests/mir_pool_wait.rs::mir_pool_acquire_past_max_waiters_is_busy	message-match refusal
+e6e174be921ec3e8	tests/mir_pool_wait.rs::mir_pool_acquire_times_out_or_is_busy	message-match refusal
+2b9e9fe692132763	tests/mir_pool_wait.rs::mir_pool_acquire_waits_for_a_value_to_come_back	message-match refusal
+f06282457f09b178	tests/mir_presize_fill.rs::SRC	no spec source
+be3a3b5be4b3c4f5	tests/mir_presize_refill.rs::SRC	no spec source
+f7ddc7ba984df579	tests/mir_presize_version.rs::FILLS	no spec source
+2b175dbbe9ef8a55	tests/mir_provider_binding_site.rs::OWN_RESOURCE	no spec source
+d9a189588f685222	tests/mir_provider_overrides.rs::STDERR_AND_STDIN	no spec source
+2fa31b559f9ff42e	tests/mir_push_repeat.rs::SRC	no spec source
+3c67e582bde2891f	tests/mir_range_collect.rs::EDGES	no spec source
+a9c4d45d47f0c6f5	tests/mir_range_map_collect.rs::CHARS	no spec source
+6639f1cd2189a36c	tests/mir_range_map_collect.rs::EDGES	no spec source
+4bce55fc2880e53b	tests/mir_ref_loads.rs::SRC	no spec source
+c8397afcaa5f7cfe	tests/mir_scalar_cmp_select.rs::SRC	no spec source
+8c722eff07144ea6	tests/mir_scrutinee_parts.rs::SRC	no spec source
+519dad86545999f8	tests/mir_shared_header.rs::tree_src	message-match refusal
+93e83744201aa181	tests/mir_shared_header.rs::tree_src	message-match refusal
+2a658664647d86e6	tests/mir_shared_release_inline.rs::SRC	no spec source
+54b198c8a522311a	tests/mir_site_argument.rs::SRC	no spec source
+1260923e7ec91efc	tests/mir_site_thread_local.rs::SRC	no spec source
+a745129af7a5ea58	tests/mir_slice_array_eq.rs::ORDERS	no spec source
+baa709c8fe844f55	tests/mir_slice_array_eq.rs::SRC	no spec source
+28ae704ec240a803	tests/mir_slice_regs.rs::SRC	no spec source
+84300a33459f07e3	tests/mir_small_sort.rs::SMALL_SORTS	no spec source
+a1491abfa0295e01	tests/mir_sort_by_own_order.rs::SRC	no spec source
+55e28c543c10ee31	tests/mir_sort_fused.rs::mir_sort_fused_split_counts_a_range_whose_pivot_is_least	message-match refusal
+5a106d421edbcde7	tests/mir_sort_fused.rs::mir_sort_fused_split_is_stable_on_every_shape	message-match refusal
+23383a90462a29cd	tests/mir_sort_network_merge.rs::SRC	no spec source
+739f082742a1f306	tests/mir_step_by_counted.rs::SRC	no spec source
+0e85d149f878e04f	tests/mir_str_find_byte.rs::SRC	no spec source
+08952d08aa008669	tests/mir_string_fills.rs::ABS	no spec source
+d080ab2b9597d991	tests/mir_string_fills.rs::MIXED	no spec source
+2147b018daeaf6b1	tests/mir_string_of_int.rs::SRC	no spec source
+cb387b31f224da8c	tests/mir_sync_counts.rs::HANDLES	no spec source
+dc7f3c5b3bcb12a4	tests/mir_task_pool_lean.rs::SRC	no spec source
+864c26c222e8883f	tests/mir_tasks_io.rs::mir_tasks_a_cancelled_http_request_tears_its_task_down	no spec source
+f630902c33f8fe43	tests/mir_tasks_io.rs::mir_tasks_an_http_request_lets_the_next_task_send_its_own	no spec source
+f8ac9f172c519d64	tests/mir_tls_ws.rs::SERVE_SRC	server (runs until stopped)
+7f0e6b10728dd24d	tests/mir_tls_ws.rs::SERVE_TLS_SRC	no spec source
+2fa2c7f42db70657	tests/mir_tls_ws.rs::SERVE_WS_SRC	no spec source
+cc0654ba9a28eb3d	tests/mir_tls_ws.rs::TLS_SRC	no spec source
+b2133b3768fad1e0	tests/mir_tls_ws.rs::WS_SRC	server (runs until stopped)
+81c5bc5b6aa30a9b	tests/mir_trait_method_named_apart.rs::SRC	no spec source
+0b1bd97a8ddfba15	tests/mir_tuple_match_in_place.rs::SRC	no spec source
+dc0d8ea8b13cdc79	tests/mir_ufcs.rs::mir_ufcs_names_the_trait_whose_method_it_calls	message-match refusal
+d20070939a70a10a	tests/mir_unroll_calls.rs::mir_unroll_calls_hints_a_loop_calling_a_leaf	no spec source
+e293432e5a440676	tests/mir_unroll_calls.rs::mir_unroll_calls_hints_a_self_recursive_digit_loop	no spec source
+b95cb8c4514d4ad8	tests/mir_unroll_calls.rs::mir_unroll_calls_leaves_a_pass_loop_calling_a_kernel	no spec source
+53b8247a023db624	tests/mir_unroll_partial.rs::mir_unroll_partial_hints_a_scalar_recurrence	no spec source
+7544701de9204b3e	tests/mir_unroll_partial.rs::mir_unroll_partial_hints_a_strict_runtime_bound	no spec source
+acc7269f331608e4	tests/mir_unroll_partial.rs::mir_unroll_partial_skips_a_loop_over_vec_elements	no spec source
+a59c7234712bc232	tests/mir_unroll_partial.rs::mir_unroll_partial_skips_a_loop_with_a_call	no spec source
+75a5205cf1e9e9db	tests/mir_unroll_partial.rs::mir_unroll_partial_yields_to_the_full_hint	no spec source
+2a7391a3465a5296	tests/mir_unroll_tables.rs::MOVES	no spec source
+d2396786c33c4ded	tests/mir_unroll_tables.rs::mir_unroll_tables_leaves_a_long_table_loop_to_the_usual_rules	no spec source
+d6ded0e27c243be8	tests/mir_unswitch.rs::SRC	no spec source
+053958478bd0f916	tests/mir_vec_growth.rs::QUEUE	no spec source
+63b6e348a260f9c6	tests/mir_view_escape.rs::ACCEPTED	no spec source
+3c72c23e0aec4e4e	tests/mir_view_escape.rs::ACCEPTED	no spec source
+4359f7eea5dbbcb8	tests/mir_view_escape.rs::ACCEPTED	no spec source
+4f7aae68e39884f8	tests/mir_view_escape.rs::ACCEPTED	no spec source
+7ca438fa8d46f4bb	tests/mir_view_escape.rs::ACCEPTED	no spec source
+dc97e22a0df072da	tests/mir_view_escape.rs::ACCEPTED	no spec source
+222bdc6d4f17898d	tests/mir_view_escape.rs::REFUSED	message-match refusal
+057f4b44335e4f4e	tests/mir_view_escape.rs::REFUSED	message-match refusal
+154fa49fc2a9cda1	tests/mir_view_escape.rs::REFUSED	message-match refusal
+1e9e8eb964960e8c	tests/mir_view_escape.rs::REFUSED	message-match refusal
+24d8253b922c3af0	tests/mir_view_escape.rs::REFUSED	message-match refusal
+37a05b8f5c551428	tests/mir_view_escape.rs::REFUSED	message-match refusal
+3c74c8bc3ac13e57	tests/mir_view_escape.rs::REFUSED	message-match refusal
+427a0714063bda4a	tests/mir_view_escape.rs::REFUSED	message-match refusal
+45cd790f69e3f0a6	tests/mir_view_escape.rs::REFUSED	message-match refusal
+461e6c4319b495a8	tests/mir_view_escape.rs::REFUSED	message-match refusal
+51b913a8f0449661	tests/mir_view_escape.rs::REFUSED	message-match refusal
+63e8ddff25109bd7	tests/mir_view_escape.rs::REFUSED	message-match refusal
+6f0897c168c007e0	tests/mir_view_escape.rs::REFUSED	message-match refusal
+8adddc9c37dec293	tests/mir_view_escape.rs::REFUSED	message-match refusal
+901359d78873a738	tests/mir_view_escape.rs::REFUSED	message-match refusal
+ab36a3f826bfed1f	tests/mir_view_escape.rs::REFUSED	message-match refusal
+baddeb7ea4a20138	tests/mir_view_escape.rs::REFUSED	message-match refusal
+cfb4e3a1e3d450dd	tests/mir_view_escape.rs::REFUSED	message-match refusal
+dc6cdfb906a29c07	tests/mir_view_escape.rs::REFUSED	message-match refusal
+dde12c7654ff0ae6	tests/mir_view_escape.rs::REFUSED	message-match refusal
+eec1aadc28f3bdfb	tests/mir_view_escape.rs::REFUSED	message-match refusal
+fa72962c11a0bc10	tests/mir_view_escape.rs::REFUSED	message-match refusal
+fb585dce62eb4d61	tests/mir_view_escape.rs::REFUSED	message-match refusal
+3ab37735ed3b0832	tests/mir_view_factory.rs::ACCEPTED	no spec source
+01be2a0c38599b1e	tests/mir_view_factory.rs::ACCEPTED	message-match refusal
+2cef8262a3c6623c	tests/mir_view_factory.rs::ACCEPTED	message-match refusal
+923a4d9c395855b6	tests/mir_view_factory.rs::REFUSED	message-match refusal
+4dd7add83144b645	tests/mir_view_factory.rs::REFUSED	message-match refusal
+8c85911746a86111	tests/mir_view_factory.rs::REFUSED	message-match refusal
+d39d3f66d57dc841	tests/mir_view_factory.rs::REFUSED	message-match refusal
+e28b04aea82e192e	tests/mir_view_factory.rs::REFUSED	message-match refusal
+f6d661d239ccba59	tests/mir_view_factory.rs::REFUSED	message-match refusal
+be28517ab0839c78	tests/mir_wasm_deep_drop.rs::BOXED	no spec source
+b5c56db89e85dfb1	tests/mir_wasm_deep_drop.rs::CONTAINERS	no spec source
+a90d26c98aa083b4	tests/mir_wasm_deep_drop.rs::ORDER	no spec source
+88a54d619b0937f9	tests/mir_wasm_deep_drop.rs::REMAINDER	no spec source
+7ea969e6d1d0f44c	tests/mir_wasm_deep_drop.rs::TASKS	no spec source
+a2c4257b1d15b4c5	tests/mir_wasm_deep_drop.rs::WEAK	no spec source
+a72ab3e4685ae792	tests/mir_wasm_deep_drop_cells.rs::ORDER	no spec source
+f9d7e5a31c8b7992	tests/mir_wasm_opt_in.rs::NORMALIZE	no spec source
+83827892c9f56e6f	tests/mir_wasm_opt_in.rs::REGEX	no spec source
+e4c3cb58c3329c5b	tests/mir_wasm_pointer_width.rs::SRC	no spec source
+581ac42e78169eb3	tests/mir_wasm_probe_rows.rs::wasm_trap_keeps_the_lines_printed_before_it	no spec source
+e4de76e3e4cd61bd	tests/mir_widen_lent_numbers.rs::SRC	no spec source
+53bfda7e662fc64b	tests/old_io_shapes_fix.rs::OLD_READ	fix-input
+4ab33f038d5a86ab	tests/old_io_shapes_fix.rs::old_read_to_string_unwrap_and_expect_keep_their_panic	fix-input
+2caa0a267a6ad209	tests/old_io_shapes_fix.rs::old_websocket_recv_text_names_recv_and_ws_message	fix-input
+f08b5fe9df00e366	tests/option_map_in_adaptor_closure.rs::SRC	no spec source
+db40d265c991cd78	tests/package_pipeline_parity.rs::FORMS	no spec source
+790a61327238a7f6	tests/pool_suspending_factory_2026_12_02.rs::pool_factory_that_waits_cancelled	no spec source
+bf503e9b5151caed	tests/pool_suspending_factory_2026_12_02.rs::pool_factory_that_waits_connect	no spec source
+27b3e2d7d2b72bb4	tests/pool_suspending_factory_2026_12_02.rs::pool_factory_that_waits_failed	no spec source
+79b86bcb95a4b6c3	tests/pool_suspending_factory_2026_12_02.rs::pool_factory_that_waits_lock	no spec source
+616774217e0d1428	tests/pool_suspending_factory_2026_12_02.rs::pool_factory_that_waits_two_tasks	no spec source
+c0820edc1f02c130	tests/probe_pc2_par_captures.rs::TASK_WRITE_A_BOTH	message-match refusal
+b4eed2dfb8495232	tests/probe_pc2_par_captures.rs::probe_pc3_a_move_in_a_branch_then_a_use_after_the_par_is_still_a_use_after_move	no spec source
+9a3129c886b166c9	tests/probe_s15_ffi_glibc.rs::KSTRUCT_KARA	no spec source
+62321c0000563ed5	tests/probe_s15_ffi_glibc.rs::ff2_the_foreign_name_of_a_rebound_type_is_not_a_kara_name	message-match refusal
+a2d5c7282b1143bf	tests/probe_s15_unsafe_ffi_layout.rs::an_extern_fn_has_what_it_declares	no spec source
+2f4d25eff8d2ed03	tests/probe_s15_unsafe_ffi_layout.rs::an_extern_fn_has_what_it_declares	no spec source
+fdeb9c7ae9e83337	tests/probe_s15_unsafe_ffi_layout.rs::an_extern_fn_has_what_it_declares	message-match refusal
+18f21338097e0f9a	tests/probe_s15_unsafe_ffi_layout.rs::an_extern_fn_with_no_clause_has_every_effect	message-match refusal
+077372e492e458a1	tests/probe_s15_unsafe_ffi_layout.rs::an_extern_fn_with_no_clause_has_every_effect	message-match refusal
+d1dd44a8353e8c89	tests/probe_s15_unsafe_ffi_layout.rs::an_extern_fn_with_no_clause_has_every_effect	message-match refusal
+6bb7dff5da4e8f3f	tests/probe_s15_unsafe_ffi_layout.rs::get_unchecked_returns_a_view	no spec source
+1272df973dd6890b	tests/probe_s15_unsafe_ffi_layout.rs::ptr_mut_is_a_mutable_use	no spec source
+250b33f0e36010d0	tests/probe_s15_unsafe_ffi_layout.rs::the_empty_clause_on_a_dyn_type_parses_and_holds	no spec source
+63c832eabc6314c4	tests/probe_s15_unsafe_ffi_layout.rs::the_empty_clause_on_a_dyn_type_parses_and_holds	message-match refusal
+d68054042ffa4001	tests/process_waits_park_2026_11_27.rs::HEAD	snippet
+7d10d69ab5cfb453	tests/radius_app_gaps.rs::ARRAY_FOR	no spec source
+e258003de8099a4f	tests/radius_app_gaps.rs::REF_VEC_SLICE	no spec source
+9382e731bb3a4bdc	tests/radius_app_gaps.rs::fix_arc_struct_field_is_a_ref_unless_filled_with_arc_new	fix-input
+e644882a02e802ec	tests/radius_app_gaps.rs::fix_mut_self_handed_back_is_own_self	fix-input
+99ddf9b3b710e041	tests/radius_app_gaps.rs::fix_u64_millis_at_set_read_timeout_gets_as_i64	fix-input
+9a7e2cae9abdaac7	tests/review_rulings_apps.rs::DROP	no spec source
+89bd58155dd49cdd	tests/review_rulings_apps.rs::TIMEOUT	no spec source
+8a86d14a7c37832c	tests/review_rulings_apps.rs::a_dropped_value_is_moved	no spec source
+b69c8b04349a98cc	tests/review_rulings_apps.rs::to_vec_still_carries_a_temporary_elements_borrow	no spec source
+d177d03802d13b5f	tests/review_rulings_apps.rs::to_vec_still_carries_a_temporary_elements_borrow	message-match refusal
+85eb34ae43f1c5f4	tests/run_v2_jit_units.rs::PROGRAM	no spec source
+88f3fce1b60a5792	tests/s15_conformance_pass.rs::CHAR_KARA	no spec source
+68c31eeb3430be07	tests/s15_conformance_pass.rs::ENUM_KARA	no spec source
+c8285295eff9d96f	tests/s15_conformance_pass.rs::LAY_KARA	no spec source
+08d631720d142cc0	tests/selfhost_codegen.rs::CORPUS	no spec source
+1fcc63c47c62cc39	tests/selfhost_codegen.rs::CORPUS	no spec source
+233b7ea9518cca58	tests/selfhost_codegen.rs::CORPUS	no spec source
+76c4374b7d04f7cc	tests/selfhost_codegen.rs::CORPUS	no spec source
+895df6728e9bce39	tests/selfhost_codegen.rs::CORPUS	no spec source
+93203c905a9a324a	tests/selfhost_codegen.rs::CORPUS	no spec source
+ae401d86d6ebef54	tests/selfhost_codegen.rs::CORPUS	no spec source
+ae5dba496fd9944f	tests/selfhost_codegen.rs::CORPUS	no spec source
+b19e6bcd00085d1a	tests/selfhost_codegen.rs::CORPUS	no spec source
+b8520e28533797f8	tests/selfhost_codegen.rs::CORPUS	no spec source
+c7747bd5589c272b	tests/selfhost_codegen.rs::CORPUS	no spec source
+d667da2d1176c47e	tests/selfhost_codegen.rs::CORPUS	no spec source
+e353dcd4a9fcbeb2	tests/selfhost_codegen.rs::CORPUS	no spec source
+f54d007a410df9ac	tests/selfhost_codegen.rs::CORPUS	no spec source
+f5c960c4ec51fc8e	tests/selfhost_codegen.rs::CORPUS	no spec source
+f6a382c7ef8c8489	tests/selfhost_codegen.rs::CORPUS	no spec source
+f72ec0721693d659	tests/selfhost_codegen.rs::CORPUS	no spec source
+23bbae4b8d06e84b	tests/send_error_display.rs::SRC	no spec source
+4316efd59e6e5d56	tests/slice_arm_reachability.rs::NOT_COVERED	message-match refusal
+666af40af42d0ab4	tests/slice_split_by_predicate.rs::SPLIT	no spec source
+8feaf1e1ba886598	tests/sorted_map_floor_views.rs::VIEWS	no spec source
+47ed8f75005d2eee	tests/string_index_borrowed_int.rs::PROG	no spec source
+7ea32f198283a658	tests/struct_literal_param_inside_generic_call.rs::SRC	no spec source
+58daedd335d197ce	tests/struct_variant_library_name.rs::PROG	no spec source
+f65bfb475c4b2293	tests/tracing_exporter_cross_task_2026_12_02.rs::SYNC	no spec source
+10689a936bdb8058	tests/track_caller_location.rs::track_caller_is_transitive_and_stops_at_an_untracked_caller__src2	no spec source
+d02a82396207f6a2	tests/track_caller_location.rs::track_caller_places_its_own_panic_at_the_call	no spec source
+7e33a5a8b4e72843	tests/track_caller_location.rs::track_caller_wrapper_reports_its_caller	no spec source
+09974385ad201cc8	tests/trait_bound_dispatch.rs::CASES	no spec source
+3a71ee2c31022e29	tests/trait_bound_dispatch.rs::CASES	no spec source
+425769c32ed7e7f0	tests/trait_bound_dispatch.rs::CASES	no spec source
+74ff10f82b6d0d3a	tests/trait_bound_dispatch.rs::CASES	no spec source
+902e84d3d4d1c295	tests/trait_bound_dispatch.rs::CASES	no spec source
+c2c68c9b2cf4159c	tests/trait_bound_dispatch.rs::CASES	no spec source
+00662e78557805f0	tests/traits_conformance_s9.rs::a_derive_needs_the_trait_on_every_field	no spec source
+9e14d345cd64274b	tests/traits_conformance_s9.rs::a_trait_associated_function_is_called_on_a_type	message-match refusal
+afa7079a5996baad	tests/traits_conformance_s9.rs::a_trait_associated_function_with_nothing_to_fix_self_is_refused	message-match refusal
+9230521c5d188758	tests/traits_conformance_s9.rs::a_type_parameter_no_call_can_decide_is_refused	no spec source
+63432bb717c1b918	tests/traits_conformance_s9.rs::a_type_parameter_no_call_can_decide_is_refused	message-match refusal
+64e1fd1492ce40af	tests/typechecker.rs::a_function_trait_bound_types_calls_and_closure_arguments	fix-input
+0f310412d79d2152	tests/typechecker.rs::an_enum_variant_constructor_is_not_a_function_value	no spec source
+7270977c8d5fcbb6	tests/typechecker.rs::array_literal_takes_array_annotation_in_a_tuple_element	no spec source
+0189a2647b14eb57	tests/typechecker.rs::derived_ord_satisfies_a_bound_on_a_generic_impl_method	no spec source
+22c84b306642257d	tests/typechecker.rs::partial_cmp_alone_now_drives_the_ordering_operators	no spec source
+508f31e7a3152f50	tests/typechecker.rs::qualified_field_less_variant_pins_its_type_arguments	no spec source
+5aa4cc542bd6201c	tests/typechecker.rs::qualified_field_less_variant_pins_its_type_arguments	no spec source
+a4f4d696c9abb0f4	tests/typechecker.rs::qualified_field_less_variant_pins_its_type_arguments	no spec source
+e3735c35d9aeb4dd	tests/typechecker.rs::qualified_struct_shaped_variant_pins_its_type_arguments	no spec source
+eba43084d49c9fe3	tests/typechecker.rs::qualified_struct_shaped_variant_pins_its_type_arguments	no spec source
+d45dbf1594bf3021	tests/typechecker.rs::qualified_variant_constructor_works_for_a_user_enum	no spec source
+6fd9e69c611706d8	tests/u128_upper_half_literals.rs::ACCEPTED	no spec source
+0db2a9981290745a	tests/u128_upper_half_literals.rs::u128_upper_half_literal_is_out_of_range_elsewhere	message-match refusal
+4bade26f1a7521f4	tests/udp_send_parks_2026_11_27.rs::BURST	no spec source
+bf15ce4f4daccfca	tests/variant_payload_str_view.rs::SRC	no spec source
+96395ac57bf85c07	tests/view_param_shared_handles_captured.rs::SRC	no spec source
+5a3c12fd157f772f	tests/yamux_app_gaps.rs::fix_later_spawns_in_a_body_share_the_first_group	fix-input
+3d45a84a0c6936e3	tests/yamux_app_gaps.rs::fix_spawn_in_a_nested_block_of_a_loop_gets_the_group_outside	fix-input
+2c16c121ba0ebbee	tests/yamux_app_gaps.rs::fix_spawn_pushed_in_a_loop_gets_a_group_before_the_loop	fix-input

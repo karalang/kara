@@ -1,0 +1,10 @@
+source = "tests/core_dyn_not_dispatchable.rs::a_dyn_of_a_trait_with_an_undispatchable_required_method_is_refused"
+dedup_of = []
+expect = "error:E_DYN_NOT_DISPATCHABLE"
+tags = ["post-m1:dyn"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/core_dyn_not_dispatchable.rs::a_dyn_of_a_trait_with_an_undispatchable_required_method_is_refused) names E_DYN_NOT_DISPATCHABLE; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "232485e0"

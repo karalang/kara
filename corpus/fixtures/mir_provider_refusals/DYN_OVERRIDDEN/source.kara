@@ -1,0 +1,23 @@
+import std.io.{StdoutProvider}; trait Speak {
+    fn speak(ref self);
+}
+struct Dog { }
+impl Speak for Dog {
+    fn speak(ref self) { println("woof"); }
+}
+struct Cap { }
+impl StdoutProvider for Cap { fn write(mut ref self, s: Str) { } }
+
+fn make() -> dyn Speak { Dog { } }
+
+fn main() {
+    with_provider[Stdout](Cap { }, || {
+        let d: dyn Speak = Dog { };
+        d.speak();
+        let m = make();
+        m.speak();
+        let dog = Dog { };
+        let r: ref dyn Speak = ref dog;
+        r.speak();
+    });
+}

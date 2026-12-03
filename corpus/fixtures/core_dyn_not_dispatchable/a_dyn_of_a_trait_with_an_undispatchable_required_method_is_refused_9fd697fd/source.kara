@@ -1,0 +1,9 @@
+trait B { fn mk() -> i64; }
+trait T: B { fn get(self) -> i64; }
+struct S { n: i64 }
+impl B for S { fn mk() -> i64 { 1 } }
+impl T for S { fn get(self) -> i64 { self.n } }
+fn main() {
+    let d: dyn T = S { n: 2 };
+    println(d.get());
+}

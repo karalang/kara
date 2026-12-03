@@ -1,0 +1,4 @@
+trait Get { fn get(self) -> i64; }
+struct Vh { v: Slice[i64] }
+impl Get for Vh { fn get(self) -> i64 { self.v[0] } }
+fn main() { let x: Vec[i64] = [9, 8]; let r: dyn Get = Vh { v: x[0..2] }; println(f"{r.get()}"); }

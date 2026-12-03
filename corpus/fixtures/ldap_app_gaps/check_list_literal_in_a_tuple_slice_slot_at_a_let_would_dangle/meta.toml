@@ -1,0 +1,10 @@
+source = "tests/ldap_app_gaps.rs::check_list_literal_in_a_tuple_slice_slot_at_a_let_would_dangle"
+dedup_of = []
+expect = "error:E0516"
+tags = []
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/ldap_app_gaps.rs::check_list_literal_in_a_tuple_slice_slot_at_a_let_would_dangle) names E0516; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "4499ddb8"

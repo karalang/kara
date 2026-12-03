@@ -1,0 +1,10 @@
+
+shared struct Slot { mut items: Vec[ref String] }
+fn put(s: Slot, x: ref String) { s.items.push(x); }
+fn main() {
+    let name = "a".to_string();
+    let s: Slot = Slot { items: Vec.new() };
+    let r = ref name;
+    put(s, r);
+    println(f"{s.items.len()}");
+}

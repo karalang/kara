@@ -1,0 +1,8 @@
+
+/// Reads.
+///
+/// # Safety
+///
+/// p valid.
+unsafe fn rd(p: *const i64) -> i64 { *p }
+fn main() { println(1); }

@@ -1,0 +1,10 @@
+
+shared struct Slot[T] { mut item: Option[T] }
+fn put[T](s: Slot[T], x: own T) { s.item = Some(x); }
+fn main() {
+    let name = "a".to_string();
+    let s: Slot[ref String] = Slot { item: None };
+    let r = ref name;
+    put(s, r);
+    println(f"{s.item.is_some()}");
+}

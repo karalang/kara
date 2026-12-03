@@ -1,0 +1,7 @@
+trait Job: CrossTask {
+    fn run(self) -> i64;
+}
+shared struct Cell { v: i64 }
+struct J { c: Cell }
+impl Job for J { fn run(self) -> i64 { self.c.v } }
+fn main() {}

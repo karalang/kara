@@ -1,0 +1,17 @@
+import std.sync.{TaskGroup};
+import std.tracing.{Log, LogEvent, Span};
+shared struct Count { mut n: i64 }
+struct Ex { c: Count }
+impl Exporter for Ex {
+    fn export_span(ref self, span: own Span) { self.c.n += 1; }
+    fn export_event(ref self, event: own LogEvent) { self.c.n += 1; println(self.c.n); }
+}
+fn main() {
+    let c = Count { n: 0 };
+    Log.set_exporter(Ex { c: c.clone() });
+    let g = TaskGroup.new();
+    let a = g.spawn(|| { Log.info("a"); 1 });
+    let b = g.spawn(|| { Log.info("b"); 1 });
+    println(a.join() + b.join());
+    println(c.n);
+}

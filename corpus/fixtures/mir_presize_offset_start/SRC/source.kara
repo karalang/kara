@@ -1,0 +1,63 @@
+
+fn window(arr: Vec[i64], low: i64, k: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in low..low + k {
+        out.push(arr[i]);
+    }
+    out
+}
+
+fn closest(arr: Vec[i64], k: i64, x: i64) -> Vec[i64] {
+    let mut low = 0;
+    let mut high = arr.len() - k;
+    while low < high {
+        let middle = (low + high) / 2;
+        if x - arr[middle] > arr[middle + k] - x {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    let mut out: Vec[i64] = Vec.new();
+    for i in low..low + k {
+        out.push(arr[i]);
+    }
+    out
+}
+
+fn through(arr: Vec[i64], low: i64, k: i64) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    for i in low..=low + k {
+        out.push(arr[i]);
+    }
+    out
+}
+
+fn moved(arr: Vec[i64], low: i64, k: i64) -> Vec[i64] {
+    let mut lo = low;
+    let end = lo + k;
+    lo += 1;
+    let mut out: Vec[i64] = Vec.new();
+    for i in lo..end {
+        out.push(arr[i]);
+    }
+    out
+}
+
+fn show(v: Vec[i64]) -> String {
+    let mut sum = 0;
+    for x in v {
+        sum += x;
+    }
+    f"{sum} {v.len()} {v.capacity()}"
+}
+
+fn main() {
+    let arr: Vec[i64] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    let a = show(window(arr, 2, 5));
+    let b = show(closest(arr, 3, 5));
+    let c = show(through(arr, 1, 4));
+    let d = show(moved(arr, 0, 6));
+    let e = show(window(arr, 3, -2));
+    println(f"{a}|{b}|{c}|{d}|{e}");
+}

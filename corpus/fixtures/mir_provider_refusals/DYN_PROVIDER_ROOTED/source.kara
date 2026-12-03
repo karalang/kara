@@ -1,0 +1,21 @@
+effect resource Db: DbProvider;
+trait DbProvider {
+    fn get(ref self, k: i64) -> i64;
+}
+struct Mem { }
+impl DbProvider for Mem {
+    fn get(ref self, k: i64) -> i64 { k * 2 }
+}
+trait Look {
+    fn look(ref self) -> i64;
+}
+struct L { k: i64 }
+impl Look for L {
+    fn look(ref self) -> i64 with reads(Db) { Db.get(self.k) }
+}
+fn main() {
+    with_provider[Db](Mem { }, || {
+        let l: dyn Look = L { k: 4 };
+        println(l.look());
+    });
+}

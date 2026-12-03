@@ -1,0 +1,10 @@
+source = "tests/cli.rs::std_web_single_file_run_refuses_the_native_target_gate_like_check"
+dedup_of = []
+expect = "error:E0411"
+tags = ["src:legacy-tests", "post-m1:wasm"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/cli.rs::std_web_single_file_run_refuses_the_native_target_gate_like_check) names E0411; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "aae21505"

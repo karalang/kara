@@ -1,0 +1,6 @@
+import std.io.{BufReader, BufWriter};
+fn main() {
+    let v: Vec[u8] = Vec.new();
+    let r = BufReader.new(v);
+    let w = BufWriter.with_capacity("text", 8);
+}

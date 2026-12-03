@@ -1,0 +1,10 @@
+source = "tests/probe_s15_unsafe_ffi_layout.rs::a_dyn_value_with_no_clause_has_every_effect"
+dedup_of = []
+expect = "error:E_NO_EFFECT_VIOLATED"
+tags = ["post-m1:dyn"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/probe_s15_unsafe_ffi_layout.rs::a_dyn_value_with_no_clause_has_every_effect) names E_NO_EFFECT_VIOLATED; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "761ddfef"

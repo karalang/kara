@@ -1,0 +1,14 @@
+import std.io.{StdoutProvider}; import std.net.{TcpStream}; struct Fake { }
+impl NetworkProvider for Fake {
+    fn connect(mut ref self, addr: Str) -> Result[i64, NetError] { Ok(7) }
+    fn close(mut ref self, h: i64) { println(f"close {h}"); }
+}
+struct Cap { }
+impl StdoutProvider for Cap { fn write(mut ref self, s: Str) { } }
+fn main() {
+    with_provider[Stdout](Cap { }, || {
+        with_provider[Network](Fake { }, || {
+            let _ = TcpStream.connect("127.0.0.1:1");
+        });
+    });
+}

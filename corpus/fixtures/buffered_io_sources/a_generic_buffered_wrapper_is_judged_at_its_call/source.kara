@@ -1,0 +1,14 @@
+import std.io.{BufReader}; import std.io.{File};
+fn wrap[R](r: own R) -> BufReader[R] {
+    BufReader.new(r)
+}
+fn outer[S](s: own S) -> BufReader[S] {
+    wrap(s)
+}
+fn main() {
+    let f = wrap(File.open("x.txt").unwrap());
+    drop(f);
+    let v: Vec[u8] = Vec.new();
+    let r = outer(v);
+    drop(r);
+}

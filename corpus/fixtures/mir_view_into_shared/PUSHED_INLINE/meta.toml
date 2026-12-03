@@ -1,0 +1,10 @@
+source = "tests/mir_view_into_shared.rs::PUSHED_INLINE"
+dedup_of = []
+expect = "error:E0509"
+tags = []
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/mir_view_into_shared.rs::PUSHED_INLINE) names E0509; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "950bf65b"

@@ -1,0 +1,13 @@
+trait Shape {
+    fn area(self) -> i64;
+}
+struct Sq { s: i64 }
+impl Shape for Sq { fn area(self) -> i64 { self.s * self.s } }
+
+fn main() {
+    let (tx, rx) = channel(4);
+    let s: dyn Shape = Sq { s: 3 };
+    let _ = tx.send(s);
+    let got: dyn Shape = rx.recv().unwrap();
+    println(got.area());
+}

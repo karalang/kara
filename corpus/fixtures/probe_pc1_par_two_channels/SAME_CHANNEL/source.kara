@@ -1,0 +1,10 @@
+import std.sync.{Receiver, Sender};
+fn main() {
+    let (txa, rxa): (Sender[i64], Receiver[i64]) = channel(8);
+    let (txb, rxb): (Sender[i64], Receiver[i64]) = channel(8);
+    let (a, b) = par {
+        { let _ = txa.send(1); 0 },
+        { let _ = txa.send(2); rxb.try_recv().unwrap_or(7) },
+    };
+    println(f"{a} {b} {rxa.recv().unwrap()} {txb.send(0).is_ok()}");
+}

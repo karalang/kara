@@ -1,0 +1,10 @@
+source = "tests/mir_dyn.rs::mir_dyn_takes_the_mut_marker_and_leaves_nested_self_out"
+dedup_of = []
+expect = "error:E_DYN_NOT_DISPATCHABLE"
+tags = ["post-m1:dyn"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/mir_dyn.rs::mir_dyn_takes_the_mut_marker_and_leaves_nested_self_out) names E_DYN_NOT_DISPATCHABLE; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "8f6c79bc"

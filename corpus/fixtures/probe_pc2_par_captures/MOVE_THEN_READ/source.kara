@@ -1,0 +1,9 @@
+fn eat(s: own String) -> i64 { s.len() }
+fn main() {
+    let s1 = "abc".to_string();
+    let (a, b) = par {
+        { eat(s1) },
+        { s1.len() },
+    };
+    println(f"{a} {b}");
+}

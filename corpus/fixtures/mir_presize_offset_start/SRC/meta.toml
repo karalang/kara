@@ -1,0 +1,12 @@
+source = "tests/mir_presize_offset_start.rs::SRC"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "assert"
+backends = ["mir-interp"]
+note = "the test asserts this line on the MIR interpreter; on mir-llvm `capacity()` reports the compiled presize (`20 5 8`), which tests/mir_presize_offset_start.rs pins separately (probe re-extract 2026-12-03)"
+bucket = "e-differs:stdout"
+classified_with = "c5eebc0fc"
+extracted_src = "324c8c72"

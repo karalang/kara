@@ -1,0 +1,10 @@
+source = "tests/tracing_exporter_cross_task_2026_12_02.rs::SHARED"
+dedup_of = []
+expect = "error:E_NOT_CROSS_TASK"
+tags = ["post-m1:par"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/tracing_exporter_cross_task_2026_12_02.rs::SHARED) names E_NOT_CROSS_TASK; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "f212d42f"

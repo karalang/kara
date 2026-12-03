@@ -43,7 +43,9 @@ was reordered or lost the program, so the entry keeps its text and baseline and
 is never paired with another program by name. A holder's second and later
 programs are named by a hash of their text (`<name>_<hash8>`), so reordering
 the holder renames nothing; entries named `<name>_<n>` by position before
-that keep their names.
+that keep their names. A program listed in corpus/excluded.tsv (by a hash of
+its text, with its source and the reason it was left out) is never written as
+a new entry; the run counts it as `excluded`.
 """
 
 import argparse
@@ -463,12 +465,17 @@ def main() -> int:
             add("fixtures/snapshots", f.stem, f"tests/snapshots/{f.name}", src, "fixture",
                 {"tags": ["src:legacy-tests"]})
 
-    states = {"new": 0, "changed": 0, "same": 0, "kept": 0}
+    states = {"new": 0, "changed": 0, "same": 0, "kept": 0, "excluded": 0}
     kept = []
     manifest = []
     written = set()
+    excluded = load_excluded(corpus)
     for e in entries.values():
         dest = corpus / e["dir"]
+        if not (dest / "source.kara").exists() and text_key(e["src"]) in excluded:
+            # Judged and left out on purpose (corpus/excluded.tsv): not new.
+            states["excluded"] += 1
+            continue
         dest.mkdir(parents=True, exist_ok=True)
         sp = dest / "source.kara"
         old = sp.read_text() if sp.exists() else None
@@ -548,6 +555,30 @@ def main() -> int:
         print(f"corpus-extract: {len(kept)} corpus sources differ from their test or kata text and were "
               f"kept (listed in {work / 'kept.txt'}); --overwrite-changed replaces them")
     return 0
+
+
+EXCLUDED = "excluded.tsv"
+
+
+def text_key(src: str) -> str:
+    return hashlib.sha256(src.encode()).hexdigest()[:16]
+
+
+def load_excluded(corpus: Path) -> dict[str, str]:
+    """corpus/excluded.tsv: programs a source still holds that were judged and
+    left out of the corpus. One line each, tab-separated: the sha256 prefix
+    (16 hex) of the program text, the source it came from, and the reason
+    (`no spec source`, `snippet`, `fix-input`, `message-match refusal`,
+    `server`, `unbounded loop`, ...). Keyed by text, so a program whose text
+    changes is judged again."""
+    f = corpus / EXCLUDED
+    out = {}
+    if f.exists():
+        for line in f.read_text().splitlines():
+            if line.strip() and not line.startswith("#"):
+                key, src, why = line.split("\t", 2)
+                out[key] = why
+    return out
 
 
 def report_apps(st: dict, prune: bool) -> int:

@@ -1,0 +1,10 @@
+source = "tests/cli.rs::test_build_project_surfaces_unknown_item_e0225"
+dedup_of = ["tests/cli.rs::test_test_project_jsonl_includes_replacement_for_unknown_item"]
+expect = "error:E0112"
+tags = ["src:legacy-tests"]
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/cli.rs::test_build_project_surfaces_unknown_item_e0225) names E0112; check refuses it with that code (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "ec1a8a74"

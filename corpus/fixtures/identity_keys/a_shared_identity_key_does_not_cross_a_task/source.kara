@@ -1,0 +1,14 @@
+import std.sync.{TaskGroup};
+import std.hash.Identity;
+
+shared struct Node {
+    val: i64,
+}
+
+fn main() {
+    let a = Node { val: 1 };
+    let k = Identity.of(a);
+    let g = TaskGroup.new();
+    let t = g.spawn(|| k.get().val);
+    println(t.join());
+}

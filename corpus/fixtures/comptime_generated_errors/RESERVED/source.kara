@@ -1,0 +1,12 @@
+comptime fn derive_count(comptime T: Type) -> Vec[Item] {
+    let n = T.name();
+    [ast.item("impl " + n + " { fn count(self) -> i64 { let i8 = 1; i8 } }")]
+}
+
+#[derive(Count)]
+struct Widget { id: i64 }
+
+fn main() {
+    let w = Widget { id: 7 };
+    println(w.count());
+}

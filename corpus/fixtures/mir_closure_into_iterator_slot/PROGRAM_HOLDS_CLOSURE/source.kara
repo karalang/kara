@@ -1,0 +1,12 @@
+fn put[F](slot: mut ref Vec[ref F], f: ref F) {
+    slot.push(f);
+}
+
+fn main() {
+    let mut keep = Vec.new();
+    for i in 0..2 {
+        let c = |x: i64| x + i;
+        put(mut keep, c);
+    }
+    println(keep.len());
+}

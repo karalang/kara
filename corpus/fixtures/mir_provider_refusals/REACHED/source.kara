@@ -1,0 +1,25 @@
+import std.net.{TlsListener}; struct Fake { }
+impl NetworkProvider for Fake {}
+
+fn ping() -> i64 with sends(Network) receives(Network) {
+    match UdpSocket.bind("127.0.0.1:0") {
+        Ok(_) => 1,
+        Err(_) => 0,
+    }
+}
+
+fn main() {
+    let outside = UdpSocket.bind("127.0.0.1:0");
+    with_provider[Network](Fake { }, || {
+        println(ping());
+    });
+    providers { Network => Fake { } } in {
+        match outside {
+            Ok(s) => {
+                let _ = s.send_to([1u8].as_slice(), "127.0.0.1:9");
+            }
+            Err(_) => {}
+        }
+        let _ = TlsListener.bind_tls("127.0.0.1:0", "c", "k");
+    }
+}

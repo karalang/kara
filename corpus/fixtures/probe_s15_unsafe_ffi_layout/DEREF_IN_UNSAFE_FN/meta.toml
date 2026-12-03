@@ -1,0 +1,10 @@
+source = "tests/probe_s15_unsafe_ffi_layout.rs::DEREF_IN_UNSAFE_FN"
+dedup_of = []
+expect = "error"
+tags = []
+class = "a"
+expected_from = "assert"
+note = "the test that holds it (tests/probe_s15_unsafe_ffi_layout.rs::DEREF_IN_UNSAFE_FN) names the unsafe_op_in_unsafe_fn lint; check refuses it with that lint (expect = \"error\": run.py matches E-codes only) (probe re-extract 2026-12-03)"
+bucket = "a:refused"
+classified_with = "c5eebc0fc"
+extracted_src = "223c7557"

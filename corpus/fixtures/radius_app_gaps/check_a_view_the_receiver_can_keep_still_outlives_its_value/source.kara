@@ -1,0 +1,24 @@
+
+import std.sync.{Mutex};
+
+struct Names {
+    keep: Vec[Str],
+    m: ref Mutex[i64],
+}
+
+impl Names {
+    fn add(mut ref self, s: Str) {
+        self.keep.push(s);
+        self.m.lock().value += 1;
+    }
+}
+
+fn main() {
+    let m = Mutex.new(0);
+    let mut n = Names { keep: Vec.new(), m: m };
+    {
+        let s = "abc".to_string();
+        n.add(s);
+    }
+    println(n.keep.len());
+}
