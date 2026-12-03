@@ -403,6 +403,12 @@ impl super::Formatter {
             Some(e) => e,
             None => return,
         };
+        // An empty clause, `with ()`, says "no effects": written as nothing
+        // after `with` it no longer parses (B-2026-12-03-4).
+        if effects.items.is_empty() {
+            self.write_str(" with ()");
+            return;
+        }
         self.write_str(" with ");
         for (i, item) in effects.items.iter().enumerate() {
             if i > 0 {
