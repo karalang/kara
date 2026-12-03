@@ -74,8 +74,8 @@ fn format_macro_without_a_one_to_one_rewrite_has_no_fix() {
         "format!(\"{:#?}\", n)",
         // A string literal holding a brace or a `:` sits in a hole as
         // written since B-2026-11-13-70 (tests/format_macro_literal_args.rs).
-        // The format string is not a plain literal.
-        "format!(r\"{}\", n)",
+        // The format string is not a literal. (A raw literal,
+        // `format!(r"{}", n)`, has the f-string fix since B-2026-12-03-18.)
         "format!(f, n)",
     ] {
         let src = format!(

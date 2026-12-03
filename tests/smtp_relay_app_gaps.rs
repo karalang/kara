@@ -114,7 +114,7 @@ fn a_ref_string_in_a_str_pair_is_fixed_to_as_str() {
 }
 
 #[test]
-fn a_slice_constant_of_a_list_literal_is_fixed_to_an_array() {
+fn a_slice_constant_of_a_list_literal_is_static_data() {
     let path = scratch(
         "slice-const.kara",
         "const BOXES: Slice[Str] = [\"alice\", \"carol\"];
@@ -131,16 +131,15 @@ fn main() {
 }
 ",
     );
+    // B-2026-12-03-25: a `Slice` of constants is static data
+    // (design.md § Constants), so the constants check as written and the
+    // fix keeps their `Slice`s.
     let check = karac(&["check"], &path);
-    assert!(
-        text(&check).contains("a constant's list literal is an `Array`, not a `Slice`"),
-        "{}",
-        text(&check)
-    );
+    assert!(check.status.success(), "{}", text(&check));
     fix_to_fixpoint(&path);
     let src = std::fs::read_to_string(&path).unwrap();
-    assert!(src.contains("const BOXES: Array[Str, 2] = "), "{src}");
-    assert!(src.contains("const MX: Array[(Str, i64), 2] = "), "{src}");
+    assert!(src.contains("const BOXES: Slice[Str] = "), "{src}");
+    assert!(src.contains("const MX: Slice[(Str, i64)] = "), "{src}");
     assert_eq!(run_stdout(&path), "alice\ncarol\n30\n");
 }
 

@@ -1,7 +1,7 @@
 // The guest programs, assembled from the RV32IM sources in the app's
 // README: each one's code words and its initial data.
 
-pub const HELLO_CODE: Array[u32, 78] = [
+pub const HELLO_CODE: Slice[u32] = [
     0x00007517, 0x00050513, 0x01000593, 0x00c000ef, 0x00000513, 0x11c0006f,
     0x00058613, 0x00050593, 0x00100513, 0x04000893, 0x00000073, 0x00008067,
     0xff010113, 0x01010293, 0x00a00313, 0x026573b3, 0x02655533, 0x03038393,
@@ -17,12 +17,12 @@ pub const HELLO_CODE: Array[u32, 78] = [
     0x04000893, 0x00000073, 0x01010113, 0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const HELLO_DATA: Array[u8, 16] = [
+pub const HELLO_DATA: Slice[u8] = [
     104, 101, 108, 108, 111, 32, 102, 114, 111, 109, 32, 114,
     118, 51, 50, 10,
 ];
 
-pub const SIEVE_CODE: Array[u32, 108] = [
+pub const SIEVE_CODE: Slice[u32] = [
     0x00007417, 0x01940413, 0x3e800493, 0x00000913, 0x00000993, 0x00200293,
     0x0292de63, 0x00540333, 0x00034383, 0x02039463, 0x00190913, 0x005989b3,
     0x02528e33, 0x009e5c63, 0x01c40eb3, 0x00100f13, 0x01ee8023, 0x005e0e33,
@@ -43,13 +43,13 @@ pub const SIEVE_CODE: Array[u32, 108] = [
     0x04000893, 0x00000073, 0x01010113, 0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const SIEVE_DATA: Array[u8, 25] = [
+pub const SIEVE_DATA: Slice[u8] = [
     112, 114, 105, 109, 101, 115, 32, 98, 101, 108, 111, 119,
     32, 49, 48, 48, 48, 58, 32, 44, 32, 115, 117, 109,
     32,
 ];
 
-pub const CRC32_CODE: Array[u32, 101] = [
+pub const CRC32_CODE: Slice[u32] = [
     0x00007417, 0x00740413, 0x02b00493, 0xfff00913, 0xedb88a37, 0x320a0a13,
     0x02048a63, 0x00044283, 0x00594933, 0x00800313, 0x00197393, 0x00195913,
     0x00038463, 0x01494933, 0xfff30313, 0xfe0316e3, 0x00140413, 0xfff48493,
@@ -69,7 +69,7 @@ pub const CRC32_CODE: Array[u32, 101] = [
     0x00000073, 0x01010113, 0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const CRC32_DATA: Array[u8, 50] = [
+pub const CRC32_DATA: Slice[u8] = [
     99, 114, 99, 51, 50, 58, 32, 84, 104, 101, 32, 113,
     117, 105, 99, 107, 32, 98, 114, 111, 119, 110, 32, 102,
     111, 120, 32, 106, 117, 109, 112, 115, 32, 111, 118, 101,
@@ -77,7 +77,7 @@ pub const CRC32_DATA: Array[u8, 50] = [
     111, 103,
 ];
 
-pub const FIB_CODE: Array[u32, 100] = [
+pub const FIB_CODE: Slice[u32] = [
     0x01400513, 0x02c000ef, 0x00050413, 0x00007517, 0xff450513, 0x00a00593,
     0x058000ef, 0x00040513, 0x068000ef, 0x13c000ef, 0x00000513, 0x15c0006f,
     0x00200293, 0x02554c63, 0xff010113, 0x00112623, 0x00a12423, 0xfff50513,
@@ -97,11 +97,11 @@ pub const FIB_CODE: Array[u32, 100] = [
     0x01010113, 0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const FIB_DATA: Array[u8, 10] = [
+pub const FIB_DATA: Slice[u8] = [
     102, 105, 98, 40, 50, 48, 41, 32, 61, 32,
 ];
 
-pub const ARITH_CODE: Array[u32, 222] = [
+pub const ARITH_CODE: Slice[u32] = [
     0x00007517, 0x00050513, 0x00b00593, 0x24c000ef, 0xff900293, 0x00200313,
     0x0262c533, 0x298000ef, 0x328000ef, 0x00007517, 0xfe750513, 0x00b00593,
     0x228000ef, 0xff900293, 0x00200313, 0x0262e533, 0x274000ef, 0x304000ef,
@@ -141,7 +141,7 @@ pub const ARITH_CODE: Array[u32, 222] = [
     0x04000893, 0x00000073, 0x01010113, 0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const ARITH_DATA: Array[u8, 211] = [
+pub const ARITH_DATA: Slice[u8] = [
     100, 105, 118, 32, 45, 55, 32, 50, 32, 61, 32, 114,
     101, 109, 32, 45, 55, 32, 50, 32, 61, 32, 100, 105,
     118, 32, 55, 32, 48, 32, 61, 32, 114, 101, 109, 32,
@@ -162,7 +162,7 @@ pub const ARITH_DATA: Array[u8, 211] = [
     45, 49, 32, 49, 32, 61, 32,
 ];
 
-pub const FAULT_CODE: Array[u32, 81] = [
+pub const FAULT_CODE: Slice[u32] = [
     0x00007517, 0x00050513, 0x01f00593, 0x018000ef, 0x000202b7, 0x00028293,
     0x0002a503, 0x00000513, 0x11c0006f, 0x00058613, 0x00050593, 0x00100513,
     0x04000893, 0x00000073, 0x00008067, 0xff010113, 0x01010293, 0x00a00313,
@@ -179,13 +179,13 @@ pub const FAULT_CODE: Array[u32, 81] = [
     0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const FAULT_DATA: Array[u8, 31] = [
+pub const FAULT_DATA: Slice[u8] = [
     114, 101, 97, 100, 105, 110, 103, 32, 112, 97, 115, 116,
     32, 116, 104, 101, 32, 101, 110, 100, 32, 111, 102, 32,
     109, 101, 109, 111, 114, 121, 10,
 ];
 
-pub const EXIT3_CODE: Array[u32, 78] = [
+pub const EXIT3_CODE: Slice[u32] = [
     0x00007517, 0x00050513, 0x00f00593, 0x00c000ef, 0x00300513, 0x11c0006f,
     0x00058613, 0x00050593, 0x00100513, 0x04000893, 0x00000073, 0x00008067,
     0xff010113, 0x01010293, 0x00a00313, 0x026573b3, 0x02655533, 0x03038393,
@@ -201,12 +201,12 @@ pub const EXIT3_CODE: Array[u32, 78] = [
     0x04000893, 0x00000073, 0x01010113, 0x00008067, 0x05d00893, 0x00000073,
 ];
 
-pub const EXIT3_DATA: Array[u8, 15] = [
+pub const EXIT3_DATA: Slice[u8] = [
     108, 101, 97, 118, 105, 110, 103, 32, 119, 105, 116, 104,
     32, 51, 10,
 ];
 
-pub const MIX_CODE: Array[u32, 98] = [
+pub const MIX_CODE: Slice[u32] = [
     0x2545f437, 0x49140413, 0x009894b7, 0x68048493, 0x00000913, 0x00d41293,
     0x00544433, 0x01145293, 0x00544433, 0x00541293, 0x00544433, 0x00890933,
     0x00791313, 0x01995393, 0x00736933, 0xfff48493, 0xfc049ae3, 0x00007517,
@@ -226,6 +226,6 @@ pub const MIX_CODE: Array[u32, 98] = [
     0x05d00893, 0x00000073,
 ];
 
-pub const MIX_DATA: Array[u8, 5] = [
+pub const MIX_DATA: Slice[u8] = [
     109, 105, 120, 58, 32,
 ];

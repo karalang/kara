@@ -1,0 +1,263 @@
+//! Shell globs over `/`-separated relative paths: `*` and `?` stay within
+//! one component, `[a-z]` / `[!a-z]` are classes, `**` as a whole component
+//! crosses directories, `{a,b}` picks one of several, and `\` escapes.
+
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Token {
+    Char(char),
+    Any,
+    Star,
+    // `**/` at the start or after a `/`: nothing, or any run that ends in `/`.
+    Recursive,
+    // `/**` at the end: a `/` and at least one more character.
+    Rest,
+    // A lone `**`: anything at all.
+    All,
+    Class { negated: bool, ranges: Vec<(char, char)> },
+    Alt(Vec<Vec<Token>>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GlobError {
+    pub glob: String,
+    pub reason: String,
+}
+
+impl fmt::Display for GlobError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "glob '{}': {}", self.glob, self.reason)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Glob {
+    text: String,
+    tokens: Vec<Token>,
+}
+
+impl Glob {
+    pub fn new(text: &str) -> Result<Glob, GlobError> {
+        let chars: Vec<char> = text.chars().collect();
+        match parse(&chars, 0, false) {
+            Ok((tokens, _)) => Ok(Glob {
+                text: text.to_string(),
+                tokens,
+            }),
+            Err(reason) => Err(GlobError {
+                glob: text.to_string(),
+                reason,
+            }),
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// A glob with a `/` is matched against the whole relative path; one
+    /// without is matched against the last component only.
+    pub fn has_slash(&self) -> bool {
+        self.text.contains('/')
+    }
+
+    pub fn is_match(&self, path: &str) -> bool {
+        let text: Vec<char> = path.chars().collect();
+        matches_at(&self.tokens, &text, 0)
+    }
+}
+
+fn parse(chars: &[char], start: usize, nested: bool) -> Result<(Vec<Token>, usize), String> {
+    let mut out = Vec::new();
+    let mut i = start;
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            ',' | '}' if nested => return Ok((out, i)),
+            '\\' => {
+                if i + 1 == chars.len() {
+                    return Err("dangling '\\'".to_string());
+                }
+                out.push(Token::Char(chars[i + 1]));
+                i += 2;
+            }
+            '?' => {
+                out.push(Token::Any);
+                i += 1;
+            }
+            '*' => {
+                let double = i + 1 < chars.len() && chars[i + 1] == '*';
+                let whole = i == 0 || chars[i - 1] == '/';
+                if double && whole && i + 2 == chars.len() {
+                    if i == 0 {
+                        out.push(Token::All);
+                    } else {
+                        out.pop();
+                        out.push(Token::Rest);
+                    }
+                    i += 2;
+                } else if double && whole && chars[i + 2] == '/' {
+                    out.push(Token::Recursive);
+                    i += 3;
+                } else {
+                    out.push(Token::Star);
+                    i += if double { 2 } else { 1 };
+                }
+            }
+            '[' => {
+                let (token, end) = parse_class(chars, i)?;
+                out.push(token);
+                i = end;
+            }
+            '{' => {
+                if nested {
+                    return Err("nested '{'".to_string());
+                }
+                let mut alts = Vec::new();
+                let mut j = i + 1;
+                loop {
+                    let (alt, end) = parse(chars, j, true)?;
+                    alts.push(alt);
+                    if end == chars.len() {
+                        return Err("unclosed '{'".to_string());
+                    }
+                    j = end + 1;
+                    if chars[end] == '}' {
+                        break;
+                    }
+                }
+                out.push(Token::Alt(alts));
+                i = j;
+            }
+            _ => {
+                out.push(Token::Char(c));
+                i += 1;
+            }
+        }
+    }
+    Ok((out, i))
+}
+
+fn parse_class(chars: &[char], start: usize) -> Result<(Token, usize), String> {
+    let mut i = start + 1;
+    let mut negated = false;
+    if i < chars.len() && (chars[i] == '!' || chars[i] == '^') {
+        negated = true;
+        i += 1;
+    }
+    let mut ranges = Vec::new();
+    let mut first = true;
+    loop {
+        if i >= chars.len() {
+            return Err("unclosed character class".to_string());
+        }
+        let lo = chars[i];
+        if lo == ']' && !first {
+            return Ok((Token::Class { negated, ranges }, i + 1));
+        }
+        first = false;
+        if i + 2 < chars.len() && chars[i + 1] == '-' && chars[i + 2] != ']' {
+            let hi = chars[i + 2];
+            if hi < lo {
+                return Err(format!("invalid range '{}-{}'", lo, hi));
+            }
+            ranges.push((lo, hi));
+            i += 3;
+        } else {
+            ranges.push((lo, lo));
+            i += 1;
+        }
+    }
+}
+
+fn matches_at(tokens: &[Token], text: &[char], at: usize) -> bool {
+    let (token, rest) = match tokens.split_first() {
+        Some(pair) => pair,
+        None => return at == text.len(),
+    };
+    match token {
+        Token::Char(c) => at < text.len() && text[at] == *c && matches_at(rest, text, at + 1),
+        Token::Any => at < text.len() && text[at] != '/' && matches_at(rest, text, at + 1),
+        Token::Class { negated, ranges } => {
+            if at >= text.len() || text[at] == '/' {
+                return false;
+            }
+            let c = text[at];
+            let inside = ranges.iter().any(|&(lo, hi)| lo <= c && c <= hi);
+            inside != *negated && matches_at(rest, text, at + 1)
+        }
+        Token::Star => {
+            let mut end = at;
+            loop {
+                if matches_at(rest, text, end) {
+                    return true;
+                }
+                if end == text.len() || text[end] == '/' {
+                    return false;
+                }
+                end += 1;
+            }
+        }
+        Token::Recursive => {
+            if matches_at(rest, text, at) {
+                return true;
+            }
+            (at..text.len()).any(|i| text[i] == '/' && matches_at(rest, text, i + 1))
+        }
+        Token::Rest => {
+            at + 1 < text.len() && text[at] == '/' && matches_at(rest, text, text.len())
+        }
+        Token::All => matches_at(rest, text, text.len()),
+        Token::Alt(alts) => alts.iter().any(|alt| {
+            let mut joined = alt.clone();
+            joined.extend_from_slice(rest);
+            matches_at(&joined, text, at)
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn m(glob: &str, path: &str) -> bool {
+        Glob::new(glob).unwrap().is_match(path)
+    }
+
+    #[test]
+    fn stars_stay_in_one_component() {
+        assert!(m("*.rs", "main.rs"));
+        assert!(!m("*.rs", "src/main.rs"));
+        assert!(m("src/*.rs", "src/main.rs"));
+        assert!(m("?ain.rs", "main.rs"));
+    }
+
+    #[test]
+    fn double_stars_cross_directories() {
+        assert!(m("**/*.rs", "main.rs"));
+        assert!(m("**/*.rs", "src/util/strings.rs"));
+        assert!(m("src/**", "src/util/strings.rs"));
+        assert!(!m("src/**", "src"));
+        assert!(m("docs/**/draft*", "docs/guide/draft-1.md"));
+        assert!(m("docs/**/draft*", "docs/draft-0.md"));
+        assert!(m("**", "a/b/c"));
+    }
+
+    #[test]
+    fn classes_and_alternatives() {
+        assert!(m("[a-c]x", "bx"));
+        assert!(!m("[!a-c]x", "bx"));
+        assert!(m("*.{rs,md}", "notes.md"));
+        assert!(!m("*.{rs,md}", "notes.txt"));
+        assert!(m("\\#notes", "#notes"));
+    }
+
+    #[test]
+    fn bad_globs_say_why() {
+        let e = Glob::new("[z-a]").unwrap_err();
+        assert_eq!(e.to_string(), "glob '[z-a]': invalid range 'z-a'");
+        assert_eq!(Glob::new("{a,b").unwrap_err().reason, "unclosed '{'");
+        assert_eq!(Glob::new("[ab").unwrap_err().reason, "unclosed character class");
+    }
+}

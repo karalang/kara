@@ -811,6 +811,7 @@ Each `karac build --target X` produces one artifact. Building a matrix of target
 - Enum variants with constant arguments: `Direction.North`, `Some(42)`.
 - Struct and tuple literals of constants: `Point { x: 0, y: 0 }`, `(1, 2, 3)`.
 - List literals and repeat forms at an `Array` type: `[1, 2, 3]`, `[0; 512]`.
+- List literals of constants at a `Slice` type, nested to any depth, whose rows may differ in length: `const QUERIES: Slice[Slice[Str]] = [["-n", "fn"], ["-i"]];` is read-only static data, like a string literal, and a use views it (review-thread ruling 2026-12-03, B-2026-12-03-25).
 - Other constants, from the same module or imported ones.
 
 **Forbidden initializers:**

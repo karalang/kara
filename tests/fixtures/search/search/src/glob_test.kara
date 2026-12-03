@@ -1,0 +1,35 @@
+fn m(glob: Str, path: Str) -> bool {
+    Glob.new(glob).unwrap().is_match(path)
+}
+
+test "stars stay in one component" {
+    assert(m("*.rs", "main.rs"));
+    assert(not m("*.rs", "src/main.rs"));
+    assert(m("src/*.rs", "src/main.rs"));
+    assert(m("?ain.rs", "main.rs"));
+}
+
+test "double stars cross directories" {
+    assert(m("**/*.rs", "main.rs"));
+    assert(m("**/*.rs", "src/util/strings.rs"));
+    assert(m("src/**", "src/util/strings.rs"));
+    assert(not m("src/**", "src"));
+    assert(m("docs/**/draft*", "docs/guide/draft-1.md"));
+    assert(m("docs/**/draft*", "docs/draft-0.md"));
+    assert(m("**", "a/b/c"));
+}
+
+test "classes and alternatives" {
+    assert(m("[a-c]x", "bx"));
+    assert(not m("[!a-c]x", "bx"));
+    assert(m("*.{rs,md}", "notes.md"));
+    assert(not m("*.{rs,md}", "notes.txt"));
+    assert(m("\\#notes", "#notes"));
+}
+
+test "bad globs say why" {
+    let e = Glob.new("[z-a]").unwrap_err();
+    assert_eq(e.to_string(), "glob '[z-a]': invalid range 'z-a'");
+    assert_eq(Glob.new("{a,b").unwrap_err().reason, "unclosed '{'");
+    assert_eq(Glob.new("[ab").unwrap_err().reason, "unclosed character class");
+}

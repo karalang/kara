@@ -1,0 +1,301 @@
+//! The line searcher: a regex built from the options, run over every file
+//! the walk lists, with grep's output shapes (lines, counts, file names,
+//! only the matches, context) and a `--pre` command whose standard output
+//! is searched in place of a file's contents.
+
+use std::fmt;
+use std::fs;
+use std::process::Command;
+
+use regex::Regex;
+
+use crate::glob::{Glob, GlobError};
+use crate::walk::{WalkError, Walker};
+
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    pub pattern: String,
+    pub root: String,
+    pub ignore_case: bool,
+    pub word: bool,
+    pub fixed: bool,
+    pub invert: bool,
+    pub count: bool,
+    pub files_with_matches: bool,
+    pub only_matching: bool,
+    pub line_number: bool,
+    pub column: bool,
+    pub context: usize,
+    pub max_count: Option<usize>,
+    pub hidden: bool,
+    pub no_ignore: bool,
+    pub max_depth: Option<usize>,
+    pub globs: Vec<String>,
+    pub list_files: bool,
+    pub pre: Option<String>,
+    pub pre_glob: Option<String>,
+    pub stats: bool,
+}
+
+#[derive(Debug)]
+pub enum SearchError {
+    Usage(String),
+    Pattern(String),
+    Glob(GlobError),
+    Walk(String),
+    Pre { path: String, code: Option<i32> },
+}
+
+impl fmt::Display for SearchError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SearchError::Usage(m) => write!(f, "usage: {}", m),
+            SearchError::Pattern(p) => write!(f, "invalid pattern '{}'", p),
+            SearchError::Glob(e) => write!(f, "{}", e),
+            SearchError::Walk(dir) => {
+                let shown = if dir.is_empty() { "." } else { dir.as_str() };
+                write!(f, "cannot read directory '{}'", shown)
+            }
+            SearchError::Pre { path, code } => match code {
+                Some(c) => write!(f, "pre command failed on {} with exit {}", path, c),
+                None => write!(f, "pre command did not run on {}", path),
+            },
+        }
+    }
+}
+
+impl From<GlobError> for SearchError {
+    fn from(e: GlobError) -> SearchError {
+        SearchError::Glob(e)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Report {
+    pub lines: Vec<String>,
+    pub errors: Vec<String>,
+    pub files_searched: usize,
+    pub files_matched: usize,
+    pub matched_lines: usize,
+    pub binary_skipped: usize,
+}
+
+impl Report {
+    /// grep's exit status: 2 after an error, else 0 when something matched.
+    pub fn exit_code(&self) -> i32 {
+        if !self.errors.is_empty() {
+            2
+        } else if self.files_matched > 0 {
+            0
+        } else {
+            1
+        }
+    }
+
+    pub fn stats(&self) -> String {
+        format!(
+            "{} files searched, {} matched, {} matched lines, {} binary skipped",
+            self.files_searched, self.files_matched, self.matched_lines, self.binary_skipped
+        )
+    }
+}
+
+pub fn build_regex(o: &Options) -> Result<Regex, SearchError> {
+    let mut pat = if o.fixed {
+        regex::escape(&o.pattern)
+    } else {
+        o.pattern.clone()
+    };
+    if o.word {
+        pat = format!(r"\b(?:{})\b", pat);
+    }
+    if o.ignore_case {
+        pat = format!("(?i){}", pat);
+    }
+    Regex::new(&pat).map_err(|_| SearchError::Pattern(o.pattern.clone()))
+}
+
+pub fn run(o: &Options) -> Result<Report, SearchError> {
+    let mut walker = Walker::new(&o.root)
+        .hidden(o.hidden)
+        .ignore(!o.no_ignore)
+        .max_depth(o.max_depth);
+    for g in &o.globs {
+        walker = walker.glob(g)?;
+    }
+    let files = walker.files().map_err(|e| match e {
+        WalkError::Read(dir) => SearchError::Walk(dir),
+        WalkError::Glob(g) => SearchError::Glob(g),
+    })?;
+    let mut report = Report::default();
+    if o.list_files {
+        for f in &files {
+            report.lines.push(f.path.clone());
+        }
+        report.files_matched = files.len();
+        return Ok(report);
+    }
+    let re = build_regex(o)?;
+    let pre_glob = match &o.pre_glob {
+        Some(g) => Some(Glob::new(g)?),
+        None => None,
+    };
+    let mut grouped = false;
+    for entry in &files {
+        let use_pre = match (&o.pre, &pre_glob) {
+            (Some(_), Some(g)) => g.is_match(file_name(&entry.path)),
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        let text = if use_pre {
+            let cmd = o.pre.as_deref().unwrap();
+            match run_pre(cmd, &o.root, &entry.path) {
+                Ok(Some(t)) => t,
+                Ok(None) => {
+                    report.binary_skipped += 1;
+                    continue;
+                }
+                Err(e) => {
+                    report.errors.push(e.to_string());
+                    continue;
+                }
+            }
+        } else {
+            let bytes = match fs::read(format!("{}/{}", o.root, entry.path)) {
+                Ok(b) => b,
+                Err(_) => {
+                    report.errors.push(format!("cannot read {}", entry.path));
+                    continue;
+                }
+            };
+            match decode(bytes) {
+                Some(t) => t,
+                None => {
+                    report.binary_skipped += 1;
+                    continue;
+                }
+            }
+        };
+        report.files_searched += 1;
+        search_text(o, &re, &entry.path, &text, &mut report, &mut grouped);
+    }
+    Ok(report)
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// The text of a file, or `None` for a binary one: a NUL byte, or bytes
+/// that are not UTF-8.
+fn decode(bytes: Vec<u8>) -> Option<String> {
+    if bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// Runs `cmd path` in the root and returns what it printed.
+fn run_pre(cmd: &str, root: &str, path: &str) -> Result<Option<String>, SearchError> {
+    let out = Command::new(cmd)
+        .arg(path)
+        .current_dir(root)
+        .output()
+        .map_err(|_| SearchError::Pre {
+            path: path.to_string(),
+            code: None,
+        })?;
+    if !out.status.success() {
+        return Err(SearchError::Pre {
+            path: path.to_string(),
+            code: out.status.code(),
+        });
+    }
+    Ok(decode(out.stdout))
+}
+
+fn prefix(o: &Options, path: &str, line: usize, col: usize, sep: char) -> String {
+    let mut s = path.to_string();
+    s.push(sep);
+    if o.line_number {
+        s.push_str(&format!("{}{}", line + 1, sep));
+    }
+    if o.column && sep == ':' {
+        s.push_str(&format!("{}{}", col + 1, sep));
+    }
+    s
+}
+
+fn search_text(
+    o: &Options,
+    re: &Regex,
+    path: &str,
+    text: &str,
+    report: &mut Report,
+    grouped: &mut bool,
+) {
+    let lines: Vec<&str> = text.lines().collect();
+    let limit = o.max_count.unwrap_or(usize::MAX);
+    let mut selected = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        if re.is_match(line) != o.invert {
+            if selected.len() == limit {
+                break;
+            }
+            selected.push(i);
+        }
+    }
+    if selected.is_empty() {
+        return;
+    }
+    report.files_matched += 1;
+    report.matched_lines += selected.len();
+    if o.files_with_matches {
+        report.lines.push(path.to_string());
+        return;
+    }
+    if o.count {
+        report.lines.push(format!("{}:{}", path, selected.len()));
+        return;
+    }
+    if o.only_matching && !o.invert {
+        for &i in &selected {
+            for m in re.find_iter(lines[i]) {
+                report
+                    .lines
+                    .push(format!("{}{}", prefix(o, path, i, m.start(), ':'), m.as_str()));
+            }
+        }
+        return;
+    }
+    // Each selected line with up to `context` lines on either side; groups
+    // that do not touch are separated by `--`, across files too.
+    let mut printed_to: Option<usize> = None;
+    for &i in &selected {
+        let start = i.saturating_sub(o.context);
+        let end = (i + o.context + 1).min(lines.len());
+        let from = match printed_to {
+            Some(done) if start <= done => done,
+            _ => {
+                if o.context > 0 && *grouped {
+                    report.lines.push("--".to_string());
+                }
+                start
+            }
+        };
+        for j in from..end {
+            let hit = selected.binary_search(&j).is_ok();
+            let col = if hit && !o.invert {
+                re.find(lines[j]).map_or(0, |m| m.start())
+            } else {
+                0
+            };
+            let sep = if hit { ':' } else { '-' };
+            report
+                .lines
+                .push(format!("{}{}", prefix(o, path, j, col, sep), lines[j]));
+        }
+        printed_to = Some(end.max(printed_to.unwrap_or(0)));
+        *grouped = true;
+    }
+}

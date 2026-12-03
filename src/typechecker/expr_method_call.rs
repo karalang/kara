@@ -2661,6 +2661,9 @@ impl<'a> super::TypeChecker<'a> {
         if let Some(t) = self.mend_old_read_to_string(object, method, args, args_close_span) {
             return t;
         }
+        if let Some(t) = self.mend_rust_lib_chain(object, method, args, args_close_span) {
+            return t;
+        }
         if let Some(t) = self.explain_old_ws_recv(object, method, args) {
             return t;
         }
@@ -3756,6 +3759,11 @@ impl<'a> super::TypeChecker<'a> {
                 },
             );
             return crate::typechecker::peel_probe_ref(&obj_ty);
+        }
+        if let Some(t) =
+            self.mend_rust_lib_method(object, method, args, span, args_close_span, &obj_ty)
+        {
+            return t;
         }
         // `b[..2].try_into().unwrap()` for a `u16.from_le_bytes(..)`: Rust's
         // `TryFrom<&[T]> for [T; N]` (B-2026-11-15-76). Kāra's is

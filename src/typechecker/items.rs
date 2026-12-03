@@ -6997,6 +6997,32 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A constant's list literal at a `Slice` (or an `Array`) of
+    /// constants: each item checked at the element type, and the literal
+    /// itself an `Array` of its length (B-2026-12-03-25).
+    fn check_const_slice_literal(&mut self, e: &Expr, ty: &Type) {
+        if let ExprKind::ArrayLiteral(items) = &e.kind {
+            let element = match ty {
+                Type::Slice { element, .. } | Type::Array { element, .. } => Some(element),
+                _ => None,
+            };
+            if let Some(element) = element {
+                for item in items {
+                    self.check_const_slice_literal(item, element);
+                }
+                let at = Type::Array {
+                    element: element.clone(),
+                    size: super::types::ConstArg::Literal(items.len() as i64),
+                };
+                self.record_expr_type(&e.span, &at);
+                self.record_node_type(e.id, &at);
+                return;
+            }
+        }
+        self.check_expr(e, ty);
+        self.literal_value_at_declared_type(e, ty);
+    }
+
     fn check_const_decl(&mut self, c: &ConstDecl) {
         let declared_ty = self.lower_type_expr(&c.ty, &[]);
         // B-2026-10-06-41: CHECK the value against the declared type
@@ -7007,8 +7033,17 @@ impl<'a> super::TypeChecker<'a> {
         // `const LINES: Array[i64, 3] = [1, 2, 3];` was refused with
         // "expected 'Array[i64, 3]', found 'Vec[i64]'" -- the form a local
         // `let` and a module-level `let` both accept.
-        self.check_expr(&c.value, &declared_ty);
-        self.literal_value_at_declared_type(&c.value, &declared_ty);
+        // A `Slice` of constants, nested to any depth, is read-only static
+        // data (design.md § Constants, B-2026-12-03-25): each list
+        // literal at a `Slice` is an `Array` of its own length, which the
+        // constant's static holds and a use views.
+        let static_slice = const_slice_of_constants(&c.value, &declared_ty);
+        if static_slice {
+            self.check_const_slice_literal(&c.value, &declared_ty);
+        } else {
+            self.check_expr(&c.value, &declared_ty);
+            self.literal_value_at_declared_type(&c.value, &declared_ty);
+        }
         // Rust's `const NAMES: &[&str] = &["a", "b"]`, which `karac fix`
         // writes `Slice[Str] = [..]`: a constant's list literal is an
         // `Array` (design.md § Constants, "Allowed initializers"), so the
@@ -7017,7 +7052,12 @@ impl<'a> super::TypeChecker<'a> {
         // FOLLOWS: [&[usize]; 5] = [&[1], &[0, 2], ..]`: rows of one length
         // make an `Array` of `Array`s, and rows that differ have no
         // constant form (B-2026-11-18-62).
-        match const_slice_literal_type(&c.ty, &c.value) {
+        let shape = if static_slice {
+            ConstSliceType::Same(String::new())
+        } else {
+            const_slice_literal_type(&c.ty, &c.value)
+        };
+        match shape {
             ConstSliceType::Same(_) => {}
             ConstSliceType::Array(array) => {
                 let what = if matches!(c.value.kind, ExprKind::ByteStringLit(_)) {
@@ -16700,6 +16740,38 @@ fn body_writes_through(
         _ => {}
     });
     found
+}
+
+/// Whether `value`, checked at `ty`, has a list literal at a `Slice` and
+/// holds only constants: literals, negated numbers, and tuples and lists of
+/// them. Such a constant is static data (B-2026-12-03-25).
+fn const_slice_of_constants(value: &Expr, ty: &Type) -> bool {
+    fn constant(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::StringLit(_)
+            | ExprKind::Integer(..)
+            | ExprKind::Float(..)
+            | ExprKind::Bool(_)
+            | ExprKind::CharLit(_) => true,
+            ExprKind::Unary {
+                op: UnaryOp::Neg,
+                operand,
+            } => matches!(operand.kind, ExprKind::Integer(..) | ExprKind::Float(..)),
+            ExprKind::Tuple(es) | ExprKind::ArrayLiteral(es) => es.iter().all(constant),
+            _ => false,
+        }
+    }
+    fn slice_at_list(e: &Expr, ty: &Type) -> bool {
+        let ExprKind::ArrayLiteral(items) = &e.kind else {
+            return false;
+        };
+        match ty {
+            Type::Slice { mutable: false, .. } => true,
+            Type::Array { element, .. } => items.iter().any(|i| slice_at_list(i, element)),
+            _ => false,
+        }
+    }
+    slice_at_list(value, ty) && constant(value)
 }
 
 /// What a constant's type becomes once each list literal it holds at a

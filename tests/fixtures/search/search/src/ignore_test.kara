@@ -1,0 +1,24 @@
+const RULES: Str = "# build outputs\ntarget/\n*.log\n!keep.log\n/build\ndocs/**/draft*\n";
+
+test "rules parse and skip comments" {
+    let gi = Gitignore.parse("", RULES).unwrap();
+    assert_eq(gi.len(), 5);
+    assert(not gi.is_empty());
+}
+
+test "the last matching rule decides" {
+    let gi = Gitignore.parse("", RULES).unwrap();
+    assert_eq(gi.verdict("logs/app.log", false), Verdict.Ignore);
+    assert_eq(gi.verdict("logs/keep.log", false), Verdict.Whitelist);
+    assert_eq(gi.verdict("target", true), Verdict.Ignore);
+    assert_eq(gi.verdict("target", false), Verdict.None);
+    assert_eq(gi.verdict("build", true), Verdict.Ignore);
+    assert_eq(gi.verdict("sub/build", true), Verdict.None);
+    assert_eq(gi.verdict("docs/guide/draft-1.md", false), Verdict.Ignore);
+}
+
+test "a nested file sees paths below it" {
+    let gi = Gitignore.parse("src/util", "generated_*.rs\n").unwrap();
+    assert_eq(gi.verdict("src/util/generated_table.rs", false), Verdict.Ignore);
+    assert_eq(gi.verdict("src/generated_x.rs", false), Verdict.None);
+}

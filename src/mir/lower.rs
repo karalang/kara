@@ -6333,6 +6333,12 @@ impl<'l, 'a> Bx<'l, 'a> {
                 None
             }
             ExprKind::StringLit(s) => Some(self.static_str(s)),
+            // A row of a constant table (design.md § Constants): its items
+            // in the static, and each row inside it in a static of its own.
+            ExprKind::ArrayLiteral(_) if matches!(self.tys().tcx().kind(t), HK::Array { .. }) => {
+                self.expr_into(e, ret.clone())?;
+                None
+            }
             _ => match self.constant(e)? {
                 // The checker may type the literal as the slot (`ref i64`).
                 Some(c) => Some(Operand::Const(Const {
@@ -9283,6 +9289,7 @@ impl<'l, 'a> Bx<'l, 'a> {
         {
             return Ok(None);
         }
+        self.static_rows_first(value, t)?;
         let i = self.lcx.const_static(d, value, t);
         let rt = self.tys().tcx().reference(t, false);
         let l = self.temp(rt);
@@ -9294,6 +9301,37 @@ impl<'l, 'a> Bx<'l, 'a> {
             })),
         );
         Ok(Some(Place::local(l).project(ProjElem::Deref)))
+    }
+
+    /// The statics of the constant rows inside the list literal `e` of
+    /// array type `t` that a `Slice` element views, innermost first, so
+    /// each is declared, and initialized, before the static that views it
+    /// (statics are initialized in declaration order; B-2026-12-03-25).
+    fn static_rows_first(&mut self, e: &'a Expr, t: Ty) -> R<()> {
+        let ExprKind::ArrayLiteral(items) = &e.kind else {
+            return Ok(());
+        };
+        let HK::Array { elem, .. } = self.tys().tcx().kind(t) else {
+            return Ok(());
+        };
+        if !matches!(
+            self.tys().tcx().kind(elem),
+            HK::Slice { mutable: false, .. }
+        ) {
+            return Ok(());
+        }
+        for item in items {
+            if !matches!(item.kind, ExprKind::ArrayLiteral(_)) || !constant_list(item) {
+                continue;
+            }
+            let it = self.expr_ty(item)?;
+            if !matches!(self.tys().tcx().kind(it), HK::Array { .. }) || self.needs_drop(it) {
+                continue;
+            }
+            self.static_rows_first(item, it)?;
+            self.lcx.literal_static(item, it);
+        }
+        Ok(())
     }
 
     fn static_place(&mut self, d: DefId) -> Place {
@@ -10434,6 +10472,35 @@ impl<'l, 'a> Bx<'l, 'a> {
             && et != want
         {
             return self.arg_operand(e, want);
+        }
+        // A list literal of constants at a `Slice` (a row of a constant
+        // table, `const T: Slice[Slice[Str]] = [["a"], ["b", "c"]]`) is
+        // read-only static data, like a string literal (design.md §
+        // Constants, B-2026-12-03-25): it lives in a static of its
+        // own and is viewed there, so the view outlives the body that
+        // builds the table and borrows nothing.
+        if matches!(e.kind, ExprKind::ArrayLiteral(_))
+            && constant_list(e)
+            && matches!(
+                self.tys().tcx().kind(want),
+                HK::Slice { mutable: false, .. }
+            )
+            && matches!(self.tys().tcx().kind(et), HK::Array { .. })
+            && !self.needs_drop(et)
+        {
+            self.static_rows_first(e, et)?;
+            let i = self.lcx.literal_static(e, et);
+            let rt = self.tys().tcx().reference(et, false);
+            let l = self.temp(rt);
+            self.assign(
+                l,
+                Rvalue::Use(Operand::Const(Const {
+                    ty: rt,
+                    kind: ConstKind::Static(i),
+                })),
+            );
+            let s = self.slice_view_of(Place::local(l).project(ProjElem::Deref), et, want, false);
+            return Ok(Operand::Move(Place::local(s)));
         }
         // An array or `Vec` stored where a `Slice` is wanted (an element of
         // `[[5], be16(n)]` passed as a `Slice[Slice[u8]]`) is viewed, as it
@@ -11708,7 +11775,7 @@ impl<'l, 'a> Bx<'l, 'a> {
                     }
                     None => match self.lcx.consts.get(&d) {
                         // A constant's value is computed where it is used.
-                        Some(value) => self.const_value(e, value, dest),
+                        Some(value) => self.const_value(e, d, value, dest),
                         None => self.unsupported(e.span, "this path"),
                     },
                 }
@@ -11755,11 +11822,23 @@ impl<'l, 'a> Bx<'l, 'a> {
 
     /// A use `e` of a constant whose value is `value`, at the type the use
     /// was checked at (an unsuffixed literal takes the declared type).
-    fn const_value(&mut self, e: &'a Expr, value: &'a Expr, dest: Place) -> R<()> {
+    fn const_value(&mut self, e: &'a Expr, d: DefId, value: &'a Expr, dest: Place) -> R<()> {
         let t = self.expr_ty(e)?;
         let vt = self.expr_ty(value)?;
         if t == vt {
             return self.expr_into(value, dest);
+        }
+        // A constant `Slice` (design.md § Constants): its list literal is
+        // an `Array` in a static, and the use is a view of it, which
+        // borrows nothing (B-2026-12-03-25).
+        if matches!(self.tys().tcx().kind(t), HK::Slice { mutable: false, .. })
+            && matches!(self.tys().tcx().kind(vt), HK::Array { .. })
+        {
+            if let Some(p) = self.const_static_ref(d)? {
+                let s = self.slice_view_of(p, vt, t, false);
+                self.assign(dest, Rvalue::Use(Operand::Move(Place::local(s))));
+                return Ok(());
+            }
         }
         let op = self.expr_operand(value)?;
         let op = match op {
@@ -36827,6 +36906,25 @@ fn field_chain(mut e: &Expr) -> (&Expr, Vec<String>) {
     }
     names.reverse();
     (e, names)
+}
+
+/// Whether the list literal `e` holds only constants: literals, negated
+/// numbers, and tuples and lists of them (a row of a constant table,
+/// B-2026-12-03-25).
+fn constant_list(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::StringLit(_)
+        | ExprKind::Integer(..)
+        | ExprKind::Float(..)
+        | ExprKind::Bool(_)
+        | ExprKind::CharLit(_) => true,
+        ExprKind::Unary {
+            op: UnaryOp::Neg,
+            operand,
+        } => matches!(operand.kind, ExprKind::Integer(..) | ExprKind::Float(..)),
+        ExprKind::Tuple(es) | ExprKind::ArrayLiteral(es) => es.iter().all(constant_list),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

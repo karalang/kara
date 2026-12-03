@@ -25,6 +25,7 @@ mod rust_c_types;
 mod rust_closure_bound;
 mod rust_fn_turbofish;
 mod rust_io_import;
+mod rust_lib_import;
 mod rust_rc;
 mod rust_sync;
 mod rust_thread;
@@ -2858,7 +2859,18 @@ impl Parser {
             return None;
         }
         let raw = text(&lit.span)?;
-        let body = raw.strip_prefix('"')?.strip_suffix('"')?;
+        // A raw format string (`r"\b{}"`, `r#"..."#`) becomes a plain
+        // f-string, its backslashes and quotes escaped: Kāra has no raw
+        // f-string (design.md § String literals; B-2026-12-03-18).
+        let (body, is_raw) = match raw.strip_prefix('r') {
+            Some(r) => {
+                let hashes = r.len() - r.trim_start_matches('#').len();
+                let r = &r[hashes..];
+                let r = r.strip_suffix(&"#".repeat(hashes)[..])?;
+                (r.strip_prefix('"')?.strip_suffix('"')?, true)
+            }
+            None => (raw.strip_prefix('"')?.strip_suffix('"')?, false),
+        };
         if body.starts_with("\"\"") || body.contains('\n') {
             return None;
         }
@@ -2926,6 +2938,10 @@ impl Parser {
         let mut chars = body.chars().peekable();
         while let Some(c) = chars.next() {
             match c {
+                '\\' | '"' if is_raw => {
+                    out.push('\\');
+                    out.push(c);
+                }
                 '\\' => {
                     out.push(c);
                     out.push(chars.next()?);

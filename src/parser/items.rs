@@ -476,6 +476,8 @@ impl super::Parser {
                     || self.reject_rust_fmt_import()
                     || self.reject_rust_io_trait_import()
                     || self.reject_rust_fs_io_import()
+                    || self.reject_rust_regex_import()
+                    || self.reject_rust_unix_fs_import()
                     || self.reject_rust_c_type_import()
                 {
                     return None;
@@ -504,6 +506,8 @@ impl super::Parser {
                     || self.reject_rust_fmt_import()
                     || self.reject_rust_io_trait_import()
                     || self.reject_rust_fs_io_import()
+                    || self.reject_rust_regex_import()
+                    || self.reject_rust_unix_fs_import()
                     || self.reject_rust_c_type_import()
                 {
                     return None;

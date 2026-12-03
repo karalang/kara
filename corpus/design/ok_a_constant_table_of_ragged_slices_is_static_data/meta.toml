@@ -1,0 +1,12 @@
+source = "B-2026-11-18-62"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["design", "constants", "slices"]
+class = "e"
+expected_from = "spec"
+backends = []
+env = {}
+note = "design.md § Constants: a list literal of constants at a Slice type, nested to any depth, is read-only static data whose rows may differ in length (review-thread ruling 2026-12-03, B-2026-12-03-25). This entry pinned the ragged FOLLOWS table's error until that ruling; it now runs. FOLLOWS[2] has 4 items and FOLLOWS[3][1] is 4; QUERIES' rows are 2, 3 and 0 long, the longest is the second; PAIRS sums to -1; DEEP's rows hold 2, 0 and 1 lists summing to 6, 0 and 15. e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "272ef1367"

@@ -1,0 +1,180 @@
+== search --files $ROOT
+README.md
+data/bad.up
+data/blob.bin
+data/upper.up
+docs/README.md
+docs/café.md
+docs/guide/intro.md
+docs.txt
+logs/keep.log
+src/lib.rs
+src/main.rs
+src/util/strings.rs
+sub/build/notes.txt
+tools/upcase.sh
+[exit 0]
+== search --files --hidden $ROOT
+.gitignore
+.hidden/notes.txt
+README.md
+data/bad.up
+data/blob.bin
+data/upper.up
+docs/README.md
+docs/café.md
+docs/guide/intro.md
+docs.txt
+logs/keep.log
+src/lib.rs
+src/main.rs
+src/util/.gitignore
+src/util/strings.rs
+sub/build/notes.txt
+tools/upcase.sh
+[exit 0]
+== search --files --no-ignore $ROOT
+#notes
+README.md
+build/script.sh
+data/bad.up
+data/blob.bin
+data/upper.up
+docs/README.md
+docs/café.md
+docs/guide/draft-1.md
+docs/guide/intro.md
+docs.txt
+logs/app.log
+logs/keep.log
+src/lib.rs
+src/main.rs
+src/util/generated_table.rs
+src/util/strings.rs
+sub/build/notes.txt
+target/debug/out.txt
+tools/upcase.sh
+[exit 0]
+== search --files --max-depth 1 $ROOT
+README.md
+docs.txt
+[exit 0]
+== search --files -g *.rs $ROOT
+src/lib.rs
+src/main.rs
+src/util/generated_table.rs
+src/util/strings.rs
+[exit 0]
+== search --files -g !src/** -g !*.md $ROOT
+data/bad.up
+data/blob.bin
+data/upper.up
+docs.txt
+logs/keep.log
+sub/build/notes.txt
+tools/upcase.sh
+[exit 0]
+== search --files -g **/{guide,util}/* $ROOT
+docs/guide/draft-1.md
+docs/guide/intro.md
+src/util/generated_table.rs
+src/util/strings.rs
+[exit 0]
+== search -n fn \w+\( $ROOT
+src/lib.rs:3:pub fn version() -> &'static str {
+src/lib.rs:7:pub fn valid_id(id: u32) -> bool {
+src/main.rs:3:fn main() {
+src/main.rs:10:fn parse_id(s: &str) -> Result<u32, String> {
+src/util/strings.rs:2:pub fn pad(s: &str, width: usize) -> String {
+src/util/strings.rs:10:pub fn identity(x: i32) -> i32 {
+[exit 0]
+== search -i todo $ROOT
+docs/café.md:Menu 2.0 and TODO items.
+src/main.rs:    // TODO: handle a missing id
+src/util/strings.rs:// todo: unicode width
+[exit 0]
+== search -w -n id $ROOT
+src/lib.rs:7:pub fn valid_id(id: u32) -> bool {
+src/lib.rs:8:    id > 0 && id < 10_000
+src/main.rs:5:    let id = parse_id(&args[1]).unwrap();
+src/main.rs:6:    // TODO: handle a missing id
+src/main.rs:7:    println!("user {}", id);
+src/main.rs:11:    s.parse().map_err(|e| format!("bad id: {}", e))
+[exit 0]
+== search -c -v ^\s*$ $ROOT
+README.md:2
+data/bad.up:1
+data/upper.up:2
+docs/README.md:4
+docs/café.md:2
+docs/guide/intro.md:6
+docs.txt:1
+logs/keep.log:1
+src/lib.rs:7
+src/main.rs:10
+src/util/strings.rs:12
+sub/build/notes.txt:2
+tools/upcase.sh:5
+[exit 0]
+== search -l error $ROOT
+logs/keep.log
+sub/build/notes.txt
+[exit 0]
+== search -o -n \d+\.\d+ $ROOT
+README.md:3:1.4
+docs/README.md:3:1.4
+docs/café.md:3:2.0
+logs/keep.log:1:2.5
+src/lib.rs:4:1.4
+[exit 0]
+== search -F -n a.b(c) $ROOT
+docs/guide/intro.md:3:The café serves naïve tests: a.b(c) is literal here.
+[exit 0]
+== search -n -C 1 unwrap $ROOT
+docs/guide/intro.md-3-The café serves naïve tests: a.b(c) is literal here.
+docs/guide/intro.md:4:let z = value.unwrap();
+docs/guide/intro.md-5-next line
+--
+docs/guide/intro.md-7-far line
+docs/guide/intro.md:8:last.unwrap() call
+--
+src/main.rs-4-    let args: Vec<String> = std::env::args().collect();
+src/main.rs:5:    let id = parse_id(&args[1]).unwrap();
+src/main.rs-6-    // TODO: handle a missing id
+[exit 0]
+== search --column café|naïve $ROOT
+docs/guide/intro.md:3:5:The café serves naïve tests: a.b(c) is literal here.
+[exit 0]
+== search -m 1 -n let $ROOT
+docs/README.md:5:let x = 1;
+docs/guide/intro.md:4:let z = value.unwrap();
+src/main.rs:4:    let args: Vec<String> = std::env::args().collect();
+src/util/strings.rs:3:    let mut out = s.to_string();
+[exit 0]
+== search -n -g *.up SHOUT $ROOT
+[exit 1]
+== search -n --pre $PRE --pre-glob *.up SHOUT $ROOT
+data/upper.up:1:PLEASE SHOUT THIS
+search: pre command failed on data/bad.up with exit 3
+[exit 2]
+== search --stats -c fn $ROOT
+src/lib.rs:2
+src/main.rs:2
+src/util/strings.rs:2
+13 files searched, 3 matched, 6 matched lines, 1 binary skipped
+[exit 0]
+== search (unclosed $ROOT
+search: invalid pattern '(unclosed'
+[exit 2]
+== search --files -g [z-a] $ROOT
+search: glob '[z-a]': invalid range 'z-a'
+[exit 2]
+== search -x $ROOT
+search: usage: unknown flag -x
+[exit 2]
+== search -C two x $ROOT
+search: usage: -C takes a number, not 'two'
+[exit 2]
+== search fn $ROOT/missing
+search: cannot read directory '.'
+[exit 2]

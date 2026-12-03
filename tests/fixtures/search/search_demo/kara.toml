@@ -1,0 +1,6 @@
+[package]
+name = "search_demo"
+version = "0.1.0"
+
+[dependencies]
+search = { path = "../search" }

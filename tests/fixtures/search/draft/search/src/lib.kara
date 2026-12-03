@@ -1,0 +1,14 @@
+//! A ripgrep-shaped search library: shell globs, `.gitignore` rules, a
+//! sorted directory walk, and a line searcher over the regex engine.
+
+pub mod cli;
+pub mod glob;
+pub mod ignore;
+pub mod searcher;
+pub mod walk;
+
+pub use cli::parse_args;
+pub use glob::{Glob, GlobError};
+pub use ignore::{Gitignore, Verdict};
+pub use searcher::{build_regex, run, Options, Report, SearchError};
+pub use walk::{Entry, WalkError, Walker};

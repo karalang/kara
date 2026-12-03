@@ -1,0 +1,216 @@
+//! Shell globs over `/`-separated relative paths: `*` and `?` stay within
+//! one component, `[a-z]` / `[!a-z]` are classes, `**` as a whole component
+//! crosses directories, `{a,b}` picks one of several, and `\` escapes.
+
+#[derive(Debug, Clone, PartialEq)]
+enum Token {
+    Char(char),
+    Any,
+    Star,
+    // `**/` at the start or after a `/`: nothing, or any run that ends in `/`.
+    Recursive,
+    // `/**` at the end: a `/` and at least one more character.
+    Rest,
+    // A lone `**`: anything at all.
+    All,
+    Class { negated: bool, ranges: Vec[(char, char)] },
+    Alt(Vec[Vec[Token]]),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GlobError {
+    pub glob: String,
+    pub reason: String,
+}
+
+impl Display for GlobError {
+    fn to_string(self) -> String {
+        f"glob '{self.glob}': {self.reason}"
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Glob {
+    text: String,
+    tokens: Vec[Token],
+}
+
+impl Glob {
+    pub fn new(text: Str) -> Result[Glob, GlobError] {
+        let chars: Vec[char] = text.chars().collect();
+        match parse(chars, 0, false) {
+            Ok((tokens, _)) => Ok(Glob {
+                text: text.to_string(),
+                tokens,
+            }),
+            Err(reason) => Err(GlobError {
+                glob: text.to_string(),
+                reason,
+            }),
+        }
+    }
+
+    pub fn as_str(self) -> Str {
+        self.text.as_str()
+    }
+
+    /// A glob with a `/` is matched against the whole relative path; one
+    /// without is matched against the last component only.
+    pub fn has_slash(self) -> bool {
+        self.text.contains("/")
+    }
+
+    pub fn is_match(self, path: Str) -> bool {
+        let text: Vec[char] = path.chars().collect();
+        matches_at(self.tokens, text, 0)
+    }
+}
+
+fn parse(chars: Slice[char], start: i64, nested: bool) -> Result[(Vec[Token], i64), String] {
+    let mut out = Vec.new();
+    let mut i = start;
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            ',' | '}' if nested => return Ok((out, i)),
+            '\\' => {
+                if i + 1 == chars.len() {
+                    return Err("dangling '\\'".to_string());
+                }
+                out.push(Token.Char(chars[i + 1]));
+                i += 2;
+            }
+            '?' => {
+                out.push(Token.Any);
+                i += 1;
+            }
+            '*' => {
+                let double = i + 1 < chars.len() and chars[i + 1] == '*';
+                let whole = i == 0 or chars[i - 1] == '/';
+                if double and whole and i + 2 == chars.len() {
+                    if i == 0 {
+                        out.push(Token.All);
+                    } else {
+                        out.pop();
+                        out.push(Token.Rest);
+                    }
+                    i += 2;
+                } else if double and whole and chars[i + 2] == '/' {
+                    out.push(Token.Recursive);
+                    i += 3;
+                } else {
+                    out.push(Token.Star);
+                    i += if double { 2 } else { 1 };
+                }
+            }
+            '[' => {
+                let (token, end) = parse_class(chars, i)?;
+                out.push(token);
+                i = end;
+            }
+            '{' => {
+                if nested {
+                    return Err("nested '{'".to_string());
+                }
+                let mut alts = Vec.new();
+                let mut j = i + 1;
+                loop {
+                    let (alt, end) = parse(chars, j, true)?;
+                    alts.push(alt);
+                    if end == chars.len() {
+                        return Err("unclosed '{'".to_string());
+                    }
+                    j = end + 1;
+                    if chars[end] == '}' {
+                        break;
+                    }
+                }
+                out.push(Token.Alt(alts));
+                i = j;
+            }
+            _ => {
+                out.push(Token.Char(c));
+                i += 1;
+            }
+        }
+    }
+    Ok((out, i))
+}
+
+fn parse_class(chars: Slice[char], start: i64) -> Result[(Token, i64), String] {
+    let mut i = start + 1;
+    let mut negated = false;
+    if i < chars.len() and (chars[i] == '!' or chars[i] == '^') {
+        negated = true;
+        i += 1;
+    }
+    let mut ranges = Vec.new();
+    let mut first = true;
+    loop {
+        if i >= chars.len() {
+            return Err("unclosed character class".to_string());
+        }
+        let lo = chars[i];
+        if lo == ']' and not first {
+            return Ok((Token.Class { negated, ranges }, i + 1));
+        }
+        first = false;
+        if i + 2 < chars.len() and chars[i + 1] == '-' and chars[i + 2] != ']' {
+            let hi = chars[i + 2];
+            if hi < lo {
+                return Err(f"invalid range '{lo}-{hi}'");
+            }
+            ranges.push((lo, hi));
+            i += 3;
+        } else {
+            ranges.push((lo, lo));
+            i += 1;
+        }
+    }
+}
+
+fn matches_at(tokens: Slice[Token], text: Slice[char], at: i64) -> bool {
+    let (token, rest) = match tokens.split_first() {
+        Some(pair) => pair,
+        None => return at == text.len(),
+    };
+    match token {
+        Token.Char(c) => at < text.len() and text[at] == c and matches_at(rest, text, at + 1),
+        Token.Any => at < text.len() and text[at] != '/' and matches_at(rest, text, at + 1),
+        Token.Class { negated, ranges } => {
+            if at >= text.len() or text[at] == '/' {
+                return false;
+            }
+            let c = text[at];
+            let inside = ranges.iter().any(|(lo, hi)| lo <= c and c <= hi);
+            inside != negated and matches_at(rest, text, at + 1)
+        }
+        Token.Star => {
+            let mut end = at;
+            loop {
+                if matches_at(rest, text, end) {
+                    return true;
+                }
+                if end == text.len() or text[end] == '/' {
+                    return false;
+                }
+                end += 1;
+            }
+        }
+        Token.Recursive => {
+            if matches_at(rest, text, at) {
+                return true;
+            }
+            (at..text.len()).any(|i| text[i] == '/' and matches_at(rest, text, i + 1))
+        }
+        Token.Rest => {
+            at + 1 < text.len() and text[at] == '/' and matches_at(rest, text, text.len())
+        }
+        Token.All => matches_at(rest, text, text.len()),
+        Token.Alt(alts) => alts.iter().any(|alt| {
+            let mut joined = alt.clone();
+            joined.extend_from_slice(rest);
+            matches_at(joined, text, at)
+        }),
+    }
+}

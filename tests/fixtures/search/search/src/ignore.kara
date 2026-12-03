@@ -1,0 +1,94 @@
+//! The rules of one `.gitignore`: comments, `!` to re-include, a trailing
+//! `/` for directories only, and a `/` anywhere else anchoring the pattern
+//! to the file's own directory. The last rule that matches decides.
+
+import glob.{Glob, GlobError};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Verdict {
+    None,
+    Ignore,
+    Whitelist,
+}
+
+#[derive(Debug, Clone)]
+struct Rule {
+    glob: Glob,
+    negated: bool,
+    dir_only: bool,
+    anchored: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Gitignore {
+    // The directory the file is in, relative to the walk's root ("" for it).
+    dir: String,
+    rules: Vec[Rule],
+}
+
+impl Gitignore {
+    pub fn parse(dir: Str, text: Str) -> Result[Gitignore, GlobError] {
+        let mut rules = Vec.new();
+        for raw in text.lines() {
+            let line = raw.trim_end();
+            if line.is_empty() or line.starts_with("#") {
+                continue;
+            }
+            let (negated, pat) = match line.strip_prefix("!") {
+                Some(rest) => (true, rest),
+                None => (false, line),
+            };
+            let (dir_only, pat) = match pat.strip_suffix("/") {
+                Some(rest) => (true, rest),
+                None => (false, pat),
+            };
+            let anchored = pat.contains("/");
+            let pat = pat.strip_prefix("/").unwrap_or(pat);
+            rules.push(Rule {
+                glob: Glob.new(pat)?,
+                negated,
+                dir_only,
+                anchored,
+            });
+        }
+        Ok(Gitignore {
+            dir: dir.to_string(),
+            rules,
+        })
+    }
+
+    pub fn len(self) -> i64 {
+        self.rules.len()
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.rules.is_empty()
+    }
+
+    /// What this file says about `path`, a path relative to the walk's root.
+    pub fn verdict(self, path: Str, is_dir: bool) -> Verdict {
+        let rel = if self.dir.is_empty() {
+            path
+        } else {
+            match path.strip_prefix(self.dir.as_str()).and_then(|r| r.strip_prefix("/")) {
+                Some(r) => r,
+                None => return Verdict.None,
+            }
+        };
+        let name = rel.split("/").last().unwrap_or(rel);
+        for rule in self.rules.iter().rev() {
+            if rule.dir_only and not is_dir {
+                continue;
+            }
+            let subject = if rule.anchored { rel } else { name };
+            if rule.glob.is_match(subject) {
+                return if rule.negated {
+                    Verdict.Whitelist
+                } else {
+                    Verdict.Ignore
+                };
+            }
+        }
+        Verdict.None
+    }
+}

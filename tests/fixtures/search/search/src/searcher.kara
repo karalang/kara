@@ -1,0 +1,296 @@
+//! The line searcher: a regex built from the options, run over every file
+//! the walk lists, with grep's output shapes (lines, counts, file names,
+//! only the matches, context) and a `--pre` command whose standard output
+//! is searched in place of a file's contents.
+
+import std.process.Command;
+
+import std.regex.{Regex};
+
+import glob.{Glob, GlobError};
+import walk.{WalkError, Walker};
+
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    pub pattern: String,
+    pub root: String,
+    pub ignore_case: bool,
+    pub word: bool,
+    pub fixed: bool,
+    pub invert: bool,
+    pub count: bool,
+    pub files_with_matches: bool,
+    pub only_matching: bool,
+    pub line_number: bool,
+    pub column: bool,
+    pub context: i64,
+    pub max_count: Option[i64],
+    pub hidden: bool,
+    pub no_ignore: bool,
+    pub max_depth: Option[i64],
+    pub globs: Vec[String],
+    pub list_files: bool,
+    pub pre: Option[String],
+    pub pre_glob: Option[String],
+    pub stats: bool,
+}
+
+#[derive(Debug)]
+pub enum SearchError {
+    Usage(String),
+    Pattern(String),
+    Glob(GlobError),
+    Walk(String),
+    Pre { path: String, code: Option[i32] },
+}
+
+impl Display for SearchError {
+    fn to_string(self) -> String {
+        match self {
+            SearchError.Usage(m) => f"usage: {m}",
+            SearchError.Pattern(p) => f"invalid pattern '{p}'",
+            SearchError.Glob(e) => f"{e}",
+            SearchError.Walk(dir) => {
+                let shown = if dir.is_empty() { "." } else { dir.as_str() };
+                f"cannot read directory '{shown}'"
+            }
+            SearchError.Pre { path, code } => match code {
+                Some(c) => f"pre command failed on {path} with exit {c}",
+                None => f"pre command did not run on {path}",
+            },
+        }
+    }
+}
+
+impl From[GlobError] for SearchError {
+    fn from(e: own GlobError) -> SearchError {
+        SearchError.Glob(e)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Report {
+    pub lines: Vec[String],
+    pub errors: Vec[String],
+    pub files_searched: i64,
+    pub files_matched: i64,
+    pub matched_lines: i64,
+    pub binary_skipped: i64,
+}
+
+impl Report {
+    /// grep's exit status: 2 after an error, else 0 when something matched.
+    pub fn exit_code(self) -> i32 {
+        if not self.errors.is_empty() {
+            2
+        } else if self.files_matched > 0 {
+            0
+        } else {
+            1
+        }
+    }
+
+    pub fn stats(self) -> String {
+        f"{self.files_searched} files searched, {self.files_matched} matched, {self.matched_lines} matched lines, {self.binary_skipped} binary skipped"
+    }
+}
+
+pub fn build_regex(o: ref Options) -> Result[Regex, SearchError] {
+    let mut pat = if o.fixed {
+        Regex.escape(o.pattern)
+    } else {
+        o.pattern.clone()
+    };
+    if o.word {
+        pat = f"\\b(?:{pat})\\b";
+    }
+    if o.ignore_case {
+        pat = f"(?i){pat}";
+    }
+    Regex.compile(pat).map_err(|_| SearchError.Pattern(o.pattern.clone()))
+}
+
+pub fn run(o: ref Options) -> Result[Report, SearchError] with sends(ProcessTable) suspends blocks reads(FileSystem) {
+    let mut walker = Walker.new(o.root)
+        .hidden(o.hidden)
+        .ignore(not o.no_ignore)
+        .max_depth(o.max_depth);
+    for g in ref o.globs {
+        walker = walker.glob(g)?;
+    }
+    let files = walker.files().map_err(|e| match e {
+        WalkError.Read(dir) => SearchError.Walk(dir),
+        WalkError.Glob(g) => SearchError.Glob(g),
+    })?;
+    let mut report = Report.default();
+    if o.list_files {
+        for f in ref files {
+            report.lines.push(f.path.clone());
+        }
+        report.files_matched = files.len();
+        return Ok(report);
+    }
+    let re = build_regex(o)?;
+    let pre_glob = match ref o.pre_glob {
+        Some(g) => Some(Glob.new(g)?),
+        None => None,
+    };
+    let mut grouped = false;
+    for entry in ref files {
+        let use_pre = match (ref o.pre, ref pre_glob) {
+            (Some(_), Some(g)) => g.is_match(file_name(entry.path)),
+            (Some(_), None) => true,
+            (None, _) => false,
+        };
+        let text = if use_pre {
+            let cmd = o.pre.as_deref().unwrap();
+            match run_pre(cmd, o.root, entry.path) {
+                Ok(Some(t)) => t,
+                Ok(None) => {
+                    report.binary_skipped += 1;
+                    continue;
+                }
+                Err(e) => {
+                    report.errors.push(e.to_string());
+                    continue;
+                }
+            }
+        } else {
+            let bytes = match fs.read_bytes(f"{o.root}/{entry.path}") {
+                Ok(b) => b,
+                Err(_) => {
+                    report.errors.push(f"cannot read {entry.path}");
+                    continue;
+                }
+            };
+            match decode(bytes) {
+                Some(t) => t,
+                None => {
+                    report.binary_skipped += 1;
+                    continue;
+                }
+            }
+        };
+        report.files_searched += 1;
+        search_text(o, re, entry.path, text, mut report, mut grouped);
+    }
+    Ok(report)
+}
+
+fn file_name(path: Str) -> Str {
+    path.split("/").last().unwrap_or(path)
+}
+
+/// The text of a file, or `None` for a binary one: a NUL byte, or bytes
+/// that are not UTF-8.
+fn decode(bytes: Vec[u8]) -> Option[String] {
+    if bytes.contains(0) {
+        return None;
+    }
+    String.from_utf8(bytes).ok()
+}
+
+/// Runs `cmd path` in the root and returns what it printed.
+fn run_pre(cmd: Str, root: Str, path: Str) -> Result[Option[String], SearchError] {
+    let out = Command.new(cmd)
+        .arg(path)
+        .current_dir(root)
+        .output()
+        .map_err(|_| SearchError.Pre {
+            path: path.to_string(),
+            code: None,
+        })?;
+    if not out.status.success() {
+        return Err(SearchError.Pre {
+            path: path.to_string(),
+            code: out.status.code(),
+        });
+    }
+    Ok(decode(out.stdout))
+}
+
+fn prefix(o: ref Options, path: Str, line: i64, col: i64, sep: char) -> String {
+    let mut s = path.to_string();
+    s.push(sep);
+    if o.line_number {
+        s.push_str(f"{line + 1}{sep}");
+    }
+    if o.column and sep == ':' {
+        s.push_str(f"{col + 1}{sep}");
+    }
+    s
+}
+
+fn search_text(
+    o: ref Options,
+    re: ref Regex,
+    path: Str,
+    text: Str,
+    report: mut ref Report,
+    grouped: mut ref bool,
+) {
+    let lines: Vec[Str] = text.lines().collect();
+    let limit = o.max_count.unwrap_or(i64.MAX);
+    let mut selected = Vec.new();
+    for (i, line) in lines.iter().enumerate() {
+        if re.is_match(line) != o.invert {
+            if selected.len() == limit {
+                break;
+            }
+            selected.push(i);
+        }
+    }
+    if selected.is_empty() {
+        return;
+    }
+    report.files_matched += 1;
+    report.matched_lines += selected.len();
+    if o.files_with_matches {
+        report.lines.push(path.to_string());
+        return;
+    }
+    if o.count {
+        report.lines.push(f"{path}:{selected.len()}");
+        return;
+    }
+    if o.only_matching and not o.invert {
+        for i in ref selected {
+            for m in re.find_all(lines[i]) {
+                report
+                    .lines
+                    .push(f"{prefix(o, path, i, m.start, ':')}{m.text}");
+            }
+        }
+        return;
+    }
+    // Each selected line with up to `context` lines on either side; groups
+    // that do not touch are separated by `--`, across files too.
+    let mut printed_to: Option[i64] = None;
+    for i in ref selected {
+        let start = i.saturating_sub(o.context).max(0);
+        let end = (i + o.context + 1).min(lines.len());
+        let from = match printed_to {
+            Some(done) if start <= done => done,
+            _ => {
+                if o.context > 0 and *grouped {
+                    report.lines.push("--".to_string());
+                }
+                start
+            }
+        };
+        for j in from..end {
+            let hit = selected.binary_search(j).is_some();
+            let col = if hit and not o.invert {
+                re.find(lines[j]).map_or(0, |m| m.start)
+            } else {
+                0
+            };
+            let sep = if hit { ':' } else { '-' };
+            report
+                .lines
+                .push(f"{prefix(o, path, j, col, sep)}{lines[j]}");
+        }
+        printed_to = Some(end.max(printed_to.unwrap_or(0)));
+        *grouped = true;
+    }
+}

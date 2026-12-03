@@ -1,0 +1,70 @@
+//! The command line: grep's short flags and ripgrep's long ones, then the
+//! pattern (unless `--files`) and an optional root.
+
+import searcher.{Options, SearchError};
+
+pub fn parse_args(args: Slice[Str]) -> Result[Options, SearchError] {
+    let mut o = Options {
+        root: ".".to_string(),
+        ..Options.default()
+    };
+    let mut positional: Vec[String] = Vec.new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i];
+        match a {
+            "-i" => o.ignore_case = true,
+            "-w" => o.word = true,
+            "-F" => o.fixed = true,
+            "-v" => o.invert = true,
+            "-c" => o.count = true,
+            "-l" => o.files_with_matches = true,
+            "-o" => o.only_matching = true,
+            "-n" => o.line_number = true,
+            "--column" => {
+                o.column = true;
+                o.line_number = true;
+            }
+            "--hidden" => o.hidden = true,
+            "--no-ignore" => o.no_ignore = true,
+            "--files" => o.list_files = true,
+            "--stats" => o.stats = true,
+            "-C" => o.context = number(take(args, mut i, a)?, a)?,
+            "-m" => o.max_count = Some(number(take(args, mut i, a)?, a)?),
+            "--max-depth" => o.max_depth = Some(number(take(args, mut i, a)?, a)?),
+            "-g" => o.globs.push(take(args, mut i, a)?.to_string()),
+            "--pre" => o.pre = Some(take(args, mut i, a)?.to_string()),
+            "--pre-glob" => o.pre_glob = Some(take(args, mut i, a)?.to_string()),
+            _ if a.starts_with("-") and a.len() > 1 => {
+                return Err(SearchError.Usage(f"unknown flag {a}"));
+            }
+            _ => positional.push(a.to_string()),
+        }
+        i += 1;
+    }
+    let mut rest = positional.into_iter();
+    if not o.list_files {
+        o.pattern = rest
+            .next()
+            .ok_or_else(|| SearchError.Usage("no pattern given".to_string()))?;
+    }
+    if let Some(root) = rest.next() {
+        o.root = root;
+    }
+    if let Some(extra) = rest.next() {
+        return Err(SearchError.Usage(f"unexpected argument {extra}"));
+    }
+    Ok(o)
+}
+
+fn take(args: Slice[Str], i: mut ref i64, flag: Str) -> Result[Str, SearchError] {
+    *i += 1;
+    args.get(*i)
+        .cloned()
+        .ok_or_else(|| SearchError.Usage(f"{flag} needs a value"))
+}
+
+fn number(s: Str, flag: Str) -> Result[i64, SearchError] {
+    i64.parse(s)
+        .map_err(|_| SearchError.Usage(f"{flag} takes a number, not '{s}'"))
+}

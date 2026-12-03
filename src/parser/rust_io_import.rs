@@ -184,7 +184,8 @@ impl super::Parser {
         false
     }
 
-    /// `use std::fs;` / `use std::io;`, with the cursor at the keyword:
+    /// `use std::fs;` / `use std::io;` / `use std::env;`, with the cursor
+    /// at the keyword (`env` since B-2026-12-03-19):
     /// Kāra's path functions are
     /// reached through the `fs` alias with no import, and a Rust program's
     /// `io::Error` / `io::Result<T>` are the prelude's `IoError` and
@@ -203,7 +204,7 @@ impl super::Parser {
         };
         let sep = |i: usize| matches!(token(i), Some(Token::ColonColon | Token::Dot));
         let module = match ident(at + 3) {
-            Some(m @ ("fs" | "io")) => m.to_string(),
+            Some(m @ ("fs" | "io" | "env")) => m.to_string(),
             _ => return false,
         };
         if ident(at + 1) != Some("std") || !sep(at + 2) {
@@ -223,6 +224,9 @@ impl super::Parser {
             let message = if module == "fs" {
                 "`std::fs` is Rust's module -- Kāra reaches its path functions through the `fs` \
                  alias, with no import (`fs.read_bytes(path)`): delete the line"
+            } else if module == "env" {
+                "`std::env` is Rust's module -- Kāra reaches the environment through the `env` \
+                 alias, with no import (`env.args()`): delete the line"
             } else {
                 "`std::io` is Rust's module -- Kāra's `io::Error` is the prelude's `IoError`, and \
                  `io::Result<T>` is `Result[T, IoError]`: delete the line"

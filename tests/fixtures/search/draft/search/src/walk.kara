@@ -1,0 +1,170 @@
+//! A depth-first walk of a directory tree that lists its files. Each
+//! directory's entries are visited in byte order of their names, symbolic
+//! links are not followed, hidden names (a leading `.`) are skipped unless
+//! asked for, and `.gitignore` files and `-g` globs decide what is left out.
+
+use std::fs;
+
+use crate::glob::{Glob, GlobError};
+use crate::ignore::{Gitignore, Verdict};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    // The file's path relative to the root, with `/` separators.
+    pub path: String,
+    pub depth: usize,
+}
+
+#[derive(Debug)]
+pub enum WalkError {
+    // The directory, relative to the root ("" for the root itself).
+    Read(String),
+    Glob(GlobError),
+}
+
+pub struct Walker {
+    root: String,
+    hidden: bool,
+    ignore: bool,
+    max_depth: Option<usize>,
+    // Each glob with whether it includes (`-g x`) or excludes (`-g !x`).
+    overrides: Vec<(Glob, bool)>,
+}
+
+impl Walker {
+    pub fn new(root: &str) -> Walker {
+        Walker {
+            root: root.to_string(),
+            hidden: false,
+            ignore: true,
+            max_depth: None,
+            overrides: Vec::new(),
+        }
+    }
+
+    pub fn hidden(mut self, yes: bool) -> Walker {
+        self.hidden = yes;
+        self
+    }
+
+    pub fn ignore(mut self, yes: bool) -> Walker {
+        self.ignore = yes;
+        self
+    }
+
+    pub fn max_depth(mut self, depth: Option<usize>) -> Walker {
+        self.max_depth = depth;
+        self
+    }
+
+    pub fn glob(mut self, text: &str) -> Result<Walker, GlobError> {
+        let (pattern, include) = match text.strip_prefix('!') {
+            Some(rest) => (rest, false),
+            None => (text, true),
+        };
+        self.overrides.push((Glob::new(pattern)?, include));
+        Ok(self)
+    }
+
+    pub fn files(&self) -> Result<Vec<Entry>, WalkError> {
+        let mut out = Vec::new();
+        let mut ignores = Vec::new();
+        self.visit("", 0, &mut ignores, &mut out)?;
+        Ok(out)
+    }
+
+    fn visit(
+        &self,
+        rel: &str,
+        depth: usize,
+        ignores: &mut Vec<Gitignore>,
+        out: &mut Vec<Entry>,
+    ) -> Result<(), WalkError> {
+        let dir = join(&self.root, rel);
+        let mut pushed = false;
+        if self.ignore {
+            if let Ok(text) = fs::read_to_string(format!("{}/.gitignore", dir)) {
+                ignores.push(Gitignore::parse(rel, &text).map_err(WalkError::Glob)?);
+                pushed = true;
+            }
+        }
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .map_err(|_| WalkError::Read(rel.to_string()))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        for name in names {
+            if !self.hidden && name.starts_with('.') {
+                continue;
+            }
+            let path = if rel.is_empty() {
+                name.clone()
+            } else {
+                format!("{}/{}", rel, name)
+            };
+            let meta = match fs::symlink_metadata(join(&self.root, &path)) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            let is_dir = meta.is_dir();
+            if self.skipped(&path, &name, is_dir, ignores) {
+                continue;
+            }
+            if is_dir {
+                if self.max_depth.map_or(true, |m| depth + 1 < m) {
+                    self.visit(&path, depth + 1, ignores, out)?;
+                }
+            } else {
+                out.push(Entry {
+                    path,
+                    depth: depth + 1,
+                });
+            }
+        }
+        if pushed {
+            ignores.pop();
+        }
+        Ok(())
+    }
+
+    fn skipped(&self, path: &str, name: &str, is_dir: bool, ignores: &[Gitignore]) -> bool {
+        // The globs come first, and the last one that matches decides. A file
+        // no include glob matches is left out when there is any include glob.
+        let mut decided = None;
+        for (glob, include) in &self.overrides {
+            let subject = if glob.has_slash() { path } else { name };
+            if glob.is_match(subject) {
+                decided = Some(*include);
+            }
+        }
+        match decided {
+            Some(include) => return !include,
+            None => {
+                if !is_dir && self.overrides.iter().any(|(_, include)| *include) {
+                    return true;
+                }
+            }
+        }
+        // Then the ignore files, the deepest first.
+        for gi in ignores.iter().rev() {
+            match gi.verdict(path, is_dir) {
+                Verdict::Ignore => return true,
+                Verdict::Whitelist => return false,
+                Verdict::None => {}
+            }
+        }
+        false
+    }
+}
+
+fn join(root: &str, rel: &str) -> String {
+    if rel.is_empty() {
+        root.to_string()
+    } else {
+        format!("{}/{}", root, rel)
+    }
+}

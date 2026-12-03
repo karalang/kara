@@ -1,0 +1,8 @@
+//! A ripgrep-shaped search library: shell globs, `.gitignore` rules, a
+//! sorted directory walk, and a line searcher over the regex engine.
+
+pub import cli.parse_args;
+pub import glob.{Glob, GlobError};
+pub import ignore.{Gitignore, Verdict};
+pub import searcher.{build_regex, run, Options, Report, SearchError};
+pub import walk.{Entry, WalkError, Walker};

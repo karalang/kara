@@ -121,6 +121,23 @@ impl<'a> super::OwnershipChecker<'a> {
         if receiver_only {
             ref_params.retain(|n| n == "self");
         }
+        // A constant `Slice` is static data, which a view of it borrows
+        // (design.md § Constants, B-2026-12-03-25): it outlives
+        // every call, so a returned view may trace to it, as to a string
+        // literal. A parameter of the same name shadows it.
+        let shadowed: HashSet<String> = f
+            .params
+            .iter()
+            .flat_map(|p| p.pattern.binding_names())
+            .collect();
+        for item in &self.program.items {
+            if let Item::ConstDecl(c) = item {
+                if type_expr_is_vec_slice(&c.ty) && !shadowed.contains(&c.name) {
+                    ref_params.insert(c.name.clone());
+                    all_params.insert(c.name.clone());
+                }
+            }
+        }
         let ref_returning_fns = self.ref_returning_fn_names();
         let locals_for =
             |params: &HashSet<String>| self.borrow_locals(f, params, &ref_returning_fns);

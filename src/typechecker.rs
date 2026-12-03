@@ -122,6 +122,7 @@ mod refinement_elision;
 mod rust_binary_search;
 mod rust_cursor_walk;
 mod rust_last_mut;
+mod rust_lib_spellings;
 mod rust_scan;
 mod rust_timeout_duration;
 mod stdlib_io;

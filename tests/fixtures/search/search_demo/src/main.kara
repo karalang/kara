@@ -1,0 +1,142 @@
+// Builds a small source tree in a scratch directory and runs a series of
+// searches over it with the `search` library, printing each one's output
+// and exit status the way a terminal would show them.
+
+import std.process;
+
+import search.{parse_args, run};
+
+const TREE: Slice[(Str, Str)] = [
+    (
+        ".gitignore",
+        "# build outputs\ntarget/\n*.log\n!keep.log\n/build\ndocs/**/draft*\n\\#notes\n",
+    ),
+    (".hidden/notes.txt", "hidden fn note\n"),
+    ("#notes", "fn in an ignored file named with a hash\n"),
+    ("README.md", "# Demo project\n\nA tree to search. Version 1.4.2.\n"),
+    ("docs.txt", "see docs/ for more\n"),
+    (
+        "src/main.rs",
+        "use std::collections::HashMap;\n\nfn main() {\n    let args: Vec<String> = std::env::args().collect();\n    let id = parse_id(&args[1]).unwrap();\n    // TODO: handle a missing id\n    println!(\"user {}\", id);\n}\n\nfn parse_id(s: &str) -> Result<u32, String> {\n    s.parse().map_err(|e| format!(\"bad id: {}\", e))\n}\n",
+    ),
+    (
+        "src/lib.rs",
+        "pub mod util;\n\npub fn version() -> &'static str {\n    \"1.4.2\"\n}\n\npub fn valid_id(id: u32) -> bool {\n    id > 0 && id < 10_000\n}\n",
+    ),
+    (
+        "src/util/strings.rs",
+        "/// Pads `s` to `width` with spaces.\npub fn pad(s: &str, width: usize) -> String {\n    let mut out = s.to_string();\n    while out.len() < width {\n        out.push(' ');\n    }\n    out\n}\n\npub fn identity(x: i32) -> i32 {\n    x\n}\n// todo: unicode width\n",
+    ),
+    ("src/util/.gitignore", "generated_*.rs\n"),
+    (
+        "src/util/generated_table.rs",
+        "pub const TABLE: [u8; 4] = [1, 2, 3, 4]; // fn not a function\n",
+    ),
+    ("target/debug/out.txt", "fn compiled output error\n"),
+    ("build/script.sh", "echo error building\n"),
+    (
+        "sub/build/notes.txt",
+        "this build dir is not at the root, so it is searched\nerror: none\n",
+    ),
+    ("logs/app.log", "2026-12-01 error: disk 93.5% full\n"),
+    ("logs/keep.log", "2026-12-02 error: retry 3 of 5 after 2.5s\n"),
+    (
+        "docs/README.md",
+        "# Docs\n\nVersion 1.4.2 notes. See guide/intro.md.\n\nlet x = 1;\nlet y = 2;\n",
+    ),
+    (
+        "docs/guide/intro.md",
+        "Intro\n\nThe café serves naïve tests: a.b(c) is literal here.\nlet z = value.unwrap();\nnext line\n\nfar line\nlast.unwrap() call\n",
+    ),
+    ("docs/guide/draft-1.md", "draft: error everywhere\n"),
+    ("docs/café.md", "# Café\n\nMenu 2.0 and TODO items.\n"),
+    ("data/upper.up", "please shout this\nquietly\n"),
+    ("data/bad.up", "this one fails\n"),
+];
+
+const PRE_SCRIPT: Str = "#!/bin/sh\ncase \"$1\" in\n  *bad*) echo \"cannot convert $1\" >&2; exit 3 ;;\nesac\ntr 'a-z' 'A-Z' < \"$1\"\n";
+
+const QUERIES: Slice[Slice[Str]] = [
+    ["--files", "$ROOT"],
+    ["--files", "--hidden", "$ROOT"],
+    ["--files", "--no-ignore", "$ROOT"],
+    ["--files", "--max-depth", "1", "$ROOT"],
+    ["--files", "-g", "*.rs", "$ROOT"],
+    ["--files", "-g", "!src/**", "-g", "!*.md", "$ROOT"],
+    ["--files", "-g", "**/{guide,util}/*", "$ROOT"],
+    ["-n", r"fn \w+\(", "$ROOT"],
+    ["-i", "todo", "$ROOT"],
+    ["-w", "-n", "id", "$ROOT"],
+    ["-c", "-v", r"^\s*$", "$ROOT"],
+    ["-l", "error", "$ROOT"],
+    ["-o", "-n", r"\d+\.\d+", "$ROOT"],
+    ["-F", "-n", "a.b(c)", "$ROOT"],
+    ["-n", "-C", "1", "unwrap", "$ROOT"],
+    ["--column", "café|naïve", "$ROOT"],
+    ["-m", "1", "-n", "let", "$ROOT"],
+    ["-n", "-g", "*.up", "SHOUT", "$ROOT"],
+    ["-n", "--pre", "$PRE", "--pre-glob", "*.up", "SHOUT", "$ROOT"],
+    ["--stats", "-c", "fn", "$ROOT"],
+    ["(unclosed", "$ROOT"],
+    ["--files", "-g", "[z-a]", "$ROOT"],
+    ["-x", "$ROOT"],
+    ["-C", "two", "x", "$ROOT"],
+    ["fn", "$ROOT/missing"],
+];
+
+fn build(root: Str, pre: Str) -> Result[(), IoError] {
+    for (path, text) in TREE {
+        let full = f"{root}/{path}";
+        if let Some(slash) = full.rfind("/") {
+            fs.create_dir_all(full[..slash])?;
+        }
+        fs.write(full, text)?;
+    }
+    fs.write_bytes(
+        f"{root}/data/blob.bin",
+        [0x7f, b'E', b'L', b'F', 0, 1, 2, b'f', b'n', b' ', b'x'],
+    )?;
+    fs.symlink("src", f"{root}/link_to_src")?;
+    fs.create_dir_all(f"{root}/tools")?;
+    fs.write(pre, PRE_SCRIPT)?;
+    fs.set_permissions(pre, 0o755)?;
+    Ok(())
+}
+
+fn main() {
+    let root = f"{env.temp_dir()}/search-demo-{process.id()}";
+    let pre = f"{root}/tools/upcase.sh";
+    let _ = fs.remove_dir_all(root);
+    if let Err(e) = build(root, pre) {
+        eprintln(f"cannot build the tree: {e}");
+        process.exit(1);
+    }
+    for query in QUERIES {
+        let args: Vec[String] = query
+            .iter()
+            .map(|a| a.replace("$ROOT", root).replace("$PRE", pre))
+            .collect();
+        let refs: Vec[Str] = args.iter().map(|a| a.as_str()).collect();
+        println(f"== search {query.join(" ")}");
+        let code = match parse_args(refs).and_then(|o| run(o).map(|r| (o, r))) {
+            Ok((o, report)) => {
+                for line in ref report.lines {
+                    println(f"{line}");
+                }
+                for e in ref report.errors {
+                    println(f"search: {e}");
+                }
+                if o.stats {
+                    println(f"{report.stats()}");
+                }
+                report.exit_code()
+            }
+            Err(e) => {
+                println(f"search: {e.to_string().replace(root, "$ROOT")}");
+                2
+            }
+        };
+        println(f"[exit {code}]");
+    }
+    fs.remove_dir_all(root).unwrap();
+}

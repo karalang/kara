@@ -10,9 +10,10 @@
 //!
 //! B-2026-11-18-62: Rust's `const FOLLOWS: [&[usize]; 5] = [&[1],
 //! &[0, 2], ..]`, fixed to `Array[Slice[usize], 5]`, drew one borrow error
-//! per row about a temporary "which this function owns". It is one error
-//! at the type: rows of one length get the `Array` of `Array`s as a fix,
-//! and ragged rows are told the table has no constant form.
+//! per row about a temporary "which this function owns". Since
+//! B-2026-12-03-25 (review-thread ruling 2026-12-03, design.md §
+//! Constants) a `Slice` of constants is static data, so the table checks
+//! as written, ragged or not, and the fix leaves its `Slice`s alone.
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -81,31 +82,38 @@ fn a_collected_number_that_does_not_fit_the_collected_type_is_refused() {
 }
 
 #[test]
-fn a_constant_table_of_equal_slices_is_fixed_to_an_array_of_arrays() {
+fn a_constant_table_of_equal_slices_keeps_its_slices() {
     let src = "const PAIRS: Array[Slice[usize], 2] = [[1, 2], [0, 2]];\n\nfn main() {\n    println(f\"{PAIRS[1][1]}\");\n}\n";
-    let after = fixed("const-equal", src);
-    assert!(
-        after.starts_with("const PAIRS: Array[Array[usize, 2], 2] = [[1, 2], [0, 2]];"),
-        "{after}"
-    );
-    let out = check("const-equal-after", &after);
+    assert_eq!(fixed("const-equal", src), src);
+    let out = check("const-equal-after", src);
     assert!(out.status.success(), "{}", text(&out));
     let nested = "const ROWS: Slice[Slice[i64]] = [[1, 2], [3, 4], [5, 6]];\n\nfn main() {\n    println(f\"{ROWS[2][0]}\");\n}\n";
-    let after = fixed("const-nested", nested);
-    assert!(
-        after.starts_with("const ROWS: Array[Array[i64, 2], 3] ="),
-        "{after}"
-    );
+    assert_eq!(fixed("const-nested", nested), nested);
+    let out = check("const-nested-after", nested);
+    assert!(out.status.success(), "{}", text(&out));
 }
 
 #[test]
-fn a_constant_table_of_ragged_slices_is_one_error_naming_the_lengths() {
+fn a_constant_table_of_ragged_slices_is_static_data() {
     let src = "const FOLLOWS: Array[Slice[usize], 5] = [[1], [0, 2], [0, 1, 3, 4], [2, 4], [0]];\n\nfn main() {\n    println(f\"{FOLLOWS[2].len()}\");\n}\n";
     let out = check("const-ragged", src);
     let t = text(&out);
-    assert!(!out.status.success(), "{t}");
-    assert!(t.contains("differ in length (1, 2 and 4)"), "{t}");
-    assert!(t.contains("build it as an `Array[Vec[usize], 5]`"), "{t}");
+    assert!(out.status.success(), "{t}");
     assert!(!t.contains("which this function owns"), "{t}");
-    assert!(t.contains("1 error(s) found"), "{t}");
+    let run = {
+        let (dir, path) = fixture("const-ragged-run", src);
+        let o = karac()
+            .args(["run", "--interp"])
+            .arg(&path)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        o
+    };
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "4\n",
+        "{}",
+        text(&run)
+    );
 }

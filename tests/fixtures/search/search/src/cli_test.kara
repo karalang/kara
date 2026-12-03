@@ -1,0 +1,16 @@
+test "flags pattern and root" {
+    let o = parse_args(["-i", "-n", "-C", "2", "-g", "*.rs", "todo", "src"]).unwrap();
+    assert(o.ignore_case and o.line_number);
+    assert_eq(o.context, 2);
+    assert_eq(o.globs, ["*.rs".to_string()]);
+    assert_eq(o.pattern, "todo");
+    assert_eq(o.root, "src");
+}
+
+test "usage errors name the flag" {
+    let e = parse_args(["-C", "two", "x"]).unwrap_err();
+    assert_eq(e.to_string(), "usage: -C takes a number, not 'two'");
+    let e = parse_args(["-x"]).unwrap_err();
+    assert_eq(e.to_string(), "usage: unknown flag -x");
+    assert(match parse_args(["-m"]) { Err(SearchError.Usage(_)) => true, _ => false });
+}

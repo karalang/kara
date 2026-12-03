@@ -402,6 +402,18 @@ impl<'a> super::TypeChecker<'a> {
                 // its helper's signature, so a program's own `ParseError`
                 // does not capture it.
                 if method == "parse" {
+                    // `usize.parse(s)`, as `karac fix` spells Rust's
+                    // `s.parse()` into a `Result<usize, _>`, is a written
+                    // `usize` too: when the signature it returns through
+                    // becomes `i64`, the parse does with it, or the two
+                    // disagree (B-2026-12-03-24).
+                    if (type_name == "usize" || type_name == "isize")
+                        && object.span.offset < self.program.library_start.unwrap_or(usize::MAX)
+                        && object.span.length == type_name.len()
+                    {
+                        self.written_pointer_ints
+                            .insert(object.span.offset, object.span);
+                    }
                     if let Some(ty) = self.library_parse_result(type_name.as_str()) {
                         for arg in args {
                             self.infer_expr(&arg.value);

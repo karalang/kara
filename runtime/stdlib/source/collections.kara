@@ -307,6 +307,26 @@ impl[T] Slice[T] {
         SliceIterMut { s: self, front: 0, back: n }
     }
 
+    /// The first element, borrowed, and the view of the rest after it, or
+    /// `None` when the slice is empty (review-thread ruling 2026-12-03,
+    /// B-2026-12-03-23).
+    fn split_first(self) -> Option[(ref T, Slice[T])] {
+        if self.len() == 0 {
+            return None;
+        }
+        Some((self.get(0).unwrap(), self[1..]))
+    }
+
+    /// The last element, borrowed, and the view of the rest before it, or
+    /// `None` when the slice is empty (B-2026-12-03-23).
+    fn split_last(self) -> Option[(ref T, Slice[T])] {
+        let n = self.len();
+        if n == 0 {
+            return None;
+        }
+        Some((self.get(n - 1).unwrap(), self[..n - 1]))
+    }
+
     /// The index of the first element `pred` rejects, found by binary
     /// search: the slice must hold every element `pred` accepts before every
     /// one it rejects, and `self.len()` comes back when it accepts them all
