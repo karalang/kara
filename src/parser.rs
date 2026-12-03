@@ -5464,6 +5464,17 @@ impl Parser {
                 | Token::Type
                 | Token::Pub
                 | Token::Pound => return,
+                // `unsafe extern` and `unsafe fn` start an item too: passed,
+                // the `extern` it prefixes reads as missing its `unsafe`,
+                // and `karac fix` inserts another on every pass
+                // (B-2026-12-03-81). The failed item's own `unsafe` is
+                // passed, so the loop always makes progress.
+                Token::Unsafe
+                    if matches!(self.peek_token_ref_at(1), Token::Extern | Token::Fn)
+                        && self.item_start != Some(self.current_span().offset) =>
+                {
+                    return
+                }
                 // A contextual keyword resyncs only where it starts an item
                 // (`union Name`, `layout Name`, …), not as a plain name.
                 Token::Identifier { name, raw: false }
