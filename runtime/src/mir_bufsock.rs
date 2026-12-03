@@ -130,15 +130,17 @@ pub(crate) fn ready(state: &(dyn std::any::Any + Send + Sync), buffered: &[u8], 
     crate::mir_task::ready_read(fd, ready)
 }
 
-/// A `BufWriter` over a child's stdin pipe (B-2026-11-27-76) or a
-/// `TcpStream` (B-2026-12-02-238): the buffer a standard `BufWriter` keeps, over the
+/// A `BufWriter` over a child's stdin pipe (B-2026-11-27-76), a
+/// `TcpStream` (B-2026-12-02-238) or a `TlsStream` (B-2026-12-02-239): the buffer a standard `BufWriter` keeps, over the
 /// descriptor, so that inside a task a write that finds the pipe or the
 /// send buffer full parks the task instead of the worker. Armed by its readiness ask
 /// ([`karac_mir_ready_bufout`]), a call that would block writes what it
 /// can and answers not ready ([`Got::NotReady`]); a `write_all` keeps how
 /// far it got for the same call's retry. Unarmed, every call waits for the
 /// pipe as a blocking one does. Dropping it writes out what is left, then
-/// closes the descriptor.
+/// closes the descriptor. Over a `TlsStream` its writes go through the
+/// connection (`mir_tls.rs`), and a flush also waits for what rustls holds
+/// to reach the socket.
 ///
 /// [`karac_mir_ready_bufout`]: crate::mir_io::karac_mir_ready_bufout
 pub struct FdWriter {
@@ -148,6 +150,9 @@ pub struct FdWriter {
     /// A `write_all` that answered not ready: its bytes' address and
     /// length, and how many of them it wrote.
     resume: Option<(usize, usize, usize)>,
+    /// Whether `fd` is a `TlsStream`'s, written through its connection.
+    #[cfg(feature = "tls")]
+    tls: bool,
 }
 
 /// One `write(2)` of `b` to `fd`.
@@ -175,7 +180,44 @@ impl FdWriter {
             buf: Vec::with_capacity(cap),
             cap,
             resume: None,
+            #[cfg(feature = "tls")]
+            tls: false,
         }
+    }
+
+    /// A writer over the `TlsStream` `fd` (B-2026-12-02-239).
+    #[cfg(feature = "tls")]
+    pub(crate) fn tls(fd: RawFd, cap: usize) -> FdWriter {
+        let mut w = FdWriter::new(fd, cap);
+        w.tls = true;
+        w
+    }
+
+    /// Whether the writer is over a `TlsStream`.
+    #[cfg(feature = "tls")]
+    pub(crate) fn is_tls(&self) -> bool {
+        self.tls
+    }
+
+    /// Whether a `TlsStream`'s connection holds output the socket has not
+    /// taken: a flush still has that to send.
+    fn backlog(&self) -> bool {
+        #[cfg(feature = "tls")]
+        if self.tls {
+            return crate::mir_tls::backlog(self.fd);
+        }
+        false
+    }
+
+    /// Waits (armed: answers `false`, the task to try again) until what a
+    /// `TlsStream`'s connection holds has gone to the socket.
+    fn sent(&self, armed: bool) -> std::io::Result<bool> {
+        #[cfg(feature = "tls")]
+        if self.tls {
+            return crate::mir_tls::sent(self.fd, armed);
+        }
+        let _ = armed;
+        Ok(true)
     }
 
     pub(crate) fn fd(&self) -> RawFd {
@@ -186,7 +228,7 @@ impl FdWriter {
     /// complete without writing to the pipe.
     pub(crate) fn needs_no_io(&self, n: usize, flush: bool) -> bool {
         if flush {
-            self.buf.is_empty()
+            self.buf.is_empty() && !self.backlog()
         } else {
             self.resume.is_none() && self.buf.len() + n <= self.cap && n < self.cap
         }
@@ -195,6 +237,10 @@ impl FdWriter {
     /// One write of `b` straight to the pipe, retried on `EINTR`.
     fn put(&self, b: &[u8], armed: bool) -> std::io::Result<Option<usize>> {
         let fd = self.fd;
+        #[cfg(feature = "tls")]
+        if self.tls {
+            return crate::mir_tls::put(fd, b, armed);
+        }
         match crate::mir_sock::drive_for(fd, true, armed, -1, || loop {
             match raw_write(fd, b) {
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
@@ -264,18 +310,27 @@ impl FdWriter {
         Ok(Out::Done(0))
     }
 
-    /// `BufWriter.flush`: the buffer written out.
+    /// `BufWriter.flush`: the buffer written out, and over a `TlsStream`
+    /// sent on to the socket.
     pub(crate) fn flush(&mut self, armed: bool) -> std::io::Result<Out> {
         Ok(match self.drain(armed)? {
-            Some(()) => Out::Done(0),
-            None => Out::NotReady,
+            Some(()) if self.sent(armed)? => Out::Done(0),
+            _ => Out::NotReady,
         })
     }
 }
 
 impl Drop for FdWriter {
     fn drop(&mut self) {
-        let _ = self.drain(false);
+        if self.drain(false).is_ok() {
+            let _ = self.sent(false);
+        }
+        #[cfg(feature = "tls")]
+        if self.tls {
+            // `close_notify`, then the descriptor.
+            crate::mir_tls::karac_mir_tls_close(i64::from(self.fd));
+            return;
+        }
         crate::mir_sock::close(self.fd);
     }
 }

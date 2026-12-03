@@ -3372,11 +3372,15 @@ fn ready_read_by(fd: i32, t: Duration) -> u8 {
 /// The `__ready` of a call on `fd` whose readiness its own layer worked
 /// out (`mir_tls.rs`): `ready`, or the running task waits for `fd` to
 /// turn writable (`out`) or readable; with `by`, a read timeout, until
-/// that deadline at most, as [`ready_read_by`]'s.
+/// that deadline at most, as [`ready_read_by`]'s. A ready call is armed
+/// when `arms` (B-2026-12-02-239).
 #[cfg(all(feature = "tls", unix))]
-pub(crate) fn ready_io(fd: i32, ready: bool, out: bool, by: Option<Duration>) -> u8 {
+pub(crate) fn ready_io(fd: i32, ready: bool, out: bool, by: Option<Duration>, arms: bool) -> u8 {
     if EXEC.with(|e| e.borrow().cur().is_none()) {
         return 1;
+    }
+    if ready && arms {
+        arm();
     }
     let events: i16 = if out { 4 } else { 1 }; // POLLOUT, POLLIN
     match by {

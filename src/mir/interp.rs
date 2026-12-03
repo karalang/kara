@@ -7958,6 +7958,8 @@ impl<'a> Interp<'a> {
         }
         self.sockets.tls.remove(&fd);
         self.sockets.tls_timeouts.remove(&fd);
+        self.sockets.tls_sending.remove(&fd);
+        self.sockets.tls_written.remove(&fd);
         self.sockets.close(fd);
         Ok(())
     }
@@ -8034,6 +8036,21 @@ impl<'a> Interp<'a> {
             }
             if once {
                 break;
+            }
+        }
+        // What a task's writes left in the connection goes too
+        // (B-2026-12-02-239).
+        if !once {
+            loop {
+                match c.sent(s) {
+                    Ok(true) => break,
+                    Ok(false) => {
+                        if let Err(e) = wait(true) {
+                            return Err(Fail::Os(e));
+                        }
+                    }
+                    Err(e) => return Err(Fail::Os(e.into_io())),
+                }
             }
         }
         Ok(())
@@ -9201,6 +9218,8 @@ impl<'a> Interp<'a> {
                         self.sockets.tls.remove(&fd);
                         self.sockets.tls_configs.remove(&fd);
                         self.sockets.tls_timeouts.remove(&fd);
+                        self.sockets.tls_sending.remove(&fd);
+                        self.sockets.tls_written.remove(&fd);
                         self.sockets.listeners.remove(&fd);
                         self.sockets.streams.remove(&fd);
                         self.sockets.accepted.remove(&fd);
@@ -9291,6 +9310,12 @@ impl<'a> Interp<'a> {
                             }
                         }
                         got.map(|n| Value::Int(n as i128))
+                    }
+                    // The write its `__ready` already made, under the
+                    // executor (B-2026-12-02-239).
+                    ("TlsStream", "write", [_]) if self.sockets.tls_written.contains_key(&fd) => {
+                        let made = self.sockets.tls_written.remove(&fd).expect("checked");
+                        made.map(|n| Value::Int(n as i128)).map_err(fail)
                     }
                     ("TlsStream", "write", [buf]) => {
                         let bytes = self.bytes_of_view(buf, name)?;
@@ -19344,15 +19369,18 @@ impl<'a> Interp<'a> {
             ("TcpListener" | "TlsListener", "accept", [l, ..]) => {
                 Some(Wait::Accept(self.socket_of(l, &callee)?))
             }
-            ("TlsStream", "read" | "write", [st, ..]) => {
+            ("TlsStream", "read", [st, ..]) => {
                 let fd = self.socket_of(st, &callee)?;
                 let timeout = self.sockets.tls_timeouts.get(&fd).copied();
-                let at = if method == "read" {
-                    self.read_deadline(timeout)
-                } else {
-                    None
-                };
-                Some(Wait::Tls(fd, method == "write", at))
+                Some(Wait::Tls(fd, false, self.read_deadline(timeout)))
+            }
+            // Made in the readiness check, as a `TcpStream`'s write is, so a
+            // full send buffer parks the task, not the scheduler
+            // (B-2026-12-02-239).
+            ("TlsStream", "write", [st, buf, ..]) => {
+                let fd = self.socket_of(st, &callee)?;
+                let bytes = self.bytes_of_view(buf, &callee)?;
+                Some(Wait::Write(fd, bytes))
             }
             ("TcpStream", "read", [st, ..]) => {
                 let fd = self.socket_of(st, &callee)?;
@@ -19669,16 +19697,15 @@ impl<'a> Interp<'a> {
             return Ok(None);
         };
         let fd = *file as i64;
+        // A `TlsStream`'s flush also sends what its connection still holds
+        // (B-2026-12-02-239).
         let needs_io = if op == 2 {
-            !data.is_empty()
+            !data.is_empty() || self.sockets.tls.get(&fd).is_some_and(|c| c.backlog())
         } else {
             data.len() + bytes.len() > *cap || bytes.len() >= *cap
         };
         if fd < -1 || !needs_io {
             return Ok(None);
-        }
-        if self.sockets.tls.contains_key(&fd) {
-            return Ok(Some(Wait::Tls(fd, true, None)));
         }
         Ok(Some(Wait::BufOut(id, op, bytes)))
     }
@@ -19701,12 +19728,29 @@ impl<'a> Interp<'a> {
             return true;
         };
         let cap = *cap;
-        let Some(s) = self.sockets.streams.get_mut(&(*file as i64)) else {
+        let fd = *file as i64;
+        let Some(s) = self.sockets.streams.get_mut(&fd) else {
             return true;
         };
-        let _ = s.set_nonblocking(true);
-        let got = sock_out(s, data, cap, op, bytes, &mut self.procs.buf_progress, id);
-        let _ = s.set_nonblocking(false);
+        // A `TlsStream`'s socket is non-blocking already; its writes go
+        // through its connection (B-2026-12-02-239).
+        let got = if let Some(c) = self.sockets.tls.get_mut(&fd) {
+            let mut sink = TlsSink { c, s };
+            sock_out(
+                &mut sink,
+                data,
+                cap,
+                op,
+                bytes,
+                &mut self.procs.buf_progress,
+                id,
+            )
+        } else {
+            let _ = s.set_nonblocking(true);
+            let got = sock_out(s, data, cap, op, bytes, &mut self.procs.buf_progress, id);
+            let _ = s.set_nonblocking(false);
+            got
+        };
         match got {
             Some(r) => {
                 self.procs.buf_written.insert(id, r);
@@ -19714,6 +19758,37 @@ impl<'a> Interp<'a> {
             }
             None => false,
         }
+    }
+
+    /// [`Self::holds`] of a `TlsStream.write` of `bytes`, made without
+    /// waiting: what rustls takes goes out as far as the socket takes it,
+    /// and the write is ready once it has all gone, what it came to kept
+    /// for the `write` that follows (B-2026-12-02-239).
+    fn tls_write_holds(&mut self, fd: i64, bytes: &[u8]) -> bool {
+        let (Some(c), Some(s)) = (
+            self.sockets.tls.get_mut(&fd),
+            self.sockets.streams.get_mut(&fd),
+        ) else {
+            return true;
+        };
+        let taken = match self.sockets.tls_sending.remove(&fd) {
+            Some((b, n)) if b == bytes => Ok(Some(n)),
+            _ => c.write_some(s, bytes),
+        };
+        let got = match taken {
+            Ok(None) => return false,
+            Ok(Some(n)) => match c.sent(s) {
+                Ok(true) => Ok(n),
+                Ok(false) => {
+                    self.sockets.tls_sending.insert(fd, (bytes.to_vec(), n));
+                    return false;
+                }
+                Err(e) => Err(e),
+            },
+            Err(e) => Err(e),
+        };
+        self.sockets.tls_written.insert(fd, got);
+        true
     }
 
     /// Whether the buffered reader `id` over a connection holds what a read
@@ -19967,8 +20042,13 @@ impl<'a> Interp<'a> {
             // for the `write` that follows, as an accepted connection is.
             Wait::Write(fd, bytes) => {
                 use std::io::Write;
-                if self.sockets.written.contains_key(fd) {
+                if self.sockets.written.contains_key(fd)
+                    || self.sockets.tls_written.contains_key(fd)
+                {
                     return Ok(true);
+                }
+                if self.sockets.tls.contains_key(fd) {
+                    return Ok(self.tls_write_holds(*fd, bytes));
                 }
                 let Some(s) = self.sockets.streams.get_mut(fd) else {
                     return Ok(true);
@@ -23123,6 +23203,13 @@ struct Sockets {
     /// A TLS stream's read timeout: its socket is non-blocking, so the
     /// read keeps the timeout itself.
     tls_timeouts: rustc_hash::FxHashMap<i64, std::time::Duration>,
+    /// A waiting `TlsStream.write`'s bytes that rustls took and the socket
+    /// has not yet, with the count its `write` reports once they have gone
+    /// (B-2026-12-02-239).
+    tls_sending: rustc_hash::FxHashMap<i64, (Vec<u8>, usize)>,
+    /// What a waiting `TlsStream.write`'s `__ready` came to, which its
+    /// `write` reports next.
+    tls_written: rustc_hash::FxHashMap<i64, Result<usize, crate::tls_conn::Error>>,
 }
 
 impl Sockets {
@@ -23976,15 +24063,55 @@ fn dbg_line(file: &str, line: i64, expr: &str, ty: &str, value: &str, task: u64)
     )
 }
 
-/// One write of `b` to the non-blocking `s`: `None` while it is full.
-fn sock_put(s: &mut std::net::TcpStream, b: &[u8]) -> Option<std::io::Result<usize>> {
-    use std::io::{ErrorKind, Write};
-    loop {
-        match s.write(b) {
-            Ok(0) => return Some(Err(std::io::Error::from(ErrorKind::WriteZero))),
-            Err(e) if e.kind() == ErrorKind::WouldBlock => return None,
-            Err(e) if e.kind() == ErrorKind::Interrupted => {}
-            got => return Some(got),
+/// Where a buffered writer over a connection writes without waiting: the
+/// socket, or a `TlsStream`'s connection (B-2026-12-02-239).
+trait SockSink {
+    /// One write of `b`: `None` while the socket is full.
+    fn put(&mut self, b: &[u8]) -> Option<std::io::Result<usize>>;
+    /// Whether what the writes gave has gone to the socket: `None` while
+    /// some is still held.
+    fn sent(&mut self) -> Option<std::io::Result<()>>;
+}
+
+impl SockSink for std::net::TcpStream {
+    fn put(&mut self, b: &[u8]) -> Option<std::io::Result<usize>> {
+        use std::io::{ErrorKind, Write};
+        loop {
+            match self.write(b) {
+                Ok(0) => return Some(Err(std::io::Error::from(ErrorKind::WriteZero))),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return None,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                got => return Some(got),
+            }
+        }
+    }
+
+    fn sent(&mut self) -> Option<std::io::Result<()>> {
+        Some(Ok(()))
+    }
+}
+
+/// A `TlsStream`'s connection and its non-blocking socket.
+struct TlsSink<'a> {
+    c: &'a mut crate::tls_conn::TlsConn,
+    s: &'a mut std::net::TcpStream,
+}
+
+impl SockSink for TlsSink<'_> {
+    fn put(&mut self, b: &[u8]) -> Option<std::io::Result<usize>> {
+        match self.c.write_some(self.s, b) {
+            Ok(None) => None,
+            Ok(Some(0)) if !b.is_empty() => Some(Err(std::io::ErrorKind::WriteZero.into())),
+            Ok(Some(n)) => Some(Ok(n)),
+            Err(e) => Some(Err(e.into_io())),
+        }
+    }
+
+    fn sent(&mut self) -> Option<std::io::Result<()>> {
+        match self.c.sent(self.s) {
+            Ok(true) => Some(Ok(())),
+            Ok(false) => None,
+            Err(e) => Some(Err(e.into_io())),
         }
     }
 }
@@ -23994,9 +24121,11 @@ fn sock_put(s: &mut std::net::TcpStream, b: &[u8]) -> Option<std::io::Result<usi
 /// `cap` bytes, as std's `BufWriter` makes it: the buffer goes out first
 /// when the bytes do not fit, and bytes at least as long as the buffer go
 /// straight to the socket. `None` while the socket is full; a `write_all`
-/// keeps how far it got in `progress` (B-2026-12-02-238).
+/// keeps how far it got in `progress` (B-2026-12-02-238). A flush over a
+/// `TlsStream` also waits for its connection's output to reach the socket
+/// (B-2026-12-02-239).
 fn sock_out(
-    s: &mut std::net::TcpStream,
+    s: &mut dyn SockSink,
     data: &mut std::collections::VecDeque<u8>,
     cap: usize,
     op: u8,
@@ -24006,7 +24135,7 @@ fn sock_out(
 ) -> Option<std::io::Result<usize>> {
     if op == 2 || data.len() + bytes.len() > cap {
         while !data.is_empty() {
-            match sock_put(s, data.as_slices().0)? {
+            match s.put(data.as_slices().0)? {
                 Ok(n) => {
                     data.drain(..n);
                 }
@@ -24014,7 +24143,7 @@ fn sock_out(
             }
         }
         if op == 2 {
-            return Some(Ok(0));
+            return s.sent().map(|r| r.map(|()| 0));
         }
     }
     if bytes.len() < cap {
@@ -24022,11 +24151,11 @@ fn sock_out(
         return Some(Ok(bytes.len()));
     }
     if op == 0 {
-        return sock_put(s, bytes);
+        return s.put(bytes);
     }
     let mut done = progress.remove(&id).unwrap_or(0);
     while done < bytes.len() {
-        match sock_put(s, &bytes[done..]) {
+        match s.put(&bytes[done..]) {
             None => {
                 progress.insert(id, done);
                 return None;

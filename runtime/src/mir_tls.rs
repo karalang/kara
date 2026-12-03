@@ -24,6 +24,10 @@ struct Conn {
     tls: TlsConn,
     /// `set_read_timeout`'s.
     timeout: Option<Duration>,
+    /// A task's write that rustls took and the socket has not: its bytes'
+    /// address and length, and the count the call's retry returns once the
+    /// rest has gone (B-2026-12-02-239).
+    pending: Option<(usize, usize, usize)>,
 }
 
 /// The listeners' configs and the streams' connections, by descriptor.
@@ -133,9 +137,10 @@ pub unsafe extern "C" fn karac_mir_tls(
     b_len: i64,
     value: *mut i64,
 ) -> i32 {
-    // Every TLS call waits as it must: only the readiness check runs
-    // without blocking.
-    let _ = sock::take_armed();
+    // A write the readiness loop armed parks its task while the socket
+    // is full (B-2026-12-02-239); every other TLS call waits as it must,
+    // after its readiness check.
+    let armed = sock::take_armed();
     let raw = fd as RawFd;
     let missing = || (1, 9); // EBADF, as the interpreter has it
     let res: Result<i64, (i32, i64)> = match op {
@@ -183,7 +188,16 @@ pub unsafe extern "C" fn karac_mir_tls(
                 match got {
                     sock::Got::Done(c) => match TlsConn::new(&config) {
                         Some(tls) => {
-                            with(|t| t.conns.insert(c as RawFd, Conn { tls, timeout: None }));
+                            with(|t| {
+                                t.conns.insert(
+                                    c as RawFd,
+                                    Conn {
+                                        tls,
+                                        timeout: None,
+                                        pending: None,
+                                    },
+                                )
+                            });
                             Ok(c)
                         }
                         None => {
@@ -223,10 +237,33 @@ pub unsafe extern "C" fn karac_mir_tls(
             let mut s = stream(raw);
             // SAFETY: the caller's contract.
             let buf = unsafe { bytes(ptr, len) };
-            c.tls
-                .write(&mut s, buf, &mut waiter(raw, None))
-                .map(|n| n as i64)
-                .map_err(|e| cause(&e))
+            if !armed {
+                return c
+                    .tls
+                    .write(&mut s, buf, &mut waiter(raw, None))
+                    .map(|n| n as i64)
+                    .map_err(|e| cause(&e));
+            }
+            // Armed: what rustls takes goes out as far as the socket takes
+            // it, and the call answers not ready until the rest has gone,
+            // its retry then returning the count without writing again.
+            let key = (buf.as_ptr() as usize, buf.len());
+            let n = match c.pending.take() {
+                Some((p, l, n)) if (p, l) == key => n,
+                _ => match c.tls.write_some(&mut s, buf) {
+                    Ok(Some(n)) => n,
+                    Ok(None) => return Err((sock::IO_NOT_READY, 0)),
+                    Err(e) => return Err(cause(&e)),
+                },
+            };
+            match c.tls.sent(&mut s) {
+                Ok(true) => Ok(n as i64),
+                Ok(false) => {
+                    c.pending = Some((key.0, key.1, n));
+                    Err((sock::IO_NOT_READY, 0))
+                }
+                Err(e) => Err(cause(&e)),
+            }
         })
         .unwrap_or_else(|| Err(missing())),
         4 => on_conn(raw, |c| {
@@ -245,6 +282,11 @@ pub unsafe extern "C" fn karac_mir_tls(
     };
     let (code, v) = match res {
         Ok(v) => (-1, v),
+        Err((sock::IO_NOT_READY, _)) => {
+            // Nothing stored: the readiness loop asks again.
+            crate::mir_task::set_again();
+            return sock::IO_NOT_READY;
+        }
         Err(c) => c,
     };
     // SAFETY: the caller's contract.
@@ -264,7 +306,9 @@ pub extern "C" fn karac_mir_ready_tls(fd: i64, write: u8) -> u8 {
         (ready, out, if write != 0 { None } else { c.timeout })
     });
     match got {
-        Some((ready, out, by)) => crate::mir_task::ready_io(raw, ready, out, by),
+        // A write found ready is armed: it may then answer not ready when
+        // the socket fills (B-2026-12-02-239).
+        Some((ready, out, by)) => crate::mir_task::ready_io(raw, ready, out, by, write != 0),
         // Not a TLS stream: the call reports it.
         None => 1,
     }
@@ -357,31 +401,6 @@ impl std::io::Read for TlsRead {
     }
 }
 
-/// The `Write` a `TlsStream`'s `BufWriter` writes through; the stream
-/// closes (with `close_notify`) when the writer drops, after its last flush.
-pub(crate) struct TlsWrite(RawFd);
-
-impl std::io::Write for TlsWrite {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let fd = self.0;
-        on_conn(fd, |c| {
-            c.tls.write(&mut stream(fd), buf, &mut waiter(fd, None))
-        })
-        .unwrap_or_else(|| Err(tls_conn::Error::Io(Error::from_raw_os_error(9))))
-        .map_err(tls_conn::Error::into_io)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Drop for TlsWrite {
-    fn drop(&mut self) {
-        karac_mir_tls_close(i64::from(self.0));
-    }
-}
-
 /// A reader over the `TlsStream` `fd`, and the state its readiness reads.
 pub(crate) fn reader(fd: RawFd) -> (TlsRead, Arc<dyn std::any::Any + Send + Sync>) {
     let s = Arc::new(Mutex::new(TlsState {
@@ -393,9 +412,55 @@ pub(crate) fn reader(fd: RawFd) -> (TlsRead, Arc<dyn std::any::Any + Send + Sync
     (TlsRead(s.clone()), s)
 }
 
-/// A writer over the `TlsStream` `fd`.
-pub(crate) fn writer(fd: RawFd) -> TlsWrite {
-    TlsWrite(fd)
+// A `BufWriter` over a `TlsStream` is `mir_bufsock`'s `FdWriter` with the
+// connection as its sink (B-2026-12-02-239): these are its writes.
+
+/// One write of `b` by a buffered writer over the `TlsStream` `fd`. Armed,
+/// the count rustls took, sent as far as the socket takes it now, or
+/// `None` (the task to try again) while the handshake or what an earlier
+/// write left is still going; unarmed, it waits as `TlsStream.write` does.
+pub(crate) fn put(fd: RawFd, b: &[u8], armed: bool) -> std::io::Result<Option<usize>> {
+    let got = on_conn(fd, |c| {
+        let mut s = stream(fd);
+        if armed {
+            c.tls.write_some(&mut s, b)
+        } else {
+            c.tls.write(&mut s, b, &mut waiter(fd, None)).map(Some)
+        }
+    })
+    .unwrap_or_else(|| Err(tls_conn::Error::Io(Error::from_raw_os_error(9))))
+    .map_err(tls_conn::Error::into_io)?;
+    if got.is_none() {
+        crate::mir_task::set_again();
+    }
+    Ok(got)
+}
+
+/// Whether what the writer gave the connection `fd` has all gone to the
+/// socket, after sending what it takes now. Armed, `false` sets the task to
+/// try again; unarmed, it waits until it has.
+pub(crate) fn sent(fd: RawFd, armed: bool) -> std::io::Result<bool> {
+    let done = on_conn(fd, |c| {
+        let mut s = stream(fd);
+        loop {
+            let done = c.tls.sent(&mut s)?;
+            if done || armed {
+                return Ok(done);
+            }
+            waiter(fd, None)(true)?;
+        }
+    })
+    .unwrap_or_else(|| Err(tls_conn::Error::Io(Error::from_raw_os_error(9))))
+    .map_err(tls_conn::Error::into_io)?;
+    if !done {
+        crate::mir_task::set_again();
+    }
+    Ok(done)
+}
+
+/// Whether the connection `fd` holds output the socket has not taken.
+pub(crate) fn backlog(fd: RawFd) -> bool {
+    on_conn(fd, |c| c.tls.backlog()).unwrap_or(false)
 }
 
 /// [`crate::mir_bufsock::ready`] for a reader over a `TlsStream`: `None`
@@ -452,5 +517,5 @@ pub(crate) fn buffered_ready(
         }
     };
     drop(s);
-    Some(crate::mir_task::ready_io(fd, ready, out, by))
+    Some(crate::mir_task::ready_io(fd, ready, out, by, false))
 }

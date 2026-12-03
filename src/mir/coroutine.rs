@@ -764,6 +764,8 @@ fn may_be_not_ready(name: &str) -> bool {
         (ty.split('[').next().unwrap_or(ty), method),
         ("TcpListener", "accept")
             | ("TcpStream", "read" | "write" | "connect")
+            // Its write past the send buffer (B-2026-12-02-239).
+            | ("TlsStream", "write")
             | ("UdpSocket", "recv" | "recv_from" | "send" | "send_to")
             | ("Child", "wait")
             | ("ChildStdin", "write")

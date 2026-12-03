@@ -1397,8 +1397,13 @@ impl<'ctx> Cx<'ctx, '_> {
             ],
             32,
         )?;
-        self.drop_moved(args)?;
-        self.store_net_result(dest, code, value, None)?;
+        // A write that parked its task did nothing yet: the readiness loop
+        // calls it again with the same arguments (B-2026-12-02-239).
+        let done = self.io_done(code)?;
+        self.if_then(done, |cx| {
+            cx.drop_moved(args)?;
+            cx.store_net_result(dest, code, value, None)
+        })?;
         Ok(Some(()))
     }
 

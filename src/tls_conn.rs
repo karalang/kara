@@ -279,6 +279,32 @@ impl TlsConn {
         Ok(n)
     }
 
+    /// [`Self::write`] without waiting, for a task's write: `None` while
+    /// the handshake is under way or what an earlier write left is still
+    /// going out, else the count rustls took, sent as far as the socket
+    /// takes it now ([`Self::sent`] says when the rest has gone).
+    pub fn write_some(&mut self, sock: &mut TcpStream, buf: &[u8]) -> Result<Option<usize>, Error> {
+        self.progress(sock)?;
+        if self.conn.is_handshaking() || self.conn.wants_write() {
+            return Ok(None);
+        }
+        let n = self.conn.writer().write(buf)?;
+        self.flush(sock)?;
+        Ok(Some(n))
+    }
+
+    /// Whether everything written has gone to the socket, after sending
+    /// what it takes now.
+    pub fn sent(&mut self, sock: &mut TcpStream) -> Result<bool, Error> {
+        self.progress(sock)?;
+        Ok(!self.conn.wants_write())
+    }
+
+    /// Whether rustls holds output the socket has not taken yet.
+    pub fn backlog(&self) -> bool {
+        self.conn.wants_write()
+    }
+
     /// Sends `close_notify`, as far as the socket takes it now.
     pub fn close(&mut self, sock: &mut TcpStream) {
         self.conn.send_close_notify();
@@ -340,6 +366,22 @@ impl TlsConn {
         _buf: &[u8],
         _wait: &mut dyn FnMut(bool) -> io::Result<bool>,
     ) -> Result<usize, Error> {
+        match *self {}
+    }
+
+    pub fn write_some(
+        &mut self,
+        _sock: &mut TcpStream,
+        _buf: &[u8],
+    ) -> Result<Option<usize>, Error> {
+        match *self {}
+    }
+
+    pub fn sent(&mut self, _sock: &mut TcpStream) -> Result<bool, Error> {
+        match *self {}
+    }
+
+    pub fn backlog(&self) -> bool {
         match *self {}
     }
 
