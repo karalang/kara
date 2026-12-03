@@ -777,16 +777,14 @@ impl PackageLibrary {
         let mut src = String::new();
         for m in tree.modules.iter().filter(|m| !m.is_synthetic) {
             match overlay.filter(|(p, _)| same_file(p, &m.file)) {
-                Some((_, text)) => src.push_str(text),
-                None => src.push_str(&std::fs::read_to_string(&m.file).ok()?),
+                Some((_, text)) => push_without_module_docs(&mut src, text),
+                None => push_without_module_docs(&mut src, &std::fs::read_to_string(&m.file).ok()?),
             }
-            src.push('\n');
         }
         // The `_test.kara` companions `karac test` merges into their
         // modules name library items too (a fake's `NetworkProvider`).
         for f in tree.modules.iter().filter_map(|m| m.test_file.as_ref()) {
-            src.push_str(&std::fs::read_to_string(f).ok()?);
-            src.push('\n');
+            push_without_module_docs(&mut src, &std::fs::read_to_string(f).ok()?);
         }
         let user_items = crate::parse(&src).program.items.len();
         let (text, start) = crate::mir::lower::library_source(&src);
@@ -851,6 +849,24 @@ impl PackageLibrary {
     pub(super) fn holds(lib: Option<&Self>, offset: usize) -> bool {
         lib.is_some_and(|lib| offset >= lib.start)
     }
+}
+
+/// Append one file of the package to the text the library is parsed
+/// behind, its `//!` lines blanked: a module's doc is legal only at the top
+/// of a file, so the second file's would make the whole text a parse error
+/// and the package lose the library's types (`Range`, example:rv32).
+fn push_without_module_docs(src: &mut String, text: &str) {
+    for line in text.split_inclusive('\n') {
+        match line.trim_start().strip_prefix("//!") {
+            Some(_) => {
+                let body = line.trim_end_matches(['\n', '\r']);
+                src.extend(std::iter::repeat_n(' ', body.len()));
+                src.push_str(&line[body.len()..]);
+            }
+            None => src.push_str(line),
+        }
+    }
+    src.push('\n');
 }
 
 fn type_item_name(it: &Item) -> Option<String> {

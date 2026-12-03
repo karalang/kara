@@ -1,0 +1,6 @@
+[package]
+name = "rv32_demo"
+version = "0.1.0"
+
+[dependencies]
+rv32 = { path = "../rv32" }

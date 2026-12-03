@@ -1,0 +1,20 @@
+test "division follows riscv not rust" {
+    assert_eq(alu(Op.Div, 7, 0), u32.MAX);
+    assert_eq(alu(Op.Rem, 7, 0), 7);
+    assert_eq(alu(Op.Div, i32.MIN as u32, -1i32 as u32), i32.MIN as u32);
+    assert_eq(alu(Op.Rem, i32.MIN as u32, -1i32 as u32), 0);
+    assert_eq(alu(Op.Div, -7i32 as u32, 2) as i32, -3);
+    assert_eq(alu(Op.Mulhu, u32.MAX, 2), 1);
+    assert_eq(alu(Op.Mulh, -3i32 as u32, 5), u32.MAX);
+}
+
+test "x0 stays zero and the limit stops a loop" {
+    let mut mem = Memory.new(64);
+    // addi zero, zero, 5 ; jal zero, -4
+    mem.store(0, 4, 0x00500013).unwrap();
+    mem.store(4, 4, 0xffdff06f).unwrap();
+    let mut cpu = Cpu.new(mem, 0, 64);
+    assert_eq(cpu.run(10), Exit.Limit);
+    assert_eq(cpu.reg(0), 0);
+    assert_eq(cpu.retired, 10);
+}

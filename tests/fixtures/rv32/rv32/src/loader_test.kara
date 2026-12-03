@@ -1,0 +1,20 @@
+import cpu.Exit;
+
+test "a program writes its data and exits" {
+    // la a1, 0x8000 (lui) ; li a2, 2 ; li a0, 1 ; li a7, 64 ; ecall ;
+    // li a0, 7 ; li a7, 93 ; ecall
+    let code = [
+        0x000085b7, 0x00200613, 0x00100513, 0x04000893, 0x00000073, 0x00700513, 0x05d00893,
+        0x00000073,
+    ];
+    let program = Program { code, data: b"hi".to_vec() };
+    let mut cpu = load(program).unwrap();
+    assert_eq(cpu.run(100), Exit.Code(7));
+    assert_eq(cpu.stdout, b"hi");
+    assert_eq(cpu.retired, 8);
+}
+
+test "a program too large for memory is refused" {
+    let program = Program { code: Vec.filled(0x4000, 0), data: Vec.new() };
+    assert_eq(load(program).err(), Some(Trap.AccessFault { addr: 0x10000 }));
+}

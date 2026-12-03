@@ -1,0 +1,69 @@
+// A program that uses rv32 the way a test harness for a small kernel would:
+// it loads each guest program, runs it to its end, and reports what it
+// printed and how it stopped. `rv32_demo bench` runs only the long guest.
+
+mod guests;
+
+use rv32::{decode, load, Exit, Program, CODE_BASE};
+
+const LIMIT: u64 = 1_000_000;
+
+fn program(code: &[u32], data: &[u8]) -> Program {
+    Program { code: code.to_vec(), data: data.to_vec() }
+}
+
+fn describe(exit: &Exit, retired: u64) -> String {
+    match exit {
+        Exit::Code(code) => format!("exit {} after {} instructions", code, retired),
+        Exit::Trap { pc, trap } => {
+            format!("trap at pc 0x{:08x}: {} after {} instructions", pc, trap, retired)
+        }
+        Exit::Limit => format!("stopped at the limit after {} instructions", retired),
+    }
+}
+
+// Runs one guest and prints its output and its end.
+fn run(name: &str, program: &Program, limit: u64) {
+    println!("== {} ==", name);
+    let mut cpu = match load(program) {
+        Ok(cpu) => cpu,
+        Err(trap) => {
+            println!("cannot load: {}", trap);
+            return;
+        }
+    };
+    let exit = cpu.run(limit);
+    print!("{}", String::from_utf8_lossy(&cpu.stdout));
+    println!("{}", describe(&exit, cpu.retired));
+}
+
+fn disassemble(name: &str, code: &[u32], count: usize) {
+    println!("== {} disassembled ==", name);
+    for (i, word) in code.iter().take(count).enumerate() {
+        let addr = CODE_BASE + 4 * i as u32;
+        match decode(*word) {
+            Some(inst) => println!("  {:08x}  {:08x}  {}", addr, word, inst),
+            None => println!("  {:08x}  {:08x}  (illegal)", addr, word),
+        }
+    }
+}
+
+fn main() {
+    let bench = std::env::args().nth(1).as_deref() == Some("bench");
+    if bench {
+        run("mix", &program(guests::MIX_CODE, guests::MIX_DATA), u64::MAX);
+        return;
+    }
+    run("hello", &program(guests::HELLO_CODE, guests::HELLO_DATA), LIMIT);
+    run("sieve", &program(guests::SIEVE_CODE, guests::SIEVE_DATA), LIMIT);
+    run("crc32", &program(guests::CRC32_CODE, guests::CRC32_DATA), LIMIT);
+    run("fib", &program(guests::FIB_CODE, guests::FIB_DATA), LIMIT);
+    run("arith", &program(guests::ARITH_CODE, guests::ARITH_DATA), LIMIT);
+    run("fault", &program(guests::FAULT_CODE, guests::FAULT_DATA), LIMIT);
+    run("exit3", &program(guests::EXIT3_CODE, guests::EXIT3_DATA), LIMIT);
+    run("mix, cut short", &program(guests::MIX_CODE, guests::MIX_DATA), 5000);
+    let mut broken = guests::HELLO_CODE.to_vec();
+    broken[2] = 0xffff_ffff;
+    run("hello, one word broken", &program(&broken, guests::HELLO_DATA), LIMIT);
+    disassemble("fib", guests::FIB_CODE, 24);
+}

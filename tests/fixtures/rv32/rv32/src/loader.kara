@@ -1,0 +1,27 @@
+// Placing a program in a fresh machine.
+
+import cpu.Cpu;
+import mem.Memory;
+import trap.Trap;
+
+pub const MEMORY_SIZE: u32 = 0x10000;
+pub const CODE_BASE: u32 = 0x1000;
+pub const DATA_BASE: u32 = 0x8000;
+
+// A program's code words and initial data.
+#[derive(Debug, Clone)]
+pub struct Program {
+    pub code: Vec[u32],
+    pub data: Vec[u8],
+}
+
+// A machine with `program` loaded: code at CODE_BASE, data at DATA_BASE,
+// the stack at the top of memory, and the program counter at its first word.
+pub fn load(program: ref Program) -> Result[Cpu, Trap] {
+    let mut mem = Memory.new(MEMORY_SIZE);
+    for (i, word) in program.code.iter().enumerate() {
+        mem.store(CODE_BASE + 4 * i as u32, 4, *word)?;
+    }
+    mem.write_bytes(DATA_BASE, program.data)?;
+    Ok(Cpu.new(mem, CODE_BASE, MEMORY_SIZE))
+}

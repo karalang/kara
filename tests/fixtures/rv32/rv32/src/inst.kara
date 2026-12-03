@@ -1,0 +1,229 @@
+// Decoding RV32IM instruction words, and their assembly text.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
+    Lui, Auipc, Jal, Jalr,
+    Beq, Bne, Blt, Bge, Bltu, Bgeu,
+    Lb, Lh, Lw, Lbu, Lhu, Sb, Sh, Sw,
+    Addi, Slti, Sltiu, Xori, Ori, Andi, Slli, Srli, Srai,
+    Add, Sub, Sll, Slt, Sltu, Xor, Srl, Sra, Or, And,
+    Mul, Mulh, Mulhsu, Mulhu, Div, Divu, Rem, Remu,
+    Ecall, Ebreak,
+}
+
+impl Op {
+    pub fn name(self) -> Str {
+        match self {
+            Op.Lui => "lui",
+            Op.Auipc => "auipc",
+            Op.Jal => "jal",
+            Op.Jalr => "jalr",
+            Op.Beq => "beq",
+            Op.Bne => "bne",
+            Op.Blt => "blt",
+            Op.Bge => "bge",
+            Op.Bltu => "bltu",
+            Op.Bgeu => "bgeu",
+            Op.Lb => "lb",
+            Op.Lh => "lh",
+            Op.Lw => "lw",
+            Op.Lbu => "lbu",
+            Op.Lhu => "lhu",
+            Op.Sb => "sb",
+            Op.Sh => "sh",
+            Op.Sw => "sw",
+            Op.Addi => "addi",
+            Op.Slti => "slti",
+            Op.Sltiu => "sltiu",
+            Op.Xori => "xori",
+            Op.Ori => "ori",
+            Op.Andi => "andi",
+            Op.Slli => "slli",
+            Op.Srli => "srli",
+            Op.Srai => "srai",
+            Op.Add => "add",
+            Op.Sub => "sub",
+            Op.Sll => "sll",
+            Op.Slt => "slt",
+            Op.Sltu => "sltu",
+            Op.Xor => "xor",
+            Op.Srl => "srl",
+            Op.Sra => "sra",
+            Op.Or => "or",
+            Op.And => "and",
+            Op.Mul => "mul",
+            Op.Mulh => "mulh",
+            Op.Mulhsu => "mulhsu",
+            Op.Mulhu => "mulhu",
+            Op.Div => "div",
+            Op.Divu => "divu",
+            Op.Rem => "rem",
+            Op.Remu => "remu",
+            Op.Ecall => "ecall",
+            Op.Ebreak => "ebreak",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Inst {
+    pub op: Op,
+    pub rd: u8,
+    pub rs1: u8,
+    pub rs2: u8,
+    pub imm: i32,
+}
+
+const NAMES: Array[Str, 32] = [
+    "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4",
+    "a5", "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4",
+    "t5", "t6",
+];
+
+// The ABI name of register `r`.
+pub fn reg_name(r: u8) -> Str {
+    NAMES[r]
+}
+
+fn imm_i(w: u32) -> i32 {
+    (w as i32) >> 20
+}
+
+fn imm_s(w: u32) -> i32 {
+    ((w as i32) >> 25 << 5) | ((w >> 7) & 0x1f) as i32
+}
+
+fn imm_b(w: u32) -> i32 {
+    ((w as i32) >> 31 << 12)
+        | (((w >> 7) & 1) << 11) as i32
+        | (((w >> 25) & 0x3f) << 5) as i32
+        | (((w >> 8) & 0xf) << 1) as i32
+}
+
+fn imm_j(w: u32) -> i32 {
+    ((w as i32) >> 31 << 20)
+        | (w & 0xff000) as i32
+        | (((w >> 20) & 1) << 11) as i32
+        | (((w >> 21) & 0x3ff) << 1) as i32
+}
+
+// The instruction `word` encodes, or `None` for one RV32IM does not define.
+pub fn decode(word: u32) -> Option[Inst] {
+    let opcode = word & 0x7f;
+    let rd = ((word >> 7) & 0x1f) as u8;
+    let funct3 = (word >> 12) & 7;
+    let rs1 = ((word >> 15) & 0x1f) as u8;
+    let rs2 = ((word >> 20) & 0x1f) as u8;
+    let funct7 = word >> 25;
+    let inst = |op: Op, imm: i32| Some(Inst { op, rd, rs1, rs2, imm });
+    match opcode {
+        0x37 => inst(Op.Lui, (word & 0xffff_f000) as i32),
+        0x17 => inst(Op.Auipc, (word & 0xffff_f000) as i32),
+        0x6f => inst(Op.Jal, imm_j(word)),
+        0x67 if funct3 == 0 => inst(Op.Jalr, imm_i(word)),
+        0x63 => {
+            let op = match funct3 {
+                0 => Op.Beq,
+                1 => Op.Bne,
+                4 => Op.Blt,
+                5 => Op.Bge,
+                6 => Op.Bltu,
+                7 => Op.Bgeu,
+                _ => return None,
+            };
+            inst(op, imm_b(word))
+        }
+        0x03 => {
+            let op = match funct3 {
+                0 => Op.Lb,
+                1 => Op.Lh,
+                2 => Op.Lw,
+                4 => Op.Lbu,
+                5 => Op.Lhu,
+                _ => return None,
+            };
+            inst(op, imm_i(word))
+        }
+        0x23 => {
+            let op = match funct3 {
+                0 => Op.Sb,
+                1 => Op.Sh,
+                2 => Op.Sw,
+                _ => return None,
+            };
+            inst(op, imm_s(word))
+        }
+        0x13 => {
+            let op = match (funct3, funct7) {
+                (0, _) => Op.Addi,
+                (2, _) => Op.Slti,
+                (3, _) => Op.Sltiu,
+                (4, _) => Op.Xori,
+                (6, _) => Op.Ori,
+                (7, _) => Op.Andi,
+                (1, 0) => Op.Slli,
+                (5, 0) => Op.Srli,
+                (5, 0x20) => Op.Srai,
+                _ => return None,
+            };
+            let imm = if match op { Op.Slli | Op.Srli | Op.Srai => true, _ => false } {
+                rs2 as i32
+            } else {
+                imm_i(word)
+            };
+            inst(op, imm)
+        }
+        0x33 => {
+            let op = match (funct7, funct3) {
+                (0, 0) => Op.Add,
+                (0x20, 0) => Op.Sub,
+                (0, 1) => Op.Sll,
+                (0, 2) => Op.Slt,
+                (0, 3) => Op.Sltu,
+                (0, 4) => Op.Xor,
+                (0, 5) => Op.Srl,
+                (0x20, 5) => Op.Sra,
+                (0, 6) => Op.Or,
+                (0, 7) => Op.And,
+                (1, 0) => Op.Mul,
+                (1, 1) => Op.Mulh,
+                (1, 2) => Op.Mulhsu,
+                (1, 3) => Op.Mulhu,
+                (1, 4) => Op.Div,
+                (1, 5) => Op.Divu,
+                (1, 6) => Op.Rem,
+                (1, 7) => Op.Remu,
+                _ => return None,
+            };
+            inst(op, 0)
+        }
+        0x73 => match word {
+            0x0000_0073 => inst(Op.Ecall, 0),
+            0x0010_0073 => inst(Op.Ebreak, 0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+impl Display for Inst {
+    fn to_string(self) -> String {
+        let (rd, rs1, rs2) = (reg_name(self.rd), reg_name(self.rs1), reg_name(self.rs2));
+        let name = self.op.name();
+        match self.op {
+            Op.Lui | Op.Auipc => f"{name} {rd}, 0x{(self.imm as u32) >> 12:x}",
+            Op.Jal => f"{name} {rd}, {self.imm}",
+            Op.Jalr | Op.Lb | Op.Lh | Op.Lw | Op.Lbu | Op.Lhu => {
+                f"{name} {rd}, {self.imm}({rs1})"
+            }
+            Op.Sb | Op.Sh | Op.Sw => f"{name} {rs2}, {self.imm}({rs1})",
+            Op.Beq | Op.Bne | Op.Blt | Op.Bge | Op.Bltu | Op.Bgeu => {
+                f"{name} {rs1}, {rs2}, {self.imm}"
+            }
+            Op.Addi | Op.Slti | Op.Sltiu | Op.Xori | Op.Ori | Op.Andi | Op.Slli
+            | Op.Srli | Op.Srai => f"{name} {rd}, {rs1}, {self.imm}",
+            Op.Ecall | Op.Ebreak => f"{name}",
+            _ => f"{name} {rd}, {rs1}, {rs2}",
+        }
+    }
+}

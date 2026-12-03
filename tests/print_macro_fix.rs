@@ -75,8 +75,10 @@ fn print_macro_without_a_one_to_one_rewrite_has_no_fix() {
         // The counts disagree, either way.
         "println!(\"{} {}\", n)",
         "println!(\"{}\", n, n)",
-        // A spec an f-string does not take (Debug is deferred).
-        "println!(\"{:?}\", n)",
+        // A spec an f-string does not take: pretty Debug is deferred, and
+        // a plain `{:?}` has the `fmt_debug()` rewrite since the 2026-12-02
+        // ruling (tests/rv32_mend_rows_2026_12_03.rs).
+        "println!(\"{:#?}\", n)",
         // A hole holding an expression rather than a name.
         "println!(\"{n + 1}\")",
     ] {

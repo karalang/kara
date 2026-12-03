@@ -1,0 +1,44 @@
+// Why the processor stopped short of an instruction.
+
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trap {
+    IllegalInstruction { word: u32 },
+    Misaligned { addr: u32, width: u32 },
+    AccessFault { addr: u32 },
+    UnknownEcall { number: u32 },
+    Breakpoint,
+}
+
+impl fmt::Display for Trap {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Trap::IllegalInstruction { word } => write!(f, "illegal instruction 0x{:08x}", word),
+            Trap::Misaligned { addr, width } => {
+                write!(f, "misaligned {}-byte access at 0x{:08x}", width, addr)
+            }
+            Trap::AccessFault { addr } => write!(f, "access fault at 0x{:08x}", addr),
+            Trap::UnknownEcall { number } => write!(f, "unknown ecall {}", number),
+            Trap::Breakpoint => write!(f, "breakpoint"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn traps_say_where() {
+        assert_eq!(
+            Trap::Misaligned { addr: 0x1002, width: 4 }.to_string(),
+            "misaligned 4-byte access at 0x00001002"
+        );
+        assert_eq!(Trap::AccessFault { addr: 0x20000 }.to_string(), "access fault at 0x00020000");
+        assert_eq!(
+            Trap::IllegalInstruction { word: 0xffffffff }.to_string(),
+            "illegal instruction 0xffffffff"
+        );
+    }
+}

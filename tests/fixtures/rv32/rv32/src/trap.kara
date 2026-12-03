@@ -1,0 +1,24 @@
+// Why the processor stopped short of an instruction.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trap {
+    IllegalInstruction { word: u32 },
+    Misaligned { addr: u32, width: u32 },
+    AccessFault { addr: u32 },
+    UnknownEcall { number: u32 },
+    Breakpoint,
+}
+
+impl Display for Trap {
+    fn to_string(self) -> String {
+        match self {
+            Trap.IllegalInstruction { word } => f"illegal instruction 0x{word:08x}",
+            Trap.Misaligned { addr, width } => {
+                f"misaligned {width}-byte access at 0x{addr:08x}"
+            }
+            Trap.AccessFault { addr } => f"access fault at 0x{addr:08x}",
+            Trap.UnknownEcall { number } => f"unknown ecall {number}",
+            Trap.Breakpoint => f"breakpoint",
+        }
+    }
+}

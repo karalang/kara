@@ -3028,9 +3028,14 @@ impl<'a> super::TypeChecker<'a> {
         // non-identifier receiver" — the dispatcher reads exactly that table.
         // The typechecker must admit only what codegen can lower.
         let pinned_receiver = self.pending_unwrap_receiver_expectation.take();
+        // The range may be a bound one, `let r = self.range(a, n)?;
+        // self.bytes[r].iter_mut()` (example:rv32).
         let range_view_mutates = SLICE_MUTATING_METHODS.contains(&method)
             && matches!(&object.kind, ExprKind::Index { index, .. }
-                if matches!(index.kind, ExprKind::Range { .. }));
+                if matches!(index.kind, ExprKind::Range { .. })
+                    || matches!(self.place_type_now(index).as_ref().map(Self::peel_borrow),
+                        Some(Type::Named { name, .. })
+                            if matches!(name.as_str(), "Range" | "RangeInclusive" | "RangeFrom" | "RangeTo" | "RangeToInclusive")));
         let saved_mut_through = self.mut_through_param_arg;
         if range_view_mutates {
             self.mut_through_param_arg = true;

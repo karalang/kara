@@ -3843,11 +3843,14 @@ impl super::Parser {
                         // canonical `name ;` form (e.g. `mod foo { ... }`), the resync below
                         // will stop at the next item-starting token via the outer
                         // `synchronize_to_item` pass.
-        let named = matches!(self.peek_token_ref(), Token::Identifier { .. });
-        if named {
+        let named = match self.peek_token_ref() {
+            Token::Identifier { name, .. } => Some(name.clone()),
+            _ => None,
+        };
+        if named.is_some() {
             self.advance();
         }
-        let closed = named && self.eat(&Token::Semicolon);
+        let closed = named.is_some() && self.eat(&Token::Semicolon);
         let span = self.span_from(&start);
         self.errors.push(ParseError {
             kind: crate::parser::ParseErrorKind::Syntax,
@@ -3857,23 +3860,96 @@ impl super::Parser {
         });
         // `mod wal;` names a file that is already a module, so the fix
         // deletes the line, with its `pub` and attributes (B-2026-11-27-91).
+        // Rust's `mod` also brings the module's name into scope, so a file
+        // that names `guests::X` outside its `use` lines gets the import
+        // in the line's place (example:rv32).
         if closed {
+            let replacement = match named.as_deref() {
+                Some(name) if self.names_module_in_a_path(name) => format!("import {name};"),
+                _ => String::new(),
+            };
             let from = self.item_start.unwrap_or(start.offset).min(start.offset);
             let whole = Span {
                 offset: from,
                 length: span.offset + span.length - from,
                 ..span
             };
-            let length = self.rust_use_line_length(whole);
+            let length = if replacement.is_empty() {
+                self.rust_use_line_length(whole)
+            } else {
+                whole.length
+            };
             self.fix_edits.insert(
                 crate::resolver::SpanKey::from_span(&span),
                 crate::resolver::TextEdit {
                     offset: from,
                     length,
-                    replacement: String::new(),
+                    replacement,
                 },
             );
         }
+    }
+
+    /// Whether the file names `name::item` or `name.item` outside a `use`
+    /// line: a path through the module a Rust `mod name;` brought into scope.
+    /// A `use` line that already binds the module itself (`use crate::name;`,
+    /// `use crate::name::{self, X};`) answers no: its own fix imports it.
+    fn names_module_in_a_path(&self, name: &str) -> bool {
+        let mut in_use = false;
+        let mut used = false;
+        let mut imported = false;
+        // In the current `use` line: the module named before a group, and a
+        // `self` in it.
+        let (mut grouped, mut self_in_line) = (false, false);
+        let mut prev: Option<&Token> = None;
+        for (k, t) in self.tokens.iter().enumerate() {
+            let next = |d: usize| self.tokens.get(k + d).map(|n| &n.token);
+            match &t.token {
+                Token::Identifier { name: w, .. }
+                    if w == "use"
+                        && matches!(
+                            prev,
+                            None | Some(
+                                Token::Semicolon
+                                    | Token::RightBrace
+                                    | Token::RightBracket
+                                    | Token::Pub
+                                    | Token::RightParen
+                            )
+                        ) =>
+                {
+                    in_use = true;
+                }
+                Token::Import => in_use = true,
+                Token::Semicolon => {
+                    imported |= in_use && grouped && self_in_line;
+                    in_use = false;
+                    grouped = false;
+                    self_in_line = false;
+                }
+                Token::SelfValue if in_use => self_in_line = true,
+                Token::Identifier { name: w, .. } if w == name && in_use => match next(1) {
+                    Some(Token::Semicolon) => imported = true,
+                    Some(Token::Identifier { name: a, .. }) if a == "as" => imported = true,
+                    Some(Token::ColonColon | Token::Dot)
+                        if matches!(next(2), Some(Token::LeftBrace)) =>
+                    {
+                        grouped = true
+                    }
+                    _ => {}
+                },
+                Token::Identifier { name: w, .. }
+                    if w == name
+                        && !matches!(prev, Some(Token::ColonColon | Token::Dot))
+                        && matches!(next(1), Some(Token::ColonColon | Token::Dot)) =>
+                {
+                    used = true;
+                }
+                _ => {}
+            }
+            prev = Some(&t.token);
+        }
+        used && !imported
     }
 
     /// An `import` declaration as an item. The cursor sits on `import` (or on

@@ -987,7 +987,34 @@ pub(crate) const DOC_DECL: &str = "what follows it takes no doc comment";
 pub(crate) const DOC_IMPL: &str =
     "an `impl` block takes no doc comment; its methods document themselves";
 
-const PRINT_MACROS: &[&str] = &["println", "print", "eprintln", "eprint", "panic"];
+/// Whether a format argument takes a method call as it is written: a
+/// name, a path, a field, a call or an index, with no operator or space at
+/// its top level (`v`, `self.op`, `f(x)[0]`), so `.fmt_debug()` binds to the
+/// whole of it. Anything else is parenthesized first.
+fn is_postfix_operand(arg: &str) -> bool {
+    let mut depth = 0usize;
+    for c in arg.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            _ if depth > 0 => {}
+            c if c.is_alphanumeric() || c == '_' || c == '.' => {}
+            _ => return false,
+        }
+    }
+    !arg.is_empty() && !arg.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+}
+
+/// `unreachable` and `todo` take one message as `panic` does (example:rv32).
+const PRINT_MACROS: &[&str] = &[
+    "println",
+    "print",
+    "eprintln",
+    "eprint",
+    "panic",
+    "unreachable",
+    "todo",
+];
 
 /// Reason an `impl Trait` type expression is rejected at the current
 /// parser position. Encoded as an enum (rather than a single
@@ -2552,11 +2579,17 @@ impl Parser {
             // string and its arguments become one f-string instead.
             match self.format_macro_rewrite() {
                 Some(edit) => {
+                    let debug = if edit.replacement.contains(".fmt_debug()") {
+                        "; a `{:?}` hole is Rust's Debug form, which the value's `fmt_debug()` \
+                         writes the same way, `{x.fmt_debug()}`"
+                    } else {
+                        ""
+                    };
                     self.error_at(
                         &format!(
                             "Kāra has no macros; `{name}!(...)` is Rust syntax: it takes one \
                              string, so its format arguments go into an f-string, \
-                             `{name}(f\"{{x}} and {{y}}\")`"
+                             `{name}(f\"{{x}} and {{y}}\")`{debug}"
                         ),
                         bang_span,
                     );
@@ -2568,14 +2601,13 @@ impl Parser {
                         },
                     );
                 }
-                None if self.macro_has_debug_hole() => self.error_at(
+                None if self.macro_has_pretty_debug_hole() => self.error_at(
                     &format!(
-                        "Kāra has no macros; `{name}!(...)` is Rust syntax, and its `{{:?}}` \
-                         hole is Rust's Debug form, which Kāra reserves and does not implement \
-                         yet (design.md § Interpolated strings): write the value into an \
-                         f-string that displays it, `{name}(f\"{{x}}\")` (a `Vec`, an `Option` or a \
-                         number displays as Rust's Debug shows it; a string shows without \
-                         quotes)"
+                        "Kāra has no macros; `{name}!(...)` is Rust syntax, and its `{{:#?}}` \
+                         hole is Rust's pretty-printed Debug form, which Kāra reserves and does \
+                         not implement yet (design.md § Interpolated strings): write the \
+                         value's one-line Debug form into an f-string, \
+                         `{name}(f\"{{x.fmt_debug()}}\")`"
                     ),
                     bang_span,
                 ),
@@ -2670,23 +2702,29 @@ impl Parser {
         if comma == self.pos + 2 || comma + 1 == tail {
             return None;
         }
+        // The edits take the space and line breaks beside the parentheses
+        // and the comma with them, so a call written over several lines
+        // reads `match x { P => true, _ => false }` (example:rv32).
+        let scrutinee = &self.tokens[self.pos + 2].span;
+        let pattern = &self.tokens[comma + 1].span;
+        let pattern_end = &self.tokens[tail - 1].span;
         let comma = &self.tokens[comma].span;
-        let tail = &self.tokens[tail].span;
         let close = &self.tokens[close].span;
+        let pattern_end = pattern_end.offset + pattern_end.length;
         Some(vec![
             crate::resolver::TextEdit {
                 offset: name.offset,
-                length: open.span.offset + open.span.length - name.offset,
+                length: scrutinee.offset.max(open.span.offset + open.span.length) - name.offset,
                 replacement: "match ".to_string(),
             },
             crate::resolver::TextEdit {
                 offset: comma.offset,
-                length: comma.length,
-                replacement: " {".to_string(),
+                length: pattern.offset.max(comma.offset + comma.length) - comma.offset,
+                replacement: " { ".to_string(),
             },
             crate::resolver::TextEdit {
-                offset: tail.offset,
-                length: close.offset + close.length - tail.offset,
+                offset: pattern_end,
+                length: close.offset + close.length - pattern_end,
                 replacement: " => true, _ => false }".to_string(),
             },
         ])
@@ -2781,12 +2819,12 @@ impl Parser {
     }
 
     /// Whether the format string of the macro whose `!` is current has a
-    /// Debug hole, `{:?}` or `{x:?}` (B-2026-11-20-18).
-    fn macro_has_debug_hole(&self) -> bool {
+    /// pretty Debug hole, `{:#?}` or `{x:#?}`, which has no rewrite
+    /// (B-2026-11-20-18; a plain `{:?}` has one since the 2026-12-02 ruling).
+    fn macro_has_pretty_debug_hole(&self) -> bool {
         matches!(
             self.tokens.get(self.pos + 2).map(|t| &t.token),
-            Some(Token::StringLiteral(body)) if body.replace("{{", "").contains(":?}")
-                || body.replace("{{", "").contains(":#?}")
+            Some(Token::StringLiteral(body)) if body.replace("{{", "").contains(":#?}")
         )
     }
 
@@ -2919,6 +2957,16 @@ impl Parser {
                         Some((name, spec)) => (name, Some(spec.to_string())),
                         None => (hole.as_str(), None),
                     };
+                    // Rust's Debug hole, `{:?}` / `{x:?}`, calls the
+                    // value's `Debug` method, which keeps Rust's output
+                    // (design.md § Interpolated strings, review ruling
+                    // 2026-12-02); `{:#?}` and a Debug hole with a width
+                    // have no rewrite.
+                    let debug = spec.as_deref() == Some("?");
+                    let spec = if debug { None } else { spec };
+                    if spec.as_deref().is_some_and(|s| s.contains('?')) {
+                        return None;
+                    }
                     // Rust's alternate form (`{:#04x}`) has no Kāra spec: its
                     // prefix is written in the text (`0x{n:02x}`).
                     let mut prefix = "";
@@ -2958,7 +3006,10 @@ impl Parser {
                                     .chars()
                                     .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
                             });
-                        if arg.starts_with('{') || struct_literal {
+                        if arg.starts_with('{')
+                            || struct_literal
+                            || debug && !is_postfix_operand(arg)
+                        {
                             out.push('(');
                             out.push_str(arg);
                             out.push(')');
@@ -2969,6 +3020,9 @@ impl Parser {
                         out.push_str(captured);
                     } else {
                         return None;
+                    }
+                    if debug {
+                        out.push_str(".fmt_debug()");
                     }
                     if let Some(spec) = &spec {
                         out.push(':');

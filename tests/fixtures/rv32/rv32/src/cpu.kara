@@ -1,0 +1,204 @@
+// The processor: 32 registers, a program counter, and the memory it runs in.
+
+import inst.{decode, Inst, Op};
+import mem.Memory;
+import trap.Trap;
+
+const SYS_WRITE: u32 = 64;
+const SYS_EXIT: u32 = 93;
+
+// How a run ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Exit {
+    Code(i32),
+    Trap { pc: u32, trap: Trap },
+    Limit,
+}
+
+pub struct Cpu {
+    regs: Array[u32, 32],
+    pub pc: u32,
+    pub retired: u64,
+    pub mem: Memory,
+    pub stdout: Vec[u8],
+}
+
+impl Cpu {
+    pub fn new(mem: own Memory, entry: u32, stack_top: u32) -> Cpu {
+        let mut cpu = Cpu { regs: [0; 32], pc: entry, retired: 0, mem, stdout: Vec.new() };
+        cpu.set_reg(2, stack_top);
+        cpu
+    }
+
+    pub fn reg(self, r: u8) -> u32 {
+        self.regs[r]
+    }
+
+    // Writes register `r`; x0 stays zero.
+    pub fn set_reg(mut ref self, r: u8, value: u32) {
+        if r != 0 {
+            self.regs[r] = value;
+        }
+    }
+
+    // Runs until the program exits, traps, or has retired `limit`
+    // instructions.
+    pub fn run(mut ref self, limit: u64) -> Exit {
+        while self.retired < limit {
+            let pc = self.pc;
+            match self.step() {
+                Ok(None) => {}
+                Ok(Some(code)) => return Exit.Code(code),
+                Err(trap) => return Exit.Trap { pc, trap },
+            }
+        }
+        Exit.Limit
+    }
+
+    // Executes one instruction: `Some(code)` when it was the exit call.
+    pub fn step(mut ref self) -> Result[Option[i32], Trap] {
+        let word = self.mem.load(self.pc, 4)?;
+        let inst = decode(word).ok_or(Trap.IllegalInstruction { word })?;
+        let exit = self.execute(inst)?;
+        self.retired += 1;
+        Ok(exit)
+    }
+
+    fn execute(mut ref self, i: Inst) -> Result[Option[i32], Trap] {
+        let a = self.reg(i.rs1);
+        let b = self.reg(i.rs2);
+        let imm = i.imm as u32;
+        let mut next = self.pc.wrapping_add(4);
+        match i.op {
+            Op.Lui => self.set_reg(i.rd, imm),
+            Op.Auipc => self.set_reg(i.rd, self.pc.wrapping_add(imm)),
+            Op.Jal => {
+                self.set_reg(i.rd, next);
+                next = self.pc.wrapping_add(imm);
+            }
+            Op.Jalr => {
+                let target = a.wrapping_add(imm) & ~1;
+                self.set_reg(i.rd, next);
+                next = target;
+            }
+            Op.Beq | Op.Bne | Op.Blt | Op.Bge | Op.Bltu | Op.Bgeu => {
+                let taken = match i.op {
+                    Op.Beq => a == b,
+                    Op.Bne => a != b,
+                    Op.Blt => (a as i32) < (b as i32),
+                    Op.Bge => (a as i32) >= (b as i32),
+                    Op.Bltu => a < b,
+                    _ => a >= b,
+                };
+                if taken {
+                    next = self.pc.wrapping_add(imm);
+                }
+            }
+            Op.Lb | Op.Lh | Op.Lw | Op.Lbu | Op.Lhu => {
+                let addr = a.wrapping_add(imm);
+                let value = match i.op {
+                    Op.Lb => self.mem.load(addr, 1)? as u8 as i8 as i32 as u32,
+                    Op.Lh => self.mem.load(addr, 2)? as u16 as i16 as i32 as u32,
+                    Op.Lw => self.mem.load(addr, 4)?,
+                    Op.Lbu => self.mem.load(addr, 1)?,
+                    _ => self.mem.load(addr, 2)?,
+                };
+                self.set_reg(i.rd, value);
+            }
+            Op.Sb => self.mem.store(a.wrapping_add(imm), 1, b)?,
+            Op.Sh => self.mem.store(a.wrapping_add(imm), 2, b)?,
+            Op.Sw => self.mem.store(a.wrapping_add(imm), 4, b)?,
+            Op.Ecall => return self.ecall(),
+            Op.Ebreak => return Err(Trap.Breakpoint),
+            _ => {
+                let rhs = if i.op == Op.Addi
+                    or match i.op { Op.Slti | Op.Sltiu | Op.Xori | Op.Ori | Op.Andi | Op.Slli
+                            | Op.Srli | Op.Srai => true, _ => false } {
+                    imm
+                } else {
+                    b
+                };
+                let value = alu(i.op, a, rhs);
+                self.set_reg(i.rd, value);
+            }
+        }
+        if next % 4 != 0 {
+            return Err(Trap.Misaligned { addr: next, width: 4 });
+        }
+        self.pc = next;
+        Ok(None)
+    }
+
+    fn ecall(mut ref self) -> Result[Option[i32], Trap] {
+        let number = self.reg(17);
+        match number {
+            SYS_WRITE => {
+                let (buf, len) = (self.reg(11), self.reg(12));
+                let bytes = self.mem.read_bytes(buf, len)?;
+                self.stdout.extend_from_slice(bytes);
+                self.set_reg(10, len);
+            }
+            SYS_EXIT => return Ok(Some(self.reg(10) as i32)),
+            _ => return Err(Trap.UnknownEcall { number }),
+        }
+        self.pc = self.pc.wrapping_add(4);
+        Ok(None)
+    }
+}
+
+// The register-register and register-immediate arithmetic, by RISC-V's rules:
+// shifts take the low five bits, division by zero gives all ones (and the
+// dividend as remainder), and the one overflowing division gives the
+// dividend.
+fn alu(op: Op, a: u32, b: u32) -> u32 {
+    let (sa, sb) = (a as i32, b as i32);
+    match op {
+        Op.Add | Op.Addi => a.wrapping_add(b),
+        Op.Sub => a.wrapping_sub(b),
+        Op.Sll | Op.Slli => a << (b & 31),
+        Op.Srl | Op.Srli => a >> (b & 31),
+        Op.Sra | Op.Srai => (sa >> (b & 31)) as u32,
+        Op.Slt | Op.Slti => (sa < sb) as u32,
+        Op.Sltu | Op.Sltiu => (a < b) as u32,
+        Op.Xor | Op.Xori => a ^ b,
+        Op.Or | Op.Ori => a | b,
+        Op.And | Op.Andi => a & b,
+        Op.Mul => a.wrapping_mul(b),
+        Op.Mulh => ((sa as i64 * sb as i64) >> 32) as u32,
+        Op.Mulhsu => ((sa as i64 * b as i64) >> 32) as u32,
+        Op.Mulhu => ((a as u64 * b as u64) >> 32) as u32,
+        Op.Div => {
+            if b == 0 {
+                u32.MAX
+            } else if sa == i32.MIN and sb == -1 {
+                a
+            } else {
+                (sa / sb) as u32
+            }
+        }
+        Op.Divu => {
+            if b == 0 {
+                u32.MAX
+            } else {
+                a / b
+            }
+        }
+        Op.Rem => {
+            if b == 0 {
+                a
+            } else if sa == i32.MIN and sb == -1 {
+                0
+            } else {
+                (sa % sb) as u32
+            }
+        }
+        Op.Remu => {
+            if b == 0 {
+                a
+            } else {
+                a % b
+            }
+        }
+        _ => unreachable(f"{op.fmt_debug()} is not arithmetic"),
+    }
+}

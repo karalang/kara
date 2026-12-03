@@ -26016,11 +26016,13 @@ impl<'l, 'a> Bx<'l, 'a> {
                         } else if lt != rt
                             && !(int(self, lt) && int(self, rt))
                             && !(text(self, lt) && text(self, rt))
+                            && self.mixed_seq_slice(lt, rt).is_none()
                         {
                             // Integers of two widths meet at the wider one,
-                            // and a `Str` meets a `String` as `==` meets them
-                            // (B-2026-11-08-33); any other pair of types has
-                            // no `==`.
+                            // a `Str` meets a `String` as `==` meets them
+                            // (B-2026-11-08-33), and two sequences of one
+                            // element type (a `Slice` and a list, example:rv32)
+                            // as slices; any other pair of types has no `==`.
                             return self.unsupported(e.span, &format!("`{name}` of two types"));
                         } else {
                             // Each operand is evaluated once, before the

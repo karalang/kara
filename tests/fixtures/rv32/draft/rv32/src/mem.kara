@@ -1,0 +1,87 @@
+// A flat, zeroed, little-endian memory starting at address 0.
+
+use crate::trap::Trap;
+
+pub struct Memory {
+    bytes: Vec<u8>,
+}
+
+impl Memory {
+    pub fn new(size: usize) -> Memory {
+        Memory { bytes: vec![0; size] }
+    }
+
+    pub fn size(&self) -> u32 {
+        self.bytes.len() as u32
+    }
+
+    // The bytes [addr, addr + len), or the first address past the end.
+    fn range(&self, addr: u32, len: u32) -> Result<std::ops::Range<usize>, Trap> {
+        let start = addr as usize;
+        let end = start + len as usize;
+        if end > self.bytes.len() {
+            let first_out = if start >= self.bytes.len() { addr } else { self.size() };
+            return Err(Trap::AccessFault { addr: first_out });
+        }
+        Ok(start..end)
+    }
+
+    // A naturally aligned load of 1, 2 or 4 bytes, zero-extended.
+    pub fn load(&self, addr: u32, width: u32) -> Result<u32, Trap> {
+        if addr % width != 0 {
+            return Err(Trap::Misaligned { addr, width });
+        }
+        let r = self.range(addr, width)?;
+        let mut value = 0u32;
+        for (i, b) in self.bytes[r].iter().enumerate() {
+            value |= (*b as u32) << (8 * i);
+        }
+        Ok(value)
+    }
+
+    // A naturally aligned store of the low 1, 2 or 4 bytes of `value`.
+    pub fn store(&mut self, addr: u32, width: u32, value: u32) -> Result<(), Trap> {
+        if addr % width != 0 {
+            return Err(Trap::Misaligned { addr, width });
+        }
+        let r = self.range(addr, width)?;
+        for (i, b) in self.bytes[r].iter_mut().enumerate() {
+            *b = (value >> (8 * i)) as u8;
+        }
+        Ok(())
+    }
+
+    pub fn write_bytes(&mut self, addr: u32, data: &[u8]) -> Result<(), Trap> {
+        let r = self.range(addr, data.len() as u32)?;
+        self.bytes[r].copy_from_slice(data);
+        Ok(())
+    }
+
+    pub fn read_bytes(&self, addr: u32, len: u32) -> Result<&[u8], Trap> {
+        let r = self.range(addr, len)?;
+        Ok(&self.bytes[r])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stores_and_loads_little_endian() {
+        let mut m = Memory::new(16);
+        m.store(4, 4, 0x11223344).unwrap();
+        assert_eq!(m.load(4, 1).unwrap(), 0x44);
+        assert_eq!(m.load(6, 2).unwrap(), 0x1122);
+        assert_eq!(m.read_bytes(4, 4).unwrap(), &[0x44, 0x33, 0x22, 0x11]);
+    }
+
+    #[test]
+    fn faults_name_the_address() {
+        let mut m = Memory::new(16);
+        assert_eq!(m.load(2, 4), Err(Trap::Misaligned { addr: 2, width: 4 }));
+        assert_eq!(m.load(16, 4), Err(Trap::AccessFault { addr: 16 }));
+        assert_eq!(m.write_bytes(12, &[1, 2, 3, 4, 5]), Err(Trap::AccessFault { addr: 16 }));
+        assert_eq!(m.store(12, 4, 7), Ok(()));
+    }
+}

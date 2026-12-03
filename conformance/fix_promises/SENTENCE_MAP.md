@@ -25,6 +25,8 @@ A non-cell is one of:
 | 343 | §3 Raw identifiers | "A `karac fix --edition` rewrite will insert the prefix mechanically; that flag arrives with the first edition boundary" | future |
 | 439 | §3 Interpolated strings | "when the hole is the inner f-string alone `karac fix` writes its text in the hole's place" | `design/s03_fstring_nested` |
 | 441 | §3 Interpolated strings | "The `dollar_interpolation` lint ... reports one ... and `karac fix` writes the f-string" | `design/s03_dollar_interpolation` (`-W dollar_interpolation`) |
+| 475 | §3 Interpolated strings | "Rust's `{:?}` / `{x:?}` hole in a format macro ... has a machine-applicable fix to `{x.fmt_debug()}`" | `design/s03_debug_hole_fmt_debug` |
+| 475 | §3 Interpolated strings | "`{:#?}` has no fix" | no fix |
 | 730 | §4 Deprecation | "`karac fix --edition <NEXT>` will apply the mechanical ones; neither flag exists while 2026 is the only edition" | future |
 | 766 | §4 Toolchain pin | "a `version` written as a bare number in `karac-toolchain.toml` ... gets its quotes" | elsewhere: the input is a manifest; `tests/toolchain_pin_fix.rs` |
 | 766 | §4 Toolchain pin | "`E_TEST_OUTSIDE_TEST_FILE` keeps its help and carries no edit" | no fix |

@@ -68,8 +68,10 @@ fn format_macro_without_a_one_to_one_rewrite_has_no_fix() {
         // The counts disagree, either way.
         "format!(\"{} {}\", n)",
         "format!(\"{}\", n, n)",
-        // A spec an f-string does not take (Debug is deferred).
-        "format!(\"{:?}\", n)",
+        // A spec an f-string does not take: pretty Debug is deferred, and
+        // a plain `{:?}` has the `fmt_debug()` rewrite since the 2026-12-02
+        // ruling (tests/rv32_mend_rows_2026_12_03.rs).
+        "format!(\"{:#?}\", n)",
         // A string literal holding a brace or a `:` sits in a hole as
         // written since B-2026-11-13-70 (tests/format_macro_literal_args.rs).
         // The format string is not a plain literal.

@@ -153,10 +153,18 @@ fn std_path_in_a_format_argument_drops_its_modules_b_2026_11_20_17() {
     assert_eq!(m.out, "9\n");
 }
 
+/// Flipped by the 2026-12-02 ruling (design.md § Interpolated strings): the
+/// Debug hole now has a fix, `{v.fmt_debug()}`, which keeps Rust's output.
 #[test]
 fn debug_hole_is_named_in_the_print_macro_message_b_2026_11_20_18() {
     let m = mend("fn main() { let v = vec![1, 2]; println!(\"{:?}\", v); }\n");
     assert!(m.first.contains("Debug form"), "{}", m.first);
+    assert!(
+        m.text.contains("println(f\"{v.fmt_debug()}\")"),
+        "{}",
+        m.text
+    );
+    assert_eq!(m.out, "[1, 2]\n");
 }
 
 #[test]

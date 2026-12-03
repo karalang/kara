@@ -1,0 +1,10 @@
+//! rv32: an emulator for the RISC-V RV32IM instruction set. A `Cpu` runs a
+//! `Program` in a flat little-endian `Memory` until it exits through an
+//! `ecall`, traps, or reaches an instruction limit. Two system calls are
+//! understood: `write` (64) to standard output and `exit` (93).
+
+pub import cpu.{Cpu, Exit};
+pub import inst.{decode, reg_name, Inst, Op};
+pub import loader.{load, Program, CODE_BASE, DATA_BASE, MEMORY_SIZE};
+pub import mem.Memory;
+pub import trap.Trap;

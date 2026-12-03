@@ -1,0 +1,21 @@
+test "decodes and prints each format" {
+    let cases: Array[(u32, Str), 8] = [
+        (0xff010113, "addi sp, sp, -16"),
+        (0x00c12083, "lw ra, 12(sp)"),
+        (0x00112623, "sw ra, 12(sp)"),
+        (0xfe0a1ee3, "bne s4, zero, -4"),
+        (0x00008537, "lui a0, 0x8"),
+        (0x0280006f, "jal zero, 40"),
+        (0x02b55533, "divu a0, a0, a1"),
+        (0x00000073, "ecall"),
+    ];
+    for (word, text) in cases {
+        assert_eq(decode(word).unwrap().to_string(), text, f"{word:08x}");
+    }
+}
+
+test "undefined words decode to none" {
+    assert_eq(decode(0xffffffff), None);
+    assert_eq(decode(0), None);
+    assert_eq(decode(0x0000_2063), None); // a branch with funct3 2
+}

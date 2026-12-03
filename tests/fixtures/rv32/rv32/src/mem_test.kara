@@ -1,0 +1,15 @@
+test "stores and loads little endian" {
+    let mut m = Memory.new(16);
+    m.store(4, 4, 0x11223344).unwrap();
+    assert_eq(m.load(4, 1).unwrap(), 0x44);
+    assert_eq(m.load(6, 2).unwrap(), 0x1122);
+    assert_eq(m.read_bytes(4, 4).unwrap(), [0x44, 0x33, 0x22, 0x11]);
+}
+
+test "faults name the address" {
+    let mut m = Memory.new(16);
+    assert_eq(m.load(2, 4), Err(Trap.Misaligned { addr: 2, width: 4 }));
+    assert_eq(m.load(16, 4), Err(Trap.AccessFault { addr: 16 }));
+    assert_eq(m.write_bytes(12, [1, 2, 3, 4, 5]), Err(Trap.AccessFault { addr: 16 }));
+    assert_eq(m.store(12, 4, 7), Ok(()));
+}

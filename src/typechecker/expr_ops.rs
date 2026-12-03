@@ -5379,6 +5379,16 @@ impl<'a> super::TypeChecker<'a> {
             };
             let o = strip_refinement(&self.infer_expr(other)).clone();
             let want = self.resolved_now(strip_refs_for_compare(&o));
+            // A `Slice[T]` is met by a `Vec[T]` of the literal, compared as
+            // a slice: `assert_eq(m.read_bytes(4, 2), [0x44, 0x33])` with a
+            // `Slice[u8]` (example:rv32).
+            let want = match want {
+                Type::Slice { element, .. } => Type::Named {
+                    name: "Vec".to_string(),
+                    args: vec![*element],
+                },
+                other => other,
+            };
             let builds = match &want {
                 Type::Array { .. } => true,
                 Type::Named { name, args } => {

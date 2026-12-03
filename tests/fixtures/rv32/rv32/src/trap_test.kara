@@ -1,0 +1,11 @@
+test "traps say where" {
+    assert_eq(
+        Trap.Misaligned { addr: 0x1002, width: 4 }.to_string(),
+        "misaligned 4-byte access at 0x00001002"
+    );
+    assert_eq(Trap.AccessFault { addr: 0x20000 }.to_string(), "access fault at 0x00020000");
+    assert_eq(
+        Trap.IllegalInstruction { word: 0xffffffff }.to_string(),
+        "illegal instruction 0xffffffff"
+    );
+}

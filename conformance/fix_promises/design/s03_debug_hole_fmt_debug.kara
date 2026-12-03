@@ -1,0 +1,16 @@
+// promise: design.md §3 Interpolated strings: Rust's `{:?}` / `{x:?}` hole in a format macro has a machine-applicable fix to `{x.fmt_debug()}`, which keeps Rust's Debug output
+#[derive(Debug)]
+struct P {
+    x: i64,
+    name: String,
+}
+
+fn main() {
+    let v = [1, 2];
+    let p = P { x: 3, name: "q".to_string() };
+    let s = "say \"hi\"";
+    println!("{:?} {:?} {s:?}", v, p);
+    let o: Option[i64] = None;
+    let msg = format!("{:?}", o);
+    println(msg);
+}

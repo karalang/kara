@@ -1,0 +1,64 @@
+// A flat, zeroed, little-endian memory starting at address 0.
+
+import trap.Trap;
+
+pub struct Memory {
+    bytes: Vec[u8],
+}
+
+impl Memory {
+    pub fn new(size: i64) -> Memory {
+        Memory { bytes: Vec.filled(size, 0) }
+    }
+
+    pub fn size(self) -> u32 {
+        self.bytes.len() as u32
+    }
+
+    // The bytes [addr, addr + len), or the first address past the end.
+    fn range(self, addr: u32, len: u32) -> Result[Range[i64], Trap] {
+        let start = addr as i64;
+        let end = start + len;
+        if end > self.bytes.len() {
+            let first_out = if start >= self.bytes.len() { addr } else { self.size() };
+            return Err(Trap.AccessFault { addr: first_out });
+        }
+        Ok(start..end)
+    }
+
+    // A naturally aligned load of 1, 2 or 4 bytes, zero-extended.
+    pub fn load(self, addr: u32, width: u32) -> Result[u32, Trap] {
+        if addr % width != 0 {
+            return Err(Trap.Misaligned { addr, width });
+        }
+        let r = self.range(addr, width)?;
+        let mut value = 0u32;
+        for (i, b) in self.bytes[r].iter().enumerate() {
+            value |= (*b as u32) << (8 * i);
+        }
+        Ok(value)
+    }
+
+    // A naturally aligned store of the low 1, 2 or 4 bytes of `value`.
+    pub fn store(mut ref self, addr: u32, width: u32, value: u32) -> Result[(), Trap] {
+        if addr % width != 0 {
+            return Err(Trap.Misaligned { addr, width });
+        }
+        let r = self.range(addr, width)?;
+        for (i, b) in self.bytes[r].iter_mut().enumerate() {
+            *b = (value >> (8 * i)) as u8;
+        }
+        Ok(())
+    }
+
+    pub fn write_bytes(mut ref self, addr: u32, data: Slice[u8]) -> Result[(), Trap] {
+        let r = self.range(addr, data.len() as u32)?;
+        self.bytes[r].clone_from_slice(data);
+        Ok(())
+    }
+
+    pub fn read_bytes(self, addr: u32, len: u32) -> Result[Slice[u8], Trap] {
+        let r = self.range(addr, len)?;
+        Ok(ref self.bytes[r])
+    }
+}

@@ -2439,7 +2439,16 @@ impl<'a> super::TypeChecker<'a> {
         // that type on its own path, as before.
         let saved_open = self.open_literal_expr;
         let slot = resolve_type_var_top(expected, &self.env.substitutions);
-        let literal_into_known = (Self::is_int_literal_operator_tree(expr)
+        // A bare complement (`let m: u32 = ~0`) stays open for the slot,
+        // as it was before a complement counted as a literal tree.
+        let literal_into_known = ((Self::is_int_literal_operator_tree(expr)
+            && !matches!(
+                &expr.kind,
+                ExprKind::Unary {
+                    op: UnaryOp::BitNot,
+                    ..
+                }
+            ))
             || matches!(&expr.kind, ExprKind::Float(_, None))
             || matches!(&expr.kind, ExprKind::Unary { op: UnaryOp::Neg, operand }
                 if matches!(operand.kind, ExprKind::Float(_, None))))
@@ -6688,7 +6697,7 @@ impl<'a> super::TypeChecker<'a> {
 
     /// The type a place names now, for a binding or an index into one
     /// (`a`, `a[0]`, `g[i][j]`), without inferring anything.
-    fn place_type_now(&self, e: &Expr) -> Option<Type> {
+    pub(super) fn place_type_now(&self, e: &Expr) -> Option<Type> {
         match &e.kind {
             ExprKind::Identifier(name) => {
                 self.local_scope.lookup(name).map(|t| self.resolved_now(t))
@@ -15036,8 +15045,9 @@ impl<'a> super::TypeChecker<'a> {
     pub(super) fn is_int_literal_operator_tree(e: &Expr) -> bool {
         match &e.kind {
             ExprKind::Integer(_, None) => true,
+            // A complement too, `a & ~1` with `a: u32` (example:rv32).
             ExprKind::Unary {
-                op: UnaryOp::Neg,
+                op: UnaryOp::Neg | UnaryOp::BitNot,
                 operand,
             } => Self::is_int_literal_operator_tree(operand),
             ExprKind::Binary { op, left, right } => match op {
@@ -15066,6 +15076,17 @@ impl<'a> super::TypeChecker<'a> {
         match &e.kind {
             ExprKind::Integer(n, None) => {
                 if !self.check_int_literal_fits(*n, ty, &e.span, None) {
+                    return false;
+                }
+            }
+            ExprKind::Unary {
+                op: UnaryOp::BitNot,
+                operand,
+            } => {
+                // `~1` at `u32` is the complement of a `u32` 1: its operand
+                // is range-checked at the type, and the complement of an
+                // in-range value is in range.
+                if !self.promote_int_literal_operator_tree(operand, ty) {
                     return false;
                 }
             }
@@ -15134,6 +15155,11 @@ impl<'a> super::TypeChecker<'a> {
     pub(super) fn int_literal_operator_tree_value(e: &Expr) -> Option<i128> {
         match &e.kind {
             ExprKind::Integer(n, None) => Some(*n),
+            // A complement's value depends on the type's width and sign.
+            ExprKind::Unary {
+                op: UnaryOp::BitNot,
+                ..
+            } => None,
             ExprKind::Unary { operand, .. } => {
                 Self::int_literal_operator_tree_value(operand)?.checked_neg()
             }
