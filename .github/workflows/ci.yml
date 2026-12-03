@@ -488,6 +488,19 @@ jobs:
       - name: Hold the library docs' signatures
         run: KARAC=target/debug/karac python3 conformance/sig_promises.py
 
+      # The fixed conformance cases of every page README.md lists for
+      # cases.py (the page is each case's oracle), on the interpreter: this
+      # job has no LLVM, so the compiled lane runs locally (README.md).
+      # About 12 minutes on the debug karac.
+      - name: Hold the pages' conformance cases
+        run: |
+          CONF_LANES=interp KARAC=target/debug/karac python3 conformance/cases.py \
+            conformance/log conformance/secret conformance/pool conformance/encoding conformance/crypto \
+            conformance/concurrency conformance/random_env conformance/data \
+            conformance/design/lexical conformance/design/expressions conformance/design/ownership conformance/design/effects \
+            conformance/library/collections conformance/library/strings conformance/library/iterators conformance/library/core-types \
+            conformance/library/io conformance/library/path conformance/library/regex conformance/library/json conformance/deferred
+
   # The `--features llvm` clippy surface — the ENTIRE codegen backend
   # (`src/codegen.rs` + every `src/codegen/*.rs`, the largest and most
   # actively-developed part of the compiler) is gated behind

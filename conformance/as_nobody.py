@@ -7,8 +7,9 @@ stdout must equal the `.out` beside it.
 
     python3 conformance/as_nobody.py [--lanes interp,build]
 
-Needs `setpriv` and root; without them it says so and exits 2, so a void run
-is not read as a pass.
+As root it needs `setpriv` able to switch to 65534; without one it prints
+`SKIP as_nobody:` with the reason and runs nothing. As any other user the
+cells run as that user, whom the permission checks already bind.
 """
 
 import argparse
@@ -29,9 +30,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lanes", default="interp,build")
     lanes = ap.parse_args().lanes.split(",")
-    if os.geteuid() != 0 or not shutil.which("setpriv"):
-        print("as_nobody: needs root and setpriv to drop to uid 65534; nothing ran")
-        sys.exit(2)
+    global AS
+    if os.geteuid() != 0:
+        # Not root: the permission checks already apply to this user, so
+        # the cells run as it, with no switch.
+        AS = []
+    else:
+        why = None
+        if not shutil.which("setpriv"):
+            why = "no setpriv to drop from root to uid 65534"
+        else:
+            r = subprocess.run(AS + ["true"], capture_output=True, text=True)
+            if r.returncode != 0:
+                why = f"setpriv could not drop to uid 65534: {(r.stderr or r.stdout).strip()[:200]}"
+        if why:
+            # Root reads and lists any path, so run as root the cells would
+            # fail for a reason that is not theirs: skip, and say why.
+            print(f"SKIP as_nobody: {why}; nothing ran")
+            sys.exit(0)
     passed = failed = 0
     for cell in sorted(HERE.glob("*.kara")):
         want = cell.with_suffix(".out").read_text()

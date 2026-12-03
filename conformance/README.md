@@ -77,7 +77,7 @@ python3 conformance/secret_model.py --seed 1
 python3 conformance/duration_model.py --seed 1      # needs go
 python3 conformance/time_env_model.py --seed 1
 python3 conformance/collections_model.py --seed 1
-python3 conformance/as_nobody.py                  # needs root and setpriv
+python3 conformance/as_nobody.py                  # as root, needs setpriv (else skips, saying why)
 python3 conformance/fix_promises.py
 python3 conformance/diag_promises.py
 python3 conformance/strings_model.py --seed 1       # needs rustc

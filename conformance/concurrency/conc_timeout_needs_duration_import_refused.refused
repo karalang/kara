@@ -1,1 +1,1 @@
-undefined name 'Duration'
+`Duration` is in the library module `std.time`, which a program imports before it uses it

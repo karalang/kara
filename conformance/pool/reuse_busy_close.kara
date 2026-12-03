@@ -1,7 +1,10 @@
 import std.pool.{Pool, PoolError, PooledConnection};
+import std.sync.{Atomic};
 import std.time.{Duration};
 
-shared struct Ids { mut next: i64, mut fail_next: bool }
+// The factory crosses tasks (pool.md § The factory and the check cross
+// tasks), so the state it keeps is a `sync` type with atomics inside.
+sync struct Ids { next: Atomic[i64], fail_next: Atomic[bool] }
 
 struct Conn { id: i64, healthy: bool }
 impl Drop for Conn {
@@ -20,16 +23,15 @@ fn show(r: ref Result[PooledConnection[Conn], PoolError[String]]) -> String {
 }
 
 fn main() {
-    let ids = Ids { next: 0, fail_next: false };
+    let ids = Ids { next: Atomic.new(0), fail_next: Atomic.new(false) };
     let mk = ids.clone();
     let pool: Pool[Conn, String] = Pool.new(|| {
-        if mk.fail_next {
-            mk.fail_next = false;
+        if mk.fail_next.swap(false) {
             return Err("refused".to_string());
         }
-        mk.next += 1;
-        println(f"create {mk.next}");
-        Ok(Conn { id: mk.next, healthy: true })
+        let next = mk.next.fetch_add(1) + 1;
+        println(f"create {next}");
+        Ok(Conn { id: next, healthy: true })
     }, 2, 0);
     let t = Duration.ms(20);
     println("-- reuse");

@@ -113,8 +113,8 @@ Run with `python3 conformance/cases.py conformance/design/ownership` and, for th
 | 5030 | Patterns, equality and `weak` fields work as for `shared` types | covered | sync_derive_eq_and_weak_work_as_for_shared, ref_eq_needs_no_bound_on_shared_sync_and_frozen |
 | 5032 | Methods take a borrowed `self` only | covered | sync_method_mut_ref_self_refused, sync_fields_read_and_change_across_tasks |
 | 5041 | `sync` handles enter `par` branches, `par for` iterations and `TaskGroup` tasks freely | covered | sync_fields_read_and_change_across_tasks, sync_handles_enter_par_for_and_task_groups |
-| 5043 | A `sync` type adds no effects; atomic operations have none | covered | sync_atomics_add_no_effects_and_lock_blocks |
-| 5043 | `Mutex.lock` has `blocks` | covered | sync_atomics_add_no_effects_and_lock_blocks |
+| 5043 | A `sync` type adds no effects; atomic operations have none | covered | sync_atomics_add_no_effects_and_lock_suspends |
+| 5043 | `Mutex.lock` has `suspends`, because it may wait | covered | sync_atomics_add_no_effects_and_lock_suspends |
 | 5055 | The compiler suggests the conversion as a note showing the declaration before and after | covered | not_cross_task_note_shows_the_sync_form |
 | 5065 | The note puts `bool`, `i32`, `i64`, `u32`, `u64` fields in `Atomic[T]` and every other in `Mutex[T]` | covered | not_cross_task_note_shows_the_sync_form |
 | 5065 | It is not a machine fix, and `karac fix` does not apply it | covered | not_cross_task_sync_form_is_not_a_machine_fix |

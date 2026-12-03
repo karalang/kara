@@ -155,6 +155,11 @@ def check_json(src, text, rep):
 def main():
     rep = Report("cases")
     for d in sys.argv[1:]:
+        if Path(d).resolve() == (Path(__file__).resolve().parent / "as_nobody"):
+            # Its cells hold only for a user without root: as_nobody.py runs
+            # them as uid 65534.
+            print(f"skip {d}: run it with conformance/as_nobody.py")
+            continue
         for src in sorted(Path(d).glob("*.kara")):
             text = src.read_text()
             absent = src.with_suffix(".absent")
