@@ -60,9 +60,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 853 |
 | false-positive | 441 |
-| missing-feature | 292 |
+| missing-feature | 294 |
 | perf | 213 |
-| other | 174 |
+| other | 175 |
 | soundness | 155 |
 | miscompile | 119 |
 | run-vs-build | 83 |
@@ -79,7 +79,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | typecheck | 1056 |
 | mir | 376 |
 | mir-llvm | 359 |
-| cli | 341 |
+| cli | 344 |
 | parser | 189 |
 | ownership | 150 |
 | interp | 125 |
@@ -2586,6 +2586,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-43 | typecheck | low | `fn add[I: IntoIterator[Item = char]](s: mut ref String, items: own I) { s.extend(items) }` is refused E0239 "ambiguous method 'extend'" between `Ext… | 7d4d8c97b0 |
 | B-2026-12-03-44 | typecheck | low | The method form of `String`'s `+`, `a.add(b)`, took `b` by value (`Fn(ref String, String) -> String`), so `b` was moved and a borrowed `b` refused ("… | 7d4d8c97b0 |
 | B-2026-12-03-45 | other | low | Seven library-doc signatures disagreed with the std declarations, the doc being wrong: log.md `init` (bound lacks `CrossTask`), io.md `stdin.lines` (… | 7d4d8c97b0 |
+| B-2026-12-03-50 | cli | low | kara-lsp's outline lists an impl block's methods as loose top-level functions, with no owning type: two impls' `area` read the same, and struct field… | 8736b8fcd8 |
+| B-2026-12-03-51 | cli | medium | kara-lsp's outline is empty whenever the buffer has a parse error, so it blanks on every half-typed line | 8736b8fcd8 |
+| B-2026-12-03-52 | cli | low | `karac fmt` and kara-lsp formatting rewrite a CRLF file's line endings to LF | 8736b8fcd8 |
 
 </details>
 
