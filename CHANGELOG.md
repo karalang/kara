@@ -1301,6 +1301,17 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Wrong behaviour fixed
 
+- `Json.deserialize` no longer overflows the stack on a value nested a
+  million deep under a key the type does not have (the interpreter's
+  stack; a compiled program's twenty million deep): the skip is a loop.
+  Nesting past 127 arrays and objects, which `Json.parse` refuses, is now
+  refused by `Json.deserialize` too, wherever it is, with parse's
+  `recursion limit exceeded` at the container that opens the 128th level
+  (B-2026-12-03-54).
+- A container of a `#[derive(Serialize, Deserialize)] distinct type`
+  (`Vec[Id]`, `Option[Id]`, `Array[Map[String, Id], 2]`) passed to
+  `Json.serialize` or `Json.deserialize` runs: `karac check` took it, and
+  `__mir-run` refused it as not implementing `Serialize` (B-2026-12-03-55).
 - A program with its own type or trait named like a library resource
   (`struct Network`, `trait Channel`, `struct Pipe`) runs: the library's
   clauses named it in the program's scope, and `__mir-run` refused the

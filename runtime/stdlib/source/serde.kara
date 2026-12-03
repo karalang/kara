@@ -739,9 +739,12 @@ pub struct JsonDeserializer {
     /// The field each open struct is reading ("" before its first), the
     /// path an error names (B-2026-11-08-27).
     path: Vec[String],
+    /// The variant objects (`{"V": ..}`) open around the read, which
+    /// `first` does not count.
+    variants: i64,
     /// The positions `deserialize_mark` handed out: `pos`, the depth of
-    /// `first`, `in_key`, and the depth of `path`.
-    marks: Vec[(i64, i64, bool, i64)],
+    /// `first`, `in_key`, the depth of `path`, and `variants`.
+    marks: Vec[(i64, i64, bool, i64, i64)],
     /// Where the last field name read ended: a repeated field is reported
     /// there, as serde_json reports it.
     key_end: i64,
@@ -755,6 +758,7 @@ impl JsonDeserializer {
             first: Vec.new(),
             in_key: false,
             path: Vec.new(),
+            variants: 0,
             marks: Vec.new(),
             key_end: 0,
         }
@@ -867,8 +871,23 @@ impl JsonDeserializer {
         }
     }
 
+    /// Refuses a container that would open `more` levels past the ones
+    /// open now beyond the 127 `Json.parse` takes. The message is the
+    /// parse's: `Json.deserialize` reports text that is not JSON as `parse`
+    /// does (json.md).
+    fn enter(ref self, more: i64) -> Result[(), DeserializeError] {
+        if self.first.len() + self.variants + more >= 128 {
+            return Err(self.fail("recursion limit exceeded".to_string()));
+        }
+        Ok(())
+    }
+
     /// Past `open`, or the error for the value that is there instead.
     fn open(mut ref self, open: char, want: String) -> Result[(), DeserializeError] {
+        self.ws();
+        if self.peek() == Some(open) {
+            self.enter(1)?;
+        }
         if self.eat(open) {
             Ok(())
         } else {
@@ -1034,48 +1053,66 @@ impl JsonDeserializer {
         Ok(out)
     }
 
-    /// Past one value of any shape.
+    /// Past one value of any shape. Iterative, with the containers still
+    /// open on a stack of their closing characters: a value nested a
+    /// million deep under a key the type does not have is skipped, as
+    /// serde_json skips it, where the recursive walk overflowed the stack
+    /// (B-2026-12-03-54).
     fn skip_value(mut ref self) -> Result[(), DeserializeError] {
-        self.ws();
-        match self.peek() {
-            Some('"') => {
-                self.string()?;
-            }
-            Some('{') => {
-                self.pos += 1;
-                if not self.eat('}') {
-                    loop {
+        let mut open: Vec[char] = Vec.new();
+        loop {
+            self.ws();
+            match self.peek() {
+                Some('"') => {
+                    self.string()?;
+                }
+                Some('{') => {
+                    self.enter(open.len() + 1)?;
+                    self.pos += 1;
+                    if not self.eat('}') {
+                        open.push('}');
                         self.ws();
                         self.string()?;
                         self.expect(':')?;
-                        self.skip_value()?;
-                        if self.eat('}') {
-                            break;
-                        }
-                        self.expect(',')?;
+                        continue;
                     }
                 }
-            }
-            Some('[') => {
-                self.pos += 1;
-                if not self.eat(']') {
-                    loop {
-                        self.skip_value()?;
-                        if self.eat(']') {
-                            break;
-                        }
-                        self.expect(',')?;
+                Some('[') => {
+                    self.enter(open.len() + 1)?;
+                    self.pos += 1;
+                    if not self.eat(']') {
+                        open.push(']');
+                        continue;
                     }
                 }
+                Some('t') => self.word("true")?,
+                Some('f') => self.word("false")?,
+                Some('n') => self.word("null")?,
+                _ => {
+                    self.number("a value".to_string())?;
+                }
             }
-            Some('t') => self.word("true")?,
-            Some('f') => self.word("false")?,
-            Some('n') => self.word("null")?,
-            _ => {
-                self.number("a value".to_string())?;
+            // A value is done: close the containers that end here, then
+            // step to the next element or key.
+            loop {
+                let n = open.len();
+                if n == 0 {
+                    return Ok(());
+                }
+                let close = open[n - 1];
+                if self.eat(close) {
+                    open.pop();
+                    continue;
+                }
+                self.expect(',')?;
+                if close == '}' {
+                    self.ws();
+                    self.string()?;
+                    self.expect(':')?;
+                }
+                break;
             }
         }
-        Ok(())
     }
 
     /// Before the next entry of the innermost container: `false`, with the
@@ -1350,7 +1387,11 @@ impl Deserializer for JsonDeserializer {
         if self.peek() == Some('"') {
             return Ok((self.string()?, false));
         }
+        if self.peek() == Some('{') {
+            self.enter(1)?;
+        }
         self.expect('{')?;
+        self.variants += 1;
         self.ws();
         let v = self.string()?;
         self.expect(':')?;
@@ -1358,17 +1399,20 @@ impl Deserializer for JsonDeserializer {
     }
 
     fn deserialize_variant_end(mut ref self) -> Result[(), DeserializeError] {
-        self.expect('}')
+        self.expect('}')?;
+        self.variants -= 1;
+        Ok(())
     }
 
     fn deserialize_mark(mut ref self) -> i64 {
-        self.marks.push((self.pos, self.first.len(), self.in_key, self.path.len()));
+        self.marks.push((self.pos, self.first.len(), self.in_key, self.path.len(), self.variants));
         self.marks.len() - 1
     }
 
     fn deserialize_reset(mut ref self, mark: i64) {
-        let (pos, depth, in_key, fields) = self.marks[mark];
+        let (pos, depth, in_key, fields, variants) = self.marks[mark];
         self.pos = pos;
+        self.variants = variants;
         while self.first.len() > depth {
             self.first.pop();
         }

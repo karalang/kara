@@ -809,16 +809,17 @@ impl TypeEnv {
         let Type::Named { name, .. } = ty else {
             return false;
         };
-        let derived = match self.structs.get(name) {
-            Some(s) => &s.derived_traits,
+        // A `distinct type` keeps its derives apart from structs and enums;
+        // without it `Vec[Id]` of a `#[derive(Serialize)] distinct type Id`
+        // was refused though `Id` alone was taken (B-2026-12-03-55).
+        let derives = |t: &String| match self.structs.get(name) {
+            Some(s) => s.derived_traits.contains(t),
             None => match self.enums.get(name) {
-                Some(e) => &e.derived_traits,
-                None => return false,
+                Some(e) => e.derived_traits.contains(t),
+                None => self.distinct_types.get(name).is_some_and(|d| d.contains(t)),
             },
         };
-        bounds
-            .iter()
-            .any(|b| b.path.last().is_some_and(|t| derived.contains(t)))
+        bounds.iter().any(|b| b.path.last().is_some_and(derives))
     }
 
     /// Do `imp`'s own bounds hold for a receiver with `target_args`? Its
