@@ -59,14 +59,14 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 853 |
-| false-positive | 441 |
+| false-positive | 442 |
 | missing-feature | 294 |
 | perf | 213 |
 | other | 175 |
 | soundness | 155 |
 | miscompile | 119 |
 | run-vs-build | 83 |
-| crash | 75 |
+| crash | 76 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 6 |
@@ -76,13 +76,13 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1056 |
+| typecheck | 1057 |
 | mir | 376 |
-| mir-llvm | 359 |
+| mir-llvm | 360 |
 | cli | 344 |
 | parser | 189 |
 | ownership | 150 |
-| interp | 125 |
+| interp | 126 |
 | runtime | 125 |
 | effect | 81 |
 | resolver | 64 |
@@ -132,7 +132,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-230 | 2026-12-02 | parser | low | `format!("{:0width$b}", v, width = n)` (a computed width, `width$` or `1$`) is refused with "Kāra has no macros; write an f-string", and `karac fix`, which rewrites every other `format!` in the file, leaves it with no word on why: no f-string holds a computed width in v1, and the message should say so and name the pad by hand | — |
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
-| B-2026-12-03-17 | 2026-12-03 | mir | medium | `Vec[(F64, i64)].sort()` puts `(F64.from(0.0), -1)` before `(F64.from(-0.0), 0)` on both lanes, though `a < b` and `a.cmp(b)` order them by totalOrder (-0.0 first) | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-27 | 2026-12-03 | mir+mir-llvm | medium | `f64.max` / `f64.min` (and f32) on `0.0` and `-0.0` give three answers: `__mir-run` returns the second argument, `__mir-llvm-run` and `build` -O0 the first, `build` -O1..-O3 `0.0` for every order, and a literal pair folds differently from the same values at runtime | — |
 | B-2026-12-03-46 | 2026-12-03 | typecheck+mir | low | `Regex.split` returns `Vec[String]`, not regex.md's `impl Iterator[Item = Str]` of views into the text; the doc marks it **Not yet implemented** | — |
@@ -2570,6 +2569,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-14 | mir-llvm | medium | Compiled, a task cancelled while it waits in `Pool.acquire` stays counted among the pool's waiters: with `max_waiters` reached, every later `acquire`… | 54d09dcbc7 |
 | B-2026-12-03-15 | typecheck | low | `a.min(b)` / `a.max(b)` on a `char`, `bool` or string was a bare E0236 "no method 'min' on type 'char'" with no hint and no fix, where the same call… | 33bd2705c9 |
 | B-2026-12-03-16 | ownership | low | A tuple, `Option` or `Result` whose parts all clone, moved and used again (E0500), was told it "has no `.clone()` — that exists only on `String`, RC… | eb67e9b926 |
+| B-2026-12-03-17 | mir | medium | `Vec[(F64, i64)].sort()` puts `(F64.from(0.0), -1)` before `(F64.from(-0.0), 0)` on both lanes, though `a < b` and `a.cmp(b)` order them by totalOrde… | b3fe560306 |
 | B-2026-12-03-18 | parser | medium | A Rust raw format string, `format!(r"\b(?:{})\b", p)`, had no fix: the format rewrite read only plain string literals, so the macro kept its no-macro… | d25c111a76 |
 | B-2026-12-03-19 | parser | low | `use std::env;` was E0001 with no fix, where `use std::fs;` and `use std::io;` are deleted: Kāra reaches the environment through the `env` alias with… | d25c111a76 |
 | B-2026-12-03-20 | parser+typecheck | medium | The `regex` crate had no fix to `std.regex`: `use regex::Regex;` was an unknown module, and `Regex::new(p)`, `regex::escape(s)`, `re.find_iter(t)` an… | d25c111a76 |
@@ -2589,6 +2589,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-50 | cli | low | kara-lsp's outline lists an impl block's methods as loose top-level functions, with no owning type: two impls' `area` read the same, and struct field… | 8736b8fcd8 |
 | B-2026-12-03-51 | cli | medium | kara-lsp's outline is empty whenever the buffer has a parse error, so it blanks on every half-typed line | 8736b8fcd8 |
 | B-2026-12-03-52 | cli | low | `karac fmt` and kara-lsp formatting rewrite a CRLF file's line endings to LF | 8736b8fcd8 |
+| B-2026-12-03-54 | interp+mir-llvm | high | `Json.deserialize` overflowed the stack skipping a deeply nested value under a key the type does not have (a million levels in the interpreter, twent… | 378149080c |
+| B-2026-12-03-55 | typecheck | medium | A container of a `#[derive(Serialize, Deserialize)] distinct type` (`Vec[Id]`, `Option[Id]`, `Array[Map[String, Id], 2]`) passed to `Json.serialize`… | 378149080c |
 
 </details>
 
