@@ -59,11 +59,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 853 |
-| false-positive | 435 |
-| missing-feature | 290 |
+| false-positive | 441 |
+| missing-feature | 292 |
 | perf | 213 |
-| other | 173 |
-| soundness | 154 |
+| other | 174 |
+| soundness | 155 |
 | miscompile | 119 |
 | run-vs-build | 83 |
 | crash | 75 |
@@ -76,17 +76,17 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1048 |
-| mir | 373 |
-| mir-llvm | 358 |
+| typecheck | 1056 |
+| mir | 376 |
+| mir-llvm | 359 |
 | cli | 341 |
 | parser | 189 |
 | ownership | 150 |
 | interp | 125 |
 | runtime | 125 |
-| effect | 80 |
+| effect | 81 |
 | resolver | 64 |
-| other | 60 |
+| other | 61 |
 | codegen | 22 |
 | autopar | 7 |
 | lexer | 3 |
@@ -135,6 +135,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-17 | 2026-12-03 | mir | medium | `Vec[(F64, i64)].sort()` puts `(F64.from(0.0), -1)` before `(F64.from(-0.0), 0)` on both lanes, though `a < b` and `a.cmp(b)` order them by totalOrder (-0.0 first) | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-27 | 2026-12-03 | mir+mir-llvm | medium | `f64.max` / `f64.min` (and f32) on `0.0` and `-0.0` give three answers: `__mir-run` returns the second argument, `__mir-llvm-run` and `build` -O0 the first, `build` -O1..-O3 `0.0` for every order, and a literal pair folds differently from the same values at runtime | — |
+| B-2026-12-03-46 | 2026-12-03 | typecheck+mir | low | `Regex.split` returns `Vec[String]`, not regex.md's `impl Iterator[Item = Str]` of views into the text; the doc marks it **Not yet implemented** | — |
+| B-2026-12-03-47 | 2026-12-03 | typecheck+mir | medium | 71 documented std methods are not function values (design.md § Function values: `Type.m` is a value whose first parameter is the receiver): `Slice.len`, `Sender.send`, `Atomic.load`, `Option.take`, `Str.rfind`, `CStr.len` and others are E0236 "no associated function", and some that check, `String.add` and `fs.read_to_string`, stop at lowering (E0516 "a type that failed to check is not lowered yet") | — |
+| B-2026-12-03-48 | 2026-12-03 | typecheck | medium | 69 documented std methods are values whose type disagrees with their call: the receiver is dropped (`File.read` is `Fn(mut Slice[u8]) -> ...`, as are `OpenOptions.*`, `BufReader.*`, `BufWriter.*`, `Semaphore.*`, `TaskHandle.join`, `Request.with_header`), `Slice` methods take `ref Slice` and an unsolved element, `Option.as_deref` keeps the projection `T.View`, and `SortedSet.min` returns `Option[T]` for the call's `Option[ref T]` | — |
+| B-2026-12-03-49 | 2026-12-03 | effect | medium | A std function's effects are not carried into its value's type: `let f: (Fn(Str) -> Result[String, IoError] with ()) = fs.read_to_string;` checks, and `pub fn a(p: Str) -> bool { let f = fs.read_to_string; f(p).is_ok() }` checks with no effect clause, where design.md § Function values says a value's type keeps the function's effects | — |
 
 ### Relocated
 
@@ -2576,6 +2580,12 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-25 | typecheck+mir+ownership | medium | A `const` of `Slice` type had no form when its rows differ in length: Rust's `const QUERIES: &[&[&str]] = &[..]` was told "the table cannot be a cons… | d25c111a76 |
 | B-2026-12-03-28 | typecheck | medium | A list literal whose tuple or `Some(..)` element holds a bare `collect()` took no type from its sibling: `[(1, v), (2, (1..4).collect())]` stopped at… | 0e8fa6761f |
 | B-2026-12-03-29 | mir-llvm | high | The remainder of B-2026-12-02-262: `karac build` at -O2/-O3 still segfaults on a walk whose counter is tested as `j <= n`, inside a three-arm `and`,… | a48b4a22be |
+| B-2026-12-03-40 | typecheck | low | The client `Response.header(name)` and `HttpError.header(name)` checked the name against `String`, so a `Str` parameter was refused (E0200 "expected… | 7d4d8c97b0 |
+| B-2026-12-03-41 | typecheck | medium | `fn f(s: Str) -> impl DoubleEndedIterator[Item = char] { s.chars() }`, strings.md's own return type for `chars` and `char_indices`, is refused: E_UNK… | 7d4d8c97b0 |
+| B-2026-12-03-42 | typecheck+mir+mir-llvm | low | `fn norm(s: Str, form: NormalizationForm) -> String { s.normalize(form) }` is refused: a bare parameter of the `Copy` enum `NormalizationForm` is `re… | 7d4d8c97b0 |
+| B-2026-12-03-43 | typecheck | low | `fn add[I: IntoIterator[Item = char]](s: mut ref String, items: own I) { s.extend(items) }` is refused E0239 "ambiguous method 'extend'" between `Ext… | 7d4d8c97b0 |
+| B-2026-12-03-44 | typecheck | low | The method form of `String`'s `+`, `a.add(b)`, took `b` by value (`Fn(ref String, String) -> String`), so `b` was moved and a borrowed `b` refused ("… | 7d4d8c97b0 |
+| B-2026-12-03-45 | other | low | Seven library-doc signatures disagreed with the std declarations, the doc being wrong: log.md `init` (bound lacks `CrossTask`), io.md `stdin.lines` (… | 7d4d8c97b0 |
 
 </details>
 
