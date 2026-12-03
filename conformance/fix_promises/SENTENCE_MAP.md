@@ -37,6 +37,7 @@ A non-cell is one of:
 | 1292 | §5 Structs | "`mut port: i64` on a plain struct field ... `karac fix` deletes the `mut`" | `design/s05_mut_field` |
 | 1335 | §5 Enums | "the `qualified_prelude_variant` style lint, once turned on, flags it and `karac fix` rewrites it to the bare one" | `design/s05_qualified_prelude_variant` (`-W qualified_prelude_variant`) |
 | 1393 | §5 Option and Result | "with the `qualified_prelude_variant` lint turned on ..., `karac fix` rewrites it to the bare one" | `design/s05_qualified_prelude_variant` |
+| 1526 | §5 Indices | "The `usize_outside_ffi` lint ... `karac fix`'s edit, which writes `as i64`, or drops the cast where the index takes the value as it stands" | `design/s05_usize_outside_ffi` |
 | 2411 | §7 Parameter modes | "The `redundant_ref_param` style lint flags it; ... once turned on `karac fix` removes the `ref`" | `design/s07_redundant_ref_param` (`-W redundant_ref_param`) |
 | 2481 | §7 Patterns | "A read-only arm followed by a later use of an owned scrutinee is a use after move. `karac fix` adds the `ref`." | `design/s07_match_arm_ref` |
 | 2690 | §7 Returns and views | "`let p: mut ref P = w.p;` ... Write the operator: `let p = mut ref w.p;` (`karac fix` inserts it)" | `design/s07_annotation_not_borrow` |

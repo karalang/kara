@@ -1,0 +1,9 @@
+source = "B-2026-12-03-75"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["diagnostics"]
+expected_from = "spec"
+backends = []
+env = {}
+note = "B-2026-12-03-75: the smallest program that produces W0327 (a warning; the program still runs), the example behind `karac explain W0327`. tests/diagnostics_corpus.rs checks the code is still produced and explained."

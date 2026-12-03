@@ -63,6 +63,7 @@ impl<'a> super::TypeChecker<'a> {
         floors.retain(|f| seen_floor.insert(f.2.offset));
         if !self.pointer_int_mixed {
             self.unsigned_floor_errors(floors, false);
+            self.lint_usize_outside_ffi();
             return;
         }
         let errors_before = self.errors.len();
@@ -213,6 +214,134 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
         }
+    }
+
+    /// The `usize_outside_ffi` lint (W0327, review ruling 2026-12-03,
+    /// B-2026-12-03-75): in a program with no FFI surface, an `as usize` or
+    /// `as isize` cast that mixes with nothing still makes a pointer-sized
+    /// integer where design.md §5 says Kāra code uses `i64` (`cnt[*v as
+    /// usize] += 1`, `let a = e[0] as usize;`, kata 3071). An index's cast
+    /// and one a `let` binds by name are judged; a cast given to a
+    /// parameter or place written `usize` is left to that type. Each gets the
+    /// fix the mixing pass above would make: the cast's target becomes
+    /// `i64`, or a narrow index cast goes. A program that declares an
+    /// `extern` item or a `#[repr]` struct, or holds a raw pointer, is left
+    /// alone, since its `usize` may be what an `extern` parameter or a
+    /// pointer API (`ptr.with_addr`) takes.
+    fn lint_usize_outside_ffi(&mut self) {
+        let lets = std::mem::take(&mut self.usize_cast_lets);
+        if lets.is_empty() || self.compiling_stdlib {
+            return;
+        }
+        let ffi = self.program.items.iter().any(|item| match item {
+            Item::ExternFunction(_) | Item::ExternBlock(_) => true,
+            Item::StructDef(s) => s.attributes.iter().any(|a| a.path == ["repr"]),
+            _ => false,
+        }) || self
+            .expr_types
+            .values()
+            .any(|t| matches!(t, Type::Pointer { .. }));
+        if ffi {
+            return;
+        }
+        let library = self.program.library_start;
+        let mut seen = std::collections::HashSet::new();
+        for e in lets {
+            if !seen.insert((e.span.offset, e.span.length))
+                || library.is_some_and(|start| e.span.offset >= start)
+            {
+                continue;
+            }
+            let ExprKind::Cast { ty, .. } = &e.kind else {
+                continue;
+            };
+            let key = crate::resolver::SpanKey::from_span(&e.span);
+            if !self.program.index_casts.contains(&key) && !self.usize_cast_let_keys.contains(&key)
+            {
+                continue;
+            }
+            let word = match &ty.kind {
+                TypeKind::Path(p) if p.generic_args.is_none() => match p.segments.as_slice() {
+                    [n] if n == "usize" || n == "isize" => n.clone(),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            let lead = format!(
+                "this `as {word}` makes a pointer-sized integer, and `usize` and `isize` are \
+                 for FFI signatures: Kāra writes sizes, lengths, counts and indices as `i64` \
+                 (design.md §5)"
+            );
+            // Under the levels of the item the cast is in (`#[deny(..)]`
+            // on its function or impl block), as `warn_acronym_names` does.
+            let overrides = self.lint_overrides_at(e.span.offset);
+            self.lint_override_stack.push(overrides);
+            self.warn_usize_cast(&e, &word, &lead);
+            self.lint_override_stack.pop();
+        }
+    }
+
+    /// The lint levels the item holding `offset` sets: a function's, or an
+    /// impl block's and then its method's.
+    fn lint_overrides_at(&self, offset: usize) -> Vec<crate::lints::LintLevelOverride> {
+        let within = |s: &Span| s.offset <= offset && offset < s.offset + s.length;
+        for item in &self.program.items {
+            match item {
+                Item::Function(f) if within(&f.span) => return f.lint_overrides.clone(),
+                Item::ImplBlock(b) if within(&b.span) => {
+                    let mut all = b.lint_overrides.clone();
+                    for m in &b.items {
+                        if let ImplItem::Method(f) = m {
+                            if within(&f.span) {
+                                all.extend(f.lint_overrides.iter().cloned());
+                            }
+                        }
+                    }
+                    return all;
+                }
+                _ => {}
+            }
+        }
+        Vec::new()
+    }
+
+    /// One cast's warning and fix, under the levels already pushed.
+    fn warn_usize_cast(&mut self, e: &Expr, word: &str, lead: &str) {
+        let ExprKind::Cast { ty, .. } = &e.kind else {
+            return;
+        };
+        let key = crate::resolver::SpanKey::from_span(&e.span);
+        if self.program.index_casts.contains(&key) {
+            if let Some(edits) = self.narrow_usize_cast_removal(e) {
+                // An allowed warning carries no edit for `karac fix`.
+                if self.effective_lint_level("usize_outside_ffi") != crate::lints::LintLevel::Allow
+                {
+                    self.error_fix_diffs.insert(key, edits);
+                }
+                self.type_lint_warning(
+                    format!(
+                        "{lead}, and the index takes the `i64` this value widens to by \
+                         itself, so drop the `as {word}`"
+                    ),
+                    e.span,
+                    TypeErrorKind::TypeMismatch,
+                    "usize_outside_ffi",
+                );
+                return;
+            }
+        }
+        let fix = self.usize_cast_of_an_i64(e).unwrap_or(super::FixIt {
+            span: ty.span,
+            replacement: "i64".to_string(),
+        });
+        let remedy = super::expr_ops::usize_cast_remedy(&fix);
+        self.type_lint_warning_with_fix(
+            format!("{lead}, so {remedy}"),
+            e.span,
+            TypeErrorKind::TypeMismatch,
+            "usize_outside_ffi",
+            Some(fix),
+        );
     }
 
     /// The `usize` floors the retype to `i64` would lose (kata 1219's Rust

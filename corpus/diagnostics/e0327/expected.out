@@ -1,0 +1,1 @@
+ERROR at line 5: this `as usize` makes a pointer-sized integer, and `usize` and `isize` are for FFI signatures: Kāra writes sizes, lengths, counts and indices as `i64` (design.md §5), and the index takes the `i64` this value widens to by itself, so drop the `as usize`

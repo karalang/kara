@@ -1,0 +1,11 @@
+// promise: design.md §5 Indices are `i64`: the `usize_outside_ffi` lint says so on an `as usize` or `as isize` cast in a program with no FFI surface, and `karac fix` writes `as i64`, or drops the cast where the index takes the value as it stands
+fn main() {
+    let v: Vec[i64] = [1, 2, 2, 0];
+    let mut cnt: Vec[i64] = Vec.filled(3, 0);
+    for x in v.iter() {
+        cnt[*x as usize] += 1;
+    }
+    let small: i32 = 1;
+    let a = small as usize;
+    println(f"{cnt} {cnt[a]}");
+}

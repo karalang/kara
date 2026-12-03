@@ -768,6 +768,8 @@ const CODE_TABLE: &[(&str, CodeEntry)] = &[
     ("E0325", lint_own("dollar_interpolation")),
     ("W0326", lint_own("nil_coalesce_arithmetic")),
     ("E0326", lint_own("nil_coalesce_arithmetic")),
+    ("W0327", lint_own("usize_outside_ffi")),
+    ("E0327", lint_own("usize_outside_ffi")),
     ("E0801", ty("GpuNotSafe", None)),
     ("E0803", ty("ReprTransparentInvalid", None)),
     ("E0804", ty("DiscriminantInvalid", None)),

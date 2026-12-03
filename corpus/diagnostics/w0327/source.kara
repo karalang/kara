@@ -1,0 +1,5 @@
+fn main() {
+    let v: Vec[i64] = [5, 6, 7];
+    let small: i32 = 2;
+    println(v[small as usize]);
+}
