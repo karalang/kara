@@ -2356,6 +2356,12 @@ impl super::Parser {
                             for k in &result.program.unsuffixed_u128_literals {
                                 self.unsuffixed_u128_literals.insert(shift_key(*k));
                             }
+                            // An index cast in a hole, `f"{v[k as usize]}"`, is
+                            // linted and fixed as one outside it
+                            // (B-2026-12-02-215).
+                            for k in &result.program.index_casts {
+                                self.index_casts.insert(shift_key(*k));
+                            }
                             // A `vec![..]` in a hole warns and is fixed as
                             // one outside it, and `karac fmt` prints it back
                             // as written, not as `Vec[..]`.

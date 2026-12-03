@@ -22065,6 +22065,10 @@ impl<'a> super::TypeChecker<'a> {
                 // cast along with the written types (B-2026-11-08-49).
                 if self.written_pointer_ints.remove(&ty.span.offset).is_some() {
                     self.usize_cast_lets.push(expr.clone());
+                    self.usize_cast_lint_scopes.insert(
+                        SpanKey::from_span(&expr.span),
+                        self.lint_override_stack.clone(),
+                    );
                 }
                 match (&inner.kind, &to_ty) {
                     // An ASCII char literal cast to `u8` is that byte exactly,

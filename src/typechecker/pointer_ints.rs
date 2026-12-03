@@ -282,12 +282,16 @@ impl<'a> super::TypeChecker<'a> {
                  for FFI signatures: Kāra writes sizes, lengths, counts and indices as `i64` \
                  (design.md §5)"
             );
-            // Under the levels of the item the cast is in (`#[deny(..)]`
-            // on its function or impl block), as `warn_acronym_names` does.
-            let overrides = self.lint_overrides_at(e.span.offset);
-            self.lint_override_stack.push(overrides);
+            // Under the `#[allow]` / `#[deny]` scope the cast was checked in
+            // (B-2026-12-02-215); failing that, the levels of the item the
+            // cast is in, as `warn_acronym_names` does.
+            let scope = match self.usize_cast_lint_scopes.get(&key) {
+                Some(scope) => scope.clone(),
+                None => vec![self.lint_overrides_at(e.span.offset)],
+            };
+            let outer = std::mem::replace(&mut self.lint_override_stack, scope);
             self.warn_usize_cast(&e, &word, &lead);
-            self.lint_override_stack.pop();
+            self.lint_override_stack = outer;
         }
     }
 

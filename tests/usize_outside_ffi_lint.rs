@@ -125,3 +125,45 @@ fn main() {
     );
     assert_eq!(n, 0, "{out}");
 }
+
+/// B-2026-12-02-215's two pieces: an index cast in an f-string hole is
+/// linted and fixed as one outside it, and each cast keeps the `#[allow]`
+/// scope it was checked in, so `pick`'s cast stays while `main`'s goes.
+#[test]
+fn a_hole_index_cast_is_fixed_and_an_allowed_function_keeps_its_cast() {
+    let src = "#[allow(usize_outside_ffi)]
+fn pick(v: Vec[i32], i: i32) -> i32 {
+    v[i as usize]
+}
+fn main() {
+    let v: Vec[i32] = [1, 2, 0].to_vec();
+    for j in v.iter() {
+        println(f\"{v[*j as usize]}\");
+    }
+    println(f\"{pick(v, 1)}\");
+}
+";
+    let (n, out) = lint_count(src);
+    assert_eq!(n, 1, "{out}");
+    let text = mend(src, "2\n0\n1\n2\n");
+    assert!(text.contains("v[i as usize]"), "{text}");
+    assert!(text.contains("{v[*j]}"), "{text}");
+}
+
+/// Kata 1920's Rust template, `nums.iter().map(|i| nums[i as usize])`,
+/// takes the fix inside the closure (B-2026-12-02-215).
+#[test]
+fn kata_1920_build_array_index_cast_is_dropped() {
+    let src = "fn build_array(nums: Vec[i32]) -> Vec[i32] {
+    nums.iter().map(|i| nums[i as usize]).collect()
+}
+fn main() {
+    let v: Vec[i32] = [0, 2, 1, 5, 3, 4].to_vec();
+    println(f\"{build_array(v)}\");
+}
+";
+    let (n, out) = lint_count(src);
+    assert_eq!(n, 1, "{out}");
+    let text = mend(src, "[0, 1, 2, 4, 5, 3]\n");
+    assert!(text.contains("nums[i]"), "{text}");
+}

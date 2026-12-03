@@ -3513,6 +3513,12 @@ pub struct TypeChecker<'a> {
     /// written `usize` is that type's to change, not the cast's
     /// (B-2026-12-03-75).
     pub(super) usize_cast_let_keys: FxHashSet<SpanKey>,
+    /// The lint scope (`#[allow]` / `#[deny]` frames) each `as usize` /
+    /// `as isize` cast was checked under, keyed by the cast's span:
+    /// `usize_outside_ffi` is decided after every item is checked, when the
+    /// stack is empty (B-2026-12-02-215).
+    pub(super) usize_cast_lint_scopes:
+        rustc_hash::FxHashMap<SpanKey, Vec<Vec<crate::lints::LintLevelOverride>>>,
     /// Each `checked_sub` / `saturating_sub` / `checked_add_signed` /
     /// `saturating_add_signed` on a `usize`, as (method, name span, closing
     /// parenthesis, call span): when the written `usize`s become `i64`, these
@@ -5218,6 +5224,7 @@ impl<'a> TypeChecker<'a> {
             timeout_ms_args: std::collections::HashSet::new(),
             usize_cast_lets: Vec::new(),
             usize_cast_let_keys: FxHashSet::default(),
+            usize_cast_lint_scopes: Default::default(),
             usize_floor_calls: Vec::new(),
             last_mut_writes: Default::default(),
             untargeted_parses: Vec::new(),
