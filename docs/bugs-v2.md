@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 866 |
+| diagnostics | 868 |
 | false-positive | 453 |
 | missing-feature | 302 |
 | perf | 222 |
@@ -76,11 +76,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1075 |
+| typecheck | 1076 |
 | mir | 380 |
 | mir-llvm | 367 |
 | cli | 357 |
-| parser | 193 |
+| parser | 194 |
 | ownership | 151 |
 | interp | 129 |
 | runtime | 125 |
@@ -162,6 +162,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-10 | 2026-12-04 | typecheck | low | `prices[i] - after.last() ?? 0` (`??` binds loosest, so `(prices[i] - after.last()) ?? 0`) fails "expected 'i32', found 'Option[ref i32]'" plus a `??` over an `i32` whose help is to drop the fallback, the wrong edit; the comparison form names the precedence and parenthesizes since B-2026-11-20-147, arithmetic does not | — |
 | B-2026-12-04-11 | 2026-12-04 | typecheck+cli | low | `karac fix` on `(0..n).collect()` into a `Vec[i64]` with `n: i32` writes the widening map inside the parentheses, `(0..n.map(|x| x as i64)).collect()`, and a second round makes that `n.max(|x| x as i64)`, which no longer checks | — |
 | B-2026-12-04-12 | 2026-12-04 | typecheck | low | `b + if let Some(j) = o { v[j] } else { 0 }` with `v: Vec[i32]` is refused E0212 "type mismatch in branches: expected 'i32', found 'i64'", though the same join written as an `if`, or the `if let` checked against an `i32`, checks clean | — |
+| B-2026-12-04-13 | 2026-12-04 | parser | low | `karac fix` deleted the turbofish of a `collect::<T>()` that ends an argument of a method call (`.flat_map(|n| ..collect::<Vec<i32>>())`, `i64.parse(it.collect::[String]())`), leaving a `collect` nothing types and no fix after it | — |
+| B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
 
 ### Relocated
 

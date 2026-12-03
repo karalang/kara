@@ -5235,6 +5235,52 @@ impl super::Parser {
                 return;
             }
         }
+        // `xs.flat_map(|n| n.digits().collect::<Vec<i32>>())`, and
+        // `i64.parse(it.collect::<String>())`: a `collect` that ends an
+        // argument of a method call. A method's parameter is generic or a
+        // closure's return, so neither fixes what `collect` builds, and
+        // deleting the list left it unsolved with no fix. The collection's
+        // own `from_iter` names it in place (kata 2553, B-2026-12-04-13).
+        // An argument of a plain function call keeps the delete: the
+        // function's parameter type is the target (kata 2861).
+        if let (true, Some(dot)) = (method == "collect", dot) {
+            let target = ty.as_deref().and_then(collect_target_type);
+            if let Some(t) = target {
+                if self.check(&Token::LeftParen)
+                    && matches!(self.peek_token_ref_at(1), Token::RightParen)
+                    && self.call_ends_a_method_argument(receiver_start)
+                {
+                    let close = self.tokens[self.pos + 1].span;
+                    self.error_at(
+                        &format!(
+                            "{what}; Kāra has no call-site type arguments, and a method's \
+                             parameter does not fix what this `collect` builds -- name the \
+                             collection before the call, as the receiver of its \
+                             `from_iter`: `{t}.from_iter(it)`"
+                        ),
+                        start,
+                    );
+                    self.fix_diffs.insert(
+                        crate::resolver::SpanKey::from_span(&start),
+                        vec![
+                            crate::resolver::TextEdit {
+                                offset: receiver_start,
+                                length: 0,
+                                replacement: format!("{t}.from_iter("),
+                            },
+                            crate::resolver::TextEdit {
+                                offset: receiver_end.unwrap_or(dot),
+                                length: close.offset + close.length - receiver_end.unwrap_or(dot),
+                                replacement: ")".to_string(),
+                            },
+                        ],
+                    );
+                    self.from_iter_ends.push(close.offset + close.length);
+                    self.turbofishes.push((start, method, self.pos, None));
+                    return;
+                }
+            }
+        }
         self.turbofishes.push((start, method, self.pos, ty));
         self.error_at(
             &format!(
@@ -5327,6 +5373,60 @@ impl super::Parser {
                         );
                     }
                 }
+                Token::EOF => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Whether the empty call at the cursor, on a receiver starting at
+    /// `receiver_start`, ends an argument of a method call: the token after
+    /// its `)` is `,` or `)`, and the nearest unclosed bracket before the
+    /// receiver is a `(` that follows `.name` (`xs.flat_map(|n| ..)`,
+    /// `i64.parse(..)`). The tail of a closure's block body counts as its
+    /// end (`.flat_map(|n| { ..; it.collect::<T>() })`). A `[` met first, a
+    /// `{` that is no closure's body, or a `(` of a plain call answers no.
+    fn call_ends_a_method_argument(&self, receiver_start: usize) -> bool {
+        let Some(first) = self.tokens[..self.pos]
+            .iter()
+            .position(|t| t.span.offset == receiver_start)
+        else {
+            return false;
+        };
+        let tok = |i: usize| self.tokens.get(i).map(|t| &t.token);
+        // The token just past what the call ends: the argument, or the
+        // closure body's block whose tail it is.
+        let mut after = self.pos + 2;
+        let mut depth: i64 = 0;
+        let mut i = first;
+        while i > 0 {
+            i -= 1;
+            match self.tokens[i].token {
+                Token::RightParen | Token::RightBracket | Token::RightBrace => depth += 1,
+                Token::LeftParen if depth == 0 => {
+                    return matches!(tok(after), Some(Token::Comma | Token::RightParen))
+                        && i >= 2
+                        && matches!(self.tokens[i - 1].token, Token::Identifier { .. })
+                        && matches!(self.tokens[i - 2].token, Token::Dot | Token::QuestionDot);
+                }
+                Token::LeftBrace if depth == 0 => {
+                    // A closure's block body (`|n| {`), whose `}` follows
+                    // the call: the closure is what ends the argument.
+                    if !matches!(tok(after), Some(Token::RightBrace))
+                        || !matches!(tok(i.wrapping_sub(1)), Some(Token::Pipe | Token::PipePipe))
+                    {
+                        return false;
+                    }
+                    after += 1;
+                }
+                Token::Semicolon if depth == 0 => {
+                    if !matches!(tok(after), Some(Token::RightBrace)) {
+                        return false;
+                    }
+                }
+                Token::LeftBracket if depth == 0 => return false,
+                Token::LeftParen | Token::LeftBracket | Token::LeftBrace => depth -= 1,
                 Token::EOF => return false,
                 _ => {}
             }
