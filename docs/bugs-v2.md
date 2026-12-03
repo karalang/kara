@@ -61,12 +61,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 859 |
 | false-positive | 448 |
 | missing-feature | 298 |
-| perf | 217 |
+| perf | 222 |
 | other | 177 |
 | soundness | 157 |
 | miscompile | 120 |
 | run-vs-build | 85 |
-| crash | 77 |
+| crash | 78 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 6 |
@@ -76,9 +76,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1065 |
-| mir | 378 |
-| mir-llvm | 363 |
+| typecheck | 1067 |
+| mir | 379 |
+| mir-llvm | 366 |
 | cli | 349 |
 | parser | 192 |
 | ownership | 151 |
@@ -148,6 +148,12 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-81 | 2026-12-03 | parser | low | `karac fix` never converges on a stray token between `unsafe` and `extern "C" { .. }` (`unsafe ; extern "C" {}`, `😀extern "C" {}`): each pass inserts another `unsafe ` before `extern`, and `unsafe unsafe extern "C" {}` is itself refused as missing its `unsafe` | — |
 | B-2026-12-03-82 | 2026-12-03 | ownership | medium | `karac check` takes time exponential in block nesting depth: `fn main() { {{{ .. println(1); .. }}} }` checks in 0.46 s at 24 nested blocks, 1.8 s at 26 and about 53 s at 30 nested `if`s, because moved_field_refill's for_each_stmt re-walks every nested block once per enclosing block | — |
 | B-2026-12-03-83 | 2026-12-03 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (E0516): `let mut x0 = 1;` then `let xk = (x{k-1} * 3 + k) % 1000003;` checks at 683 statements and fails at 684, because resolve_type_vars' RESOLVE_DEPTH_LIMIT (2048) treats a long acyclic substitution chain as a cycle | — |
+| B-2026-12-03-84 | 2026-12-03 | typecheck | high | `karac check` dies of a stack overflow (SIGABRT, "thread has overflowed its stack") on a long left-associative chain: a sum of 2054 terms (`a + a + ... + a`) or a method chain of 848 calls (`" x ".to_string().trim().to_string()...`), which the parser's 128-level nesting limit does not count | — |
+| B-2026-12-03-85 | 2026-12-03 | mir-llvm | medium | `karac build` time grows about as N^4 in the holes of one f-string: `f"{a + 0} {a + 1} ... "` takes 0.55 s at 50 holes, 7.8 s at 100 and 35 s at 150 (plain build and --release alike), all in LLVM's loop strength reduction (IVUsers / ScalarEvolution) | — |
+| B-2026-12-03-86 | 2026-12-03 | typecheck | low | Type checking a chain of `.map(..)` adapters grows about as N^3: `v.iter().map(|x| x + 0)...map(..).collect()` checks in 0.48 s at 100 maps, 2.5 s at 200 and 18.9 s at 400 (build --release 3.8 s and 21.7 s at 100 and 200), in trait-bound solving over the nested IterMap types | — |
+| B-2026-12-03-87 | 2026-12-03 | mir | low | MIR lowering's note_escaping_lets scans the whole block once per `let`, so a function with N lets lowers in O(N^2): 1600 `let ck = |y| ..;` closures take 10.3 s to check (2.7 s at 800), and 1600 typed `let xk = ..;` take 2.7 s | — |
+| B-2026-12-03-88 | 2026-12-03 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with N overflow-checked operations builds in O(N^2): 1600 `if .. { s = (s * 7 + k) % 1000003; } else { s += 1; }` take 24.6 s to build (6.1 s at 800) though they check in 1 s | — |
+| B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 
 ### Relocated
 
