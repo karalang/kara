@@ -65,7 +65,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | other | 177 |
 | soundness | 157 |
 | miscompile | 120 |
-| run-vs-build | 85 |
+| run-vs-build | 86 |
 | crash | 78 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
@@ -78,11 +78,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1067 |
 | mir | 379 |
-| mir-llvm | 366 |
+| mir-llvm | 367 |
 | cli | 349 |
 | parser | 192 |
 | ownership | 151 |
-| interp | 128 |
+| interp | 129 |
 | runtime | 125 |
 | effect | 85 |
 | resolver | 64 |
@@ -154,6 +154,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-87 | 2026-12-03 | mir | low | MIR lowering's note_escaping_lets scans the whole block once per `let`, so a function with N lets lowers in O(N^2): 1600 `let ck = |y| ..;` closures take 10.3 s to check (2.7 s at 800), and 1600 typed `let xk = ..;` take 2.7 s | — |
 | B-2026-12-03-88 | 2026-12-03 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with N overflow-checked operations builds in O(N^2): 1600 `if .. { s = (s * 7 + k) % 1000003; } else { s += 1; }` take 24.6 s to build (6.1 s at 800) though they check in 1 s | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
+| B-2026-12-03-90 | 2026-12-03 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]` builds and runs with `karac build` but `karac run` stops with "cannot load the library `m` ...: libm.so.1: cannot open shared object file" | — |
 
 ### Relocated
 
