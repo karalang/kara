@@ -61,10 +61,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 841 |
 | false-positive | 429 |
 | missing-feature | 287 |
-| perf | 211 |
+| perf | 212 |
 | other | 171 |
 | soundness | 152 |
-| miscompile | 116 |
+| miscompile | 117 |
 | run-vs-build | 82 |
 | crash | 75 |
 | codegen-gap | 52 |
@@ -78,12 +78,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1034 |
 | mir | 369 |
-| mir-llvm | 352 |
+| mir-llvm | 353 |
 | cli | 339 |
 | parser | 180 |
 | ownership | 148 |
+| interp | 125 |
 | runtime | 125 |
-| interp | 124 |
 | effect | 78 |
 | resolver | 64 |
 | other | 59 |
@@ -118,11 +118,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-202 | 2026-12-02 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; .. set.insert(i); .. set.iter().sum()` with `k: i32`) gets only the bare `as i32` advice and no fix, where the push-and-read-back machinery of B-2026-11-20-11 names the literal and offers `i: i32` | — |
 | B-2026-12-02-203 | 2026-12-02 | typecheck | low | A tuple literal holding an indexed place beside a number literal, lent to a bare tuple parameter of `ref` elements (`g((a[0], 2))` for `p: (ref i64, ref i64)`), is refused "expected '(ref i64, ref i64)', found '(i64, i64)'" while `g((x, 2))` with `x: i64` and `g((a[0], b[0]))` are accepted | — |
 | B-2026-12-02-204 | 2026-12-02 | typecheck | medium | Remainder of B-2026-11-22-3: a `fold` seed `(0, 0)` whose open literal the closure body settles before its tail, `let r: i64 = p; (x, r + q)` with `x: ref i64`, still refuses the item "expected 'i64', found 'ref i64'", where the same tail without the settling `let` checks | — |
-| B-2026-12-02-205 | 2026-12-02 | typecheck | low | `times[x] = times.get(x) ?? 0 + 1;`, the count idiom written as Python's `d.get(x, 0) + 1`, checks clean and counts 1 forever: `??` binds loosest (design.md § operator precedence), so the `+ 1` lands on the fallback, and nothing says so | — |
 | B-2026-12-02-206 | 2026-12-02 | mir | medium | A `map` closure that returns a `Str` view of a captured `String`, `(0..n).map(|i| s[i..i + 2])`, checks clean and then stops every lane in the MIR borrow check of the library's `IterMap.next` (E0509 "the result borrows (*_1).1, which the receiver owns") once the adapter is walked by `for`, `min` or a `filter` before it; `.collect()` straight off the `map` runs | — |
 | B-2026-12-02-4 | 2026-12-02 | typecheck | low | A `Vec` or slice has `split` and `split_at_mut` but no `split_mut`, so Rust's `for stretch in row.split_mut(|c| *c == '*') { stretch.sort_by(..) }` is refused "no method 'split_mut' on type 'Vec', did you mean 'split_at'?", a suggestion that cannot write through the runs | — |
-| B-2026-12-02-207 | 2026-12-02 | parser+typecheck | low | `karac fix` turns a Rust-style `!j` on an integer into `~ j`, with a space: the parser's pass writes `not j` (B-2026-10-12-1's two-step design), and the typechecker's follow-up fix replaces only the three bytes of `not` with `~`, leaving the separator the first pass added | — |
-| B-2026-12-02-208 | 2026-12-02 | parser+typecheck | low | `karac fix` on Rust's `for (name, mut times) in map { ..; res.push(name); }` leaves `let mut times = times.clone();` inside `for (name, times) in map.into_iter()`: the clone a borrowed walk needed stays after a later edit of the same run makes the walk owning, so every item is deep-copied for nothing | — |
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
 | B-2026-12-02-214 | 2026-12-02 | mir-llvm+runtime | low | A compiled `SortedSet[(i64, i64)]` takes about 2.9x Rust's `BTreeSet<(i64, i64)>` to remove and re-insert keys, and about 2x the same set keyed by one packed `i64`: only an `i64` key compares in place, a tuple of `i64`s calls its compare glue through a pointer at every step | — |
@@ -145,6 +142,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-259 | 2026-12-02 | typecheck | low | E_DEFAULT_VARIANT_HAS_PAYLOAD is reported at the `#[default]` mark, not at the type as design.md § Derive says for all three enum-derive diagnostics | — |
 | B-2026-12-02-260 | 2026-12-02 | typecheck | low | E_REF_TO_RAW_PTR_CAST_FORBIDDEN is reported at the start of the cast expression, not "at the `as` operator" as design.md § Raw pointers says | — |
 | B-2026-12-02-261 | 2026-12-02 | effect | low | E0418 for two `par` branches that send on one channel names an internal location (`sends(Channel @ l2)`), not the channel binding `tx` the spec's message shows | — |
+| B-2026-12-02-262 | 2026-12-02 | mir-llvm | high | `karac build` at -O2/-O3 segfaults on an own Vec param rebound by `let mut v = v;` and walked by a two-pointer `while j < n and k < m` (uninitialised loop bound reads off the Vec); -O0/-O1, `karac run`, `__mir-run` and `__mir-llvm-run` print the right answer | — |
+| B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
 
 ### Relocated
 
@@ -2502,8 +2501,11 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-100 | typecheck | low | The standard library has no temporary directory and no process id (Rust's `std::env::temp_dir()` and `std::process::id()`), so a library's file tests… | 3185d8ba13 |
 | B-2026-12-02-2 | interp | medium | `Map.retain` / `Set.retain` with a predicate that suspends (it takes a `Mutex.lock`) is refused by the MIR interpreter with 'invalid MIR: main#resume… | 82664e9b3d |
 | B-2026-12-02-3 | mir | medium | `Pool.new` with a factory that suspends (it takes a `Mutex.lock`, or calls `TcpStream.connect`) passes `karac check` and then fails at run: the MIR i… | 713c00d136 |
+| B-2026-12-02-205 | typecheck | low | `times[x] = times.get(x) ?? 0 + 1;`, the count idiom written as Python's `d.get(x, 0) + 1`, checks clean and counts 1 forever: `??` binds loosest (de… | d7c960ce3f |
 | B-2026-12-02-5 | mir | medium | A `Vec[Str]` collected from a `map` whose closure writes a counter, `let v: Vec[Str] = (0..n).map(\|_\| words[next(mut seed) % 3]).collect();`, is take… | 481dcce23d |
 | B-2026-12-02-6 | typecheck | low | An element of an unannotated `let words = ["a", "b", "A"];` put in a `Str` slot (`short[at] = words[i];`) or gathered into a `Vec[Str]` (`(0..n).map(… | 34a1ff238a |
+| B-2026-12-02-207 | parser+typecheck | low | `karac fix` turns a Rust-style `!j` on an integer into `~ j`, with a space: the parser's pass writes `not j` (B-2026-10-12-1's two-step design), and… | eeffc0c807 |
+| B-2026-12-02-208 | parser+typecheck | low | `karac fix` on Rust's `for (name, mut times) in map { ..; res.push(name); }` leaves `let mut times = times.clone();` inside `for (name, times) in map… | 9caeb092e5 |
 | B-2026-12-02-7 | mir | medium | `skip(n)` with `n < 0` kept the negative count, so its `len` was the wrapped length plus `-n`, and an `advance_by` through it (`nth`, `step_by`) adva… | 4f8059bcf7 |
 | B-2026-12-02-209 | resolver | low | `Duration` named without `import std.time.{Duration}` was refused as plain "undefined name 'Duration'", with no module and no fix: `std.time` and `st… | 2812f19853 |
 | B-2026-12-02-211 | typecheck | low | A generic parameter put in a struct bound to a local and then returned (`fn hold[F](f: own F) -> Hold[F] { let h = Hold { f: f }; h }`) is still trea… | 39cc5f3023 |
