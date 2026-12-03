@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lane-diff fuzz harness: run.py <from> <to> [--gen genN.py] [--crash-ok] [--karac K] [--out DIR]
+"""Lane-diff fuzz harness: run.py <from> <to> [--gen genN.py] [--crash-ok] [--oracle] [--karac K] [--out DIR]
 
 For each generator seed: generate, then run on mir-interp, mir-llvm,
 mir-llvm-asan and mir-build with KARAC_HASH_SEED=1. A finding is any of:
@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--timeout", type=float, default=60)
     ap.add_argument("--lanes", default=",".join(LANES))
     ap.add_argument("--gen", default="gen1.py")
+    ap.add_argument("--oracle", action="store_true", help="the generator prints the expected stdout with --expected; every lane must match it")
     ap.add_argument("--crash-ok", action="store_true", help="a panic every lane agrees on is not a finding")
     a = ap.parse_args()
     lanes = a.lanes.split(",")
@@ -49,6 +50,10 @@ def main():
     for seed in range(a.lo, a.hi + 1):
         src = subprocess.run([sys.executable, str(HERE / a.gen), str(seed)],
                              capture_output=True, text=True, check=True).stdout
+        expected = None
+        if a.oracle:
+            expected = subprocess.run([sys.executable, str(HERE / a.gen), str(seed), "--expected"],
+                                      capture_output=True, text=True, check=True).stdout
         with tempfile.TemporaryDirectory(prefix="fz-") as t:
             e = Path(t); (e / "source.kara").write_text(src)
             res = {}
@@ -72,6 +77,9 @@ def main():
             finds.append({"kind": "diff", "lanes": {k: {"exit": v["exit"], "stdout": v["stdout"][-2000:],
                                                        "stderr": v["stderr"][-800:]} for k, v in ran.items()}})
         for k, v in ran.items():
+            if expected is not None and v["stdout"] != expected:
+                bad = [(x, y) for x, y in zip(expected.splitlines(), v["stdout"].splitlines()) if x != y]
+                finds.append({"kind": "oracle", "lane": k, "lines": bad[:20], "exit": v["exit"], "stderr": v["stderr"][-600:]})
             if "Sanitizer" in v["stderr"]:
                 finds.append({"kind": "asan", "lane": k, "stderr": v["stderr"]})
             if v["exit"] != 0 and not (a.crash_ok and len(set(sig.values())) == 1 and len(ran) == len(lanes)):
