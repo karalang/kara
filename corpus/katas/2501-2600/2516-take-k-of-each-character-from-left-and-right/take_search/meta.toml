@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2501-2600/2516-take-k-of-each-character-from-left-and-right/take_search.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2501-2600/2516-take-k-of-each-character-from-left-and-right/take.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "17be2e80e"
+extracted_src = "b580f8d1"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

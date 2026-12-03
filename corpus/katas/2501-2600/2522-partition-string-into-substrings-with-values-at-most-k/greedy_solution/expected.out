@@ -1,0 +1,14 @@
+"165462", 60 -> 4
+"238182", 5 -> -1
+"1", 1 -> 1
+"9", 8 -> -1
+"111", 11 -> 2
+"999999999", 999999999 -> 1
+"9999999999", 999999999 -> 2
+"123456789", 1 -> -1
+2000 random of up to 10 digits: total 7725, 113 with -1, checksum 317449798
+2000 random of up to 60 digits: total 8317, 0 with -1, checksum 484848708
+10^5 nines, k 9: 100000
+10^5 random digits, k 500: 40835
+10^5 random digits, k 1000000000: 11112
+10^5 random digits, k 8: -1

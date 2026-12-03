@@ -1,0 +1,14 @@
+6 values -> 3
+5 values -> -1
+2 values -> 2
+2 values -> -1
+4 values -> 2
+5 values -> 5
+5 values -> 4
+7 values -> 3
+2000 random to 100: 1432 without a streak, checksum 782738382
+2000 random chained: 491 without a streak, checksum 218056823
+the values 2 to 10^5 -> 5
+10^5 twos -> -1
+10^5 random to 10^5 -> 4
+10^5 chained -> 5

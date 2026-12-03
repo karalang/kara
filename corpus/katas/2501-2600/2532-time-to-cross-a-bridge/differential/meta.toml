@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2501-2600/2532-time-to-cross-a-bridge/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:sortedset"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "check-refuses:E0232"
+classified_with = "17be2e80e"
+extracted_src = "82a6d6fe"

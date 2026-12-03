@@ -1,0 +1,8 @@
+example: [0, 1, 2, 1, 3, 1, 6, 3, -1, 0]
+one unit: [0, -1, 1, 0, 0]
+whole: [0, 4, 0, -1, 2, 2, -1]
+gaps: [0, 2, 4, 4, -1, 0, 4, 2, 1]
+2000 random, ids to 3: 14497 refused, checksum 498271844
+2000 random, ids to 20: 25459 refused, checksum 56706935
+1000 units, 1000 random calls: 79 refused, checksum 19839295
+1000 units, 999 of one, then a free: last 998, freed 1

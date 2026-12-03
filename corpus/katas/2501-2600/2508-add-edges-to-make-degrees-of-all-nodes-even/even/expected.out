@@ -1,0 +1,15 @@
+5 nodes, 6 edges -> true
+4 nodes, 2 edges -> true
+4 nodes, 3 edges -> false
+3 nodes, 1 edges -> true
+3 nodes, 3 edges -> true
+4 nodes, 5 edges -> false
+6 nodes, 3 edges -> false
+5 nodes, 7 edges -> true
+2000 random to 8 nodes: 1350 possible, checksum 820540113
+2000 random to 30 nodes: 416 possible, checksum 655086151
+10^5 nodes, a star -> false
+10^5 nodes, a path -> true
+33000 nodes, two odd joined to all -> false
+33000 nodes, two odd joined to all but one -> true
+10^5 nodes, 100000 random edges -> false

@@ -1,0 +1,11 @@
+n = 3, 3 queries -> [4, 5, 3]
+n = 2, 1 queries -> [2]
+n = 2, 3 queries -> [3, 2, 2]
+n = 4, 5 queries -> [7, 3, 4, 2, 3]
+n = 5, 4 queries -> [9, 9, 4, 3]
+n = 30, 4 queries -> [59, 30, 3, 3]
+2000 random to 30 levels: total 593975, checksum 826807569
+2000 random to 6 levels: total 96330, checksum 729121168
+30 levels, 10^5 random: checksum 209513641
+30 levels, 10^5 between edge leaves: checksum 253158507
+30 levels, 10^5 from the root: checksum 713166180

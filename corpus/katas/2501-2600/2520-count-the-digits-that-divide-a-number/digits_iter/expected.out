@@ -1,0 +1,12 @@
+7 -> 1
+121 -> 2
+1248 -> 4
+1 -> 1
+13 -> 1
+111111111 -> 9
+999999999 -> 9
+987654321 -> 3
+864 -> 3
+2000 random of up to 4 digits: total 2162, checksum 547572890
+2000 random of up to 9 digits: total 3434, checksum 108662787
+1 to 2 10^5: 125478 with no 0, 2959 divided by every digit, total 266942

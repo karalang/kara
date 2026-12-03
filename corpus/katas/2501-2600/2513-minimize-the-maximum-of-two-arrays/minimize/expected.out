@@ -1,0 +1,14 @@
+2 7 1 3 -> 4
+3 5 2 1 -> 3
+2 4 8 2 -> 15
+2 2 1 1 -> 3
+2 3 1 1 -> 2
+100000 100000 1 1 -> 2
+2 2 500000000 500000000 -> 1999999999
+99991 99989 999999999 1 -> 1000010000
+2000 random, divisors to 10: total 88066, checksum 499359452
+2000 random, divisors to 100000: total 1417084148119, checksum 789303327
+10^9 split nine ways, divisors 2 and 3: checksum 199529835
+10^9 split nine ways, divisors 2 and 4: checksum 366251140
+10^9 split nine ways, divisors 99999 and 100000: checksum 754872367
+10^9 split nine ways, divisors 100000 and 100000: checksum 80069911

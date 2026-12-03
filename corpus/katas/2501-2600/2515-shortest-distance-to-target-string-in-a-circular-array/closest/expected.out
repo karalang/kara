@@ -1,0 +1,14 @@
+[hello, i, am, leetcode, hello] "hello" from 1 -> 1
+[a, b, leetcode] "leetcode" from 0 -> 1
+[i, eat, leetcode] "ate" from 0 -> -1
+[a] "a" from 0 -> 0
+[a, b] "b" from 0 -> 1
+[x, y, z, w] "z" from 0 -> 2
+[t, o, o, o, o, t, o] "t" from 3 -> 2
+[ab, a, b, ba] "a" from 3 -> 2
+2000 random of up to 10 words: 805 misses, total 981, checksum 758363939
+2000 random of up to 100 words: 256 misses, total 9123, checksum 672711472
+100 words, the target opposite: 50
+100 words, the target to the left: 1
+100 words, no target: -1
+100 words, all the target: 0

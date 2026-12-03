@@ -1,0 +1,7 @@
+source = "kara-katas/leetcode/2501-2600/2525-categorize-box-according-to-criteria/box_iter.kara"
+dedup_of = []
+tags = []
+class = "e"
+bucket = "b-fix-incomplete:E0509"
+classified_with = "17be2e80e"
+extracted_src = "da38c4c3"

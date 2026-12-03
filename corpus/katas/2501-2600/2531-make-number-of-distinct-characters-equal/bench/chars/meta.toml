@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2501-2600/2531-make-number-of-distinct-characters-equal/bench/chars.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2501-2600/2531-make-number-of-distinct-characters-equal/bench/chars.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "17be2e80e"
+extracted_src = "3f1d0d12"

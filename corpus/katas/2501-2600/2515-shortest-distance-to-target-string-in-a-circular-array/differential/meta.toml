@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2501-2600/2515-shortest-distance-to-target-string-in-a-circular-array/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "lib:vecdeque"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "17be2e80e"
+extracted_src = "9887d313"

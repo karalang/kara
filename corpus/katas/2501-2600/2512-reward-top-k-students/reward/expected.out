@@ -1,0 +1,10 @@
+[1, 2]
+[2, 1]
+[5, 3, 7]
+[10, 20]
+[1000000000]
+[6, 5, 4]
+2000 random from 6 words, ids to 30: checksum 11951820
+2000 random from 60 words, ids to 1000000000: checksum 812543369
+10^4 reports: checksum 884469024
+10^4 equal reports: checksum 335698713

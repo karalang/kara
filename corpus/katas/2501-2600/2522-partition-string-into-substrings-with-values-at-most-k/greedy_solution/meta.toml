@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2501-2600/2522-partition-string-into-substrings-with-values-at-most-k/greedy_solution.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2501-2600/2522-partition-string-into-substrings-with-values-at-most-k/greedy.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "17be2e80e"
+extracted_src = "04db4679"

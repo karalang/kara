@@ -1,0 +1,10 @@
+ac b -> false
+abcc aab -> true
+abcde fghij -> true
+a a -> true
+a bb -> false
+aa bcd -> false
+abcdefghijklmnopqrstuvwxyz a -> false
+ab abcd -> false
+3000 random pairs of up to 8 letters: 1743 possible, checksum 722938773
+300 random pairs of up to 2000 letters: 34 possible, checksum 60669576

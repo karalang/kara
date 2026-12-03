@@ -1,0 +1,15 @@
+"aabaaaacaabc" k 2 -> 8
+"a" k 1 -> -1
+"a" k 0 -> 0
+"abc" k 1 -> 3
+"aabbcc" k 2 -> 6
+"ccbbaa" k 1 -> 4
+"abacabac" k 2 -> 7
+"bcbbbbca" k 1 -> 3
+2000 random of up to 20 letters: 812 misses, total 5176, checksum 919009413
+2000 random of up to 2000 letters: 101 misses, total 891829, checksum 504179300
+10^5 random, k 33000: 99727
+10^5 random, k 0: 0
+10^5 a's, k 1: -1
+abc 33333 times, k 33333: 99999
+abc 33333 times, k 33332: 99996

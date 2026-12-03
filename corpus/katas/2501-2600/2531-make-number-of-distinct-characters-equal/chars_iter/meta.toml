@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2501-2600/2531-make-number-of-distinct-characters-equal/chars_iter.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2501-2600/2531-make-number-of-distinct-characters-equal/chars.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "17be2e80e"
+extracted_src = "ec408088"

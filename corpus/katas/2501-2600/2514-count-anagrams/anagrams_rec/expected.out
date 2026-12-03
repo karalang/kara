@@ -1,0 +1,13 @@
+"too hot" -> 18
+"aa" -> 1
+"a" -> 1
+"abc" -> 6
+"aab bba" -> 9
+"abcdefghijklmnopqrstuvwxyz" -> 459042011
+"zz zz zz y" -> 1
+2000 random of words to 8 letters from 3: total 937691437, checksum 458421920
+2000 random of words to 30 letters from 26: total 220870783, checksum 270205210
+one random word of 10^5: 479984167
+10^5 a's: 1
+20000 words of four: 419962354
+99637 characters of long words: 68280191

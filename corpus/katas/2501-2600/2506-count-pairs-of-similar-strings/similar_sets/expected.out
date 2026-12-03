@@ -1,0 +1,13 @@
+5 words -> 2
+3 words -> 3
+3 words -> 0
+1 words -> 0
+4 words -> 6
+5 words -> 4
+3 words -> 1
+5 words -> 2
+2000 random of 3 letters: 160 with no pair, checksum 679901609
+2000 random of 26 letters: 1802 with no pair, checksum 767162561
+100 words of every letter -> 4950
+100 random words of 100 letters -> 1673
+100 random words to 4 letters from 3 -> 734

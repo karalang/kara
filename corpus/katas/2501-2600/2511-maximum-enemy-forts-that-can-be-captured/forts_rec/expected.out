@@ -1,0 +1,14 @@
+[1, 0, 0, -1, 0, 0, 0, 0, 1] -> 4
+[0, 0, 1, -1] -> 0
+[1] -> 0
+[-1, 0, 0, 0] -> 0
+[1, 0, 0, 1, 0, -1] -> 1
+[-1, 0, 0, 0, 1, 0, 0, 0, 0, -1] -> 4
+[1, 0, 0, 0, 0, 0, 0, 1] -> 0
+[0, -1, 0, 1, 0, 0, -1, 0, 0, 0, 1, 1, -1] -> 3
+2000 random, zeros 1 in 3: 615 capture nothing, checksum 9179365
+2000 random, zeros 18 in 20: 1467 capture nothing, checksum 816279260
+1000 forts, 998 between: 998
+1000 forts, both ends ours: 0
+1000 forts, -1 and 1 in turn: 0
+1000 random forts: 63

@@ -1,0 +1,13 @@
+[2, 4, 3, 7, 10, 6] -> 4
+[2, 4, 8, 16] -> 1
+[1000] -> 2
+[997] -> 1
+[30, 30, 30] -> 3
+[961, 31, 2] -> 2
+[512, 729, 625, 343] -> 4
+[210, 770, 858] -> 6
+2000 random lists of up to 10 numbers to 50: total 9470, checksum 204631537
+2000 random lists of up to 100 numbers to 1000: total 62812, checksum 894109312
+10^4 numbers cycling 2 to 1000: 168
+10^4 of 1000: 2
+10^4 random to 1000: 168
