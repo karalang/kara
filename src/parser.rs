@@ -2578,13 +2578,31 @@ impl Parser {
             return;
         }
         if name == "format" {
-            self.error_at(
-                "Kāra has no macros; `format!(...)` is Rust syntax: write an f-string, \
-                 `f\"{x} and {y}\"`",
-                bang_span,
-            );
-            if let Some(edit) = self.format_macro_rewrite() {
-                self.fix_edits.insert(key, edit);
+            match self.format_macro_rewrite() {
+                Some(edit) => {
+                    self.error_at(
+                        "Kāra has no macros; `format!(...)` is Rust syntax: write an f-string, \
+                         `f\"{x} and {y}\"`",
+                        bang_span,
+                    );
+                    self.fix_edits.insert(key, edit);
+                }
+                None => match self.macro_computed_spec() {
+                    // B-2026-12-02-230: "write an f-string" cannot be
+                    // followed when no f-string holds the spec.
+                    Some(why) => self.error_at(
+                        &format!(
+                            "Kāra has no macros; `format!(...)` is Rust syntax, and its \
+                             f-string form cannot hold this spec: {why}"
+                        ),
+                        bang_span,
+                    ),
+                    None => self.error_at(
+                        "Kāra has no macros; `format!(...)` is Rust syntax: write an f-string, \
+                         `f\"{x} and {y}\"`",
+                        bang_span,
+                    ),
+                },
             }
             return;
         }
@@ -2627,14 +2645,23 @@ impl Parser {
                     ),
                     bang_span,
                 ),
-                None => self.error_at(
-                    &format!(
-                        "Kāra has no macros; `{name}!(...)` is Rust syntax: it takes one \
-                         string, so write its format arguments into an f-string, \
-                         `{name}(f\"{{x}} and {{y}}\")`"
+                None => match self.macro_computed_spec() {
+                    Some(why) => self.error_at(
+                        &format!(
+                            "Kāra has no macros; `{name}!(...)` is Rust syntax, and the \
+                             f-string it takes cannot hold this spec: {why}"
+                        ),
+                        bang_span,
                     ),
-                    bang_span,
-                ),
+                    None => self.error_at(
+                        &format!(
+                            "Kāra has no macros; `{name}!(...)` is Rust syntax: it takes one \
+                             string, so write its format arguments into an f-string, \
+                             `{name}(f\"{{x}} and {{y}}\")`"
+                        ),
+                        bang_span,
+                    ),
+                },
             }
             return;
         }
@@ -2846,6 +2873,40 @@ impl Parser {
 
     fn format_macro_rewrite(&self) -> Option<crate::resolver::TextEdit> {
         self.format_rewrite_from(self.pos + 2)
+    }
+
+    /// The format-spec diagnostic for the first hole of the macro whose `!`
+    /// is current whose width or precision is computed (Rust's `{:0w$b}`,
+    /// `{:>1$}`, `{:.*}`), which no f-string holds in v1 and so has no
+    /// rewrite. It is the message an f-string's `{x:0>{w}}` gets, so the two
+    /// spellings are told the same thing (B-2026-12-02-230, -201).
+    fn macro_computed_spec(&self) -> Option<String> {
+        let Some(Token::StringLiteral(body)) = self.tokens.get(self.pos + 2).map(|t| &t.token)
+        else {
+            return None;
+        };
+        let mut rest = body.as_str();
+        while let Some(open) = rest.find('{') {
+            rest = &rest[open + 1..];
+            if let Some(after) = rest.strip_prefix('{') {
+                rest = after;
+                continue;
+            }
+            let close = rest.find('}')?;
+            let hole = &rest[..close];
+            rest = &rest[close + 1..];
+            let Some((_, spec)) = hole.split_once(':') else {
+                continue;
+            };
+            if let Err(
+                e @ (crate::format_spec::SpecError::ComputedWidth(..)
+                | crate::format_spec::SpecError::ComputedPrecision(..)),
+            ) = crate::format_spec::FormatSpec::parse_bytes(spec.as_bytes())
+            {
+                return Some(e.message(spec));
+            }
+        }
+        None
     }
 
     /// The f-string for the macro whose `!` is current, its format string
