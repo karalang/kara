@@ -94,6 +94,12 @@ pub struct Program {
     /// panic in one reports the place of the call into it, as a library
     /// body's does, and transitively through tracked callers.
     pub tracked: std::collections::BTreeSet<String>,
+    /// The instances of `pub` functions. A stored set a `pub` function
+    /// reads through a parameter comes from its signature, never from its
+    /// callers (design.md § Effect variables, review ruling 2026-12-03,
+    /// B-2026-12-03-58): the set the parameter's type spells, or, left
+    /// unspelled, an open one.
+    pub public: std::collections::BTreeSet<String>,
     /// How a hashed table runs Kāra code to hash a key, by its key type
     /// and the `BuildHasher` it names, `None` for the default
     /// (collections.md § Hashing, B-2026-10-25-31). A table with no entry

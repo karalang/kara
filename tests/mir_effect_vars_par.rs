@@ -161,8 +161,9 @@ fn main() {
 
 #[test]
 fn buses_a_function_is_passed_keep_their_callers_handlers() {
-    // Only the caller knows what `a` and `b` hold.
-    refused(
+    // Only the callers know what `a` and `b` hold, so the set is solved
+    // through them (B-2026-12-03-58): every caller here passes quiet buses.
+    let (ok, out) = check(
         "params",
         "fn both(a: ref EventBus, b: ref EventBus) {
     par { a.emit(Event { n: 1 }), b.emit(Event { n: 2 }) };
@@ -172,6 +173,26 @@ fn main() {
     let logs = EventBus { handlers: vec![quiet] };
     both(bus, logs);
 }",
-        "branch 1 has `calls(in p1)`, and branch 2 has `calls(in p2)`",
+    );
+    assert!(ok, "params: check must accept: {out}");
+}
+
+#[test]
+fn buses_a_function_is_passed_conflict_at_the_caller_that_prints() {
+    // A second caller passes printing buses: the conflict names it.
+    refused(
+        "params_print",
+        "fn both(a: ref EventBus, b: ref EventBus) {
+    par { a.emit(Event { n: 1 }), b.emit(Event { n: 2 }) };
+}
+fn main() {
+    let bus = EventBus { handlers: vec![quiet] };
+    let logs = EventBus { handlers: vec![quiet] };
+    both(bus, logs);
+    let x = EventBus { handlers: vec![shout] };
+    let y = EventBus { handlers: vec![shout] };
+    both(x, y);
+}",
+        "both branches have `writes(Stdout)`, with the value `main` passes",
     );
 }

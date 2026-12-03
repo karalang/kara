@@ -1,0 +1,6 @@
+drop 3
+outer defer
+drop 1
+host-err true
+pool-free true
+end

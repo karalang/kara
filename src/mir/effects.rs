@@ -827,6 +827,12 @@ enum Open {
     Slot(Slot),
     /// A call of the function value a parameter is ([`EffectSet::calls`]).
     Calls(u32),
+    /// A call through the function values a parameter holds, under a
+    /// clause naming an effect variable ([`EffectSet::stored`]): an
+    /// `EventBus`'s handlers, a `Pool`'s factory. Each caller resolves it
+    /// with what flows into the value it passes, as the solving function
+    /// would in place (design.md § Effect variables, B-2026-12-03-58).
+    Stored(Key),
 }
 
 /// The parameters of `body` that are function values, whose calls
@@ -865,7 +871,13 @@ fn open_parts(e: &EffectSet, fns: &BTreeSet<u32>) -> Vec<Open> {
         .copied()
         .filter(|p| fns.contains(p))
         .map(Open::Calls);
-    slots.chain(calls).collect()
+    let stored = e
+        .stored
+        .iter()
+        .filter(|k| matches!(k, Key::Param(..)))
+        .cloned()
+        .map(Open::Stored);
+    slots.chain(calls).chain(stored).collect()
 }
 
 fn has_open(sites: &[Site], fns: &BTreeSet<u32>) -> bool {
@@ -874,14 +886,20 @@ fn has_open(sites: &[Site], fns: &BTreeSet<u32>) -> bool {
         .any(|s| !open_parts(&s.effects, fns).is_empty())
 }
 
-/// `sites` without their [`Open`] calls.
-fn without_open(sites: &[Site], fns: &BTreeSet<u32>) -> Vec<Site> {
+/// `sites` without their [`Open`] calls. With `keep_stored`, a stored
+/// set read through a parameter stays: the body is `pub`, so its
+/// parameters' sets come from its signature, not its callers
+/// ([`Program::public`]).
+fn without_open(sites: &[Site], fns: &BTreeSet<u32>, keep_stored: bool) -> Vec<Site> {
     sites
         .iter()
         .map(|s| {
             let mut e = s.effects.clone();
             e.slots.retain(|x| !open_slot(x));
             e.calls.retain(|p| !fns.contains(p));
+            if !keep_stored {
+                e.stored.retain(|k| !matches!(k, Key::Param(..)));
+            }
             Site {
                 block: s.block,
                 effects: e,
@@ -3468,6 +3486,14 @@ impl<'p> Analysis<'p> {
             ..
         }) = func
         else {
+            // `Pool.acquire` calls the factory through the reference
+            // `Pool.__factory(self)` hands out: a call through the function
+            // values the pool holds, which its maker resolves
+            // (design.md § Effect variables, `Pool[T, E, with F]`).
+            if let Some(k) = pool_factory_key(body, defs, func) {
+                eff.stored.insert(k);
+                return;
+            }
             // A call through a parameter's function value has the effects
             // of whatever each caller passes (core §12); a call through any
             // other value (a field, a local holding an escaping function)
@@ -3803,6 +3829,51 @@ impl<'p> Analysis<'p> {
                 EffectSet::default()
             };
         };
+        // `Pool.new` keeps its factory, and `with_health_check` its check
+        // beside what the pool it takes already holds; both are builtins
+        // whose bodies show neither (design.md § Effect variables).
+        match pool_builtin(func) {
+            Some("new") => {
+                let f = args.first().map(|a| uncast(body, a));
+                return self.fn_value_effects(body, defs, f.as_ref(), summaries);
+            }
+            Some("with_health_check") => {
+                let f = args.get(1).map(|a| uncast(body, a));
+                let mut out = self.fn_value_effects(body, defs, f.as_ref(), summaries);
+                // What the pool it takes holds: the call that made it here,
+                // or a parameter's, which the caller resolves.
+                let Some(p) = args.first().and_then(Operand::place) else {
+                    return opaque();
+                };
+                let mut root = p.local;
+                for _ in 0..8 {
+                    match defs.get(&root.0) {
+                        Some(q) => root = q.local,
+                        None => break,
+                    }
+                }
+                let maker = body.blocks.iter().find_map(|bb| match &bb.terminator.kind {
+                    TerminatorKind::Call {
+                        func: f2,
+                        args: a2,
+                        destination: d2,
+                        ..
+                    } if d2.local == root => Some((f2, a2, d2)),
+                    _ => None,
+                });
+                match (maker, place_key(body, defs, p)) {
+                    (Some((f2, a2, d2)), _) => {
+                        out.union(self.call_made(body, defs, f2, a2, d2, summaries, made))
+                    }
+                    (None, k @ Key::Param(..)) => {
+                        out.stored.insert(k);
+                    }
+                    (None, _) => out.union(opaque()),
+                }
+                return out;
+            }
+            _ => {}
+        }
         if self.program.bodies.contains_key(&inst.name) {
             let arg_key = |i: usize| -> Key {
                 match args.get(i).and_then(Operand::place) {
@@ -3853,7 +3924,8 @@ impl<'p> Analysis<'p> {
             return found;
         }
         let here = &origins[index[name]];
-        let plain = par_conflicts(body, self.tys, &without_open(sites, &fns), here);
+        let public = self.program.public.contains(name);
+        let plain = par_conflicts(body, self.tys, &without_open(sites, &fns, public), here);
         let same =
             |a: &ParConflict, b: &ParConflict| a.region == b.region && a.branches == b.branches;
         let mut out = Vec::new();
@@ -3918,6 +3990,7 @@ impl<'p> Analysis<'p> {
                         match &x {
                             Open::Slot(y) => e.slots.remove(y),
                             Open::Calls(p) => e.calls.remove(p),
+                            Open::Stored(k) => e.stored.remove(k),
                         };
                         let add = solved
                             .entry(x.clone())
@@ -3940,7 +4013,8 @@ impl<'p> Analysis<'p> {
                 }
                 found
             };
-            if let Some(found) = region(&without_open(&passed, &caller_fns)) {
+            let public = self.program.public.contains(caller.as_str());
+            if let Some(found) = region(&without_open(&passed, &caller_fns, public)) {
                 return Some(via(found));
             }
             if has_open(&passed, &caller_fns) {
@@ -3974,7 +4048,8 @@ impl<'p> Analysis<'p> {
             key: Key::Param(p, _),
             ..
         })
-        | Open::Calls(p)) = x
+        | Open::Calls(p)
+        | Open::Stored(Key::Param(p, _))) = x
         else {
             return opaque();
         };
@@ -3996,10 +4071,24 @@ impl<'p> Analysis<'p> {
                 .and_then(Operand::place)
                 .and_then(|a| self.coerced_here(caller, defs, a))
                 .map(|c| (c, y)),
-            Open::Calls(_) => None,
+            Open::Calls(_) | Open::Stored(_) => None,
         };
         let mut e = match coerced {
             Some(((idx, k), y)) => self.slot_effects(idx, Some(y.dyn_ty), y.slot, k, summaries),
+            None if matches!(x, Open::Stored(_)) => {
+                let Open::Stored(k) = x else { unreachable!() };
+                let one = EffectSet {
+                    stored: BTreeSet::from([k.clone()]),
+                    ..EffectSet::default()
+                };
+                let mut s = [Site {
+                    block,
+                    effects: substitute(&one, &arg_key, &arg_fn),
+                }];
+                self.resolve_stored(caller, origins, &mut s, summaries, at.made);
+                let [s] = s;
+                s.effects
+            }
             None if fn_value || matches!(x, Open::Calls(_)) => {
                 self.fn_value_effects(caller, defs, arg, summaries)
             }
@@ -4009,7 +4098,7 @@ impl<'p> Analysis<'p> {
                         slots: BTreeSet::from([y.clone()]),
                         ..EffectSet::default()
                     },
-                    Open::Calls(_) => opaque(),
+                    Open::Calls(_) | Open::Stored(_) => opaque(),
                 };
                 let mut s = [Site {
                     block,
@@ -4380,6 +4469,26 @@ impl<'p> Analysis<'p> {
         summaries: &BTreeMap<String, EffectSet>,
         made: &BTreeMap<String, EffectSet>,
     ) {
+        // A parameter whose type spells its effect variable's set
+        // (`p: ref Pool[T, E, with writes(Db)]`) holds function values with
+        // that set, which the front end checks every value passed fits
+        // (design.md § Effect variables, B-2026-12-03-60).
+        for s in sites.iter_mut() {
+            let spelled: Vec<(Key, EffectSet)> = s
+                .effects
+                .stored
+                .iter()
+                .filter_map(|k| match k {
+                    Key::Param(p, _) => declared_fn_value_effects(body, &Place::local(Local(*p)))
+                        .map(|d| (k.clone(), d)),
+                    _ => None,
+                })
+                .collect();
+            for (k, d) in spelled {
+                s.effects.stored.remove(&k);
+                s.effects.union(d);
+            }
+        }
         let open = |s: &Site| {
             s.effects
                 .stored
@@ -4870,6 +4979,75 @@ fn single_defs(body: &Body) -> BTreeMap<u32, Place> {
         count.get(l) == Some(&1) && matches!(body.locals[*l as usize].kind, LocalKind::Temp)
     });
     src
+}
+
+/// The function value `a` was cast from, when a temporary made it by one
+/// cast (an argument coerced to its `escaping` parameter's type), else `a`.
+fn uncast(body: &Body, a: &Operand) -> Operand {
+    let Some(p) = a.place().filter(|p| p.projection.is_empty()) else {
+        return a.clone();
+    };
+    let mut found = None;
+    for bb in &body.blocks {
+        for st in &bb.statements {
+            if let StatementKind::Assign(d, rv) = &st.kind {
+                if d.local == p.local && d.projection.is_empty() {
+                    if found.is_some() {
+                        return a.clone();
+                    }
+                    found = Some(rv);
+                }
+            }
+        }
+    }
+    match found {
+        Some(Rvalue::Cast(_, op, _)) => op.clone(),
+        _ => a.clone(),
+    }
+}
+
+/// The key of the pool whose factory `func` is, when `func` is the
+/// reference `Pool.__factory` handed out.
+fn pool_factory_key(body: &Body, defs: &BTreeMap<u32, Place>, func: &Operand) -> Option<Key> {
+    let mut root = func.place()?.local;
+    // Through the single-assignment temporaries the reference was copied
+    // into on its way to the call.
+    for _ in 0..8 {
+        match defs.get(&root.0) {
+            Some(p) => root = p.local,
+            None => break,
+        }
+    }
+    body.blocks.iter().find_map(|bb| match &bb.terminator.kind {
+        TerminatorKind::Call {
+            func: f,
+            args,
+            destination,
+            ..
+        } if destination.local == root && pool_builtin(f) == Some("__factory") => args
+            .first()
+            .and_then(Operand::place)
+            .map(|p| place_key_in(body, defs, p, true)),
+        _ => None,
+    })
+}
+
+/// The method of `std.pool`'s `Pool` that `func` calls, when it is one.
+fn pool_builtin(func: &Operand) -> Option<&str> {
+    let Operand::Const(Const {
+        kind: ConstKind::FnDef(inst),
+        ..
+    }) = func
+    else {
+        return None;
+    };
+    let rest = inst.name.strip_prefix("Pool")?;
+    let method = if let Some(r) = rest.strip_prefix('[') {
+        r.rsplit_once("].")?.1
+    } else {
+        rest.strip_prefix('.')?
+    };
+    Some(method)
 }
 
 /// The key of the value at `place`: its root (through single-assignment

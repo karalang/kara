@@ -56,7 +56,7 @@ impl[E: Display] Error for PoolError[E] { }
 
 /// A pool of `T` values, made by a factory that fails with `E`. It has one
 /// owner and no `clone`; share it by reference.
-pub struct Pool[=T, =E] {
+pub struct Pool[=T, =E, with F] {
     handle_id: i64,
 }
 
@@ -83,12 +83,12 @@ pub struct PooledConnection[=T] {
     pub val: T,
 }
 
-impl[T, E] Pool[T, E] {
+impl[T, E, with F] Pool[T, E, with F] {
     /// An empty pool. `create_fn` makes a value when the pool needs a new
     /// one; at most `max_connections` exist at once; at most `max_waiters`
     /// callers wait in `acquire` at once.
     #[compiler_builtin]
-    pub fn new(create_fn: escaping Fn() -> Result[T, E] + CrossTask, max_connections: i64, max_waiters: i64) -> Pool[T, E] {
+    pub fn new(create_fn: escaping Fn() -> Result[T, E] + CrossTask with F, max_connections: i64, max_waiters: i64) -> Pool[T, E, with F] {
         Pool { handle_id: 0 }
     }
 
@@ -96,7 +96,7 @@ impl[T, E] Pool[T, E] {
     /// else, below `max_connections`, one from `create_fn` (whose `Err(e)`
     /// is `CreateFailed(e)`), else `Timeout`. A factory that waits suspends
     /// the calling task while it does.
-    pub fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]] {
+    pub fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]] with F {
         match self.__acquire_step(timeout) {
             AcquireStep.Done(r) => r,
             AcquireStep.Mint(slot) => match (self.__factory())() {
@@ -120,7 +120,7 @@ impl[T, E] Pool[T, E] {
 
     /// The pool's factory, held where its state is.
     #[compiler_builtin]
-    fn __factory(ref self) -> ref Fn() -> Result[T, E] {
+    fn __factory(ref self) -> ref Fn() -> Result[T, E] with F {
         self.__factory()
     }
 
@@ -141,7 +141,7 @@ impl[T, E] Pool[T, E] {
     /// no longer counts toward `max_connections`. The check's parameter
     /// borrows the value.
     #[compiler_builtin]
-    pub fn with_health_check(own self, check: escaping Fn(T) -> bool + CrossTask) -> Pool[T, E] {
+    pub fn with_health_check(own self, check: escaping Fn(T) -> bool + CrossTask with F) -> Pool[T, E, with F] {
         Pool { handle_id: 0 }
     }
 
@@ -186,7 +186,7 @@ impl Drop for PoolSlot {
 // aliasing hazard (single owner, no reissue). Soundness derives from the
 // type system; this destructor only reclaims memory (design.md § Drop >
 // Destructors are NOT soundness mechanisms).
-impl[T, E] Drop for Pool[T, E] {
+impl[T, E, with F] Drop for Pool[T, E, with F] {
     #[compiler_builtin]
     fn drop(mut ref self) {}
 }

@@ -2899,6 +2899,9 @@ impl<'a> Lcx<'a> {
             if f.is_track_caller {
                 self.program.tracked.insert(name.to_string());
             }
+            if f.is_pub {
+                self.program.public.insert(name.to_string());
+            }
             self.program.add(body);
         }
     }
@@ -6472,6 +6475,12 @@ impl<'l, 'a> Bx<'l, 'a> {
             let l = self.b.arg(name, t);
             if let Some(&sym) = self.lcx.binding_syms.get(&(p.pattern.id, name.clone())) {
                 self.locals.insert(sym, l);
+            }
+            // A type that spells its effect variable's set (`p: ref
+            // Pool[T, E, with writes(Db)]`): the function values the
+            // parameter holds have that set (B-2026-12-03-60).
+            if let Some(declared) = spelled_effect_args(&p.ty) {
+                self.b.fn_value_effects.push((l, declared));
             }
             if self.needs_drop(t) {
                 self.schedule(ScopeEntry::Drop(Place::local(l)));
@@ -34198,6 +34207,16 @@ fn declared_effects(te: &ast::TypeExpr) -> Option<Vec<DeclaredEffect>> {
         return None;
     };
     declared_effect_list(list)
+}
+
+/// The effect argument a parameter's type spells, through `ref` / `mut
+/// ref`: `ref Pool[T, E, with writes(Db)]`'s `writes(Db)`. `None` for a type
+/// that writes none, or names something other than plain verbs.
+fn spelled_effect_args(te: &ast::TypeExpr) -> Option<Vec<DeclaredEffect>> {
+    match &te.kind {
+        ast::TypeKind::Ref(inner) | ast::TypeKind::MutRef(inner) => spelled_effect_args(inner),
+        _ => declared_effect_list(te.effect_args()?),
+    }
 }
 
 /// The clause of the function type a collection type holds as its value,

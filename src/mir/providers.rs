@@ -538,6 +538,9 @@ pub fn specialise(
         if program.tracked.contains(&template) {
             program.tracked.insert(name.clone());
         }
+        if program.public.contains(&template) {
+            program.public.insert(name.clone());
+        }
         program.bodies.insert(name, body);
     }
     for name in removed {

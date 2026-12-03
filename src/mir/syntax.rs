@@ -166,7 +166,9 @@ pub struct Body {
     /// builder cannot carry (a keyed resource, a user-defined verb) leaves
     /// none (B-2026-10-27-2). Also the receiver of each call through a
     /// `dyn` value whose type writes a clause, narrowed to the method's own
-    /// (design.md § `dyn Trait`).
+    /// (design.md § `dyn Trait`). Also each parameter whose type spells its
+    /// effect variable's set (`p: ref Pool[T, E, with writes(Db)]`): the
+    /// function values it holds have that set.
     pub fn_value_effects: Vec<(Local, Vec<DeclaredEffect>)>,
     /// The body's declared clause names an effect variable (`fn emit(self,
     /// e: Event) with E`, design.md § Effect variables): a call through a

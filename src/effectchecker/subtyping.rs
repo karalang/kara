@@ -20,6 +20,8 @@ use crate::resolver::SpanKey;
 use crate::token::Span;
 
 use super::effect_vars::effect_text;
+
+mod spelled_fit;
 use super::{
     declared_admits, format_monomorphized_signature, Effect, EffectError, EffectErrorKind,
     EffectSubtypeTrace,
@@ -188,6 +190,16 @@ struct SubtypingWalk {
     /// Each value's solution for its type's effect variable, by the place
     /// holding the value (`effect_vars.rs`).
     instances: super::effect_vars::Instances,
+    /// The names the body's parameters bind.
+    params: HashSet<String>,
+    /// What each local holds, by what the body put into it
+    /// (`spelled_fit.rs`).
+    held: rustc_hash::FxHashMap<String, Vec<spelled_fit::Held>>,
+    /// The values put where a type spells its set, judged once the whole
+    /// body is walked (B-2026-12-03-60).
+    pending: Vec<spelled_fit::PendingFit>,
+    /// The effects of each local a closure was bound to.
+    fn_locals: rustc_hash::FxHashMap<String, HashSet<Effect>>,
 }
 
 impl SubtypingWalk {
@@ -226,6 +238,15 @@ impl<'a> super::EffectChecker<'a> {
                 return_ty: f.return_type.clone(),
                 self_type,
                 instances: Vec::new(),
+                params: f
+                    .params
+                    .iter()
+                    .filter_map(|p| match &p.pattern.kind {
+                        PatternKind::Binding(n) => Some(n.clone()),
+                        _ => None,
+                    })
+                    .collect(),
+                ..SubtypingWalk::default()
             };
             // PARAMETERS are declared slots too, and were missed by every
             // position in this family until now: the stack was filled only by
@@ -244,8 +265,12 @@ impl<'a> super::EffectChecker<'a> {
             // tail returns — a nested block's tail is just a value.
             if let (Some(ret), Some(tail)) = (w.return_ty.clone(), f.body.final_expr.as_ref()) {
                 self.check_return_tail_subtyping(&ret, tail);
+                if !matches!(tail.kind, ExprKind::Return(_)) {
+                    self.fit_spelled(&ret, "returned value".to_string(), tail, &mut w);
+                }
             }
             self.check_subtyping_in_block(&f.body, &mut w);
+            self.judge_spelled_fits(&mut w);
         }
     }
 
@@ -333,6 +358,11 @@ impl<'a> super::EffectChecker<'a> {
                 self.check_subtyping_in_expr(value, w);
                 if let PatternKind::Binding(name) = &pattern.kind {
                     self.bind_construction(name, ty.as_ref(), value, &mut w.instances);
+                    self.note_let(name, ty.as_ref(), value, w);
+                    if matches!(value.kind, ExprKind::Closure { .. }) {
+                        let set = self.bound_effects(value);
+                        w.fn_locals.insert(name.clone(), set);
+                    }
                 }
             }
             // `let f: Fn(..);` has no value to check against the slot HERE —
@@ -378,6 +408,10 @@ impl<'a> super::EffectChecker<'a> {
                 if let ExprKind::Identifier(name) = &target.kind {
                     if let Some(slot) = w.slot(name).cloned() {
                         self.check_annotation_slots(&slot, &format!("binding `{name}`"), value);
+                        self.fit_spelled(&slot, format!("binding `{name}`"), value, w);
+                    } else {
+                        let held = self.held_by(value, w);
+                        self.note_held(name, held, w);
                     }
                 }
                 self.check_subtyping_in_expr(target, w);
@@ -1070,7 +1104,7 @@ impl<'a> super::EffectChecker<'a> {
     /// since there is then no annotation to call a lie. A generic return
     /// (`fn make[T]() -> Vec[T]`) resolves to the unbound parameter and every
     /// check downstream is a silent no-op, exactly as a generic struct field is.
-    fn callee_return_type(&self, callee: Symbol) -> Option<TypeExpr> {
+    pub(in crate::effectchecker) fn callee_return_type(&self, callee: Symbol) -> Option<TypeExpr> {
         self.function_bodies
             .get(&callee)
             .or_else(|| self.method_bodies.get(&callee))
@@ -1216,6 +1250,7 @@ impl<'a> super::EffectChecker<'a> {
             ExprKind::Call { callee, args } => {
                 if let Some(cname) = self.extract_callee_name(callee) {
                     self.check_call_args_subtyping(cname, args, &expr.span, &[], w);
+                    self.fit_spelled_args(cname, args, w);
                 }
                 // Recurse into callee and args
                 self.check_subtyping_in_expr(callee, w);
@@ -1311,6 +1346,13 @@ impl<'a> super::EffectChecker<'a> {
                         &mut w.instances,
                     );
                     self.check_call_args_subtyping(callee_key, args, &expr.span, &solved, w);
+                    self.fit_spelled_args(callee_key, args, w);
+                    // `bus.register(h)` adds `h` to what `bus` holds.
+                    if let (ExprKind::Identifier(name), false) = (&object.kind, in_own_impl) {
+                        if let Some(held) = self.bound_by_call(callee_key, args, w) {
+                            self.note_held(name, held, w);
+                        }
+                    }
                 }
                 // The check above reads the slot off the CALLEE's parameter
                 // list, which a baked stdlib method does not have. This one
@@ -1344,6 +1386,7 @@ impl<'a> super::EffectChecker<'a> {
             ExprKind::Return(Some(e)) => {
                 if let Some(ret) = w.return_ty.clone() {
                     self.check_binding_annotation_subtyping(&ret, "returned value", e);
+                    self.fit_spelled(&ret, "returned value".to_string(), e, w);
                 }
                 self.check_subtyping_in_expr(e, w)
             }
@@ -1392,6 +1435,7 @@ impl<'a> super::EffectChecker<'a> {
                     {
                         let subject = format!("field `{}`", f.name);
                         self.check_binding_annotation_subtyping(&field_ty, &subject, &f.value);
+                        self.fit_spelled(&field_ty, subject, &f.value, w);
                     }
                     self.check_subtyping_in_expr(&f.value, w);
                 }

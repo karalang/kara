@@ -315,12 +315,13 @@ impl<'a> super::EffectChecker<'a> {
         &self,
     ) -> FxHashMap<Symbol, FxHashMap<String, Vec<usize>>> {
         let mut index: FxHashMap<Symbol, FxHashMap<String, Vec<usize>>> = FxHashMap::default();
-        let scan = |f: &Function| -> FxHashMap<String, Vec<usize>> {
-            let declared: HashSet<String> = f
+        let scan_with = |f: &Function, outer: &[String]| -> FxHashMap<String, Vec<usize>> {
+            let mut declared: HashSet<String> = f
                 .generic_params
                 .as_ref()
                 .map(|gp| gp.effect_params.iter().map(|ep| ep.name.clone()).collect())
                 .unwrap_or_default();
+            declared.extend(outer.iter().cloned());
             if declared.is_empty() {
                 return FxHashMap::default();
             }
@@ -335,6 +336,7 @@ impl<'a> super::EffectChecker<'a> {
             }
             by_var
         };
+        let scan = |f: &Function| scan_with(f, &[]);
         for item in &self.program.items {
             match item {
                 Item::Function(f) => {
@@ -348,9 +350,24 @@ impl<'a> super::EffectChecker<'a> {
                         TypeKind::Path(p) => p.segments.last().cloned().unwrap_or_default(),
                         _ => continue,
                     };
+                    // An associated function (no `self`) gets a fresh
+                    // instance of its `impl`'s effect variables at each
+                    // call, solved from its arguments, as its own would be:
+                    // `Pool.new(f)` solves `F` from `f` (design.md § Effect
+                    // variables, B-2026-12-03-58). A method takes them from
+                    // its receiver's instance instead.
+                    let impl_vars: Vec<String> = imp
+                        .generic_params
+                        .as_ref()
+                        .map(|gp| gp.effect_params.iter().map(|ep| ep.name.clone()).collect())
+                        .unwrap_or_default();
                     for impl_item in &imp.items {
                         if let ImplItem::Method(m) = impl_item {
-                            let by_var = scan(m);
+                            let by_var = if m.self_param.is_none() {
+                                scan_with(m, &impl_vars)
+                            } else {
+                                scan(m)
+                            };
                             if !by_var.is_empty() {
                                 let key = self.impl_method_key(
                                     &type_name,

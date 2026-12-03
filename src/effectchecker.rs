@@ -29,6 +29,7 @@ mod no_effect;
 mod profile_compat;
 mod pure_loop;
 mod sig_bounds;
+mod stored_charges;
 mod subtyping;
 mod target_gate;
 pub mod unused_effect;
@@ -529,50 +530,19 @@ pub(crate) fn stores_beside_value_calls(
     if slots.is_empty() {
         return out;
     }
-    // A call through a local: a parameter, or a name a `let`, a `for` or a
-    // closure binds. A name nothing binds is a function's.
     let mut scan = |params: &[Param], body: &Block| {
-        let mut locals: FxHashSet<String> = params
-            .iter()
-            .flat_map(|p| crate::cfg::pattern_bindings(&p.pattern))
-            .collect();
-        crate::span_visitor::for_each_stmt_in_block(body, &mut |st: &Stmt| {
-            if let StmtKind::Let { pattern, .. } = &st.kind {
-                locals.extend(crate::cfg::pattern_bindings(pattern));
-            }
-        });
-        let mut stores = Vec::new();
-        let mut callees = Vec::new();
-        crate::span_visitor::for_each_expr_in_block(body, &mut |e: &Expr| match &e.kind {
-            ExprKind::StructLiteral { path, fields, .. } => {
-                let name = path.last().map(String::as_str).unwrap_or_default();
-                if fields
-                    .iter()
-                    .any(|f| slots.contains(&(name.to_string(), f.name.clone())))
-                {
-                    stores.push(e.id);
+        if body_calls_through_value(params, body) {
+            crate::span_visitor::for_each_expr_in_block(body, &mut |e: &Expr| {
+                if let ExprKind::StructLiteral { path, fields, .. } = &e.kind {
+                    let name = path.last().map(String::as_str).unwrap_or_default();
+                    if fields
+                        .iter()
+                        .any(|f| slots.contains(&(name.to_string(), f.name.clone())))
+                    {
+                        out.insert(e.id);
+                    }
                 }
-            }
-            ExprKind::For { pattern, .. } => {
-                locals.extend(crate::cfg::pattern_bindings(pattern));
-            }
-            ExprKind::Closure { params, .. } => {
-                for p in params {
-                    locals.extend(crate::cfg::pattern_bindings(&p.pattern));
-                }
-            }
-            ExprKind::Call { callee, .. } => match &callee.kind {
-                ExprKind::Identifier(n) => callees.push(Some(n.clone())),
-                ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => callees.push(None),
-                _ => {}
-            },
-            _ => {}
-        });
-        let value_call = callees
-            .iter()
-            .any(|c| c.as_ref().is_none_or(|n| locals.contains(n)));
-        if value_call {
-            out.extend(stores);
+            });
         }
     };
     for item in &program.items {
@@ -589,6 +559,41 @@ pub(crate) fn stores_beside_value_calls(
         }
     }
     out
+}
+
+/// Whether a body calls through a function value: a field, an element, or a
+/// local (a parameter, or a name a `let`, a `for` or a closure binds). A
+/// name nothing binds is a function's.
+pub(crate) fn body_calls_through_value(params: &[Param], body: &Block) -> bool {
+    let mut locals: FxHashSet<String> = params
+        .iter()
+        .flat_map(|p| crate::cfg::pattern_bindings(&p.pattern))
+        .collect();
+    crate::span_visitor::for_each_stmt_in_block(body, &mut |st: &Stmt| {
+        if let StmtKind::Let { pattern, .. } = &st.kind {
+            locals.extend(crate::cfg::pattern_bindings(pattern));
+        }
+    });
+    let mut callees = Vec::new();
+    crate::span_visitor::for_each_expr_in_block(body, &mut |e: &Expr| match &e.kind {
+        ExprKind::For { pattern, .. } => {
+            locals.extend(crate::cfg::pattern_bindings(pattern));
+        }
+        ExprKind::Closure { params, .. } => {
+            for p in params {
+                locals.extend(crate::cfg::pattern_bindings(&p.pattern));
+            }
+        }
+        ExprKind::Call { callee, .. } => match &callee.kind {
+            ExprKind::Identifier(n) => callees.push(Some(n.clone())),
+            ExprKind::FieldAccess { .. } | ExprKind::Index { .. } => callees.push(None),
+            _ => {}
+        },
+        _ => {}
+    });
+    callees
+        .iter()
+        .any(|c| c.as_ref().is_none_or(|n| locals.contains(n)))
 }
 
 /// Which type implements which trait, as the program's impl blocks say it.
@@ -1845,6 +1850,13 @@ pub struct EffectChecker<'a> {
     pub(crate) clause_slots: FxHashSet<(String, String)>,
     /// See [`stores_beside_value_calls`].
     pub(crate) kept_stores: FxHashSet<crate::ids::NodeId>,
+    /// Each `with E` method call on a receiver whose type spells the set,
+    /// with the synthetic callee that holds the set (`stored_charges.rs`).
+    pub(crate) spelled_call_charges: FxHashMap<crate::ids::NodeId, Symbol>,
+    /// The function values stored on the way into a place whose type
+    /// spells the set, which are not charged where named
+    /// (`stored_charges.rs`).
+    pub(crate) stored_fn_values: FxHashSet<crate::ids::NodeId>,
     /// `Trait.m(x)` calls, by span, with the trait as written: the call is
     /// charged that trait's impl when the type has `m` from more than one
     /// source (B-2026-11-19-14).
@@ -2054,6 +2066,8 @@ impl<'a> EffectChecker<'a> {
             apart_methods: apart_impl_methods(program),
             clause_slots: clause_slots(program),
             kept_stores: stores_beside_value_calls(program, &clause_slots(program)),
+            spelled_call_charges: FxHashMap::default(),
+            stored_fn_values: FxHashSet::default(),
             ufcs_traits: FxHashMap::default(),
             drop_calls: FxHashMap::default(),
             refinement_type_names,
@@ -3344,6 +3358,8 @@ impl<'a> EffectChecker<'a> {
         self.sig = self.build_sig_index();
         self.fn_effect_var_positions = self.build_fn_effect_var_positions();
         self.impl_effect_var_positions = self.build_impl_effect_var_positions();
+        self.compute_spelled_call_charges();
+        self.compute_stored_fn_values();
         self.compute_bound_calls();
         self.compute_dyn_tables();
         self.compute_fn_value_calls();

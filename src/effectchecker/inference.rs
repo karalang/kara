@@ -1923,6 +1923,17 @@ impl<'a> super::EffectChecker<'a> {
         calls: &mut Vec<(Symbol, Span)>,
         bounds: &FxHashMap<String, Vec<TraitBound>>,
     ) {
+        // A function value stored on its way into a place whose type spells
+        // the set performs nothing here: a call through that place is
+        // charged the set (`stored_charges.rs`, B-2026-12-03-59).
+        if self.stored_fn_values.contains(&expr.id) {
+            return;
+        }
+        // A `with E` call on a receiver whose type spells the set performs
+        // that set (B-2026-12-03-61).
+        if let Some(&sym) = self.spelled_call_charges.get(&expr.id) {
+            calls.push((sym, expr.span));
+        }
         self.charge_var_clause_coercion(expr, calls);
         match &expr.kind {
             ExprKind::Call { callee, args } => {
@@ -2781,10 +2792,20 @@ impl<'a> super::EffectChecker<'a> {
                     // effect clause performs none of its effects here: the
                     // slot's type states them, and a call through it is
                     // charged them (design.md §12, B-2026-11-19-22).
+                    // A slot whose clause names the struct's effect
+                    // variable is charged where the value flows instead
+                    // (`stored_fn_values`, B-2026-12-03-61): a call
+                    // through it is charged only when its type spells the
+                    // set.
+                    let var_slot = self.type_effect_var(name).is_some_and(|v| {
+                        self.struct_field_type(name, &f.name)
+                            .is_some_and(|t| super::effect_vars::mentions_var(&t, &v))
+                    });
                     if self
                         .clause_slots
                         .contains(&(name.to_string(), f.name.clone()))
                         && !self.kept_stores.contains(&expr.id)
+                        && !var_slot
                     {
                         self.collect_calls_storing_closures(&f.value, calls, bounds);
                     } else {

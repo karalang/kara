@@ -1,0 +1,5 @@
+drop 2
+drop 1
+host-err true
+pool-free true
+end

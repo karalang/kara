@@ -37,7 +37,7 @@ use super::{
 #[derive(Debug, Clone)]
 pub(super) struct VarInstance {
     var: String,
-    set: HashSet<Effect>,
+    pub(super) set: HashSet<Effect>,
     /// The written type argument.
     fixed_at: Span,
 }
@@ -64,7 +64,7 @@ fn set_text(set: &HashSet<Effect>) -> Vec<String> {
 /// Whether `ty` names `var` in a function type's clause, inside generic
 /// arguments too (`Vec[Fn(Event) with E]`), which
 /// [`effect_var_names_in_type`] does not walk.
-fn mentions_var(ty: &TypeExpr, var: &str) -> bool {
+pub(super) fn mentions_var(ty: &TypeExpr, var: &str) -> bool {
     if effect_var_names_in_type(ty).iter().any(|n| n == var) {
         return true;
     }
@@ -83,7 +83,7 @@ impl<'a> super::EffectChecker<'a> {
     /// The values a field initializer binds: a function value or a value
     /// coerced to `dyn` there, or those inside a collection literal or a
     /// tuple of them.
-    fn bound_values<'e>(&self, e: &'e Expr) -> Vec<&'e Expr> {
+    pub(super) fn bound_values<'e>(&self, e: &'e Expr) -> Vec<&'e Expr> {
         if self.coerced_methods(e).is_some() {
             return vec![e];
         }
@@ -152,7 +152,7 @@ impl<'a> super::EffectChecker<'a> {
     }
 
     /// The non-transparent effects of a function value bound to a slot.
-    fn bound_effects(&self, value: &Expr) -> HashSet<Effect> {
+    pub(super) fn bound_effects(&self, value: &Expr) -> HashSet<Effect> {
         self.get_arg_effects(value)
             .effects
             .iter()
@@ -163,7 +163,7 @@ impl<'a> super::EffectChecker<'a> {
 
     /// The instance a written type argument fixes, when `ty` writes one on
     /// a type that declares a variable.
-    fn written_instance(&self, ty: &TypeExpr) -> Option<VarInstance> {
+    pub(super) fn written_instance(&self, ty: &TypeExpr) -> Option<VarInstance> {
         let list = ty.effect_args()?;
         let TypeKind::Path(p) = &ty.kind else {
             return None;
@@ -177,7 +177,7 @@ impl<'a> super::EffectChecker<'a> {
     }
 
     /// The effect variable a struct or enum declares, by name.
-    fn type_effect_var(&self, type_name: &str) -> Option<String> {
+    pub(super) fn type_effect_var(&self, type_name: &str) -> Option<String> {
         self.program.items.iter().find_map(|item| {
             let gp = match item {
                 Item::StructDef(sd) if sd.name == type_name => sd.generic_params.as_ref(),

@@ -1,0 +1,49 @@
+import std.sync.{Receiver, Sender, TaskGroup, Mutex};
+import std.time.{Duration, sleep, timeout};
+import std.net.{TcpListener, TcpStream};
+import std.process.{Command};
+import std.pool.{Pool};
+struct D { n: i64 }
+impl Drop for D { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+struct Pair { a: D, b: D }
+shared struct Sdx { d: D }
+fn take2(a: own D, b: i64) -> i64 { b }
+fn early() -> Result[i64, String] {
+    sleep(Duration.ms(60));
+    let r: Result[i64, String] = Err("early".to_string());
+    let v = r?;
+    Ok(v)
+}
+fn inner_long() -> i64 {
+    let k = D { n: 70 };
+    sleep(Duration.ms(5000));
+    println("UNREACHABLE inner");
+    1
+}
+
+fn victim(p: ref Pool[i64, String]) -> Result[i64, String] {
+    let ds: Vec[D] = [D { n: 1 }, D { n: 2 }, D { n: 3 }];
+    for d in ds.into_iter() {
+        if d.n == 2 {
+    let _ = p.acquire(Duration.ms(10000));
+            println("UNREACHABLE");
+        }
+    }
+    Ok(1)
+}
+
+fn host(p: ref Pool[i64, String]) -> Result[i64, String] {
+    let (x, y) = par { early()?, victim(p)? };
+    Ok(x + y)
+}
+
+fn main() {
+    let p: Pool[i64, String] = Pool.new(|| { sleep(Duration.ms(300)); Ok(7) }, 1, 4);
+    {
+        
+        let r = host(p);
+        println(f"host-err {r.is_err()}");
+    }
+    println(f"pool-free {p.acquire(Duration.ms(2000)).is_ok()}");
+    println("end");
+}
