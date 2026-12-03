@@ -142,8 +142,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
 | B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
-| B-2026-12-03-71 | 2026-12-03 | interp | medium | MIR interpreter: copying a run of plain elements (`Vec.filled`, `clone`, `resize`/`fill`, `extend_from_slice`, a slice's `to_vec`) asks the element type whether it is `Copy` once per element and clones each through `clone_value`, the hottest path in 9 of the katas that time out at 60 s | — |
-| B-2026-12-03-70 | 2026-12-03 | interp | medium | MIR interpreter: the questions it asks about a type on every table lookup and field read allocate or walk each time (`TyInterner::kind` copies a `Map`/`Set`/`Vec` type's argument list, `field_ty` substitutes and interns, `has_user_cmp` walks the key type, the table hasher check redoes all three, a key's bytes get a fresh buffer) | — |
 
 ### Relocated
 
@@ -2607,6 +2605,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-65 | cli | medium | A trait method called through a bound (`t.area()` with `T: Sh`, `impl Sh`, a `where` clause) is no site of the method, so kara-lsp refuses every rena… | 337c242a0a |
 | B-2026-12-03-66 | cli | high | kara-lsp renames a trait method at an impl in one module of a package and leaves every call in the other modules on the old name, without refusing | 337c242a0a |
 | B-2026-12-03-67 | cli | low | In a module of a package, go-to-definition on a field named in a struct literal of another module's struct goes to the struct, so renaming a `pub` fi… | 337c242a0a |
+| B-2026-12-03-71 | interp | medium | MIR interpreter: copying a run of plain elements (`Vec.filled`, `clone`, `resize`/`fill`, `extend_from_slice`, a slice's `to_vec`) asks the element t… | 7b6d0cf29f |
+| B-2026-12-03-70 | interp | medium | MIR interpreter: the questions it asks about a type on every table lookup and field read allocate or walk each time (`TyInterner::kind` copies a `Map… | 6928d3960f |
 
 </details>
 
