@@ -782,7 +782,7 @@ impl<'a> super::TypeChecker<'a> {
         // The generic half: inside `impl[T] Box2[T]` over `struct Box2[U]`,
         // a field declared `v: U` is the impl's `T`. Without it the struct's
         // own name for the parameter, which no bound in the impl names,
-        // leaked into the field's type (B-2026-12-03-GEN).
+        // leaked into the field's type (B-2026-12-03-93).
         let args = match (
             &self.current_concrete_impl_target,
             &self.current_impl_target,

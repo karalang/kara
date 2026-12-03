@@ -1,4 +1,4 @@
-//! B-2026-12-03-GEN: an impl may name its parameters apart from its
+//! B-2026-12-03-93: an impl may name its parameters apart from its
 //! struct's (`struct Box2[U]`, `impl[T: Sh] Box2[T]`). A field read on
 //! `self` came back typed by the struct's name, `U`, which no bound in the
 //! impl names, so every method call on it was refused.

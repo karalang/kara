@@ -314,7 +314,7 @@ impl<'a> super::Resolver<'a> {
                     if let Some(&param_id) = params_by_name.get(type_name) {
                         self.table.record_generic_bounds(param_id, bounds);
                         // The constrained name is a use of the parameter,
-                        // for references and rename (B-2026-12-03-WHERE).
+                        // for references and rename (B-2026-12-03-92).
                         self.resolve_path_expr(&crate::ast::PathExpr {
                             segments: vec![type_name.clone()],
                             generic_args: None,

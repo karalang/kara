@@ -194,6 +194,12 @@ fn members(before: &str, rest: &str) -> Vec<CompletionEntry> {
     let Some((ty, receiver)) = receiver_type(&nav, hole_at) else {
         return Vec::new();
     };
+    // A generic receiver (`x: T` with `T: Shape`, an `impl Shape`, a
+    // `where` bound) or a `dyn Shape` has the methods of the traits it is
+    // bounded by, and of their supertraits.
+    if let Some(bounds) = bound_traits(&nav, &ty, hole_at) {
+        return trait_members(&nav, &bounds);
+    }
     let Some(head) = member_head(&ty) else {
         return Vec::new();
     };
@@ -499,6 +505,126 @@ fn signature_text(text: &str, m: &TraitMethod) -> Option<String> {
     let src = &src[src.find("fn ")?..];
     let src = src.trim_end().trim_end_matches(';');
     Some(src.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// The traits a receiver of a type parameter's type or a `dyn` type is
+/// bounded by: a `dyn`'s own trait, or the bounds the generic parameter
+/// lists and the `where` clauses state for it, on the item around
+/// `hole_at` and on its method there. `None` for any other receiver.
+fn bound_traits(nav: &Nav, ty: &Type, hole_at: usize) -> Option<Vec<String>> {
+    use crate::ast::{GenericParams, WhereClause, WhereConstraint};
+    let name = match ty_inner(ty) {
+        Type::Dyn { trait_name, .. } => return Some(vec![trait_name]),
+        Type::TypeParam(name) => name,
+        _ => return None,
+    };
+    let mut scopes: Vec<(Option<&GenericParams>, Option<&WhereClause>)> = Vec::new();
+    for item in nav.user_items() {
+        if !editor_nav::span_contains(item.span(), hole_at) {
+            continue;
+        }
+        match item {
+            Item::Function(f) => scopes.push((f.generic_params.as_ref(), f.where_clause.as_ref())),
+            Item::ImplBlock(b) => {
+                scopes.push((b.generic_params.as_ref(), b.where_clause.as_ref()));
+                for ii in &b.items {
+                    if let ImplItem::Method(m) = ii {
+                        if editor_nav::span_contains(&m.span, hole_at) {
+                            scopes.push((m.generic_params.as_ref(), m.where_clause.as_ref()));
+                        }
+                    }
+                }
+            }
+            Item::TraitDef(t) => {
+                scopes.push((t.generic_params.as_ref(), t.where_clause.as_ref()));
+                for ti in &t.items {
+                    if let TraitItem::Method(m) = ti {
+                        if editor_nav::span_contains(&m.span, hole_at) {
+                            scopes.push((m.generic_params.as_ref(), m.where_clause.as_ref()));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (generics, wheres) in scopes {
+        for p in generics.iter().flat_map(|g| &g.params) {
+            if p.name == name {
+                out.extend(p.bounds.iter().filter_map(|b| b.path.last().cloned()));
+            }
+        }
+        for c in wheres.iter().flat_map(|w| &w.constraints) {
+            if let WhereConstraint::TypeBound {
+                type_name, bounds, ..
+            } = c
+            {
+                if *type_name == name {
+                    out.extend(bounds.iter().filter_map(|b| b.path.last().cloned()));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The methods the traits `bounds` name declare, and their supertraits',
+/// from the buffer's traits and the library's.
+fn trait_members(nav: &Nav, bounds: &[String]) -> Vec<CompletionEntry> {
+    let views: Vec<&Nav> = std::iter::once(nav)
+        .chain(editor_nav::whole_library())
+        .collect();
+    let mut pending: Vec<String> = bounds.to_vec();
+    let mut seen: Vec<String> = Vec::new();
+    let mut out: Vec<CompletionEntry> = Vec::new();
+    while let Some(t) = pending.pop() {
+        if seen.contains(&t) {
+            continue;
+        }
+        seen.push(t.clone());
+        // The buffer's own trait of that name hides the library's; a
+        // library trait comes from the whole library, since the buffer's
+        // check keeps only the parts of it the buffer reaches.
+        let in_view = |v: &'_ Nav, user: bool| {
+            let items: Vec<&Item> = if user {
+                v.user_items().collect()
+            } else {
+                v.program().items.iter().collect()
+            };
+            items.into_iter().find_map(|item| match item {
+                Item::TraitDef(td) if td.name == t => Some(td.clone()),
+                _ => None,
+            })
+        };
+        let found = in_view(nav, true).map(|td| (nav, td)).or_else(|| {
+            views
+                .iter()
+                .rev()
+                .find_map(|v| in_view(v, false).map(|td| (*v, td)))
+        });
+        let Some((view, td)) = found else {
+            continue;
+        };
+        pending.extend(td.supertraits.iter().filter_map(|b| b.path.last().cloned()));
+        let (text, _) = view.text();
+        for ti in &td.items {
+            let TraitItem::Method(m) = ti else { continue };
+            if m.self_param.is_none()
+                || m.deprecation.is_some()
+                || out.iter().any(|e| e.label == m.name)
+            {
+                continue;
+            }
+            out.push(CompletionEntry {
+                import: None,
+                label: m.name.clone(),
+                kind: CompletionKind::Method,
+                detail: signature_text(text, m),
+            });
+        }
+    }
+    out
 }
 
 fn ty_inner(ty: &Type) -> Type {

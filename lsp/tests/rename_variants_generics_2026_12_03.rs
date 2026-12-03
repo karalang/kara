@@ -79,7 +79,7 @@ fn renamed(tag: &str, file: &str, needle: &str, nth: usize, new: &str) -> (Strin
     out
 }
 
-/// B-2026-12-03-ENUM: in a module of a package, go-to-definition on a
+/// B-2026-12-03-91: in a module of a package, go-to-definition on a
 /// variant of another module's enum went to the enum, and on a unit
 /// variant's pattern nowhere, so renaming a variant across modules was
 /// refused.
@@ -114,7 +114,7 @@ fn a_variant_renames_across_modules_from_any_site() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// B-2026-12-03-ENUM: an enum renamed from its declaration, its use, or
+/// B-2026-12-03-91: an enum renamed from its declaration, its use, or
 /// its name in another module's import list renames every module.
 #[test]
 fn an_enum_renames_across_modules_from_an_import_list() {
@@ -135,7 +135,7 @@ fn an_enum_renames_across_modules_from_an_import_list() {
     }
 }
 
-/// B-2026-12-03-WHERE: a generic parameter's rename skipped its name in a
+/// B-2026-12-03-92: a generic parameter's rename skipped its name in a
 /// `where` clause, and the check-before-offer refused it.
 #[test]
 fn a_generic_parameter_renames_in_its_where_clause() {
@@ -176,7 +176,7 @@ fn a_generic_parameter_renames_in_its_where_clause() {
     }
 }
 
-/// B-2026-12-03-GEN: a struct's and its impl's parameters renamed apart
+/// B-2026-12-03-93: a struct's and its impl's parameters renamed apart
 /// (`struct Box2[U]`, `impl[T: Sh] Box2[T]`) still check, so renaming
 /// either is offered.
 #[test]

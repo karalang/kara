@@ -755,7 +755,7 @@ impl Nav {
     /// sees (in a package, usually another module): the variant's on the
     /// variant's name, the enum's on its qualifier. In a package the
     /// resolver answered the enum for both, and nothing in a unit
-    /// variant's pattern (B-2026-12-03-ENUM).
+    /// variant's pattern (B-2026-12-03-91).
     pub(crate) fn variant_path_def(&self, at: usize) -> Option<NavSite> {
         let text = &self.text[..self.user_len];
         let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;

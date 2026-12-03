@@ -200,7 +200,7 @@ fn in_trait_or_trait_impl(text: &str, range: Range) -> bool {
     let at = LineIndex::new(text).offset(range.start);
     karac::document_symbols(text).iter().any(|s| {
         let trait_like = s.kind == "interface" || (s.kind == "impl" && s.name.contains(" for "));
-        // An enum's variant is named wherever the enum is (B-2026-12-03-ENUM).
+        // An enum's variant is named wherever the enum is (B-2026-12-03-91).
         s.children.iter().any(|c| {
             c.name_offset == at
                 && (trait_like && c.kind == "method" || s.kind == "enum" && c.kind == "variant")
@@ -222,7 +222,7 @@ type Sites = (
 /// The item a name in an import list names (`Shape` in `import
 /// util.{Shape, mk};`): its declaration in the module the import reads.
 /// The definition query answered the import itself, so a rename started
-/// there stayed in the one document (B-2026-12-03-ENUM).
+/// there stayed in the one document (B-2026-12-03-91).
 fn import_target(snap: &Snapshot, i: usize, pos: Position) -> Option<(usize, Range)> {
     let text = &snap.files[i].text;
     let at = LineIndex::new(text).offset(pos);

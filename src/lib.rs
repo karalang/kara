@@ -1819,6 +1819,12 @@ fn hover_at_here(source: &str, byte_offset: usize) -> Option<HoverInfo> {
         {
             return None;
         }
+        // A library method's name in a call (`v.push(..)`, `Vec.new()`):
+        // its declaration, as signature help shows it, not the call's
+        // result type. A method of this program answered above.
+        if let Some(h) = library_method_hover(source, byte_offset) {
+            return Some(h);
+        }
         hover_from_tables(nav.resolved(), nav.typed(), nav.effects(), byte_offset).map(|mut h| {
             h.type_display = nav.unrename(h.type_display);
             h
@@ -1829,6 +1835,40 @@ fn hover_at_here(source: &str, byte_offset: usize) -> Option<HoverInfo> {
         let (resolved, typed, effects) = analyze_for_hover(source)?;
         hover_from_tables(&resolved, &typed, &effects, byte_offset)
     }
+}
+
+/// The hover of a method name right after a `.` and right before its
+/// call's `(`: the declaration signature help gives for that call, which
+/// states each parameter's mode as written (`fn push(mut ref self, val: own T)`).
+#[cfg(not(target_arch = "wasm32"))]
+fn library_method_hover(source: &str, byte_offset: usize) -> Option<HoverInfo> {
+    let b = source.as_bytes();
+    let word = |i: usize| {
+        b.get(i)
+            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
+    };
+    if !word(byte_offset) {
+        return None;
+    }
+    let mut start = byte_offset;
+    while start > 0 && word(start - 1) {
+        start -= 1;
+    }
+    let mut end = byte_offset;
+    while word(end) {
+        end += 1;
+    }
+    if start == 0 || b[start - 1] != b'.' || b.get(end) != Some(&b'(') {
+        return None;
+    }
+    let help = cli::editor_signature::signature_help(source, end + 1)?;
+    Some(HoverInfo {
+        type_display: help.label,
+        effect_signature: None,
+        effect_signature_grouped: None,
+        span_offset: start,
+        span_length: end - start,
+    })
 }
 
 /// [`hover_at`] over the type and resolution tables: the innermost typed
