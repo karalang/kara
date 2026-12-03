@@ -8388,8 +8388,13 @@ impl<'a> TypeChecker<'a> {
         if self.library_methods_from_source {
             for (r, v) in [(a, b), (b, a)] {
                 if let Type::Ref(inner) | Type::MutRef(inner) = r {
+                    // The referent read as what inference has made it so
+                    // far: an item of `[0, 3, 5].iter()` whose literal type
+                    // a later `f > t + k` fixed to `i64` is a `ref i64`
+                    // beside an `i64` (kata 3085, B-2026-12-03-78).
+                    let inner = &inference::resolve_type_var_top(inner, &self.env.substitutions);
                     if !matches!(v, Type::Ref(_) | Type::MutRef(_))
-                        && self.reads_as_value(inner)
+                        && (self.reads_as_value(inner) || self.number_reads_as_value(inner))
                         && self.types_compatible_with_projections(inner, v)
                     {
                         return self.join_branch_types(inner, v);
