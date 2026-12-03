@@ -157,7 +157,7 @@ enum SeekFrom { Start, Current, End }
 
 `Start` counts from byte 0 and rejects a negative offset with `InvalidInput`; `Current` and `End` accept negative offsets, so `f.seek(SeekFrom.End, -4)` addresses the last four bytes. `flush` does not make data durable: it pushes userspace buffers to the OS, and only `sync_all` or `sync_data` survive a power failure.
 
-`set_len` with a negative `len` is `InvalidInput`. If `set_len` cuts the file below the cursor, the next write fills the gap between the new end and the cursor with zero bytes, as any write past the end does.
+`set_len` with a negative `len` is `InvalidInput`. If `set_len` cuts the file below the cursor, the next write of at least one byte fills the gap between the new end and the cursor with zero bytes, as any write past the end does. A write of zero bytes changes nothing, so it leaves no gap, as on POSIX (probe gen11).
 
 **`OpenOptions`** (in `std.io`) is the general way to open a file. `File.options()` starts with nothing set; each method sets or clears one option and returns the options; `open` opens the file. Building the options touches no file, so only `open` has effects.
 
