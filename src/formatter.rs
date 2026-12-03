@@ -19,7 +19,19 @@ mod types;
 /// which the AST does not carry (B-2026-10-30-16). The `karac fmt` and
 /// [`crate::format_source`] entry point.
 pub fn format_program_with_comments(program: &Program, source: &str) -> String {
-    format_program_inner(program, comments::collect_comments(source))
+    let out = format_program_inner(program, comments::collect_comments(source));
+    // A file written with CRLF line endings keeps them: the formatter emits
+    // `\n`, and a whole-file rewrite to LF is a diff on every line in a
+    // Windows checkout (B-2026-12-03-52). Any CR the output already holds
+    // is folded first, so none doubles.
+    let crlf = source
+        .find('\n')
+        .is_some_and(|i| source[..i].ends_with('\r'));
+    if crlf {
+        out.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        out
+    }
 }
 
 /// Format a program from its AST alone. Comments are not in the tree, so a

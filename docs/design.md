@@ -7671,7 +7671,7 @@ An unknown name exits 1 with a message on stderr. The class list and the record 
 | `textDocument/definition` | Where the name under the cursor is defined. |
 | `textDocument/references` | Every use of the symbol under the cursor in the document. |
 | `textDocument/rename` | Rename the symbol under the cursor in the document. |
-| `textDocument/documentSymbol` | The document's top-level items. |
+| `textDocument/documentSymbol` | The document's top-level items, each impl block named by its header (`impl Shape for Circle`), with an impl's or trait's methods, a struct's fields and an enum's variants as children. Read off the parsed program, so a syntax error leaves the items around it in the outline. |
 | `textDocument/completion` | A receiver's fields and methods after `.`. |
 | `textDocument/signatureHelp` | The called function's parameters, on `(` and `,`. |
 | `textDocument/inlayHint` | A `let` binding's inferred type and a private function's inferred effects. |
@@ -7754,6 +7754,7 @@ Under `karac run` with `--output=json` or `--output=jsonl`, and under `karac tes
 `karac fmt` produces deterministic output. It is **syntactically** canonical, in the scope of `gofmt` or `rustfmt`, not a semantic normalizer:
 - declarations are canonicalized: imports sorted; in each `impl` and `trait` body, associated types come first, then functions without `self` (constructors such as `new`), then methods, each group in alphabetical order, with doc comments, comments and attributes travelling with their item;
 - whitespace, brace placement and ordering are normalized;
+- line endings follow the file: one whose first line ends in CRLF keeps CRLF throughout, any other gets LF;
 - AI edits produce clean semantic diffs, not reordering noise.
 
 `a + b` and `b + a` stay as written: the formatter normalizes structure and layout, not expressions. The syntax tree is designed to be normalizable.

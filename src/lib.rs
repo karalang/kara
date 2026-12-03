@@ -2814,76 +2814,189 @@ pub fn signature_help_at(source: &str, byte_offset: usize) -> Option<SignatureHe
 pub struct SymbolOutline {
     pub name: String,
     /// Coarse kind slug the editor layer maps to its symbol-kind enum:
-    /// `function` / `struct` / `enum` / `interface` / `constant` / `variable` /
-    /// `object`.
+    /// `function` / `method` / `struct` / `field` / `enum` / `variant` /
+    /// `interface` / `constant` / `variable` / `class` / `namespace` /
+    /// `impl`.
     pub kind: &'static str,
     pub span_offset: usize,
     pub span_length: usize,
     /// Where the item's name sits in it (the symbol's selection range), the
     /// first whole-word occurrence of the name in the item's span.
     pub name_offset: usize,
+    /// The members the item declares, in source order: an impl block's
+    /// methods, a trait's methods, a struct's or union's fields, an enum's
+    /// variants. Empty for every other item.
+    pub children: Vec<SymbolOutline>,
 }
 
-/// Document-outline query: every top-level user item (function, struct, enum,
-/// union, trait, trait-alias, const, module `let`, …) in source order.
-/// Prelude/builtin names — seeded into the root scope with a synthetic
-/// zero-length span — are excluded by the `span.length > 0` filter. Empty when
-/// the source does not parse.
+/// Document-outline query: every top-level item of the buffer (function,
+/// struct, enum, union, trait, impl block, const, module `let`, test case,
+/// …) in source order, each with its members as children.
+///
+/// Read off the parsed program rather than the resolver's root scope, so an
+/// impl block's methods sit under the impl they belong to instead of in the
+/// top level, and so an imported library item, never an item of this
+/// program, cannot appear. The parser recovers past an item it cannot parse,
+/// so a buffer with a syntax error still has an outline of the items around
+/// it (B-2026-12-03-50, B-2026-12-03-51).
 pub fn document_symbols(source: &str) -> Vec<SymbolOutline> {
-    use crate::resolver::{ScopeId, SymbolKind};
-    let Some((_program, resolved)) = resolve_source(source) else {
-        return Vec::new();
-    };
-    let mut out: Vec<SymbolOutline> = resolved
-        .symbol_table
-        .all_symbols()
-        .iter()
-        // Root scope + real (non-synthetic) span narrows to source-level names,
-        // but the root scope also holds enum variants and imports (referenceable
-        // bare), so map only the genuine top-level *item* kinds and skip the
-        // rest — a `_ => None` default keeps a newly added `SymbolKind` from
-        // silently leaking into the outline as an untyped entry.
-        .filter(|s| s.scope == ScopeId(0) && s.span.length > 0)
-        .filter_map(|s| {
-            let kind = match &s.kind {
-                SymbolKind::Function { .. } | SymbolKind::ExternFunction => "function",
-                SymbolKind::Struct { .. }
-                | SymbolKind::Union { .. }
-                | SymbolKind::DistinctType
-                | SymbolKind::OpaqueForeignType => "struct",
-                SymbolKind::Enum { .. } => "enum",
-                SymbolKind::Trait { .. } | SymbolKind::TraitAlias => "interface",
-                SymbolKind::TypeAlias => "class",
-                SymbolKind::Constant => "constant",
-                SymbolKind::Variable { .. } => "variable",
-                SymbolKind::EffectResource | SymbolKind::EffectGroup => "namespace",
-                _ => return None,
-            };
-            let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
-            let name_offset = source
-                .get(s.span.offset..(s.span.offset + s.span.length).min(source.len()))
-                .and_then(|text| {
-                    let b = text.as_bytes();
-                    text.match_indices(s.name.as_str()).find(|(i, _)| {
-                        (*i == 0 || !ident(b[i - 1]))
-                            && (i + s.name.len() == b.len() || !ident(b[i + s.name.len()]))
-                    })
-                })
-                .map(|(i, _)| s.span.offset + i);
-            // A library item the buffer imports carries its library file's
-            // span, which is not this text: no outline entry.
-            let name_offset = name_offset?;
-            Some(SymbolOutline {
-                name: s.name.clone(),
-                kind,
-                span_offset: s.span.offset,
-                span_length: s.span.length,
-                name_offset,
-            })
-        })
-        .collect();
+    let parsed = parse(source);
+    let mut out: Vec<SymbolOutline> = Vec::new();
+    for item in &parsed.program.items {
+        outline_item(source, item, &mut out);
+    }
     out.sort_by_key(|s| s.span_offset);
     out
+}
+
+fn outline_item(source: &str, item: &crate::ast::Item, out: &mut Vec<SymbolOutline>) {
+    use crate::ast::Item;
+    let entry = |name: &str, kind, span: &crate::token::Span, children| {
+        outline_entry(source, name, kind, span, children)
+    };
+    let pushed = match item {
+        Item::Function(f) => entry(&f.name, "function", &f.span, Vec::new()),
+        Item::TestCase(t) => entry(
+            &format!("test \"{}\"", t.name),
+            "function",
+            &t.span,
+            Vec::new(),
+        ),
+        Item::StructDef(s) => {
+            let fields = s
+                .fields
+                .iter()
+                .filter_map(|f| entry(&f.name, "field", &f.span, Vec::new()))
+                .collect();
+            entry(&s.name, "struct", &s.span, fields)
+        }
+        Item::UnionDef(u) => {
+            let fields = u
+                .fields
+                .iter()
+                .filter_map(|f| entry(&f.name, "field", &f.span, Vec::new()))
+                .collect();
+            entry(&u.name, "struct", &u.span, fields)
+        }
+        Item::EnumDef(e) => {
+            let variants = e
+                .variants
+                .iter()
+                .filter_map(|v| entry(&v.name, "variant", &v.span, Vec::new()))
+                .collect();
+            entry(&e.name, "enum", &e.span, variants)
+        }
+        Item::TraitDef(t) => {
+            let methods = t
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    crate::ast::TraitItem::Method(m) => {
+                        entry(&m.name, "method", &m.span, Vec::new())
+                    }
+                    crate::ast::TraitItem::AssocType(_) => None,
+                })
+                .collect();
+            entry(&t.name, "interface", &t.span, methods)
+        }
+        Item::TraitAlias(t) => entry(&t.name, "interface", &t.span, Vec::new()),
+        Item::MarkerTrait(t) => entry(&t.name, "interface", &t.span, Vec::new()),
+        Item::ImplBlock(b) => {
+            let methods = b
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    crate::ast::ImplItem::Method(m) => {
+                        entry(&m.name, "method", &m.span, Vec::new())
+                    }
+                    crate::ast::ImplItem::AssocType(_) => None,
+                })
+                .collect();
+            impl_entry(source, b, methods)
+        }
+        Item::EffectResource(e) => entry(&e.name, "namespace", &e.span, Vec::new()),
+        Item::EffectGroup(e) => entry(&e.name, "namespace", &e.span, Vec::new()),
+        Item::ConstDecl(c) => entry(&c.name, "constant", &c.span, Vec::new()),
+        Item::ModuleBinding(m) => entry(&m.name, "variable", &m.span, Vec::new()),
+        Item::ExternFunction(f) => entry(&f.name, "function", &f.span, Vec::new()),
+        Item::ExternBlock(b) => {
+            for i in &b.items {
+                let e = match i {
+                    crate::ast::ExternItem::Function(f) => {
+                        entry(&f.name, "function", &f.span, Vec::new())
+                    }
+                    crate::ast::ExternItem::OpaqueType(t) => {
+                        entry(&t.name, "struct", &t.span, Vec::new())
+                    }
+                };
+                out.extend(e);
+            }
+            None
+        }
+        Item::TypeAlias(t) => entry(&t.name, "class", &t.span, Vec::new()),
+        Item::DistinctType(d) => entry(&d.name, "struct", &d.span, Vec::new()),
+        Item::EffectVerbDecl(_)
+        | Item::LayoutDef(_)
+        | Item::Import(_)
+        | Item::AliasDecl(_)
+        | Item::IndependentDecl(_) => None,
+    };
+    out.extend(pushed);
+}
+
+/// An outline entry for a declaration spanning `span`, its selection range
+/// the first whole-word occurrence of `name` there (the item's start when the
+/// name is not written there, as for a test case). `None` for a span that is
+/// not text of this buffer.
+fn outline_entry(
+    source: &str,
+    name: &str,
+    kind: &'static str,
+    span: &crate::token::Span,
+    mut children: Vec<SymbolOutline>,
+) -> Option<SymbolOutline> {
+    let text = source.get(span.offset..span.offset.checked_add(span.length)?)?;
+    if text.is_empty() {
+        return None;
+    }
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
+    let b = text.as_bytes();
+    let name_offset = text
+        .match_indices(name)
+        .find(|(i, _)| {
+            (*i == 0 || !ident(b[i - 1]))
+                && (i + name.len() == b.len() || !ident(b[i + name.len()]))
+        })
+        .map_or(span.offset, |(i, _)| span.offset + i);
+    children.sort_by_key(|c| c.span_offset);
+    Some(SymbolOutline {
+        name: name.to_string(),
+        kind,
+        span_offset: span.offset,
+        span_length: span.length,
+        name_offset,
+        children,
+    })
+}
+
+/// An impl block's entry: named by its header as written (`impl Shape for
+/// Circle`, whitespace collapsed), the header its selection range.
+fn impl_entry(
+    source: &str,
+    block: &crate::ast::ImplBlock,
+    methods: Vec<SymbolOutline>,
+) -> Option<SymbolOutline> {
+    let span = &block.span;
+    let text = source.get(span.offset..span.offset.checked_add(span.length)?)?;
+    let start = text.find("impl")?;
+    let header_end = text[start..].find('{').map_or(text.len(), |i| start + i);
+    let name = text[start..header_end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut entry = outline_entry(source, &name, "impl", span, methods)?;
+    entry.name_offset = span.offset + start;
+    Some(entry)
 }
 
 /// Format `source` with the standard Kāra formatter (the `karac fmt` engine),

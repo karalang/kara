@@ -478,8 +478,9 @@ pub fn rename(
     }))
 }
 
-/// Document outline: one flat [`DocumentSymbol`] per top-level item, in source
-/// order. `catch_unwind`-guarded like [`diagnostics`].
+/// Document outline: one [`DocumentSymbol`] per top-level item, in source
+/// order, with an impl's or trait's methods, a struct's fields and an enum's
+/// variants as its children. `catch_unwind`-guarded like [`diagnostics`].
 pub fn document_symbols(text: &str) -> Vec<DocumentSymbol> {
     let raw = match std::panic::catch_unwind(AssertUnwindSafe(|| karac::document_symbols(text))) {
         Ok(v) => v,
@@ -489,29 +490,35 @@ pub fn document_symbols(text: &str) -> Vec<DocumentSymbol> {
         }
     };
     let index = LineIndex::new(text);
-    raw.into_iter()
-        .map(|s| {
-            let range = index.range(s.span_offset, s.span_length);
-            let name_len = if s.name_offset + s.name.len() <= s.span_offset + s.span_length {
-                s.name.len()
-            } else {
-                0
-            };
-            let selection_range = index.range(s.name_offset, name_len);
-            #[allow(deprecated)] // `deprecated` field is required by the struct
-            DocumentSymbol {
-                name: s.name,
-                detail: None,
-                kind: symbol_kind(s.kind),
-                tags: None,
-                deprecated: None,
-                range,
-                // The item's name (B-2026-11-20-sym), inside `range`.
-                selection_range,
-                children: None,
-            }
-        })
-        .collect()
+    raw.into_iter().map(|s| outline_symbol(&index, s)).collect()
+}
+
+/// One outline entry, its members nested under it.
+fn outline_symbol(index: &LineIndex, s: karac::SymbolOutline) -> DocumentSymbol {
+    let range = index.range(s.span_offset, s.span_length);
+    let name_len = if s.name_offset + s.name.len() <= s.span_offset + s.span_length {
+        s.name.len()
+    } else {
+        0
+    };
+    let selection_range = index.range(s.name_offset, name_len);
+    let children: Vec<DocumentSymbol> = s
+        .children
+        .into_iter()
+        .map(|c| outline_symbol(index, c))
+        .collect();
+    #[allow(deprecated)] // `deprecated` field is required by the struct
+    DocumentSymbol {
+        name: s.name,
+        detail: None,
+        kind: symbol_kind(s.kind),
+        tags: None,
+        deprecated: None,
+        range,
+        // The item's name (B-2026-11-20-sym), inside `range`.
+        selection_range,
+        children: (!children.is_empty()).then_some(children),
+    }
 }
 
 /// Format the whole document. Returns the edits to apply:
@@ -548,6 +555,9 @@ pub fn formatting(text: &str) -> Option<Vec<TextEdit>> {
 fn symbol_kind(slug: &str) -> SymbolKind {
     match slug {
         "function" => SymbolKind::FUNCTION,
+        "method" => SymbolKind::METHOD,
+        "field" => SymbolKind::FIELD,
+        "variant" => SymbolKind::ENUM_MEMBER,
         "struct" => SymbolKind::STRUCT,
         "enum" => SymbolKind::ENUM,
         "interface" => SymbolKind::INTERFACE,
