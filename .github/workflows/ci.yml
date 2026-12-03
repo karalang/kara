@@ -473,6 +473,14 @@ jobs:
       - name: Hold the spec's diagnostic codes
         run: KARAC=target/debug/karac python3 conformance/diag_promises.py
 
+      # Every standard-library function's declared effect clause matches
+      # what the checker infers for its body, and every native method the
+      # MIR effect table charges is known (scripts/effect-audit.py). A new
+      # under- or over-declared clause, or a native with no table entry,
+      # fails the job; `ALLOWED` in the script holds the reviewed exceptions.
+      - name: Audit the standard library's effect clauses
+        run: python3 scripts/effect-audit.py --karac target/debug/karac --check
+
   # The `--features llvm` clippy surface — the ENTIRE codegen backend
   # (`src/codegen.rs` + every `src/codegen/*.rs`, the largest and most
   # actively-developed part of the compiler) is gated behind

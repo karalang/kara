@@ -47,14 +47,8 @@ fn the_library_effects_audit_finds_nothing_new() {
     // The instrument's known holes are the script's `ALLOWED`, each with
     // its reason.
     assert!(keys(&json, "over_declared").is_empty(), "{json}");
-    // The process natives' rows are Thread C's, fixed in its own commit;
-    // once that lands this asserts the list empty.
-    for k in keys(&json, "natives") {
-        assert!(
-            k.starts_with("Child") || k.starts_with("Command."),
-            "a native whose checker and MIR effects differ: {k}\n{json}"
-        );
-    }
+    // The process natives' rows closed with B-2026-12-02-265.
+    assert!(keys(&json, "natives").is_empty(), "{json}");
 }
 
 fn check(name: &str, src: &str) -> String {
