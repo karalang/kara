@@ -60,9 +60,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 853 |
 | false-positive | 445 |
-| missing-feature | 295 |
+| missing-feature | 298 |
 | perf | 213 |
-| other | 175 |
+| other | 176 |
 | soundness | 157 |
 | miscompile | 120 |
 | run-vs-build | 85 |
@@ -79,7 +79,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | typecheck | 1059 |
 | mir | 376 |
 | mir-llvm | 363 |
-| cli | 344 |
+| cli | 348 |
 | parser | 189 |
 | ownership | 150 |
 | interp | 126 |
@@ -141,6 +141,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
 | B-2026-12-03-63 | 2026-12-03 | mir-llvm | medium | A panic inside an auto-parallelized reduction sometimes exits 101 with nothing on stderr: the `runtime error: division by zero` line and its location are lost (about 4% of runs of a two-loop repro under load; 0 of 600 with KARAC_AUTO_PAR=0) | — |
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
+| B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 
 ### Relocated
 
@@ -2600,6 +2601,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-60 | effect | medium | A value passed to a parameter whose type spells its effect variable's set is not checked to fit it: `fn host(p: ref Pool[i64, String, with reads(Cloc… | a0783a856c |
 | B-2026-12-03-61 | effect | medium | UNDER-REPORT: a call whose clause names a type's effect variable (`bus.emit(e)`) is charged nothing, and B-2026-11-19-22's storing rule skips the cha… | a0783a856c |
 | B-2026-12-03-62 | mir-llvm | high | `sort_by`, `sort_by_key` and `retain` on a `Vec[Str]` hand the closure a one-word slot holding the element's address where a `ref str` is the view's… | 8b65d65aae |
+| B-2026-12-03-65 | cli | medium | A trait method called through a bound (`t.area()` with `T: Sh`, `impl Sh`, a `where` clause) is no site of the method, so kara-lsp refuses every rena… | 337c242a0a |
+| B-2026-12-03-66 | cli | high | kara-lsp renames a trait method at an impl in one module of a package and leaves every call in the other modules on the old name, without refusing | 337c242a0a |
+| B-2026-12-03-67 | cli | low | In a module of a package, go-to-definition on a field named in a struct literal of another module's struct goes to the struct, so renaming a `pub` fi… | 337c242a0a |
 
 </details>
 
