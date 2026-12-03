@@ -452,7 +452,7 @@ type   := 'x' | 'X' | 'o' | 'b' | 'd'
 ```
 
 - `align` places the value left (`<`), right (`>`) or centered (`^`) within `width`. `fill` is any single character and needs an explicit `align` after it, so a bare `0` stays the zero-pad flag. With a `width` and no `align`, a number is right-aligned and every other value (`String`, `Str`, `char`, `bool`, a user type's `Display`) is left-aligned, as in Rust and Python, so a table of names and counts lines up the way authors from those languages expect (review-thread ruling 2026-11-14, probe f-string pass).
-- `+` prints a sign on non-negative numbers too. `0` pads numbers with zeros after the sign.
+- `+` prints a sign on non-negative numbers too. `0` pads numbers with zeros after the sign. On a number, `0` wins over an explicit `fill` and `align`, which are then ignored, as in Rust: `{5:*<05}` is `00005`, `{-1:^012}` is `-00000000001` and `{nan:<08}` is `00000NaN` (Python pads `5****` instead; review-thread ruling 2026-12-03, probe gen9).
 - `.precision` sets the digits after the decimal point.
 - `width` and `precision` are at most 65535, as in Rust; a larger one is a compile error at the hole (B-2026-11-17-1).
 - Rust's alternate form `#` (`{n:#x}`) is not in v1, and is refused with a diagnostic: write the prefix in the text, as in `0x{n:x}` (B-2026-11-17-2).
