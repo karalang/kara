@@ -16,6 +16,7 @@ line carrying the generator and seed, so `python3 <gen> <seed>` regenerates the 
 | `gen8.py` | patterns: nested enums, guards, `@` with ranges, int/char consts, slices with a rest, or-patterns binding one name, `ref` against owned scrutinees with partial moves; drop balance checks every move |
 | `gen9.py` | text against an outside oracle: format specs, int/float Display and parse at the edges, Unicode case and lengths. `--expected` prints what the docs say each line must be (computed in Python); run with `run.py --oracle` |
 | `gen10.py` | shared/weak graphs (strong edges acyclic, weak back edges anywhere), handles in Vecs, maps and closures, a shared enum; the ASan lane's LeakSanitizer is the leak oracle |
+| `gen11.py` | I/O, with `--oracle`: file write/read/append/seek/`set_len` round-trips, `fs.read_lines` and `BufReader` `lines`/`read_line` over mixed line endings, provoked `IoError` kinds, child processes over pipes (`cat`, `wc -c`, `sh -c 'exit N'`, a dropped stdin, an early wait, a write to an exited child) and a localhost TCP echo between two tasks. Paths are bare relative names, and each lane runs in its own fresh temp dir |
 
 ```bash
 cargo build --release --features llvm        # plus the runtime archives (CLAUDE.md)
@@ -31,4 +32,4 @@ Finding kinds are `refused` (check refuses a generated program, either a generat
 
 Excluded on purpose: a NaN's sign and payload are not a property of the program (design.md, F32 and F64), so `gen3.py` masks NaN before `to_bits()`. A `Map` is emptied in key order before its scope ends, because its iteration order is per-hash.
 
-The first runs, at e47c04f5fb, covered 1500 seeds each for gen1 and gen2, 7500 for gen3 and 2500 for gen4. The only finding was B-2026-12-03-27. gen6 at 1500 seeds found B-2026-12-03-63, a panic in a parallel reduction that sometimes loses its message. gen7 found B-2026-12-03-64, a finished task's defer torn down at a contended lock. Writing gen10 found B-2026-12-03-69; gen8, gen9 and gen10 at 3000 seeds each were clean.
+The first runs, at e47c04f5fb, covered 1500 seeds each for gen1 and gen2, 7500 for gen3 and 2500 for gen4. The only finding was B-2026-12-03-27. gen6 at 1500 seeds found B-2026-12-03-63, a panic in a parallel reduction that sometimes loses its message. gen7 found B-2026-12-03-64, a finished task's defer torn down at a contended lock. Writing gen10 found B-2026-12-03-69; gen8, gen9 and gen10 at 3000 seeds each were clean, and so was gen11 at 3000 seeds once its oracle stopped treating a zero-byte `read_exact` as an error and a zero-byte write past the end as one that leaves a gap.
