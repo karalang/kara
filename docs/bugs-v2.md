@@ -139,10 +139,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-48 | 2026-12-03 | typecheck | medium | 69 documented std methods are values whose type disagrees with their call: the receiver is dropped (`File.read` is `Fn(mut Slice[u8]) -> ...`, as are `OpenOptions.*`, `BufReader.*`, `BufWriter.*`, `Semaphore.*`, `TaskHandle.join`, `Request.with_header`), `Slice` methods take `ref Slice` and an unsolved element, `Option.as_deref` keeps the projection `T.View`, and `SortedSet.min` returns `Option[T]` for the call's `Option[ref T]` | — |
 | B-2026-12-03-49 | 2026-12-03 | effect | medium | A std function's effects are not carried into its value's type: `let f: (Fn(Str) -> Result[String, IoError] with ()) = fs.read_to_string;` checks, and `pub fn a(p: Str) -> bool { let f = fs.read_to_string; f(p).is_ok() }` checks with no effect clause, where design.md § Function values says a value's type keeps the function's effects | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
-| B-2026-12-03-58 | 2026-12-03 | effect | medium | A `par` branch that acquires from a `Pool` was refused whatever the factory did: the pool did not carry its factory's effects, so `acquire`'s were unknown to the par check | — |
-| B-2026-12-03-59 | 2026-12-03 | effect | low | A pub fn that builds a value holding a closure through a call (`Pool.new(|| {...}, 1, 4)`, a constructor taking `escaping Fn() + CrossTask with F`) is charged the closure's effects (E0400), even with the effect set spelled in its return type; B-2026-11-19-22's rule covers a struct literal only | — |
-| B-2026-12-03-60 | 2026-12-03 | effect | medium | A value passed to a parameter whose type spells its effect variable's set is not checked to fit it: `fn host(p: ref Pool[i64, String, with reads(Clock)])` accepts a pool whose factory prints; the function-type slot equivalent is E0404 | — |
-| B-2026-12-03-61 | 2026-12-03 | effect | medium | UNDER-REPORT: a call whose clause names a type's effect variable (`bus.emit(e)`) is charged nothing, and B-2026-11-19-22's storing rule skips the charge where the handler is named, so a pub fn that builds a bus and emits on it, or emits on a bus that arrives through a spelled return type or parameter, checks clean with no clause and prints | — |
 
 ### Relocated
 
@@ -2597,6 +2593,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-54 | interp+mir-llvm | high | `Json.deserialize` overflowed the stack skipping a deeply nested value under a key the type does not have (a million levels in the interpreter, twent… | 378149080c |
 | B-2026-12-03-55 | typecheck | medium | A container of a `#[derive(Serialize, Deserialize)] distinct type` (`Vec[Id]`, `Option[Id]`, `Array[Map[String, Id], 2]`) passed to `Json.serialize`… | 378149080c |
 | B-2026-12-03-56 | typecheck | low | Arithmetic of unsuffixed integer literals in a list literal whose `Vec` slot wants a narrower integer was refused E0200 ("implicit coercion from 'i64… | 3a6f8afa59 |
+| B-2026-12-03-58 | effect | medium | A `par` branch that acquires from a `Pool` was refused whatever the factory did: the pool did not carry its factory's effects, so `acquire`'s were un… | a0783a856c |
+| B-2026-12-03-59 | effect | low | A pub fn that builds a value holding a closure through a call (`Pool.new(\|\| {...}, 1, 4)`, a constructor taking `escaping Fn() + CrossTask with F`) i… | a0783a856c |
+| B-2026-12-03-60 | effect | medium | A value passed to a parameter whose type spells its effect variable's set is not checked to fit it: `fn host(p: ref Pool[i64, String, with reads(Cloc… | a0783a856c |
+| B-2026-12-03-61 | effect | medium | UNDER-REPORT: a call whose clause names a type's effect variable (`bus.emit(e)`) is charged nothing, and B-2026-11-19-22's storing rule skips the cha… | a0783a856c |
 
 </details>
 
