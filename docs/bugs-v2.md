@@ -58,9 +58,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 846 |
+| diagnostics | 853 |
 | false-positive | 434 |
-| missing-feature | 288 |
+| missing-feature | 290 |
 | perf | 213 |
 | other | 173 |
 | soundness | 154 |
@@ -76,17 +76,17 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1041 |
-| mir | 371 |
+| typecheck | 1047 |
+| mir | 372 |
 | mir-llvm | 356 |
 | cli | 341 |
-| parser | 184 |
-| ownership | 149 |
+| parser | 189 |
+| ownership | 150 |
 | interp | 125 |
 | runtime | 125 |
 | effect | 80 |
 | resolver | 64 |
-| other | 59 |
+| other | 60 |
 | codegen | 22 |
 | autopar | 7 |
 | lexer | 3 |
@@ -133,6 +133,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
 | B-2026-12-03-17 | 2026-12-03 | mir | medium | `Vec[(F64, i64)].sort()` puts `(F64.from(0.0), -1)` before `(F64.from(-0.0), 0)` on both lanes, though `a < b` and `a.cmp(b)` order them by totalOrder (-0.0 first) | — |
+| B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 
 ### Relocated
 
@@ -2564,6 +2565,14 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-14 | mir-llvm | medium | Compiled, a task cancelled while it waits in `Pool.acquire` stays counted among the pool's waiters: with `max_waiters` reached, every later `acquire`… | 54d09dcbc7 |
 | B-2026-12-03-15 | typecheck | low | `a.min(b)` / `a.max(b)` on a `char`, `bool` or string was a bare E0236 "no method 'min' on type 'char'" with no hint and no fix, where the same call… | 33bd2705c9 |
 | B-2026-12-03-16 | ownership | low | A tuple, `Option` or `Result` whose parts all clone, moved and used again (E0500), was told it "has no `.clone()` — that exists only on `String`, RC… | eb67e9b926 |
+| B-2026-12-03-18 | parser | medium | A Rust raw format string, `format!(r"\b(?:{})\b", p)`, had no fix: the format rewrite read only plain string literals, so the macro kept its no-macro… | d25c111a76 |
+| B-2026-12-03-19 | parser | low | `use std::env;` was E0001 with no fix, where `use std::fs;` and `use std::io;` are deleted: Kāra reaches the environment through the `env` alias with… | d25c111a76 |
+| B-2026-12-03-20 | parser+typecheck | medium | The `regex` crate had no fix to `std.regex`: `use regex::Regex;` was an unknown module, and `Regex::new(p)`, `regex::escape(s)`, `re.find_iter(t)` an… | d25c111a76 |
+| B-2026-12-03-21 | parser+typecheck | medium | Rust's file-system spellings that Kāra's `fs` and `Metadata` say differently had no fix: `use std::os::unix::fs::{symlink, PermissionsExt}`, `fs::Per… | d25c111a76 |
+| B-2026-12-03-22 | typecheck | low | `s.rsplit('/').next()`, the text after the last separator, was refused with a message naming `split(sep).last()` but no edit, so `karac fix` left it | d25c111a76 |
+| B-2026-12-03-23 | other | medium | `split_first` and `split_last` were missing on `Slice`, `Vec` and `Array`: Rust's recursive `match tokens.split_first() { Some((t, rest)) => . | d25c111a76 |
+| B-2026-12-03-24 | typecheck | medium | `s.parse()` into a `Result<usize, _>` mended to `usize.parse(s)` while the pointer-width pass turned the signature's `usize` into `i64`, leaving `exp… | d25c111a76 |
+| B-2026-12-03-25 | typecheck+mir+ownership | medium | A `const` of `Slice` type had no form when its rows differ in length: Rust's `const QUERIES: &[&[&str]] = &[..]` was told "the table cannot be a cons… | d25c111a76 |
 
 </details>
 
