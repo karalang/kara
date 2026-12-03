@@ -85,6 +85,11 @@ pub enum SpecError {
     PrecisionOnInt,
     /// The alternate-form flag `#` (Rust's `{n:#x}`), at this offset.
     Alternate(usize),
+    /// A width computed at run time, at these offsets: a nested hole
+    /// (`{x:>{w}}`) or Rust's `w$` / `1$` (B-2026-12-02-201).
+    ComputedWidth(usize, usize),
+    /// The same for a precision, with Rust's `.*` besides.
+    ComputedPrecision(usize, usize),
 }
 
 impl SpecError {
@@ -119,6 +124,19 @@ impl SpecError {
                 "format spec `{raw}`: unsupported type `{}` \
                  (expected one of x, X, o, b, d)",
                 char_at(i)
+            ),
+            SpecError::ComputedWidth(a, b) => format!(
+                "format spec `{raw}`: the width `{}` is computed, and a width is a literal \
+                 number in v1 (design.md §3 Format specifiers); a nested hole and Rust's \
+                 `w$` / `1$` are not supported. Pad to a width known at run time by hand, \
+                 e.g. `f\"{{\"0\".repeat(n - s.len())}}{{s}}\"`",
+                span(a, b)
+            ),
+            SpecError::ComputedPrecision(a, b) => format!(
+                "format spec `{raw}`: the precision `{}` is computed, and a precision is a \
+                 literal number in v1 (design.md §3 Format specifiers); a nested hole and \
+                 Rust's `.*` / `.p$` are not supported. Write the precision as a number",
+                span(a, b)
             ),
             SpecError::Trailing(i) => format!(
                 "format spec `{raw}`: unexpected trailing `{}`",
@@ -275,6 +293,32 @@ impl FormatSpec {
             i += 1;
         }
 
+        // A width or precision computed at run time: a nested hole `{w}`, or
+        // Rust's `w$` / `1$`, the end returned. v1's are literal numbers, and
+        // without this the `{` or the `$` reached the [type] slot and was
+        // reported as an unknown radix (B-2026-12-02-201).
+        let computed_at = |i: usize| -> Option<usize> {
+            match at(i)? {
+                b'{' => Some(
+                    raw.get(i..)?
+                        .iter()
+                        .position(|&c| c == b'}')
+                        .map_or(raw.len(), |p| i + p + 1),
+                ),
+                c if c.is_ascii_alphanumeric() || c == b'_' => {
+                    let mut j = i;
+                    while at(j).is_some_and(|c| c.is_ascii_alphanumeric() || c == b'_') {
+                        j += 1;
+                    }
+                    (at(j) == Some(b'$')).then_some(j + 1)
+                }
+                _ => None,
+            }
+        };
+        if let Some(end) = computed_at(i) {
+            return Err(SpecError::ComputedWidth(i, end));
+        }
+
         // [width]
         let width_start = i;
         i = digits_end(i);
@@ -285,6 +329,12 @@ impl FormatSpec {
         // ['.' precision]
         if at(i) == Some(b'.') {
             i += 1;
+            if at(i) == Some(b'*') {
+                return Err(SpecError::ComputedPrecision(i, i + 1));
+            }
+            if let Some(end) = computed_at(i) {
+                return Err(SpecError::ComputedPrecision(i, end));
+            }
             let prec_start = i;
             i = digits_end(i);
             if i == prec_start {
@@ -1297,7 +1347,7 @@ mod tests {
                     .collect(),
             );
         }
-        // Two deliberate departures from the previous parser: a width or
+        // Deliberate departures from the previous parser: a width or
         // precision over `MAX_WIDTH` is refused (B-2026-11-17-1), and `#`
         // where Rust's alternate flag sits is named as such (B-2026-11-17-2).
         for raw in raws {
@@ -1315,6 +1365,9 @@ mod tests {
                 (Err(new), Err(old)) if new.contains("alternate form") => {
                     assert!(old.contains("unsupported type `#`"), "{raw:?}: {old}");
                 }
+                // A third: a computed width or precision is named as such
+                // (B-2026-12-02-201); the previous parser refused it too.
+                (Err(new), Err(_)) if new.contains("is computed") => {}
                 (new, old) => assert_eq!(new, old, "{raw:?}"),
             }
         }
