@@ -3435,9 +3435,16 @@ fn linked_with_asan() -> bool {
 static PANIC_HANDLER: std::sync::atomic::AtomicPtr<u8> =
     std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 
-/// Set once a panic has begun running the handler; a panic after that,
-/// in the handler or in another task, ends the process at once.
+/// Set once a panic has begun reporting itself. A later panic on the same
+/// thread (in the handler, or in what the report runs) ends the process at
+/// once; one on another thread waits for the first to exit (see
+/// [`panic_begins`]).
 static PANICKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    /// Whether the panic that set [`PANICKING`] began on this thread.
+    static PANICKING_HERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// The message and location of the panic the handler runs for.
 static PANIC_INFO: std::sync::Mutex<(String, String)> =
@@ -3453,9 +3460,52 @@ pub extern "C" fn karac_mir_set_panic_handler(thunk: *mut u8) {
 /// Whether a panic may report itself: false once one has begun, whose
 /// handler is running or has run. A panic for which this is false exits
 /// with code 101 without a second report.
+///
+/// Only a panic on the thread whose panic began returns false. One on
+/// another thread (a sibling task, or another chunk of an auto-parallelized
+/// loop that fails the same way) waits here for that panic's own `exit`:
+/// exiting at once ended the process before the first panic had written
+/// its report, so the program exited 101 with nothing on standard error
+/// (B-2026-12-03-63). The wait is bounded, so a panic handler that waits on
+/// the parked task cannot hang the process.
 pub(crate) fn panic_begins() -> bool {
-    !PANICKING.swap(true, std::sync::atomic::Ordering::SeqCst)
+    if !PANICKING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = PANICKING_HERE.try_with(|h| h.set(true));
+        return true;
+    }
+    let here = PANICKING_HERE.try_with(|h| h.get()).unwrap_or(true);
+    if !here {
+        wait_for_the_first_panic();
+    }
+    false
 }
+
+/// Up to 10 s: long enough for any report, short enough that a panic
+/// handler waiting on this thread's task cannot hang the process. libc's
+/// `usleep`, counted: `Instant` arithmetic, `park_timeout` and
+/// `thread::sleep` all reach std's panic hook, which a program that never
+/// panics must not link (tests/mir_panic_free_floor.rs).
+#[cfg(not(target_family = "wasm"))]
+fn wait_for_the_first_panic() {
+    extern "C" {
+        fn usleep(us: u32) -> i32;
+    }
+    for _ in 0..100 {
+        // SAFETY: sleeps this thread; no memory is touched.
+        unsafe { usleep(100_000) };
+    }
+}
+
+#[cfg(all(target_family = "wasm", feature = "wasm-threads"))]
+fn wait_for_the_first_panic() {
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// Sequential wasm has one thread, so a second panic is always this one's.
+#[cfg(all(target_family = "wasm", not(feature = "wasm-threads")))]
+fn wait_for_the_first_panic() {}
 
 /// Runs the program's panic handler, if it has one, for the panic whose
 /// record was just written: once, then the caller exits with code 101.
