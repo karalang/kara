@@ -137,7 +137,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-3 | 2026-12-03 | mir-llvm | medium | `TlsStream.connect` holds its worker inside a task: its effect is `suspends` (io.md, B-2026-12-03-2), but the runtime connects and handshakes on a blocking socket, so the task's worker waits on the peer and the program's other tasks on it do not run | — |
 | B-2026-12-03-4 | 2026-12-03 | cli | medium | `karac fmt` writes an empty effect clause on a `dyn` type, `s: dyn Sh with ()`, as `dyn Sh with ,`, which does not parse (E0001); the formatted file no longer compiles | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
-| B-2026-12-03-14 | 2026-12-03 | mir-llvm | medium | Compiled, a task cancelled while it waits in `Pool.acquire` stays counted among the pool's waiters: with `max_waiters` reached, every later `acquire` is turned away `Busy` at once instead of waiting, where the interpreter (and §11.9's teardown) gives the place back | — |
 
 ### Relocated
 
@@ -2562,6 +2561,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-10 | parser | medium | Rust's `{:?}` hole had no fix: `unreachable!("{:?} is not arithmetic", op)` with `op: Op` (derived Debug, no Display) could not be mended by `karac f… | dd609ce4a7 |
 | B-2026-12-03-11 | typecheck+mir | medium | `assert_eq(m.read_bytes(4, 4).unwrap(), [0x44, 0x33, 0x22, 0x11])` with a `Slice[u8]` left side was E0516 "`assert_eq` of two types is not lowered ye… | dd609ce4a7 |
 | B-2026-12-03-12 | parser | low | `matches!(\n op,\n Op::B \| Op::C\n)` over several lines mended to `match \n op {\n Op.B \| Op.C\n => true, _ => false }`, its line breaks kept at the… | dd609ce4a7 |
+| B-2026-12-03-14 | mir-llvm | medium | Compiled, a task cancelled while it waits in `Pool.acquire` stays counted among the pool's waiters: with `max_waiters` reached, every later `acquire`… | 54d09dcbc7 |
 
 </details>
 
