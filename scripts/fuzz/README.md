@@ -12,6 +12,7 @@ line carrying the generator and seed, so `python3 <gen> <seed>` regenerates the 
 | `gen4.py` | iterator pipelines (map, filter, zip, chain, scan, flat_map, step_by, ...) into every sink, ranges up to 100,000 |
 | `gen5.py` | traits with default methods, an associated type, generic impls picked by bound, dyn values in Vec/Map/SortedMap with Drop bodies, UTF-8 cut at char boundaries |
 | `gen6.py` | auto-par shapes: reductions, disjoint indexed writes, early exits, statement groups, loops that must stay in order, panics inside candidate loops, f64 sums, TaskGroup chunks. Run it with `run6.py`, not `run.py` |
+| `gen7.py` | tasks and channels with output that is deterministic however they interleave: fan-in, pipelines with recv in loop+match, an early-dropped receiver, cancellation and try_join, isolating groups that panic, Mutex/Atomic counters, nested groups. Run it with `run7.py`, which repeats `__mir-llvm-run` and a build at KARAC_THREADS 1, 2, 4 and 8 |
 
 ```bash
 cargo build --release --features llvm        # plus the runtime archives (CLAUDE.md)
@@ -25,4 +26,4 @@ Finding kinds are `refused` (check refuses a generated program, either a generat
 
 Excluded on purpose: a NaN's sign and payload are not a property of the program (design.md, F32 and F64), so `gen3.py` masks NaN before `to_bits()`. A `Map` is emptied in key order before its scope ends, because its iteration order is per-hash.
 
-The first runs, at e47c04f5fb, covered 1500 seeds each for gen1 and gen2, 7500 for gen3 and 2500 for gen4. The only finding was B-2026-12-03-27. gen6 at 1500 seeds found B-2026-12-03-63, a panic in a parallel reduction that sometimes loses its message.
+The first runs, at e47c04f5fb, covered 1500 seeds each for gen1 and gen2, 7500 for gen3 and 2500 for gen4. The only finding was B-2026-12-03-27. gen6 at 1500 seeds found B-2026-12-03-63, a panic in a parallel reduction that sometimes loses its message. gen7 found B-2026-12-03-64, a finished task's defer torn down at a contended lock.
