@@ -307,10 +307,23 @@ impl<'a> super::Resolver<'a> {
         for constraint in &where_clause.constraints {
             match constraint {
                 WhereConstraint::TypeBound {
-                    type_name, bounds, ..
+                    type_name,
+                    bounds,
+                    span,
                 } => {
                     if let Some(&param_id) = params_by_name.get(type_name) {
                         self.table.record_generic_bounds(param_id, bounds);
+                        // The constrained name is a use of the parameter,
+                        // for references and rename (B-2026-12-03-WHERE).
+                        self.resolve_path_expr(&crate::ast::PathExpr {
+                            segments: vec![type_name.clone()],
+                            generic_args: None,
+                            effect_args: None,
+                            span: Span {
+                                length: type_name.len(),
+                                ..*span
+                            },
+                        });
                     }
                     for bound in bounds {
                         self.resolve_trait_bound(bound);

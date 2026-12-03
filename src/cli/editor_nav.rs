@@ -750,6 +750,81 @@ impl Nav {
             .collect()
     }
 
+    /// The declaration named at `at` in an `Enum.Variant` path, in an
+    /// expression or a pattern, of an enum declared anywhere the buffer
+    /// sees (in a package, usually another module): the variant's on the
+    /// variant's name, the enum's on its qualifier. In a package the
+    /// resolver answered the enum for both, and nothing in a unit
+    /// variant's pattern (B-2026-12-03-ENUM).
+    pub(crate) fn variant_path_def(&self, at: usize) -> Option<NavSite> {
+        let text = &self.text[..self.user_len];
+        let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
+        let bytes = text.as_bytes();
+        let (mut a, mut b) = (at.min(bytes.len()), at.min(bytes.len()));
+        while a > 0 && ident(bytes[a - 1]) {
+            a -= 1;
+        }
+        while b < bytes.len() && ident(bytes[b]) {
+            b += 1;
+        }
+        if a == b {
+            return None;
+        }
+        let word = &text[a..b];
+        let word_before = || {
+            let end = a.checked_sub(1).filter(|&d| bytes[d] == b'.')?;
+            let mut s = end;
+            while s > 0 && ident(bytes[s - 1]) {
+                s -= 1;
+            }
+            (s < end).then(|| &text[s..end])
+        };
+        let word_after = || {
+            let start = b + 1;
+            (bytes.get(b) == Some(&b'.')).then_some(())?;
+            let mut e = start;
+            while e < bytes.len() && ident(bytes[e]) {
+                e += 1;
+            }
+            (e > start).then(|| &text[start..e])
+        };
+        let enum_def = |name: &str| {
+            self.program.items.iter().find_map(|item| match item {
+                Item::EnumDef(e) if e.name == name => Some(e),
+                _ => None,
+            })
+        };
+        let first_word_in = |span: &Span, name: &str| -> Option<usize> {
+            let s = self
+                .text
+                .get(span.offset..(span.offset + span.length).min(self.text.len()))?;
+            let sb = s.as_bytes();
+            s.match_indices(name)
+                .find(|(i, _)| {
+                    (*i == 0 || !ident(sb[i - 1]))
+                        && (i + name.len() == sb.len() || !ident(sb[i + name.len()]))
+                })
+                .map(|(i, _)| span.offset + i)
+        };
+        if let Some(owner) = word_before() {
+            if let Some(e) = enum_def(owner) {
+                if let Some(v) = e.variants.iter().find(|v| v.name == word) {
+                    let off = first_word_in(&v.span, &v.name)?;
+                    return self.site(off, v.name.len());
+                }
+            }
+        }
+        if let Some(variant) = word_after() {
+            if let Some(e) = enum_def(word) {
+                if e.variants.iter().any(|v| v.name == variant) {
+                    let off = first_word_in(&e.span, &e.name)?;
+                    return self.site(off, e.name.len());
+                }
+            }
+        }
+        None
+    }
+
     /// The declaration of the field named at `at` in a struct literal or
     /// pattern (`P { x: 5 }`), its struct wherever it is declared: in a
     /// module of a package it is usually another module's

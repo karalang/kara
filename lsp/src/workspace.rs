@@ -194,16 +194,17 @@ fn is_pub(text: &str, range: Range) -> bool {
 }
 
 /// Whether the name at `range` of `text` is a method of a trait, or of an
-/// impl of one: another module calls it through the trait whatever its
-/// visibility.
+/// impl of one, or an enum's variant: another module names it through the
+/// trait or the enum whatever its own visibility.
 fn in_trait_or_trait_impl(text: &str, range: Range) -> bool {
     let at = LineIndex::new(text).offset(range.start);
     karac::document_symbols(text).iter().any(|s| {
         let trait_like = s.kind == "interface" || (s.kind == "impl" && s.name.contains(" for "));
-        trait_like
-            && s.children
-                .iter()
-                .any(|c| c.kind == "method" && c.name_offset == at)
+        // An enum's variant is named wherever the enum is (B-2026-12-03-ENUM).
+        s.children.iter().any(|c| {
+            c.name_offset == at
+                && (trait_like && c.kind == "method" || s.kind == "enum" && c.kind == "variant")
+        })
     })
 }
 
@@ -218,6 +219,36 @@ type Sites = (
     Vec<(usize, usize, usize)>,
 );
 
+/// The item a name in an import list names (`Shape` in `import
+/// util.{Shape, mk};`): its declaration in the module the import reads.
+/// The definition query answered the import itself, so a rename started
+/// there stayed in the one document (B-2026-12-03-ENUM).
+fn import_target(snap: &Snapshot, i: usize, pos: Position) -> Option<(usize, Range)> {
+    let text = &snap.files[i].text;
+    let at = LineIndex::new(text).offset(pos);
+    let (a, b) = word_at(text, at)?;
+    let name = &text[a..b];
+    let line_start = text[..a].rfind('\n').map_or(0, |k| k + 1);
+    let line = &text[line_start..];
+    let line = line[..line.find('\n').unwrap_or(line.len())].trim_start();
+    let rest = line.strip_prefix("import ")?;
+    let module = match rest.find(".{") {
+        Some(k) => &rest[..k],
+        None => rest.trim_end_matches(';').trim().rsplit_once('.')?.0,
+    };
+    // The name is an item of the list (or the path's last segment), not
+    // a segment of the module path.
+    if line_start + (line.len() - rest.len()) + module.len() > a {
+        return None;
+    }
+    let j = (0..snap.files.len()).find(|&j| snap.module_name(j).as_deref() == Some(module))?;
+    let target = &snap.files[j].text;
+    let sym = karac::document_symbols(target)
+        .into_iter()
+        .find(|s| s.name == name)?;
+    Some((j, LineIndex::new(target).range(sym.name_offset, name.len())))
+}
+
 /// The sites of the item the name at `pos` of `path` names, across its
 /// package, when it is a `pub` item of a package module: `(file index,
 /// byte range)`, the declaration included. `None` sends the caller to the
@@ -225,14 +256,15 @@ type Sites = (
 fn sites(snap: &Snapshot, i: usize, pos: Position) -> Option<Sites> {
     // On the declaration itself the definition query answers nothing: the
     // name there is the declaration.
-    let (def_file, def_range) = match snap.definition(i, pos) {
-        Some(d) => d,
-        None => {
-            let text = &snap.files[i].text;
-            let (a, b) = word_at(text, LineIndex::new(text).offset(pos))?;
-            (i, LineIndex::new(text).range(a, b - a))
-        }
-    };
+    let (def_file, def_range) =
+        match import_target(snap, i, pos).or_else(|| snap.definition(i, pos)) {
+            Some(d) => d,
+            None => {
+                let text = &snap.files[i].text;
+                let (a, b) = word_at(text, LineIndex::new(text).offset(pos))?;
+                (i, LineIndex::new(text).range(a, b - a))
+            }
+        };
     let def_text = &snap.files[def_file].text;
     if !is_pub(def_text, def_range) && !in_trait_or_trait_impl(def_text, def_range) {
         return None;

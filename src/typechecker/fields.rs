@@ -779,11 +779,28 @@ impl<'a> super::TypeChecker<'a> {
         };
         // B-2026-10-05-91 — the erased receiver of a concrete `impl G[i64]`
         // reads its fields at the impl's args, not at the bare parameters.
-        let args = match &self.current_concrete_impl_target {
-            Some(Type::Named {
-                name: target,
-                args: target_args,
-            }) if args.is_empty() && target == name => target_args.as_slice(),
+        // The generic half: inside `impl[T] Box2[T]` over `struct Box2[U]`,
+        // a field declared `v: U` is the impl's `T`. Without it the struct's
+        // own name for the parameter, which no bound in the impl names,
+        // leaked into the field's type (B-2026-12-03-GEN).
+        let args = match (
+            &self.current_concrete_impl_target,
+            &self.current_impl_target,
+        ) {
+            (
+                Some(Type::Named {
+                    name: target,
+                    args: target_args,
+                }),
+                _,
+            )
+            | (
+                None,
+                Some(Type::Named {
+                    name: target,
+                    args: target_args,
+                }),
+            ) if args.is_empty() && target == name => target_args.as_slice(),
             _ => args,
         };
         if args.len() != struct_info.generic_params.len() {
