@@ -662,6 +662,9 @@ impl super::Parser {
             // ref Type
             Token::Ref => {
                 self.advance();
+                if self.check(&Token::LeftBracket) {
+                    return self.ref_rust_slice(&start, false);
+                }
                 let inner = self.parse_type()?;
                 Some(TypeExpr {
                     kind: TypeKind::Ref(Box::new(inner)),
@@ -712,6 +715,9 @@ impl super::Parser {
                 }
                 // Otherwise `mut ref T`.
                 self.expect(&Token::Ref)?;
+                if self.check(&Token::LeftBracket) {
+                    return self.ref_rust_slice(&start, true);
+                }
                 let inner = self.parse_type()?;
                 Some(TypeExpr {
                     kind: TypeKind::MutRef(Box::new(inner)),
@@ -1391,5 +1397,102 @@ impl super::Parser {
         args.truncate(base);
         self.container_hashers
             .insert(crate::resolver::SpanKey::from_span(&span), kind);
+    }
+}
+
+impl super::Parser {
+    /// `ref [T]` / `mut ref [T]`, Rust's slice under Kāra's borrow keyword:
+    /// a borrowed run of elements is `Slice[T]` / `mut Slice[T]`, a view
+    /// already, so the one edit drops `ref` and writes `Slice[` (kata
+    /// 3096, B-2026-12-03-74), as `&[T]` gets (B-2026-11-04-7). The
+    /// current token is the `[`; any other bracketed type (`ref [T; N]`,
+    /// with its own `Array` fix) stays a `ref` of it.
+    pub(super) fn ref_rust_slice(&mut self, start: &Span, is_mut: bool) -> Option<TypeExpr> {
+        let open = self.current_span();
+        let before = self.errors.len();
+        let inner = self.parse_type()?;
+        let at = self.errors[before..]
+            .iter()
+            .position(|e| e.span == open && e.message.starts_with("`[T]` is Rust's"));
+        let elem = match (&inner.kind, at) {
+            (
+                TypeKind::Path(PathExpr {
+                    segments,
+                    generic_args: Some(args),
+                    ..
+                }),
+                Some(at),
+            ) if segments.len() == 1 && segments[0] == "Slice" && args.len() == 1 => {
+                match &args[0] {
+                    GenericArg::Type(t) => {
+                        self.errors.remove(before + at);
+                        t.clone()
+                    }
+                    _ => return None,
+                }
+            }
+            _ => {
+                let inner = Box::new(inner);
+                return Some(TypeExpr {
+                    kind: if is_mut {
+                        TypeKind::MutRef(inner)
+                    } else {
+                        TypeKind::Ref(inner)
+                    },
+                    span: self.span_from(start),
+                });
+            }
+        };
+        let lead = Span {
+            offset: start.offset,
+            length: open.offset - start.offset,
+            ..*start
+        };
+        let (message, word) = if is_mut {
+            (
+                "`mut ref [T]` is Rust's mutable slice under Kāra's `mut ref` -- a mutable \
+                 view of a run of elements is `mut Slice[T]`, a view already",
+                "mut ",
+            )
+        } else {
+            (
+                "`ref [T]` is Rust's slice under Kāra's `ref` -- a borrowed view of a run of \
+                 elements is `Slice[T]`, a view already",
+                "",
+            )
+        };
+        self.error_at(message, lead);
+        self.fix_diffs.insert(
+            crate::resolver::SpanKey::from_span(&lead),
+            vec![
+                crate::resolver::TextEdit {
+                    offset: lead.offset,
+                    length: lead.length,
+                    replacement: word.to_string(),
+                },
+                crate::resolver::TextEdit {
+                    offset: open.offset,
+                    length: open.length,
+                    replacement: "Slice[".to_string(),
+                },
+            ],
+        );
+        let span = self.span_from(start);
+        Some(if is_mut {
+            TypeExpr {
+                kind: TypeKind::MutSlice(Box::new(elem)),
+                span,
+            }
+        } else {
+            TypeExpr {
+                kind: TypeKind::Path(PathExpr {
+                    segments: vec!["Slice".to_string()],
+                    generic_args: Some(vec![GenericArg::Type(elem)]),
+                    effect_args: None,
+                    span,
+                }),
+                span,
+            }
+        })
     }
 }
