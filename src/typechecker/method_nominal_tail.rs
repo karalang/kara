@@ -365,47 +365,9 @@ impl<'a> super::TypeChecker<'a> {
             for arg in args {
                 self.infer_expr(&arg.value);
             }
-            // `a.min(b)` / `a.max(b)` on a tuple (B-2026-11-27-4): Rust's
-            // tuples have `Ord::min` as a method, so Rust-shaped code writes
-            // it; Kāra's `min` and `max` are methods on numbers, and a tuple,
-            // which compares, takes the free `min(a, b)` / `max(a, b)`
-            // (library/core-types.md). Name it, and rewrite the call: the
-            // receiver and the argument keep their own text.
-            if let ("min" | "max", [arg]) = (method, args) {
-                if arg.label.is_none()
-                    && !arg.mut_marker
-                    && self.type_supports_ord(receiver_for_lookup)
-                {
-                    let receiver_end = object.span.offset + object.span.length;
-                    if arg.value.span.offset > receiver_end {
-                        self.error_fix_diffs.insert(
-                            crate::resolver::SpanKey::from_span(span),
-                            vec![
-                                crate::resolver::TextEdit {
-                                    offset: object.span.offset,
-                                    length: 0,
-                                    replacement: format!("{method}("),
-                                },
-                                crate::resolver::TextEdit {
-                                    offset: receiver_end,
-                                    length: arg.value.span.offset - receiver_end,
-                                    replacement: ", ".to_string(),
-                                },
-                            ],
-                        );
-                    }
-                    self.type_error_with_help(
-                        format!(
-                            "no method '{method}' on type '{}': `min` and `max` are methods on \
-                             numbers, and a tuple, which compares, takes the free `{method}(a, b)`",
-                            type_display(receiver_for_lookup)
-                        ),
-                        *span,
-                        TypeErrorKind::NoMethodFound,
-                        format!("write `{method}(a, b)` with the receiver as `a`"),
-                    );
-                    return Some(Type::Error);
-                }
+            if self.ord_method_on_comparable(object, method, args, span, receiver_for_lookup, true)
+            {
+                return Some(Type::Error);
             }
             self.type_error(
                 format!(
@@ -503,6 +465,68 @@ impl<'a> super::TypeChecker<'a> {
     /// by its parameter. `(1, 2).show()` beside `impl Show for (i64, i64)`
     /// is that impl's; beside impls for `(i32, i32)` and `(i64, i64)` the
     /// literals keep their default. Any other receiver is returned as is.
+    /// `a.min(b)` / `a.max(b)` on a value that compares but has no `min`
+    /// or `max` method: a tuple (B-2026-11-27-4), a `char`, a `bool` or a
+    /// string (kata 2697, B-2026-12-03-15). Rust's `Ord::min` is a method
+    /// on every ordered type, so Rust-shaped code writes it; Kāra's `min`
+    /// and `max` are methods on numbers, and any other value that compares
+    /// takes the free `min(a, b)` / `max(a, b)` (library/core-types.md).
+    /// Name it, and, when `fixable`, rewrite the call: the receiver and the
+    /// argument keep their own text. The caller has inferred the
+    /// arguments. Returns whether it reported.
+    pub(super) fn ord_method_on_comparable(
+        &mut self,
+        object: &Expr,
+        method: &str,
+        args: &[CallArg],
+        span: &Span,
+        receiver: &Type,
+        fixable: bool,
+    ) -> bool {
+        let what = match receiver {
+            Type::Tuple(_) => "a tuple",
+            Type::Char => "a `char`",
+            Type::Bool => "a `bool`",
+            Type::Str => "a string",
+            _ => return false,
+        };
+        let ("min" | "max", [arg]) = (method, args) else {
+            return false;
+        };
+        if arg.label.is_some() || arg.mut_marker || !self.type_supports_ord(receiver) {
+            return false;
+        }
+        let receiver_end = object.span.offset + object.span.length;
+        if fixable && arg.value.span.offset > receiver_end {
+            self.error_fix_diffs.insert(
+                crate::resolver::SpanKey::from_span(span),
+                vec![
+                    crate::resolver::TextEdit {
+                        offset: object.span.offset,
+                        length: 0,
+                        replacement: format!("{method}("),
+                    },
+                    crate::resolver::TextEdit {
+                        offset: receiver_end,
+                        length: arg.value.span.offset - receiver_end,
+                        replacement: ", ".to_string(),
+                    },
+                ],
+            );
+        }
+        self.type_error_with_help(
+            format!(
+                "no method '{method}' on type '{}': `min` and `max` are methods on \
+                 numbers, and {what}, which compares, takes the free `{method}(a, b)`",
+                type_display(receiver)
+            ),
+            *span,
+            TypeErrorKind::NoMethodFound,
+            format!("write `{method}(a, b)` with the receiver as `a`"),
+        );
+        true
+    }
+
     pub(super) fn tuple_receiver_for_impls(&mut self, ty: Type) -> Type {
         let Type::Tuple(elems) = &ty else {
             return ty;

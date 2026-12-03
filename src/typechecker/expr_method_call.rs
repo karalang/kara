@@ -4124,6 +4124,24 @@ impl<'a> super::TypeChecker<'a> {
             Type::Ref(t) | Type::MutRef(t) => t.as_ref(),
             t => t,
         };
+        // `s.min(t)` on a string: the free `min(a, b)`, as on a tuple
+        // (kata 2697). Rewritten when the argument is a string too.
+        if *text == Type::Str
+            && matches!(method, "min" | "max")
+            && args.len() == 1
+            && self
+                .env
+                .find_methods_with_args("String", &[], method)
+                .is_empty()
+        {
+            let arg_ty = self.infer_expr(&args[0].value);
+            let same = matches!(&arg_ty, Type::Str)
+                || matches!(&arg_ty, Type::Ref(t) | Type::MutRef(t) if **t == Type::Str);
+            let receiver = text.clone();
+            if self.ord_method_on_comparable(object, method, args, span, &receiver, same) {
+                return Type::Error;
+            }
+        }
         if method == "as_bytes"
             && args.is_empty()
             && self

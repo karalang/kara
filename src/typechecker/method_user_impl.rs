@@ -912,8 +912,21 @@ impl<'a> super::TypeChecker<'a> {
                             // then exploded in the backend. `abs`/`clone`/
                             // `to_string` are handled in the early intercept
                             // above and never reach here.
-                            for arg in args {
-                                self.infer_expr(&arg.value);
+                            let arg_types: Vec<Type> =
+                                args.iter().map(|arg| self.infer_expr(&arg.value)).collect();
+                            // `c.min(d)` on a `char` or `bool`: the free
+                            // `min(a, b)`, as on a tuple (kata 2697).
+                            let same =
+                                matches!(arg_types.as_slice(), [t] if t == receiver_for_lookup);
+                            if self.ord_method_on_comparable(
+                                object,
+                                method,
+                                args,
+                                span,
+                                receiver_for_lookup,
+                                same,
+                            ) {
+                                return Type::Error;
                             }
                             {
                                 let mut msg = format!("no method '{}' on type '{}'", method, prim);
