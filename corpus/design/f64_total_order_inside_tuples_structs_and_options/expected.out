@@ -1,0 +1,22 @@
+tuple (-inf, 5)
+tuple (-0.0, 0)
+tuple (0.0, -1)
+tuple (NaN, -2)
+tuple sorted true
+struct -0.0 2
+struct 0.0 1
+struct NaN 0
+option None
+option -0.0
+option 0.0
+option NaN
+by key (-0.0, 2)
+by key (0.0, 1)
+sorted set (-0.0, 0)
+sorted set (0.0, -1)
+sorted map len 3
+sorted map -0.0 minus
+sorted map 0.0 plus
+sorted map NaN nan
+get -0.0 minus
+get nan nan

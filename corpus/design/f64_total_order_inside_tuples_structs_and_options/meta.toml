@@ -1,0 +1,9 @@
+source = "docs/design.md"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["design", "library", "float", "sort"]
+expected_from = "spec"
+backends = []
+env = {}
+note = "design.md § F32 and F64: totalOrder (-0.0 before 0.0, the canonical NaN after +Infinity) inside a tuple, a derived-Ord struct, an Option, a sort key, a SortedSet and a SortedMap key. Before B-2026-12-03-17 both lanes compared the wrapper's float by value, so the zeros tied and the next part decided, and SortedMap took -0.0 and 0.0 as one key on mir-llvm."

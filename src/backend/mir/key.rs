@@ -1058,6 +1058,19 @@ impl<'ctx> Cx<'ctx, '_> {
         if matches!(self.tys.kind(ty), TyKind::Unit) || self.layout(ty)?.size == 0 {
             return Ok(i32t.const_zero());
         }
+        // A total-order float wrapper orders by IEEE totalOrder, `-0.0`
+        // before `0.0` (design.md § F32 and F64), where its float's own
+        // order ties the two zeros: a sort of `(F64, i64)` fell through to
+        // the `i64`, and `SortedMap[F64, _]` took the zeros as one key
+        // (B-2026-12-03-17). The bits, a negative float's flipped below the
+        // sign, compare signed in that order; a wrapper's NaN is canonical.
+        if op == KeyOp::Cmp && self.is_total_float_wrapper(ty) {
+            if let Some(ft) = self.tys.field_ty(ty, None, 0) {
+                let x = self.total_order_bits(a, ft)?;
+                let y = self.total_order_bits(b, ft)?;
+                return self.ord_ints(x, y, true);
+            }
+        }
         match self.tys.kind(ty) {
             TyKind::Float(_) if op == KeyOp::Cmp => {
                 let x = self.load(a, ty)?;
@@ -1184,6 +1197,51 @@ impl<'ctx> Cx<'ctx, '_> {
             .build_select(lt, minus_one, g, "")
             .map_err(e)?
             .into_int_value())
+    }
+
+    /// Whether `ty` is `F64`, `F32`, `F16` or `Bf16`: one float, ordered
+    /// by totalOrder.
+    fn is_total_float_wrapper(&self, ty: Ty) -> bool {
+        matches!(self.tys.kind(ty), TyKind::Adt(_))
+            && matches!(
+                self.tys.adt_name(ty).as_str(),
+                "F64" | "F32" | "F16" | "Bf16"
+            )
+            && self
+                .tys
+                .field_ty(ty, None, 0)
+                .is_some_and(|t| matches!(self.tys.kind(t), TyKind::Float(_)))
+    }
+
+    /// The float of type `ft` at `p` as an integer whose signed order is
+    /// IEEE totalOrder: its bits, with a negative float's bits below the
+    /// sign flipped, and every NaN as the canonical one, after `+Infinity`.
+    fn total_order_bits(&self, p: PointerValue<'ctx>, ft: Ty) -> R<IntValue<'ctx>> {
+        let f = self.load(p, ft)?.into_float_value();
+        let w = f.get_type().get_bit_width();
+        let it = self.int_ty(w);
+        let b = &self.builder;
+        let raw = b.build_bit_cast(f, it, "").map_err(e)?.into_int_value();
+        // Every NaN as the one quiet NaN a wrapper is built with.
+        let nan = b
+            .build_float_compare(inkwell::FloatPredicate::UNO, f, f, "")
+            .map_err(e)?;
+        let canon = match w {
+            32 => it.const_int(u64::from(f32::NAN.to_bits()), false),
+            64 => it.const_int(f64::NAN.to_bits(), false),
+            _ => raw,
+        };
+        let x = b
+            .build_select(nan, canon, raw, "")
+            .map_err(e)?
+            .into_int_value();
+        let sign = b
+            .build_right_shift(x, it.const_int(u64::from(w - 1), false), true, "")
+            .map_err(e)?;
+        let low = b
+            .build_right_shift(sign, it.const_int(1, false), false, "")
+            .map_err(e)?;
+        b.build_xor(x, low, "").map_err(e)
     }
 
     fn ord_ints(&self, x: IntValue<'ctx>, y: IntValue<'ctx>, signed: bool) -> R<IntValue<'ctx>> {

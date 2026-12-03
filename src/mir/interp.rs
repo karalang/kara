@@ -2623,8 +2623,18 @@ impl<'a> Interp<'a> {
                 Ok(self.alloc_box("String", Value::Str(piece)))
             }
             ("F64" | "F32" | "F16" | "Bf16", "from") if args.len() == 1 => {
-                // The total-order wrapper around its one float field.
-                Ok(Value::Agg(args))
+                // The total-order wrapper around its one float field, every
+                // NaN as the one quiet NaN (design.md § F32 and F64): a
+                // runtime `0.0 / 0.0` is a negative NaN on x86, and it sorted
+                // before `-Infinity` (B-2026-12-03-17).
+                Ok(Value::Agg(
+                    args.into_iter()
+                        .map(|a| match a {
+                            Value::Float(x) if x.is_nan() => Value::Float(f64::NAN),
+                            a => a,
+                        })
+                        .collect(),
+                ))
             }
             // `impl From[f32] for f64`: widening holds the value exactly
             // (B-2026-10-22-34).
@@ -13234,6 +13244,23 @@ impl<'a> Interp<'a> {
                 ),
                 Value::Agg(fs),
             ) => Value::Agg(each(self, fs, &|_| Some(e))),
+            // A total-order float wrapper orders by IEEE totalOrder, so
+            // `-0.0` before `0.0` (design.md § F32 and F64): its float as
+            // the integer whose signed order is that one. The float's own
+            // order ties the two zeros, and a sort of `(F64, i64)` then
+            // fell through to the `i64` (B-2026-12-03-17).
+            (TyKind::Adt(_), Value::Agg(fs))
+                if matches!(fs.as_slice(), [Value::Float(_)])
+                    && matches!(
+                        self.tys.adt_name(ty).as_str(),
+                        "F64" | "F32" | "F16" | "Bf16"
+                    ) =>
+            {
+                let Value::Float(x) = fs[0] else {
+                    unreachable!()
+                };
+                Value::Agg(vec![Value::Int(total_order_key(x))])
+            }
             (TyKind::Adt(_) | TyKind::Shared(_), Value::Agg(fs)) => {
                 Value::Agg(each(self, fs, &|i| self.tys.field_ty(ty, None, i)))
             }
@@ -23539,6 +23566,17 @@ struct Callee<'a> {
     /// The body takes its environment by value: it can be called once.
     by_value: bool,
     taken: bool,
+}
+
+/// `x` as an integer whose signed order is IEEE 754 totalOrder: a negative
+/// float's bits below the sign are flipped, so `-0.0` is just below `0.0`.
+/// Every NaN is taken as the canonical one, which sorts after `+Infinity`,
+/// as a wrapper's NaN is (design.md § F32 and F64). An `f32`
+/// widens to `f64` exactly, keeping its order.
+fn total_order_key(x: f64) -> i128 {
+    let x = if x.is_nan() { f64::NAN } else { x };
+    let b = x.to_bits() as i64;
+    (b ^ ((((b >> 63) as u64) >> 1) as i64)) as i128
 }
 
 /// The natural order of two key forms ([`Interp::key_form`]): numbers,

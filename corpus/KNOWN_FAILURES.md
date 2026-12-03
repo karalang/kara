@@ -6,7 +6,7 @@ Every corpus entry that fails on mir-llvm or mir-interp, with the ledger row or 
 
 | Entry | Lanes | Failure | Explained by |
 |---|---|---|---|
-| fixtures/codegen/families/b_2026_10_03_25/e2e_bare_sort_family_elements_match_interp | both | the `(F64, i64)` sort line: `(0.0,-1)` before `(-0.0,0)` | B-2026-12-03-17 (open, miscompile) |
+| (none) | | | |
 
 Kata entries that time out on mir-interp carry `interp_skip` (the reason and sha in the value) and are counted as `interp-skip=`, not here.
 
@@ -34,7 +34,7 @@ The non-kata entries that failed before and after the 2026-12-02 re-extract (65 
 | fixtures/cli/wasm_wasi_host_fn_e2e | exit 2, expected 1 | `expect = "skip"`: calls an extern "C" fn only its test's host provides |
 | fixtures/codegen/attrs_ir/test_e2e_extern_link_name_binds_foreign_symbol | stdout differs (0 vs 3 bytes) | `expect = "skip"`: calls an extern "C" fn only its test's host provides |
 | fixtures/codegen/borrows/e2e_generic_refinement_alias_projects_for_reads | stdout differs (4 vs 2 bytes) | stale: float Display (core-types.md: always `.` or exponent, shortest round-trip) |
-| fixtures/codegen/families/b_2026_10_03_25/e2e_bare_sort_family_elements_match_interp | stdout differs (683 vs 665 bytes) | **still fails**: B-2026-12-03-17 (F64 tuple sort ignores totalOrder); floats in expected.out re-derived |
+| fixtures/codegen/families/b_2026_10_03_25/e2e_bare_sort_family_elements_match_interp | stdout differs (683 vs 665 bytes) | fixed by B-2026-12-03-17 (F64 tuple sort ignored totalOrder); floats in expected.out re-derived |
 | fixtures/codegen/io_runtime/the_two_hashers_order_the_same_keys_differently_in_one_process | stdout differs (124 vs 124 bytes) | hash-order pin re-recorded at seed 1; the test asserts no order |
 | fixtures/codegen/iter_range/e2e_iter_rev_bound_vec_reverse_iterate | expected a refusal (), program ran (exit 0) | stale `v2_reject` dropped: `map().rev()` is double-ended now (iterators.md); legacy output kept |
 | fixtures/codegen/numerics/e2e_vector_bf16_operations_lower_without_a_native_bfloat_node | stdout differs (97 vs 83 bytes) | stale: float Display (core-types.md: always `.` or exponent, shortest round-trip) |

@@ -1,0 +1,68 @@
+// design.md § F32 and F64: the wrappers order by IEEE totalOrder, so
+// -0.0 sorts before 0.0 and NaN (one canonical value) after +Infinity,
+// wherever the wrapper sits: in a tuple, in a struct deriving Ord, in an
+// Option, as a sort key, and as a SortedMap / SortedSet key
+// (B-2026-12-03-17).
+
+import std.cmp.{F64};
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Reading { at: F64, id: i64 }
+
+fn zero(n: i64) -> f64 { (n - n) as f64 }
+
+fn show(o: Option[F64]) -> String {
+    match o {
+        Some(x) => f"{x.value}",
+        None => "None".to_string(),
+    }
+}
+
+fn main() {
+    let z = zero(3);
+    // A runtime 0.0 / 0.0 is a negative NaN on x86; the wrapper takes it
+    // as the canonical one.
+    let nan = F64.from(-(z / z));
+
+    let mut ts: Vec[(F64, i64)] = Vec.new();
+    ts.push((F64.from(0.0), -1));
+    ts.push((nan, -2));
+    ts.push((F64.from(-0.0), 0));
+    ts.push((F64.from(-1.0 / z), 5));
+    ts.sort();
+    for t in ts.iter() { println(f"tuple ({t.0.value}, {t.1})"); }
+    println(f"tuple sorted {ts.is_sorted()}");
+
+    let mut rs: Vec[Reading] = Vec.new();
+    rs.push(Reading { at: F64.from(0.0), id: 1 });
+    rs.push(Reading { at: F64.from(-0.0), id: 2 });
+    rs.push(Reading { at: nan, id: 0 });
+    rs.sort();
+    for r in rs.iter() { println(f"struct {r.at.value} {r.id}"); }
+
+    let mut os: Vec[Option[F64]] = Vec.new();
+    os.push(Some(F64.from(0.0)));
+    os.push(Some(nan));
+    os.push(None);
+    os.push(Some(F64.from(-0.0)));
+    os.sort();
+    for o in os.iter() { println(f"option {show(*o)}"); }
+
+    let mut ks: Vec[(F64, i64)] = [(F64.from(0.0), 1), (F64.from(-0.0), 2)];
+    ks.sort_by_key(|t| t.0);
+    for t in ks.iter() { println(f"by key ({t.0.value}, {t.1})"); }
+
+    let mut set: SortedSet[(F64, i64)] = SortedSet.new();
+    set.insert((F64.from(0.0), -1));
+    set.insert((F64.from(-0.0), 0));
+    for t in set.iter() { println(f"sorted set ({t.0.value}, {t.1})"); }
+
+    let mut m: SortedMap[F64, String] = SortedMap.new();
+    m.insert(F64.from(0.0), "plus".to_string());
+    m.insert(F64.from(-0.0), "minus".to_string());
+    m.insert(F64.from(z / z), "nan".to_string());
+    println(f"sorted map len {m.len()}");
+    for (k, v) in m.iter() { println(f"sorted map {k.value} {v}"); }
+    println(f"get -0.0 {m.get(F64.from(-0.0)).unwrap()}");
+    println(f"get nan {m.get(nan).unwrap()}");
+}

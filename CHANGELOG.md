@@ -1301,6 +1301,14 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Wrong behaviour fixed
 
+- `F64` and `F32` order by IEEE totalOrder wherever they sit, as design.md
+  says: a sort of `Vec[(F64, i64)]`, of a struct deriving `Ord` over an
+  `F64`, or of `Vec[Option[F64]]`, `sort_by_key` on an `F64` key, and a
+  `SortedSet` or `SortedMap` key all put `-0.0` before `0.0`. They compared
+  the float by value, so the zeros tied and the next part decided, and a
+  compiled `SortedMap[F64, _]` took `-0.0` and `0.0` as one key. The
+  interpreter's `F64.from` now takes every NaN as the canonical one, which
+  sorts after `+Infinity` (B-2026-12-03-17).
 - `Json.deserialize` no longer overflows the stack on a value nested a
   million deep under a key the type does not have (the interpreter's
   stack; a compiled program's twenty million deep): the skip is a loop.
