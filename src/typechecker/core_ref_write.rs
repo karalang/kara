@@ -203,7 +203,7 @@ struct Walk<'t, 'a> {
     /// Each bare `for` in scope over an owned local collection: the scope its
     /// elements are bound in, the collection's name, the loop's span and
     /// where `.into_iter()` goes (B-2026-12-02-208).
-    owned_walks: Vec<(usize, String, Span, Span)>,
+    owned_walks: Vec<(usize, Option<String>, Span, Span)>,
 }
 
 /// A place a `for` loop borrows for its whole body, or a `ref` pattern
@@ -1319,6 +1319,11 @@ impl Walk<'_, '_> {
             return None;
         };
         let (_, root, lp, at) = self.owned_walks.iter().rev().find(|w| w.0 == i)?;
+        // A list literal is a temporary nothing else names
+        // (B-2026-12-03-72).
+        let Some(root) = root else {
+            return Some(*at);
+        };
         let body = self.fn_body?;
         let inside = (at.offset, lp.offset + lp.length);
         let mut named_inside = false;
@@ -1727,6 +1732,21 @@ impl Walk<'_, '_> {
                 self.for_item_scopes.push(self.scopes.len() - 1);
                 let walks = self.owned_walks.len();
                 if matches!(origin, Origin::ForElem) {
+                    if let ExprKind::ArrayLiteral(_) = &iterable.kind {
+                        let list = self
+                            .node_types
+                            .get(&iterable.id)
+                            .is_some_and(|(t, _)| TypeChecker::for_iterable_is_core_collection(t));
+                        if list {
+                            let at = Span {
+                                offset: iterable.span.offset + iterable.span.length,
+                                length: 0,
+                                ..iterable.span
+                            };
+                            self.owned_walks
+                                .push((self.scopes.len() - 1, None, e.span, at));
+                        }
+                    }
                     if let ExprKind::Identifier(root) = &iterable.kind {
                         let owned_type = self.node_types.get(&iterable.id).is_some_and(|(t, _)| {
                             !matches!(t, Type::Ref(_) | Type::MutRef(_))
@@ -1746,7 +1766,7 @@ impl Walk<'_, '_> {
                             };
                             self.owned_walks.push((
                                 self.scopes.len() - 1,
-                                root.clone(),
+                                Some(root.clone()),
                                 e.span,
                                 at,
                             ));

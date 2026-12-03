@@ -10811,8 +10811,11 @@ impl<'a> super::TypeChecker<'a> {
                     && !self.current_fn_ref_params.contains(n.as_str())
                     && matches!(self.local_scope.lookup(n), Some(Type::Named { .. }))
             }
-            // A call returns a temporary nobody else can reuse.
-            ExprKind::Call { .. } | ExprKind::MethodCall { .. } => collection,
+            // A call returns a temporary nobody else can reuse, and so does
+            // a list literal (`for made in [a, b]`, B-2026-12-03-72).
+            ExprKind::Call { .. } | ExprKind::MethodCall { .. } | ExprKind::ArrayLiteral(_) => {
+                collection
+            }
             // A field of an owned local (`for c in node.children` with `node`
             // consumed by an outer `into_iter()` walk) can be moved out the
             // same way (B-2026-10-12-19); a field reached through a borrow
@@ -13725,6 +13728,10 @@ impl<'a> super::TypeChecker<'a> {
             } => {
                 if ty.is_none() && matches!(value.kind, ExprKind::Cast { .. }) {
                     self.usize_cast_lets.push(value.clone());
+                    if matches!(pattern.kind, PatternKind::Binding(_)) {
+                        self.usize_cast_let_keys
+                            .insert(SpanKey::from_span(&value.span));
+                    }
                 }
                 // `let g: MutFn() = ...`: E0235 names the slot as written
                 // (B-2026-11-27-69).
@@ -13775,6 +13782,8 @@ impl<'a> super::TypeChecker<'a> {
                                 && matches!(name.kind, PatternKind::Binding(_))
                             {
                                 self.usize_cast_lets.push(part.clone());
+                                self.usize_cast_let_keys
+                                    .insert(SpanKey::from_span(&part.span));
                             }
                         }
                     }
