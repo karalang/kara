@@ -13999,17 +13999,94 @@ impl<'a> Interp<'a> {
         &mut self,
         name: &str,
         method: &str,
-        args: Vec<Value>,
+        mut args: Vec<Value>,
         ret: Ty,
     ) -> R<Value> {
-        let mut texts = Vec::with_capacity(args.len());
-        for a in &args {
-            texts.push(match a {
-                Value::Int(_) => None,
-                Value::Char(c) => Some(c.to_string()),
-                a => Some(self.string_at(a)?),
-            });
+        // Each argument's text, moved out of its value, its slot or its
+        // box for the call rather than copied, so a call costs what it
+        // reads rather than the string's length (B-2026-12-02-263); a
+        // slot's or a box's text goes back once the call is done, however
+        // it ends.
+        let mut texts: Vec<Option<String>> = Vec::with_capacity(args.len());
+        let mut taken: Vec<(TextHome, usize)> = Vec::new();
+        let mut got = Ok(());
+        for a in &mut args {
+            match self.take_text(a, &taken, &texts) {
+                Ok((text, home)) => {
+                    if let Some(home) = home {
+                        taken.push((home, texts.len()));
+                    }
+                    texts.push(text);
+                }
+                Err(e) => {
+                    got = Err(e);
+                    break;
+                }
+            }
         }
+        let res = match got {
+            Ok(()) => self.string_text_call(name, method, &args, &texts, ret),
+            Err(e) => Err(e),
+        };
+        for (home, i) in taken {
+            let Some(text) = texts[i].take() else {
+                continue;
+            };
+            let place = match &home {
+                TextHome::Slot(at) => self.slot_mut(at).ok(),
+                TextHome::Heap(id) => match self.heap.get_mut(id.0 as usize) {
+                    Some(Some(obj)) => Some(&mut obj.value),
+                    _ => None,
+                },
+            };
+            if let Some(Value::Str(t)) = place {
+                *t = text;
+            }
+        }
+        res
+    }
+
+    /// The text of a string method's argument `a` for
+    /// [`Self::string_text_method`], moved out of where it lives, with that
+    /// home when it must go back; a home already `taken` gives a copy of
+    /// the text taken from it.
+    fn take_text(
+        &mut self,
+        a: &mut Value,
+        taken: &[(TextHome, usize)],
+        texts: &[Option<String>],
+    ) -> R<(Option<String>, Option<TextHome>)> {
+        let home = match a {
+            Value::Int(_) => return Ok((None, None)),
+            Value::Char(c) => return Ok((Some(c.to_string()), None)),
+            Value::Str(t) => return Ok((Some(std::mem::take(t)), None)),
+            Value::Ref(at) if matches!(self.slot_ref(at)?, Value::Str(_)) => {
+                TextHome::Slot(at.clone())
+            }
+            a => TextHome::Heap(self.box_behind(a)?),
+        };
+        if let Some((_, i)) = taken.iter().find(|(h, _)| *h == home) {
+            return Ok((texts[*i].clone(), None));
+        }
+        let place = match &home {
+            TextHome::Slot(at) => self.slot_mut(at)?,
+            TextHome::Heap(id) => &mut self.live(*id)?.value,
+        };
+        match place {
+            Value::Str(t) => Ok((Some(std::mem::take(t)), Some(home))),
+            other => err(format!("expected a String, found {other:?}")),
+        }
+    }
+
+    /// [`Self::string_text_method`] over the arguments' texts.
+    fn string_text_call(
+        &mut self,
+        name: &str,
+        method: &str,
+        args: &[Value],
+        texts: &[Option<String>],
+        ret: Ty,
+    ) -> R<Value> {
         let text = |i: usize| -> R<&str> {
             texts
                 .get(i)
@@ -22497,6 +22574,14 @@ impl<'a> Interp<'a> {
 /// What `String.truncate` says when its length is inside a char, on both
 /// backends (B-2026-10-19-2).
 pub const TRUNCATE_OFF_A_CHAR: &str = "String.truncate: the length is not on a UTF-8 char boundary";
+
+/// Where [`Interp::string_text_method`] took an argument's text from, to
+/// put it back: a slot a reference names, or a `String`'s box.
+#[derive(PartialEq)]
+enum TextHome {
+    Slot(Addr),
+    Heap(AllocId),
+}
 
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
