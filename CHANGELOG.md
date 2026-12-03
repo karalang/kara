@@ -1113,6 +1113,13 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Changed
 
+- karac builds against LLVM 23 (23.1.x; inkwell 0.11, llvm-sys 231), which
+  fixes the loop miscompile behind B-2026-12-02-262 and B-2026-12-03-29
+  (llvm-project #181171). Building karac with `--features llvm` needs LLVM
+  23: `scripts/setup-llvm23.sh` in a container, apt.llvm.org's
+  `llvm-23-dev` (`scripts/ci-install-llvm23.sh`), or Homebrew's
+  `llvm@23`. The release binaries carry LLVM statically, so nothing
+  changes for a user of a release.
 - The waits core semantics §11.8 says suspend now carry `suspends`
   instead of `blocks`: a channel `send` and `recv`, `recv_timeout` and
   `send_timeout`, `TaskHandle.join`, `Mutex.lock`, the socket, TLS and

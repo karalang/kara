@@ -6,7 +6,7 @@
 #
 #   bash scripts/corpus/m4b_compare.sh <out-dir> [run.py args, e.g. --filter x]
 #
-# Needs LLVM 22 (scripts/setup-llvm22.sh). Exits with the comparison's code.
+# Needs LLVM 23 (scripts/setup-llvm23.sh). Exits with the comparison's code.
 set -u
 out=${1:?usage: m4b_compare.sh <out-dir> [run.py args]}
 shift

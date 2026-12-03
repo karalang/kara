@@ -254,7 +254,7 @@ The Linux binaries need glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later);
 
 ### Build from source
 
-You need a [Rust toolchain](https://rustup.rs) and LLVM 22 (`llvm-22-dev libpolly-22-dev` from [apt.llvm.org](https://apt.llvm.org) on Debian/Ubuntu, or `bash scripts/ci-install-llvm22.sh`; `brew install llvm@22` on macOS; point `llvm-sys` at it with `LLVM_SYS_221_PREFIX=$(llvm-config-22 --prefix)` or `$(brew --prefix llvm@22)` if it is not found):
+You need a [Rust toolchain](https://rustup.rs) and LLVM 23 (`llvm-23-dev libpolly-23-dev` from [apt.llvm.org](https://apt.llvm.org) on Debian/Ubuntu, or `bash scripts/ci-install-llvm23.sh`; `brew install llvm@23` on macOS; point `llvm-sys` at it with `LLVM_SYS_221_PREFIX=$(llvm-config-22 --prefix)` or `$(brew --prefix llvm@23)` if it is not found):
 
 ```bash
 git clone https://github.com/karalang/kara

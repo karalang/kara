@@ -34,9 +34,9 @@
 #        scripts/package-release.sh aarch64-linux
 #        scripts/package-release.sh aarch64-macos
 #
-# Requirements: LLVM 22 with static archives (apt.llvm.org llvm-22-dev +
-# libpolly-22-dev / brew llvm@22; scripts/ci-install-llvm22.sh --static)
-# reachable by llvm-sys (LLVM_SYS_221_PREFIX), a full-depth
+# Requirements: LLVM 23 with static archives (apt.llvm.org llvm-23-dev +
+# libpolly-23-dev / brew llvm@23; scripts/ci-install-llvm23.sh --static)
+# reachable by llvm-sys (LLVM_SYS_231_PREFIX), a full-depth
 # git checkout — a shallow clone stamps `dev.shallow`, which the check
 # below rejects for release artifacts (fetch-depth: 0 in CI) — and
 # Node 18+ with npm for the extension (`npm ci` fetches `vsce`).

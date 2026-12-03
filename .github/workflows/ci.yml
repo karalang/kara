@@ -290,8 +290,8 @@ jobs:
 
       # Same LLVM recipe as codegen-e2e: the `karac` binary itself needs
       # --features llvm to emit wasm objects.
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -510,8 +510,8 @@ jobs:
   # lint sit undetected in `src/codegen/column.rs` (a wrapped `//!` doc line
   # whose continuation read as a markdown bullet) until a local
   # `cargo clippy --all --all-targets --features llvm` run caught it. This job
-  # closes the gap with the SAME LLVM 22 install as `codegen-e2e` below
-  # (inkwell → llvm-sys needs `llvm-config-22` + libLLVM-22.so), plus the
+  # closes the gap with the SAME LLVM 23 install as `codegen-e2e` below
+  # (inkwell → llvm-sys needs `llvm-config-23` + libLLVM-23.so), plus the
   # `clippy` component the bare `codegen-e2e` job omits. `--all-targets` keeps
   # the `#[cfg(feature = "llvm")]` test targets (`tests/cli.rs`,
   # `tests/run_v2.rs`, the `tests/mir_*.rs` set) under the gate too —
@@ -521,18 +521,18 @@ jobs:
   # This is the codegen sibling of the per-target `wasm` and `windows-lint`
   # clippy jobs — each gates a cfg surface the ubuntu-native `lint` can't see.
   codegen-lint:
-    name: Codegen clippy (LLVM 22)
+    name: Codegen clippy (LLVM 23)
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      # Mirror codegen-e2e's LLVM 22 setup. clippy is a check build (no final
-      # link), so libLLVM-22.so isn't strictly loaded, but llvm-sys's build
-      # script invokes `llvm-config-22`; the script installs `llvm-22-dev` and
+      # Mirror codegen-e2e's LLVM 23 setup. clippy is a check build (no final
+      # link), so libLLVM-23.so isn't strictly loaded, but llvm-sys's build
+      # script invokes `llvm-config-23`; the script installs `llvm-23-dev` and
       # exports the prefix it queries.
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -548,7 +548,7 @@ jobs:
         run: cargo clippy --all --all-targets --features llvm -- -D warnings
 
   codegen-e2e:
-    name: Codegen E2E (LLVM 22)
+    name: Codegen E2E (LLVM 23)
     runs-on: ubuntu-latest
     env:
       # This job builds the runtime archives itself, so a link soft-skip here
@@ -578,17 +578,17 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
 
-      # inkwell `llvm22-1-prefer-dynamic` + llvm-sys `221` → LLVM 22, linked
-      # dynamically (libLLVM-22.so must be present at build AND run time).
-      # scripts/ci-install-llvm22.sh takes it from apt.llvm.org (Ubuntu's own
+      # inkwell `llvm23-1-prefer-dynamic` + llvm-sys `231` → LLVM 23, linked
+      # dynamically (libLLVM-23.so must be present at build AND run time).
+      # scripts/ci-install-llvm23.sh takes it from apt.llvm.org (Ubuntu's own
       # archive stops at LLVM 20) — more deterministic than the
       # install-action's prebuilt layout, whose tree the llvm-sys build script
-      # couldn't find `llvm-config` in. `llvm-22-dev` provides `llvm-config-22`
-      # + `libLLVM-22.so` + headers; the script exports the prefix llvm-sys
+      # couldn't find `llvm-config` in. `llvm-23-dev` provides `llvm-config-23`
+      # + `libLLVM-23.so` + headers; the script exports the prefix llvm-sys
       # queries and the libdir the test binaries load the shared lib from
       # (both job-wide via GITHUB_ENV).
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -647,8 +647,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       # gcc's libtsan cannot map its shadow memory under the 32-bit mmap
       # randomisation of recent runner kernels ("unexpected memory mapping").
@@ -714,8 +714,8 @@ jobs:
   # `int64_t` mapping and the scalar-payload tagged-union box both rest on the
   # SysV "one-eightbyte struct in one register" rule holding on AArch64 too —
   # this job is where that stops being an assumption. `macos-latest` IS arm64,
-  # so no emulation. LLVM 22 comes from Homebrew's `llvm@22` (22.1.x, what
-  # llvm-sys `221` wants); the dylib is found at test-runtime via
+  # so no emulation. LLVM 23 comes from Homebrew's `llvm@23` (23.1.x, what
+  # llvm-sys `231` wants); the dylib is found at test-runtime via
   # DYLD_FALLBACK_LIBRARY_PATH (SIP strips DYLD_LIBRARY_PATH from spawned
   # children, the fallback var survives). `cc` is clang, already present.
   #
@@ -729,7 +729,7 @@ jobs:
   # to branch protection only once stable, so a first-run macOS-toolchain
   # hiccup can't block the required gates.
   codegen-e2e-macos:
-    name: Codegen E2E (macOS arm64, LLVM 22)
+    name: Codegen E2E (macOS arm64, LLVM 23)
     runs-on: macos-latest
     env:
       # This job builds the runtime archives itself, so a link soft-skip here
@@ -741,8 +741,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install LLVM 22 (Homebrew)
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23 (Homebrew)
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -797,12 +797,12 @@ jobs:
   # arm64 ABI), so it independently confirms the `#[repr(C)]` struct-by-value
   # coercion (B-2026-07-09-2) and would catch any Apple-vs-Linux ABI divergence
   # in it. Native arm64, so the real target classifier fires (no forced arch)
-  # and the producer struct tests exercise it by execution. Same LLVM 22 +
+  # and the producer struct tests exercise it by execution. Same LLVM 23 +
   # lean→full archive setup as the x86-64 `codegen-e2e` job — just a different
   # `runs-on`. NON-REQUIRED until it has a green streak (mirrors the other
   # matrix legs).
   codegen-e2e-linux-arm64:
-    name: Codegen E2E (Linux arm64, LLVM 22)
+    name: Codegen E2E (Linux arm64, LLVM 23)
     runs-on: ubuntu-24.04-arm
     env:
       # This job builds the runtime archives itself, so a link soft-skip here
@@ -814,8 +814,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -897,7 +897,7 @@ jobs:
   # `[bench-override: <reason>]` token in the head commit message. Latency
   # on a shared runner is noisy, so its baseline tolerances are wide and the
   # deterministic sentinel is per-conn memory density (scale- &
-  # machine-invariant). Same LLVM 22 + native-archive setup as `codegen-e2e`.
+  # machine-invariant). Same LLVM 23 + native-archive setup as `codegen-e2e`.
   # Deliberately a SEPARATE, NON-required job (not in branch protection)
   # until it builds a green streak — a noisy latency false-positive must not
   # block the required gates. Slice 7 detail + the load-tier rationale:
@@ -924,8 +924,8 @@ jobs:
       - name: Bench gate self-test
         run: python3 examples/ws_idle_holder/bench/scripts/bench_gate.py --selftest
 
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

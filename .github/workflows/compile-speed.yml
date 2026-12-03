@@ -31,10 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Same LLVM 22 setup as codegen-e2e (see ci.yml for rationale).
-      - name: Install LLVM 22 + hyperfine
+      # Same LLVM 23 setup as codegen-e2e (see ci.yml for rationale).
+      - name: Install LLVM 23 + hyperfine
         run: |
-          bash scripts/ci-install-llvm22.sh
+          bash scripts/ci-install-llvm23.sh
           sudo apt-get install -y hyperfine
 
       - name: Install Rust toolchain

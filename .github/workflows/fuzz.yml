@@ -103,8 +103,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

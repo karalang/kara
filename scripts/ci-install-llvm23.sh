@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Install LLVM 22 on a GitHub Actions runner and export what llvm-sys needs
-# (`LLVM_SYS_221_PREFIX`, and the library path a dynamic libLLVM is found
+# Install LLVM 23 on a GitHub Actions runner and export what llvm-sys needs
+# (`LLVM_SYS_231_PREFIX`, and the library path a dynamic libLLVM is found
 # on at run time) through $GITHUB_ENV. Every workflow job that builds
 # `--features llvm` runs this one script, so the version lives here.
 #
-#   bash scripts/ci-install-llvm22.sh            # dev packages
-#   bash scripts/ci-install-llvm22.sh --static   # also libPolly, for llvm-static
+#   bash scripts/ci-install-llvm23.sh            # dev packages
+#   bash scripts/ci-install-llvm23.sh --static   # also libPolly, for llvm-static
 #
-# Linux takes apt.llvm.org's llvm-toolchain-<codename>-22 (Ubuntu's own
-# archive stops at LLVM 20 on noble); macOS takes Homebrew's llvm@22, or
-# `llvm` when that is 22. A cloud container that cannot reach
-# apt.llvm.org uses scripts/setup-llvm22.sh instead.
+# Linux takes apt.llvm.org's llvm-toolchain-<codename>-23 (Ubuntu's own
+# archive stops at LLVM 20 on noble); macOS takes Homebrew's llvm@23, or
+# `llvm` when that is 23. A cloud container that cannot reach
+# apt.llvm.org uses scripts/setup-llvm23.sh instead.
 set -euo pipefail
 
-MAJOR=22
+MAJOR=23
 STATIC=0
 [ "${1:-}" = "--static" ] && STATIC=1
 ENV_FILE="${GITHUB_ENV:-/dev/stdout}"
@@ -46,7 +46,7 @@ case "$(uname -s)" in
         echo "DYLD_FALLBACK_LIBRARY_PATH=$prefix/lib" >> "$ENV_FILE"
         ;;
     *)
-        echo "ci-install-llvm22.sh: no recipe for $(uname -s)" >&2
+        echo "ci-install-llvm23.sh: no recipe for $(uname -s)" >&2
         exit 1
         ;;
 esac
@@ -54,5 +54,5 @@ esac
 got="$("$prefix/bin/llvm-config" --version)"
 case "$got" in
     "$MAJOR".*) echo "LLVM $got at $prefix" ;;
-    *) echo "ci-install-llvm22.sh: wanted LLVM $MAJOR, $prefix has $got" >&2; exit 1 ;;
+    *) echo "ci-install-llvm23.sh: wanted LLVM $MAJOR, $prefix has $got" >&2; exit 1 ;;
 esac

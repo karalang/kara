@@ -78,10 +78,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # `--static`: apt splits libPolly.a out of llvm-22-dev
+      # `--static`: apt splits libPolly.a out of llvm-23-dev
       # (libpolly-22-dev), and the static link needs it.
-      - name: Install LLVM 22
-        run: bash scripts/ci-install-llvm22.sh --static
+      - name: Install LLVM 23
+        run: bash scripts/ci-install-llvm23.sh --static
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

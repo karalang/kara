@@ -31,18 +31,18 @@ cargo test --features llvm                                       # everything, i
   `--all` (measured at M3: two kernel reds reached main this way).
 - `cargo test lexer` runs one test file; `cargo test -- <name>` runs one test.
 
-## LLVM 22
+## LLVM 23
 
-`--features llvm` builds against LLVM 22 (inkwell `llvm22-1`, llvm-sys `221`).
+`--features llvm` builds against LLVM 23 (inkwell 0.11 `llvm23-1`, llvm-sys `231`).
 A cloud container cannot reach apt.llvm.org and Ubuntu's archive stops at 20,
 so once per container, before any `--features llvm` build:
 
 ```bash
-bash scripts/setup-llvm22.sh   # idempotent; ~1.9 GB download (deleted after), ~870 MiB kept in /opt/llvm-22
+bash scripts/setup-llvm23.sh   # idempotent; ~2 GB download (deleted after), ~905 MiB kept in /opt/llvm-23
 ```
 
 The release ships static libraries only, so the script also links them into
-`/opt/llvm-22/lib/libLLVM-22.so` (about 7 s) and registers it with the
+`/opt/llvm-23/lib/libLLVM-23.so` (about 7 s) and registers it with the
 loader. karac's default `prefer-dynamic` then takes it: karac is 26 MB rather
 than 157 MB, `karac_jit_runner` 7 MB rather than 70 MB, and a test binary
 that links the backend no longer carries its own copy of LLVM. A container that ran the
@@ -50,10 +50,16 @@ script before this existed gets the library from a re-run, then needs
 `cargo clean -p llvm-sys` to relink. `ldd target/release/karac | grep LLVM`
 shows which build you have.
 
-It sets `LLVM_SYS_221_PREFIX` in `~/.cargo/config.toml`, so nothing needs
+It sets `LLVM_SYS_231_PREFIX` in `~/.cargo/config.toml`, so nothing needs
 exporting. CI and the release take apt.llvm.org's packages through
-`scripts/ci-install-llvm22.sh`; on macOS, `brew install llvm@22` and
-`LLVM_SYS_221_PREFIX=$(brew --prefix llvm@22)`.
+`scripts/ci-install-llvm23.sh`; on macOS, `brew install llvm@23` (or `llvm`
+while that is 23) and `LLVM_SYS_231_PREFIX=$(brew --prefix llvm@23)`.
+
+A container set up for LLVM 22 (`/opt/llvm-22`) keeps it: llvm-sys 231 reads
+only `LLVM_SYS_231_PREFIX`. Its `target/` relinks against 23 on the next
+build; `cargo clean -p llvm-sys -p inkwell` if a link still names
+`libLLVM-22.so`. LLVM 22.1 miscompiled a counted loop's bound test
+(llvm-project #181171, B-2026-12-02-262), which is why karac requires 23.
 
 ## Runtime archives
 

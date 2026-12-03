@@ -175,10 +175,7 @@ unsafe fn find_add(bb: LLVMBasicBlockRef, x: LLVMValueRef, step: Step) -> LLVMVa
 unsafe fn block(m: LLVMModuleRef, b: LLVMBuilderRef, bb: LLVMBasicBlockRef) -> bool {
     unsafe {
         let br = LLVMGetBasicBlockTerminator(bb);
-        if br.is_null()
-            || LLVMGetInstructionOpcode(br) != LLVMOpcode::LLVMBr
-            || LLVMIsConditional(br) == 0
-        {
+        if br.is_null() || LLVMGetInstructionOpcode(br) != LLVMOpcode::LLVMCondBr {
             return false;
         }
         let c = LLVMGetCondition(br);
