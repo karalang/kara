@@ -1,0 +1,69 @@
+// B-2026-12-03-29, the remainder of B-2026-12-02-262: loops whose counter `j` is tested
+// against its bound in shapes the first workaround missed, where `k`
+// never reaches `m`, so only the test of `j` ends the walk. Built at -O2
+// each ran off the end of its Vec: LLVM 22's IndVarSimplify folded the
+// test of `j` to "never", misled by the exit of `j`'s overflow check
+// (llvm-project #181171).
+fn le(x: own Vec[i64], y: own Vec[i64]) -> i64 {
+    let a = x;
+    let b = y;
+    let n = a.len() - 1;
+    let m = b.len();
+    let mut j = 0;
+    let mut k = 0;
+    while j <= n and k < m {
+        if a[j] + 7 == b[k] {
+            k += 1;
+        }
+        j += 1;
+    }
+    j * 1000 + k
+}
+
+fn three_arms(x: own Vec[i64], y: own Vec[i64]) -> i64 {
+    let a = x;
+    let b = y;
+    let n = a.len();
+    let m = b.len();
+    let go = n > 3;
+    let mut j = 0;
+    let mut k = 0;
+    while k < m and j < n and go {
+        if a[j] + 7 == b[k] {
+            k += 1;
+        }
+        j += 1;
+    }
+    j * 1000 + k
+}
+
+fn or_break(x: own Vec[i64], y: own Vec[i64]) -> i64 {
+    let a = x;
+    let b = y;
+    let n = a.len();
+    let m = b.len();
+    let mut j = 0;
+    let mut k = 0;
+    loop {
+        if j >= n or k >= m {
+            break;
+        }
+        if a[j] + 7 == b[k] {
+            k += 1;
+        }
+        j += 1;
+    }
+    j * 1000 + k
+}
+
+fn copy_of(v: ref Vec[i64]) -> Vec[i64] {
+    v.iter().map(|e| e).collect()
+}
+
+fn main() {
+    let a: Vec[i64] = (0..200).collect();
+    let b: Vec[i64] = (0..5).map(|v| v * 1000).collect();
+    println(le(copy_of(a), copy_of(b)));
+    println(three_arms(copy_of(a), copy_of(b)));
+    println(or_break(copy_of(a), copy_of(b)));
+}

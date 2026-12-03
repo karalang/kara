@@ -25,11 +25,15 @@
 //! that reaches the increment passed `i < bound <= MAX`, so there are at
 //! most `MAX` such trips and `acc <= MAX` throughout: the increment's
 //! overflow branch is dead, and becomes a `goto` to its no-overflow side.
-//! `i`'s own check stays when its step is above one, so an out-of-range
-//! step still traps; a step of one from below `bound <= MAX` cannot pass
-//! `MAX`, and that check goes too. The guard may also be one arm of a
-//! short-circuit `and` (`while i < n and k < m`), whose false side leaves
-//! through the condition's flag (B-2026-12-02-262).
+//! The guard may also be one arm of a short-circuit `and`
+//! (`while i < n and k < m`), whose false side leaves through the
+//! condition's flag (B-2026-12-02-262).
+//!
+//! Separately, any checked `i + 1` in a loop that every path through the
+//! loop reaches having tested `i < b`, with nothing writing `i` since,
+//! cannot pass `b <= MAX`, and its check goes; under `i <= b` it can only
+//! at `b == MAX`, and its check narrows to that ([`own_steps`]). A step
+//! above one keeps its check.
 
 use super::syntax::*;
 use super::ty::{TyInterner, TyKind};
@@ -50,9 +54,17 @@ pub fn elide_counter_checks(body: &mut Body, tys: &TyInterner) {
             body, tys, &preds, &idom, &loops, lp, &writes,
         ));
     }
+    // A counter's own `+ 1` under a test of it (B-2026-12-02-262).
+    let (own, guarded) = own_steps(body, tys, &loops);
+    let guarded: Vec<_> = guarded
+        .into_iter()
+        .filter(|(cb, ..)| !dead.iter().chain(&own).any(|(d, _)| d == cb))
+        .collect();
+    dead.extend(own);
     for (bb, ok) in dead {
         body.blocks[bb].terminator.kind = TerminatorKind::Goto { target: ok };
     }
+    guard_steps(body, tys, guarded);
 }
 
 /// The blocks of `body` whose switch tests a checked operation's overflow
@@ -745,17 +757,6 @@ fn counter_branches(
         if !grows || !dominates_latches(sb) {
             continue;
         }
-        // `i`'s own `+ 1`: `i < bound <= MAX` held when the trip passed
-        // `g`, and nothing writes `i` between, so `i + 1 <= MAX`. The
-        // check is also what LLVM 22's IndVarSimplify miscounts: its
-        // exit, taken at `MAX`, made `optimizeLoopExits` fold a
-        // `j < n and k < m` loop's `j < n` exit to "never" (llvm-project
-        // #181171, fixed in LLVM 23; B-2026-12-02-262).
-        if let Some((cb, ok, c)) = increment(body, writes, i) {
-            if mask(c, bits) == 1 && once_per_trip(cb) && g != cb && dominates(idom, g, cb) {
-                out.push((cb, ok));
-            }
-        }
         // Each `acc` of `i`'s type that counts from zero by one.
         for acc in 0..body.locals.len() {
             let acc = Local(acc as u32);
@@ -776,6 +777,520 @@ fn counter_branches(
         }
     }
     out
+}
+
+/// What a point of a body knows about a counter `i` against one bound
+/// `b`: `i <= b` (`Le`) or `i < b` (`Lt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Rel {
+    Le,
+    Lt,
+}
+
+/// The facts [`own_steps`] carries to a point: what holds there, and the
+/// flags whose value would make it hold, `set` when the flag is nonzero
+/// and `clear` when it is zero.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Facts {
+    known: Option<Rel>,
+    set: Vec<(Local, Rel)>,
+    clear: Vec<(Local, Rel)>,
+}
+
+impl Facts {
+    fn join(&mut self, o: &Facts) -> bool {
+        // A side that knows the relation has every flag imply it.
+        fn meet(
+            a: &[(Local, Rel)],
+            ka: Option<Rel>,
+            b: &[(Local, Rel)],
+            kb: Option<Rel>,
+        ) -> Vec<(Local, Rel)> {
+            let get = |l: &[(Local, Rel)], k: Option<Rel>, x: Local| {
+                l.iter().find(|(y, _)| *y == x).map(|&(_, r)| r).max(k)
+            };
+            let mut out: Vec<(Local, Rel)> = Vec::new();
+            for &(x, _) in a.iter().chain(b) {
+                if out.iter().any(|(y, _)| *y == x) {
+                    continue;
+                }
+                if let (Some(r), Some(s)) = (get(a, ka, x), get(b, kb, x)) {
+                    out.push((x, r.min(s)));
+                }
+            }
+            out
+        }
+        let new = Facts {
+            known: self.known.zip(o.known).map(|(a, b)| a.min(b)),
+            set: meet(&self.set, self.known, &o.set, o.known),
+            clear: meet(&self.clear, self.known, &o.clear, o.known),
+        };
+        let changed = new != *self;
+        *self = new;
+        changed
+    }
+
+    fn forget(&mut self, x: Local) {
+        self.set.retain(|(y, _)| *y != x);
+        self.clear.retain(|(y, _)| *y != x);
+    }
+
+    fn learn(&mut self, r: Option<Rel>) {
+        if r.is_some() && self.known < r {
+            self.known = r;
+        }
+    }
+}
+
+/// The checked `i + 1` steps of `body` that cannot overflow because every
+/// path to them tested `i < b`, with nothing writing `i` since, and the
+/// ones every path reaches with `i <= b`, which overflow only when `b` is
+/// the type's `MAX`: `(block, no-overflow target)` for the first, and
+/// `(block, b, MAX)` for the second, whose check [`guard_steps`] narrows to
+/// `b == MAX`.
+///
+/// The test may be any arm of a short-circuit `and` or `or` (a flag set
+/// from it and switched on later), so a forward pass over the step's
+/// outermost loop tracks it. Beyond the check's cost, LLVM 22's
+/// IndVarSimplify folds a loop's `j < n` exit to "never" when another exit
+/// of the loop is `j`'s own check, taken at `MAX` (llvm-project #181171,
+/// fixed in LLVM 23), and these are the checks that mislead it in a loop
+/// like `while j < n and k < m` (B-2026-12-02-262), `while j <= n and ..`,
+/// or `loop { if j >= n or k >= m { break } .. }` (B-2026-12-03-29).
+#[allow(clippy::type_complexity)]
+fn own_steps(
+    body: &Body,
+    tys: &TyInterner,
+    loops: &[Loop],
+) -> (Vec<(usize, BasicBlock)>, Vec<(usize, Operand, u128)>) {
+    let (mut dead, mut guarded) = (Vec::new(), Vec::new());
+    // A local some borrow could write is never a counter or a bound here.
+    let mut escaped = vec![false; body.locals.len()];
+    for b in &body.blocks {
+        for s in &b.statements {
+            if let StatementKind::Assign(_, Rvalue::Ref(BorrowKind::Mut, q)) = &s.kind {
+                escaped[q.local.index()] = true;
+            }
+        }
+    }
+    let local_of = |o: &Operand| match o {
+        Operand::Copy(p) | Operand::Move(p) if p.projection.is_empty() => Some(p.local),
+        _ => None,
+    };
+    // Each checked `i + 1` whose overflow switch is still there.
+    let mut steps = Vec::new();
+    for (bi, block) in body.blocks.iter().enumerate() {
+        if !loops.iter().any(|l| l.blocks[bi]) {
+            continue;
+        }
+        let TerminatorKind::SwitchInt {
+            discr: Operand::Copy(f),
+            targets,
+        } = &block.terminator.kind
+        else {
+            continue;
+        };
+        let [(0, ok)] = targets.values.as_slice() else {
+            continue;
+        };
+        if !matches!(f.projection.as_slice(), [ProjElem::Field(FieldIdx(1), _)]) {
+            continue;
+        }
+        let Some(si) = block.statements.iter().rposition(|s| {
+            matches!(&s.kind, StatementKind::Assign(p, _) if p.local == f.local && p.projection.is_empty())
+        }) else {
+            continue;
+        };
+        let StatementKind::Assign(_, Rvalue::CheckedBinaryOp(BinOp::Add, a, c)) =
+            &block.statements[si].kind
+        else {
+            continue;
+        };
+        let (i, one) = match (local_of(a), local_of(c)) {
+            (Some(i), None) => (i, c),
+            (None, Some(i)) => (i, a),
+            _ => continue,
+        };
+        if !matches!(
+            one,
+            Operand::Const(Const {
+                kind: ConstKind::Scalar(1),
+                ..
+            })
+        ) || escaped[i.index()]
+        {
+            continue;
+        }
+        let TyKind::Int(it) = tys.kind(body.local(i).ty) else {
+            continue;
+        };
+        // The outermost loop holding the step: the facts start empty at
+        // its header, so a loop's own tests are all the pass reads, and a
+        // long body costs one walk of each loop rather than of the body.
+        let Some(region) = (0..loops.len())
+            .filter(|&l| loops[l].blocks[bi])
+            .max_by_key(|&l| loops[l].blocks.iter().filter(|&&b| b).count())
+        else {
+            continue;
+        };
+        steps.push((bi, si, i, *ok, it.bits(), it.signed(), region));
+    }
+    if steps.is_empty() {
+        return (dead, guarded);
+    }
+    let order = reverse_postorder(body);
+    let writes = local_writes(body);
+    let mut counters: Vec<(Local, usize)> = steps.iter().map(|s| (s.2, s.6)).collect();
+    counters.sort_by_key(|&(l, r)| (l.index(), r));
+    counters.dedup();
+    for (i, region) in counters {
+        let lp = &loops[region];
+        let mine: Vec<_> = steps.iter().filter(|s| s.2 == i && s.6 == region).collect();
+        let (bits, signed) = (mine[0].4, mine[0].5);
+        let max = if signed {
+            (1u128 << (bits - 1)) - 1
+        } else {
+            mask(u128::MAX, bits)
+        };
+        // The bounds `i` is compared with: a local of its type or a constant.
+        let mut bounds: Vec<Operand> = Vec::new();
+        for (_, b) in body
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|&(bi, _)| lp.blocks[bi])
+        {
+            for s in &b.statements {
+                let StatementKind::Assign(_, Rvalue::BinaryOp(op, x, y)) = &s.kind else {
+                    continue;
+                };
+                if !matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge) {
+                    continue;
+                }
+                let other = if local_of(x) == Some(i) {
+                    y
+                } else if local_of(y) == Some(i) {
+                    x
+                } else {
+                    continue;
+                };
+                let fits = match other {
+                    Operand::Const(Const {
+                        kind: ConstKind::Scalar(_),
+                        ..
+                    }) => true,
+                    _ => local_of(other).is_some_and(|l| {
+                        l != i && !escaped[l.index()] && body.local(l).ty == body.local(i).ty
+                    }),
+                };
+                let key = |o: &Operand| match o {
+                    Operand::Copy(p) | Operand::Move(p) => Err(p.local),
+                    Operand::Const(c) => Ok(c.kind.clone()),
+                };
+                if fits && bounds.len() < 4 && !bounds.iter().any(|o| key(o) == key(other)) {
+                    bounds.push(match other {
+                        Operand::Move(p) => Operand::Copy(p.clone()),
+                        o => o.clone(),
+                    });
+                }
+            }
+        }
+        // The strongest relation each step of `i` is reached under.
+        let at: Vec<(usize, usize)> = mine.iter().map(|s| (s.0, s.1)).collect();
+        let mut best: Vec<Option<(Rel, Operand)>> = vec![None; mine.len()];
+        // A bound local written once, by a constant, is that constant.
+        let constant = |b: &Operand| -> Option<Operand> {
+            let l = local_of(b)?;
+            if writes.other[l.index()] || l.index() <= body.arg_count {
+                return None;
+            }
+            let [(bi, si)] = writes.assigns[l.index()].as_slice() else {
+                return None;
+            };
+            match &body.blocks[*bi].statements[*si].kind {
+                StatementKind::Assign(
+                    _,
+                    Rvalue::Use(
+                        c @ Operand::Const(Const {
+                            kind: ConstKind::Scalar(_),
+                            ..
+                        }),
+                    ),
+                ) => Some(c.clone()),
+                _ => None,
+            }
+        };
+        for b in bounds {
+            for (k, r) in facts_at(body, tys, &order, lp, i, &b, &at)
+                .into_iter()
+                .enumerate()
+            {
+                if r.is_some() && best[k].as_ref().map(|x| x.0) < r {
+                    best[k] = r.map(|r| (r, constant(&b).unwrap_or_else(|| b.clone())));
+                }
+            }
+        }
+        for (&&(cb, _, _, ok, ..), best) in mine.iter().zip(best) {
+            match best {
+                Some((Rel::Lt, _)) => dead.push((cb, ok)),
+                Some((
+                    Rel::Le,
+                    Operand::Const(Const {
+                        kind: ConstKind::Scalar(v),
+                        ..
+                    }),
+                )) => {
+                    if mask(v, bits) != max {
+                        dead.push((cb, ok));
+                    }
+                }
+                Some((Rel::Le, b)) => guarded.push((cb, b, max)),
+                None => {}
+            }
+        }
+    }
+    (dead, guarded)
+}
+
+/// What holds about `i` against `b` just before each `(block, statement)`
+/// of `at`, on every path through loop `lp` from its header, where
+/// nothing is known.
+fn facts_at(
+    body: &Body,
+    tys: &TyInterner,
+    order: &[usize],
+    lp: &Loop,
+    i: Local,
+    b: &Operand,
+    at: &[(usize, usize)],
+) -> Vec<Option<Rel>> {
+    let is = |o: &Operand, l: Local| matches!(o, Operand::Copy(p) | Operand::Move(p) if p.local == l && p.projection.is_empty());
+    let is_b = |o: &Operand| match (o, b) {
+        (Operand::Copy(p) | Operand::Move(p), Operand::Copy(q)) => {
+            p.local == q.local && p.projection.is_empty()
+        }
+        (Operand::Const(x), Operand::Const(y)) => x.kind == y.kind,
+        _ => false,
+    };
+    let bl = match b {
+        Operand::Copy(p) | Operand::Move(p) => Some(p.local),
+        Operand::Const(_) => None,
+    };
+    // A write of `x`: forgets what `x` stood for, and what `i` or `b` did.
+    let write = |f: &mut Facts, x: Local| {
+        if x == i {
+            *f = Facts::default();
+        } else if Some(x) == bl {
+            if f.known == Some(Rel::Le) {
+                f.known = None;
+            }
+            f.set.retain(|&(_, r)| r == Rel::Lt);
+            f.clear.retain(|&(_, r)| r == Rel::Lt);
+        }
+        f.forget(x);
+    };
+    let step = |f: &mut Facts, s: &Statement| match &s.kind {
+        StatementKind::Assign(p, rv) => {
+            let x = p.local;
+            let mut set = None;
+            let mut clear = None;
+            if p.projection.is_empty() {
+                match rv {
+                    Rvalue::BinaryOp(op, l, r) => {
+                        let (li, rb) = (is(l, i), is_b(r));
+                        let (lb, ri) = (is_b(l), is(r, i));
+                        match op {
+                            BinOp::Lt if li && rb => set = Some(Rel::Lt),
+                            BinOp::Le if li && rb => set = Some(Rel::Le),
+                            BinOp::Gt if lb && ri => set = Some(Rel::Lt),
+                            BinOp::Ge if lb && ri => set = Some(Rel::Le),
+                            BinOp::Ge if li && rb => clear = Some(Rel::Lt),
+                            BinOp::Gt if li && rb => clear = Some(Rel::Le),
+                            BinOp::Lt if lb && ri => clear = Some(Rel::Le),
+                            BinOp::Le if lb && ri => clear = Some(Rel::Lt),
+                            _ => {}
+                        }
+                    }
+                    Rvalue::Use(Operand::Copy(q) | Operand::Move(q)) if q.projection.is_empty() => {
+                        set = f.set.iter().find(|(y, _)| *y == q.local).map(|&(_, r)| r);
+                        clear = f.clear.iter().find(|(y, _)| *y == q.local).map(|&(_, r)| r);
+                    }
+                    // A flag that is never set (or never clear) implies anything.
+                    Rvalue::Use(Operand::Const(Const {
+                        kind: ConstKind::Scalar(v),
+                        ..
+                    })) => {
+                        if *v == 0 {
+                            set = Some(Rel::Lt);
+                        } else {
+                            clear = Some(Rel::Lt);
+                        }
+                    }
+                    Rvalue::UnaryOp(UnOp::Not, Operand::Copy(q) | Operand::Move(q))
+                        if q.projection.is_empty()
+                            && matches!(tys.kind(body.local(x).ty), TyKind::Bool) =>
+                    {
+                        set = f.clear.iter().find(|(y, _)| *y == q.local).map(|&(_, r)| r);
+                        clear = f.set.iter().find(|(y, _)| *y == q.local).map(|&(_, r)| r);
+                    }
+                    _ => {}
+                }
+            }
+            write(f, x);
+            if let Some(r) = set {
+                f.set.push((x, r));
+            }
+            if let Some(r) = clear {
+                f.clear.push((x, r));
+            }
+        }
+        StatementKind::StorageLive(x) | StatementKind::StorageDead(x) => write(f, *x),
+        StatementKind::SetDiscriminant(p, _) => write(f, p.local),
+        _ => {}
+    };
+    let n = body.blocks.len();
+    let mut entry: Vec<Option<Facts>> = vec![None; n];
+    entry[lp.header] = Some(Facts::default());
+    let mut changed = true;
+    let mut rounds = 0;
+    while changed && rounds < 64 {
+        changed = false;
+        rounds += 1;
+        for &bi in order.iter().filter(|&&bi| lp.blocks[bi]) {
+            let Some(mut f) = entry[bi].clone() else {
+                continue;
+            };
+            let block = &body.blocks[bi];
+            for s in &block.statements {
+                step(&mut f, s);
+            }
+            let mut send = |to: BasicBlock, g: Facts| {
+                // Out of the loop, or round to its header, is no path here.
+                if !lp.blocks[to.index()] || to.index() == lp.header {
+                    return;
+                }
+                let slot = &mut entry[to.index()];
+                match slot {
+                    None => {
+                        *slot = Some(g);
+                        changed = true;
+                    }
+                    Some(old) => changed |= old.join(&g),
+                }
+            };
+            match &block.terminator.kind {
+                TerminatorKind::SwitchInt { discr, targets } => {
+                    let x = match discr {
+                        Operand::Copy(p) | Operand::Move(p) if p.projection.is_empty() => {
+                            Some(p.local)
+                        }
+                        _ => None,
+                    };
+                    let when = |nonzero: bool| {
+                        let mut g = f.clone();
+                        if let Some(x) = x {
+                            let list = if nonzero { &f.set } else { &f.clear };
+                            g.learn(list.iter().find(|(y, _)| *y == x).map(|&(_, r)| r));
+                        }
+                        g
+                    };
+                    for &(v, to) in &targets.values {
+                        send(to, when(v != 0));
+                    }
+                    let zero_listed = targets.values.iter().any(|&(v, _)| v == 0);
+                    send(
+                        targets.otherwise,
+                        if zero_listed { when(true) } else { f.clone() },
+                    );
+                }
+                TerminatorKind::Call { destination, .. } => {
+                    let mut g = f.clone();
+                    write(&mut g, destination.local);
+                    for to in block.terminator.kind.successors() {
+                        send(to, g.clone());
+                    }
+                }
+                k => {
+                    for to in k.successors() {
+                        send(to, f.clone());
+                    }
+                }
+            }
+        }
+    }
+    at.iter()
+        .map(|&(cb, cs)| {
+            let mut f = entry[cb].clone()?;
+            for s in &body.blocks[cb].statements[..cs] {
+                step(&mut f, s);
+            }
+            f.known
+        })
+        .collect()
+}
+
+/// Narrows each `(block, b, MAX)` step's overflow check to `b == MAX`:
+/// the step's switch, on overflow, goes to a new block that aborts only
+/// then (`i <= b` held, so `i + 1` overflows only at `i == b == MAX`).
+fn guard_steps(body: &mut Body, tys: &TyInterner, guarded: Vec<(usize, Operand, u128)>) {
+    let n_orig = body.blocks.len();
+    for (cb, b, max) in guarded {
+        let TerminatorKind::SwitchInt { targets, .. } = &body.blocks[cb].terminator.kind else {
+            continue;
+        };
+        let [(0, ok)] = targets.values.as_slice() else {
+            continue;
+        };
+        let ok = *ok;
+        let ty = match &b {
+            Operand::Copy(p) | Operand::Move(p) => body.local(p.local).ty,
+            Operand::Const(c) => c.ty,
+        };
+        let source_info = body.blocks[cb].terminator.source_info;
+        let g = Local(body.locals.len() as u32);
+        body.locals.push(LocalDecl {
+            ty: tys.bool(),
+            mutability: Mutability::Mut,
+            kind: LocalKind::Temp,
+            source_info,
+        });
+        // `cb` tests `b == MAX` and, only then, the overflow flag, whose
+        // switch moves to the new block `nb`.
+        let nb = BasicBlock(body.blocks.len() as u32);
+        let test = std::mem::replace(
+            &mut body.blocks[cb].terminator.kind,
+            TerminatorKind::SwitchInt {
+                discr: Operand::Copy(Place::local(g)),
+                targets: SwitchTargets {
+                    values: vec![(0, ok)],
+                    otherwise: nb,
+                },
+            },
+        );
+        body.blocks[cb].statements.push(Statement {
+            kind: StatementKind::Assign(
+                Place::local(g),
+                Rvalue::BinaryOp(
+                    BinOp::Eq,
+                    b,
+                    Operand::Const(Const {
+                        ty,
+                        kind: ConstKind::Scalar(max),
+                    }),
+                ),
+            ),
+            source_info,
+        });
+        body.blocks.push(BasicBlockData {
+            statements: Vec::new(),
+            terminator: Terminator {
+                kind: test,
+                source_info,
+            },
+        });
+    }
+    // The new block is part of whatever `par` branch its step is in.
+    super::elaborate::extend_par_regions(body, n_orig);
 }
 
 /// `G`'s switch leaves `lp` when `i < bound` is false: `i` and its
@@ -1018,21 +1533,36 @@ pub(super) fn increment(
         };
         // The block's switch on the overflow flag, or the goto that
         // `range_bounds::elide_proven_overflow` left of it.
-        let ok = match &block.terminator.kind {
+        // A switch on the overflow flag, here or, after `guard_steps`
+        // narrowed it to `b == MAX`, in the block that switch leads to.
+        let flag_test = |term: &TerminatorKind| match term {
             TerminatorKind::SwitchInt {
                 discr: Operand::Copy(f),
                 targets,
-            } => {
-                let [(0, ok)] = targets.values.as_slice() else {
-                    return None;
-                };
-                if f.local != pl
-                    || !matches!(f.projection.as_slice(), [ProjElem::Field(FieldIdx(1), _)])
+            } => match targets.values.as_slice() {
+                [(0, ok)]
+                    if f.local == pl
+                        && matches!(f.projection.as_slice(), [ProjElem::Field(FieldIdx(1), _)]) =>
                 {
-                    return None;
+                    Some(*ok)
                 }
-                *ok
-            }
+                _ => None,
+            },
+            _ => None,
+        };
+        let narrowed = |term: &TerminatorKind| match term {
+            TerminatorKind::SwitchInt {
+                discr: Operand::Copy(g),
+                targets,
+            } if g.projection.is_empty() => match targets.values.as_slice() {
+                [(0, ok)] => flag_test(&body.blocks[targets.otherwise.index()].terminator.kind)
+                    .filter(|o| o == ok),
+                _ => None,
+            },
+            _ => None,
+        };
+        let ok = match &block.terminator.kind {
+            t @ TerminatorKind::SwitchInt { .. } => flag_test(t).or_else(|| narrowed(t))?,
             TerminatorKind::Goto { target } => *target,
             _ => return None,
         };
@@ -1225,7 +1755,9 @@ pub(super) fn natural_loops(body: &Body, preds: &[Vec<usize>], idom: &[usize]) -
 mod tests {
     use crate::mir::lower::build_source;
     use crate::mir::lower::tests::run_source;
-    use crate::mir::{BinOp, LocalKind, Operand, Rvalue, StatementKind, TerminatorKind};
+    use crate::mir::{
+        BinOp, Const, ConstKind, LocalKind, Operand, Rvalue, StatementKind, TerminatorKind,
+    };
 
     /// How many checked adds to `cnt` in `f` lost their overflow branch
     /// (`range_bounds::elide_proven_overflow` takes `i + 1`'s, under
@@ -1330,8 +1862,9 @@ fn main() {{\n    let mut v: Vec[i64] = Vec.new();\n    v.push(1);\n    v.push(2
     fn mir_counters_keeps_the_counters_own_check_off_the_shape() {
         let cases = [
             // `j <= n` lets `j` reach `n`, which may be the maximum (`n` is
-            // an element, so no length bounds it). `j` starts at one, so
-            // it is no count of `s`'s trips either.
+            // an element, so no length bounds it): the check narrows to
+            // `n == MAX` instead (below). `j` starts at one, so it is no
+            // count of `s`'s trips either.
             "    let n = v[0];\n    let mut j = 1;\n    let mut s = 0;\n    while j <= n and s < 5 {\n        s = s + 1;\n        j = j + 1;\n    }\n    j",
             // A step of two can pass the maximum from below `n`.
             "    let n = v[0];\n    let mut j = 0;\n    let mut s = 0;\n    while j < n and s < 5 {\n        s = s + 1;\n        j = j + 2;\n    }\n    j",
@@ -1339,5 +1872,78 @@ fn main() {{\n    let mut v: Vec[i64] = Vec.new();\n    v.push(1);\n    v.push(2
         for body in cases {
             assert_eq!(elided_of(&count_fn(body), "count", "j"), 0, "{body}");
         }
+    }
+
+    /// `j`'s own `+ 1` goes wherever every path to it tested `j < n`: in
+    /// any arm of an `and` or an `or`, or through `not`. Each is a shape
+    /// LLVM 22's IndVarSimplify miscompiled while the check stayed
+    /// (B-2026-12-02-262 and its remainder).
+    #[test]
+    fn mir_counters_own_step_under_any_arm_drops_its_check() {
+        let walk = |lp: &str| {
+            count_fn(&format!(
+                "    let n = v.len();\n    let m = 2;\n    let go = n > 1;\n    let mut j = 0;\n    let mut k = 0;\n{lp}\n    j * 10 + k"
+            ))
+        };
+        let body = "        if v[j] == 9 {\n            k = k + 1;\n        }\n        j = j + 1;";
+        let loops = [
+            format!("    while j < n and go and k < m {{\n{body}\n    }}"),
+            format!("    while k < m and j < n and go {{\n{body}\n    }}"),
+            format!("    while go and k < m and j < n {{\n{body}\n    }}"),
+            format!("    while not (j >= n) and k < m {{\n{body}\n    }}"),
+            format!("    while n > j and k < m {{\n{body}\n    }}"),
+            format!("    loop {{\n        if j >= n or k >= m {{\n            break;\n        }}\n{body}\n    }}"),
+            format!("    loop {{\n        if not go or k >= m or j >= n {{\n            break;\n        }}\n{body}\n    }}"),
+        ];
+        for lp in &loops {
+            let src = walk(lp);
+            assert_eq!(elided_of(&src, "count", "j"), 1, "{lp}");
+            assert_eq!(run_source(&src).unwrap(), ("30\n".into(), Some(0)), "{lp}");
+        }
+        // A write of `j` between the test and the step keeps the check.
+        let src = walk(&format!(
+            "    while j < n and k < m {{\n        j = j + v[0];\n{body}\n    }}"
+        ));
+        assert_eq!(elided_of(&src, "count", "j"), 0);
+    }
+
+    /// Under `j <= n` the step overflows only when `n` is the maximum, so
+    /// its check narrows to `n == MAX`, and still traps there.
+    #[test]
+    fn mir_counters_le_step_checks_only_the_maximum() {
+        let src = |start: &str| {
+            format!(
+                "fn top(n: i64, s0: i64) -> i64 {{\n    let mut j = s0;\n    let mut s = 0;\n    while j <= n and s < 5 {{\n        s = s + 1;\n        j = j + 1;\n    }}\n    j\n}}\nfn main() {{\n    println(top({start}));\n}}\n"
+            )
+        };
+        let narrowed = |src: &str| {
+            let l = build_source(src).unwrap_or_else(|e| panic!("{e}"));
+            let body = l
+                .program
+                .bodies
+                .values()
+                .find(|b| b.instance.name == "top")
+                .unwrap();
+            body.blocks
+                .iter()
+                .filter(|b| {
+                    b.statements.iter().any(|s| {
+                        matches!(
+                            &s.kind,
+                            StatementKind::Assign(_, Rvalue::BinaryOp(BinOp::Eq, Operand::Copy(_), Operand::Const(Const {
+                                kind: ConstKind::Scalar(v),
+                                ..
+                            }))) if *v == i64::MAX as u128
+                        )
+                    })
+                })
+                .count()
+        };
+        let small = src("3, 0");
+        assert_eq!(narrowed(&small), 1);
+        assert_eq!(run_source(&small).unwrap(), ("4\n".into(), Some(0)));
+        let (out, code) = run_source(&src("9223372036854775807, 9223372036854775806")).unwrap();
+        assert_eq!(out, "");
+        assert_ne!(code, Some(0));
     }
 }

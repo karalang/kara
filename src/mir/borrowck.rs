@@ -4644,6 +4644,7 @@ fn main() -> () {
             // collected Vecs (written with loops, the -O2 build no longer
             // crashed without the fix), B-2026-12-02-262.
             "ok_a_two_pointer_walk_over_a_rebound_vec_stops_at_its_length",
+            "ok_a_walk_tested_by_le_or_any_arm_stops_at_its_length",
             // A channel's `recv` gives an `Option` only with the library
             // (B-2026-11-17-35).
             "drop_body_suspends_in_a_cancelled_teardown",

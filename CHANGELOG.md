@@ -1322,6 +1322,12 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
   that check where it is provably dead, a `+ 1` on a counter just tested
   below its bound, including when the test is either arm of an `and`
   (B-2026-12-02-262).
+- The same fault in the loop shapes that fix missed: `while j <= n and k < m`,
+  a test of `j` in a three-arm `and`, and `loop { if j >= n or k >= m {
+  break } ... }` stop at their bound at -O2 and -O3 too. karac now finds
+  the counter's test on every path through the loop, in any arm of an
+  `and` or `or`, and under `j <= n` it narrows the step's overflow check to
+  `n == MAX`, where `j + 1` still traps (B-2026-12-03-29).
 - `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged `reads(Clock)`,
   as `Clock.now()` is; a public function reading the clock through them
   checked with no clause (B-2026-12-02-225). A receiver iterator's `next`

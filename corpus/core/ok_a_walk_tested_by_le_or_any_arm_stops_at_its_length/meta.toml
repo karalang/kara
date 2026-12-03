@@ -1,0 +1,11 @@
+source = "B-2026-12-03-29"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["loops", "codegen"]
+class = "a"
+expected_from = "spec"
+rules = []
+backends = []
+env = {}
+note = "B-2026-12-03-29: three walks whose `k` never reaches `m`, so each ends when its test of `j` fails: `j <= n` with `n = len - 1`, `k < m and j < n and go`, and `loop { if j >= n or k >= m { break } .. }`, each at `j == 200`, so `j * 1000 + k` is 200000 (worked by hand). `karac build` at -O2 (the mir-build lane) ran each off the end of its Vec: LLVM 22's IndVarSimplify folded the test of `j` away (llvm-project #181171), led there by the exit of `j`'s overflow check. The ASan lane compiles without IR optimisation, so only the mir-build lane sees the fault."
