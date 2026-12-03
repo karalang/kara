@@ -207,8 +207,16 @@ fn in_trait_or_trait_impl(text: &str, range: Range) -> bool {
     })
 }
 
-/// `(definition file, definition range, (file, start, end) of every site)`.
-type Sites = (usize, Range, Vec<(usize, usize, usize)>);
+/// `(definition file, definition range, (file, start, end) of every site,
+/// (file, start, end) of every shorthand field site)`. A shorthand
+/// (`P { x }`) names the field and a local at once, so a rename writes
+/// `P { new: x }` there rather than replacing the name.
+type Sites = (
+    usize,
+    Range,
+    Vec<(usize, usize, usize)>,
+    Vec<(usize, usize, usize)>,
+);
 
 /// The sites of the item the name at `pos` of `path` names, across its
 /// package, when it is a `pub` item of a package module: `(file index,
@@ -270,7 +278,27 @@ fn sites(snap: &Snapshot, i: usize, pos: Position) -> Option<Sites> {
             }
         }
     }
-    Some((def_file, def_range, out))
+    // A field written as a shorthand in another module: its definition
+    // query answers the local it also names (B-2026-12-03-68).
+    let mut shorthands = Vec::new();
+    for (j, f) in snap.files.iter().enumerate() {
+        if j == def_file {
+            continue;
+        }
+        for (sa, sb, uri, range) in analysis::shorthand_fields_in(&f.text, &f.scratch) {
+            let at = match uri {
+                None => j,
+                Some(u) => match analysis::file_path(&u).and_then(|p| snap.index_of_scratch(&p)) {
+                    Some(k) => k,
+                    None => continue,
+                },
+            };
+            if at == def_file && def_ranges.contains(&range) && f.text.get(sa..sb) == Some(name) {
+                shorthands.push((j, sa, sb));
+            }
+        }
+    }
+    Some((def_file, def_range, out, shorthands))
 }
 
 /// `textDocument/references` across the package of the document at `path`;
@@ -283,7 +311,8 @@ pub fn references(
 ) -> Option<Vec<Location>> {
     let snap = Snapshot::of(path, docs)?;
     let i = snap.index_of_real(path)?;
-    let (_, _, sites) = sites(&snap, i, pos)?;
+    let (_, _, mut sites, shorthands) = sites(&snap, i, pos)?;
+    sites.extend(shorthands);
     let mut out = Vec::new();
     for (k, (j, a, b)) in sites.into_iter().enumerate() {
         if k == 0 && !include_declaration {
@@ -318,7 +347,7 @@ pub fn rename(
     let Some(i) = snap.index_of_real(path) else {
         return Ok(None);
     };
-    let Some((def_file, def_range, sites)) = sites(&snap, i, pos) else {
+    let Some((def_file, def_range, sites, shorthands)) = sites(&snap, i, pos) else {
         return Ok(None);
     };
     // The declaring module renames as the one-document rename does there
@@ -345,6 +374,12 @@ pub fn rename(
             .entry(j)
             .or_default()
             .push((a, b, new_name.to_string()));
+    }
+    for (j, a, _) in shorthands {
+        per_file
+            .entry(j)
+            .or_default()
+            .push((a, a, format!("{new_name}: ")));
     }
     let before = snap.errors();
     let mut changes = HashMap::new();

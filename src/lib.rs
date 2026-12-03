@@ -2139,6 +2139,25 @@ pub fn goto_definition_site_in(
     }
 }
 
+/// Every shorthand struct field in the buffer of the file at `path`
+/// (`P { x }`, in a literal or a pattern), with its field's declaration,
+/// which in a module of a package is usually another module's: a
+/// shorthand names the field and a local at once, so renaming the field
+/// writes `P { new: x }` there (B-2026-12-03-68).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn shorthand_field_sites_in(
+    source: &str,
+    path: &std::path::Path,
+) -> Vec<(usize, usize, DefSite)> {
+    let Some(nav) = cli::editor_nav::analyze_at(source, Some(path)) else {
+        return Vec::new();
+    };
+    nav.shorthand_field_defs()
+        .into_iter()
+        .map(|(offset, length, site)| (offset, length, def_site_of(site)))
+        .collect()
+}
+
 /// Forget the checks position queries keep for the buffers they were last
 /// asked about. A language server calls it whenever a document opens,
 /// changes, is saved or closes: until then a revision's hover, definition

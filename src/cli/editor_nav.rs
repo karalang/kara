@@ -737,6 +737,19 @@ impl Nav {
     }
 
     /// The definition of field `field` of struct `ty`.
+    /// Each shorthand field of the buffer (`P { x }`) with its field's
+    /// declaration (B-2026-12-03-68).
+    pub(crate) fn shorthand_field_defs(&self) -> Vec<(usize, usize, NavSite)> {
+        self.field_sites()
+            .into_iter()
+            .filter(|s| s.shorthand && s.length > 0 && s.offset < self.user_len)
+            .filter_map(|s| {
+                let def = self.field_def(&s.ty, &s.field)?;
+                Some((s.offset, s.length, def))
+            })
+            .collect()
+    }
+
     /// The declaration of the field named at `at` in a struct literal or
     /// pattern (`P { x: 5 }`), its struct wherever it is declared: in a
     /// module of a package it is usually another module's

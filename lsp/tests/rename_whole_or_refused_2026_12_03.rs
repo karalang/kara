@@ -264,3 +264,32 @@ fn a_file_that_does_not_parse_offers_no_rename() {
     );
     assert_eq!(analysis::rename(src, pos(src, "v = ", 0, 0), "w"), Ok(None));
 }
+
+/// B-2026-12-03-68: a pub field's rename across modules was refused when
+/// another module wrote it as a shorthand; it now writes `P { new: x }`
+/// there, keeping the local's name.
+#[test]
+fn a_pub_field_renames_across_modules_through_a_shorthand() {
+    let util = "pub struct P { pub x: i64, pub y: i64 }\npub fn mk() -> P { P { x: 1, y: 2 } }\n";
+    let main = "import util.{P, mk};\nfn main() {\n    let x = 9;\n    let r = P { x, y: 1 };\n    let P { x: a, y: _ } = mk();\n    match r {\n        P { x, .. } => println(f\"{x} {a} {r.x}\"),\n    }\n}\n";
+    let want = "import util.{P, mk};\nfn main() {\n    let x = 9;\n    let r = P { xx: x, y: 1 };\n    let P { xx: a, y: _ } = mk();\n    match r {\n        P { xx: x, .. } => println(f\"{x} {a} {r.xx}\"),\n    }\n}\n";
+    let dir = package("short", &[("util.kara", util), ("main.kara", main)]);
+    for (file, text, needle, off) in [
+        ("util.kara", util, "x: i64", 0),
+        ("main.kara", main, "r.x", 2),
+    ] {
+        let _ = std::fs::write(dir.join("src/util.kara"), util);
+        let _ = std::fs::write(dir.join("src/main.kara"), main);
+        let after = rename_in_package(&dir, file, pos(text, needle, 0, off), "xx");
+        assert_eq!(after["main.kara"], want, "{file}");
+        assert_eq!(after["util.kara"].matches("xx").count(), 2, "{file}");
+    }
+    let refs = workspace::references(
+        &dir.join("src/util.kara"),
+        &HashMap::new(),
+        pos(util, "x: i64", 0, 0),
+        true,
+    );
+    assert!(refs.is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

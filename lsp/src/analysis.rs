@@ -208,6 +208,12 @@ pub fn definition_site_in(
             return None;
         }
     };
+    def_location(&index, def)
+}
+
+/// A definition site as the protocol places it: `None` for the same
+/// document, else the file's URI.
+fn def_location(index: &LineIndex, def: karac::DefSite) -> Option<(Option<Uri>, Range)> {
     match def {
         karac::DefSite::Buffer(def) => Some((None, index.range(def.span_offset, def.span_length))),
         karac::DefSite::Library {
@@ -234,6 +240,26 @@ pub fn definition_site_in(
             ))
         }
     }
+}
+
+/// Each shorthand struct field of the document at `path` (`P { x }`) as
+/// its byte range and its field's definition (B-2026-12-03-68).
+pub fn shorthand_fields_in(
+    text: &str,
+    path: &std::path::Path,
+) -> Vec<(usize, usize, Option<Uri>, Range)> {
+    let index = LineIndex::new(text);
+    let sites = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        karac::shorthand_field_sites_in(text, path)
+    }))
+    .unwrap_or_default();
+    sites
+        .into_iter()
+        .filter_map(|(a, len, def)| {
+            let (uri, range) = def_location(&index, def)?;
+            Some((a, a + len, uri, range))
+        })
+        .collect()
 }
 
 /// A `file:` URI for a copy of library file `file` holding `text`, written
