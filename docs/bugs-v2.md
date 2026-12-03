@@ -133,7 +133,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
-| B-2026-12-03-15 | 2026-12-03 | typecheck | low | `a.min(b)` / `a.max(b)` on a `char`, `bool` or string was a bare E0236 "no method 'min' on type 'char'" with no hint and no fix, where the same call on a tuple names the free `min(a, b)` and `karac fix` rewrites it (B-2026-11-27-4) | — |
 
 ### Relocated
 
@@ -2562,6 +2561,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-11 | typecheck+mir | medium | `assert_eq(m.read_bytes(4, 4).unwrap(), [0x44, 0x33, 0x22, 0x11])` with a `Slice[u8]` left side was E0516 "`assert_eq` of two types is not lowered ye… | dd609ce4a7 |
 | B-2026-12-03-12 | parser | low | `matches!(\n op,\n Op::B \| Op::C\n)` over several lines mended to `match \n op {\n Op.B \| Op.C\n => true, _ => false }`, its line breaks kept at the… | dd609ce4a7 |
 | B-2026-12-03-14 | mir-llvm | medium | Compiled, a task cancelled while it waits in `Pool.acquire` stays counted among the pool's waiters: with `max_waiters` reached, every later `acquire`… | 54d09dcbc7 |
+| B-2026-12-03-15 | typecheck | low | `a.min(b)` / `a.max(b)` on a `char`, `bool` or string was a bare E0236 "no method 'min' on type 'char'" with no hint and no fix, where the same call… | 33bd2705c9 |
 
 </details>
 
