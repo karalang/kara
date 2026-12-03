@@ -59,7 +59,9 @@ fn every_round_of_the_vec_repeat_fix_still_checks() {
         if round == 1 {
             for edit in [
                 "let mut flags = Vec.filled(n as i64, false);",
-                "flags[e[1] as usize] = true;",
+                // The index's `as usize` goes in the same round, as the
+                // `usize_outside_ffi` warning's fix (B-2026-12-03-75).
+                "flags[e[1]] = true;",
                 "let w = Vec.filled((a + 1) as i64, 0);",
                 "let x = Vec.filled(a as i64, (a));",
             ] {

@@ -227,7 +227,8 @@ impl<'a> super::TypeChecker<'a> {
     /// `i64`, or a narrow index cast goes. A program that declares an
     /// `extern` item or a `#[repr]` struct, or holds a raw pointer, is left
     /// alone, since its `usize` may be what an `extern` parameter or a
-    /// pointer API (`ptr.with_addr`) takes.
+    /// pointer API (`ptr.with_addr`) takes, and so is one that writes a
+    /// `usize` type of its own.
     fn lint_usize_outside_ffi(&mut self) {
         let lets = std::mem::take(&mut self.usize_cast_lets);
         if lets.is_empty() || self.compiling_stdlib {
@@ -241,10 +242,19 @@ impl<'a> super::TypeChecker<'a> {
             .expr_types
             .values()
             .any(|t| matches!(t, Type::Pointer { .. }));
-        if ffi {
+        // A program that writes a `usize` type of its own (a parameter, a
+        // field, an annotation) feeds its casts into it: changing a cast
+        // alone would only part the two, and the mixing pass above retypes
+        // them together once they meet an `i64` (kata 1519's template,
+        // B-2026-11-08-49).
+        let library = self.program.library_start;
+        let written = self
+            .written_pointer_ints
+            .values()
+            .any(|s| library.is_none_or(|start| s.offset < start));
+        if ffi || written {
             return;
         }
-        let library = self.program.library_start;
         let mut seen = std::collections::HashSet::new();
         for e in lets {
             if !seen.insert((e.span.offset, e.span.length))

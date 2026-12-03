@@ -210,7 +210,7 @@ pub const STARTER_LINTS: &[LintInfo] = &[
         name: "usize_outside_ffi",
         default_level: LintLevel::Warn,
         description: "An `as usize` or `as isize` cast used as an index or bound by a `let`, in a program with no FFI surface (no \
-             `extern` item, `#[repr]` struct or raw pointer): `usize` and `isize` are for FFI \
+             `extern` item, `#[repr]` struct or raw pointer) and no `usize` type of its own: `usize` and `isize` are for FFI \
              signatures, and Kāra writes sizes, lengths, counts and indices as `i64` \
              (design.md §5). `karac fix` writes `as i64`, or drops a narrow index cast.",
     },
