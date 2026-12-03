@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 853 |
+| diagnostics | 857 |
 | false-positive | 446 |
 | missing-feature | 298 |
 | perf | 215 |
@@ -76,11 +76,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1060 |
+| typecheck | 1063 |
 | mir | 376 |
 | mir-llvm | 363 |
 | cli | 348 |
-| parser | 189 |
+| parser | 190 |
 | ownership | 150 |
 | interp | 128 |
 | runtime | 125 |
@@ -142,6 +142,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
 | B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
+| B-2026-12-03-72 | 2026-12-03 | typecheck | low | `karac fix` on `for made in [a, b] { next.push(made) }` wrote `next.push(made.clone())`, though its message named `.into_iter()` first: a list literal is a temporary the loop can consume, but the `.into_iter()` fix took only owned locals and calls | — |
+| B-2026-12-03-73 | 2026-12-03 | typecheck | low | After `karac fix` turns a Rust solution's `as usize` into `as i64`, `(j - i).min(i.abs_diff(x) + 1 + j.abs_diff(y))` is refused (`min` expects `i64`, got `u64`) with no machine fix: `abs_diff` on `i64` is a `u64`, where Rust's on `usize` was a `usize` | — |
+| B-2026-12-03-74 | 2026-12-03 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | — |
+| B-2026-12-03-75 | 2026-12-03 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `usize` for FFI and indices are `i64`: the `as usize` → `as i64` fix fired only when the `usize` later met an `i64` in an error | — |
 
 ### Relocated
 
