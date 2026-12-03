@@ -20,7 +20,7 @@ effect resource UserDB: DatabaseProvider;
 effect resource AuditDB: DatabaseProvider;
 
 shared struct InMemoryUserDB {
-    rows: Map[String, String],
+    mut rows: Map[String, String],
 }
 
 impl InMemoryUserDB {
