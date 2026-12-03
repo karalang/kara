@@ -127,6 +127,7 @@ fn star_find_crossing_time(n: i64, k: i64, time: Vec[Vec[i64]]) -> i64 {
 
 // ---- scan (bridge_scan.kara) ---------------------------------------------
 
+#[derive(Copy, Clone)]
 enum ScanPlace {
     WaitLeft,
     Picking,

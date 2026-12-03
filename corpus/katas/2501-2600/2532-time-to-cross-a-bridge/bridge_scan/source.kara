@@ -5,6 +5,7 @@
 // for, else the clock moves to the soonest worker to finish a box.
 // O(n k).
 
+#[derive(Copy, Clone)]
 enum Place {
     WaitLeft,
     Picking,
