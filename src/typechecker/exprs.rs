@@ -212,8 +212,45 @@ pub(super) fn tail_waits_for_sibling(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Block(b) => b.final_expr.as_deref().is_some_and(tail_waits_for_sibling),
         ExprKind::ArrayLiteral(es) => es.is_empty(),
+        // A `loop` that breaks with such a value waits as its value does
+        // (kata 2596: `6 => loop { .. break g.iter().map(f).collect(); }`).
+        ExprKind::Loop { body, .. } => loop_break_waits_for_sibling(body),
         _ => is_bare_collect(e),
     }
+}
+
+/// Whether an unlabeled `break` of this loop body carries a value that
+/// [`tail_waits_for_sibling`]. Nested loops and closures are not entered:
+/// their `break`s are their own.
+fn loop_break_waits_for_sibling(body: &Block) -> bool {
+    fn in_expr(e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Break {
+                label: None,
+                value: Some(v),
+            } => tail_waits_for_sibling(v),
+            ExprKind::Block(b) => in_block(b),
+            ExprKind::If {
+                then_block,
+                else_branch,
+                ..
+            }
+            | ExprKind::IfLet {
+                then_block,
+                else_branch,
+                ..
+            } => in_block(then_block) || else_branch.as_deref().is_some_and(in_expr),
+            ExprKind::Match { arms, .. } => arms.iter().any(|a| in_expr(&a.body)),
+            _ => false,
+        }
+    }
+    fn in_block(b: &Block) -> bool {
+        b.stmts
+            .iter()
+            .any(|s| matches!(&s.kind, StmtKind::Expr(e) if in_expr(e)))
+            || b.final_expr.as_deref().is_some_and(in_expr)
+    }
+    in_block(body)
 }
 
 /// An empty `[]` reached through tuple literals and `Some` / `Ok` / `Err`
@@ -5751,6 +5788,27 @@ impl<'a> super::TypeChecker<'a> {
         // expression through `check_expr`.
         if let ExprKind::Block(block) = &expr.kind {
             let ty = self.check_block_against(block, expected);
+            self.record_expr_type(&expr.span, &ty);
+            return ty;
+        }
+        // A `loop` at check position hands `expected` to its `break`
+        // values, as a block hands it to its tail: `let v: Vec[i64] = loop
+        // { break xs.iter().map(f).collect(); }` types the `collect` from
+        // the annotation, a `match` arm's loop from the other arms. Each
+        // value is checked where it breaks, so the loop's type is their
+        // LUB and nothing is checked twice (kata 2596).
+        if let ExprKind::Loop { body, label, .. } = &expr.kind {
+            let mut frame = BreakFrame::for_loop(label.clone());
+            frame.expected = Some(expected.clone());
+            self.break_value_types.push(frame);
+            self.infer_block(body);
+            let (values, spans) = self
+                .break_value_types
+                .pop()
+                .map(|f| (f.values, f.value_spans))
+                .unwrap_or_default();
+            self.check_break_values_agree(&values, &spans, expr.span);
+            let ty = lub_block_type(Type::Never, &values);
             self.record_expr_type(&expr.span, &ty);
             return ty;
         }
@@ -21511,10 +21569,25 @@ impl<'a> super::TypeChecker<'a> {
             }
 
             ExprKind::Break { label, value } => {
-                let val_ty = if let Some(ref e) = value {
-                    self.infer_expr(e)
-                } else {
-                    Type::Unit
+                // A `loop` checked against a type hands it to the values
+                // that break out of it (kata 2596).
+                let wanted = match label {
+                    Some(name) => self
+                        .break_value_types
+                        .iter()
+                        .rev()
+                        .find(|f| f.label.as_deref() == Some(name.as_str())),
+                    None => self
+                        .break_value_types
+                        .iter()
+                        .rev()
+                        .find(|f| f.unlabeled_target),
+                }
+                .and_then(|f| f.expected.clone());
+                let val_ty = match (value, wanted) {
+                    (Some(e), Some(want)) => self.check_expr(e, &want),
+                    (Some(e), None) => self.infer_expr(e),
+                    (None, _) => Type::Unit,
                 };
                 // Resolve the target frame: a labeled `break` names its
                 // frame (innermost wins); an unlabeled one takes the

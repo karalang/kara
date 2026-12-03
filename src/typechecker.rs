@@ -591,6 +591,11 @@ pub(super) struct BreakFrame {
     /// while `return` and `?` may (core-semantics.md §11.7). Never a
     /// target itself.
     pub(super) par_block: bool,
+    /// The type the context wants of a `loop` checked against one
+    /// (`let v: Vec[i64] = loop { break xs.collect(); }`): each `break`
+    /// value is checked against it, as a block's tail is, so it reaches
+    /// what only the context can type (kata 2596).
+    pub(super) expected: Option<Type>,
 }
 
 impl BreakFrame {
@@ -604,6 +609,7 @@ impl BreakFrame {
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
+            expected: None,
         }
     }
 
@@ -619,6 +625,7 @@ impl BreakFrame {
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
+            expected: None,
         }
     }
 
@@ -632,6 +639,7 @@ impl BreakFrame {
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: true,
+            expected: None,
         }
     }
 
@@ -645,6 +653,7 @@ impl BreakFrame {
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
+            expected: None,
         }
     }
 }
