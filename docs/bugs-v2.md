@@ -135,7 +135,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-17 | 2026-12-03 | mir | medium | `Vec[(F64, i64)].sort()` puts `(F64.from(0.0), -1)` before `(F64.from(-0.0), 0)` on both lanes, though `a < b` and `a.cmp(b)` order them by totalOrder (-0.0 first) | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-27 | 2026-12-03 | mir+mir-llvm | medium | `f64.max` / `f64.min` (and f32) on `0.0` and `-0.0` give three answers: `__mir-run` returns the second argument, `__mir-llvm-run` and `build` -O0 the first, `build` -O1..-O3 `0.0` for every order, and a literal pair folds differently from the same values at runtime | — |
-| B-2026-12-03-28 | 2026-12-03 | typecheck | medium | A list literal whose tuple or `Some(..)` element holds a bare `collect()` took no type from its sibling: `[(1, v), (2, (1..4).collect())]` stopped at lowering with E0516 (UnsolvedParam("C")), and with the open element first `check` refused it with E0238 | — |
 
 ### Relocated
 
@@ -2575,6 +2574,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-23 | other | medium | `split_first` and `split_last` were missing on `Slice`, `Vec` and `Array`: Rust's recursive `match tokens.split_first() { Some((t, rest)) => . | d25c111a76 |
 | B-2026-12-03-24 | typecheck | medium | `s.parse()` into a `Result<usize, _>` mended to `usize.parse(s)` while the pointer-width pass turned the signature's `usize` into `i64`, leaving `exp… | d25c111a76 |
 | B-2026-12-03-25 | typecheck+mir+ownership | medium | A `const` of `Slice` type had no form when its rows differ in length: Rust's `const QUERIES: &[&[&str]] = &[..]` was told "the table cannot be a cons… | d25c111a76 |
+| B-2026-12-03-28 | typecheck | medium | A list literal whose tuple or `Some(..)` element holds a bare `collect()` took no type from its sibling: `[(1, v), (2, (1..4).collect())]` stopped at… | 0e8fa6761f |
 
 </details>
 
