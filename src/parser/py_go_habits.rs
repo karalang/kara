@@ -1486,9 +1486,14 @@ impl Parser {
             match self.tok_at(i) {
                 Some(Token::LeftBracket | Token::LeftParen | Token::LeftBrace) => depth += 1,
                 Some(Token::RightBracket) if depth == 0 => break i,
+                // A `)` or `}` closing the `[` leaves it unclosed, and the
+                // text's end with any bracket still open: no slice to mend,
+                // and the scan stops there (B-2026-12-03-79).
+                Some(Token::RightParen | Token::RightBrace) if depth == 0 => return,
                 Some(Token::RightBracket | Token::RightParen | Token::RightBrace) => depth -= 1,
                 Some(Token::Colon) if depth == 0 => colons.push(i),
-                Some(Token::Comma | Token::Semicolon | Token::EOF) | None if depth == 0 => return,
+                Some(Token::Comma | Token::Semicolon) if depth == 0 => return,
+                Some(Token::EOF) | None => return,
                 _ => {}
             }
             i += 1;
