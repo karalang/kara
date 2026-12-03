@@ -909,8 +909,8 @@ fn literal_key(expr: &Expr) -> Option<String> {
 /// A2b-2 Phase 2 (Slice 1): resolve a 2-segment `Type.method` callee to its
 /// body IFF it is an ASSOCIATED function — one with NO `self` receiver
 /// (`self_param.is_none()`) — present in this program's `method_bodies`. These
-/// are the receiver-less connection *openers* (`TcpStream.connect`,
-/// `TlsStream.connect`): structurally identical to a free function, since there
+/// are the receiver-less connection *openers* (`TcpStream.connect`):
+/// structurally identical to a free function, since there
 /// is no receiver to move into the coroutine or to share between two calls. A
 /// 2-segment path that resolves to a METHOD (`self_param.is_some()` — its
 /// receiver IS a live connection/listener, e.g. `stream.read`, `listener.accept`)

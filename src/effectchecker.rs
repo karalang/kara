@@ -2775,7 +2775,7 @@ impl<'a> EffectChecker<'a> {
         // (`Client.get` / `TlsStream.read` / `WebSocket.send_text` / …) reach
         // this seed through the typechecker's precise `method_callee_types`
         // resolution in `collect_calls_in_expr`'s `MethodCall` arm; the
-        // static calls (`Server.*`, `TlsStream.connect`, `WebSocket.accept` /
+        // static calls (`Server.*`, `TcpStream.connect`, `WebSocket.accept` /
         // `accept_tls`) resolve by qualified path directly (like `File.open`).
         // Without these, the whole network surface is invisible to
         // network-effect conflict analysis, `karac explain` / `query effects`,
@@ -2820,7 +2820,6 @@ impl<'a> EffectChecker<'a> {
                 ("TcpStream.read_to_end", Dir::Receives),
                 // std.tls
                 ("TlsListener.accept", Dir::Receives),
-                ("TlsStream.connect", Dir::Both),
                 ("TlsStream.read", Dir::Receives),
                 ("TlsStream.write", Dir::Sends),
                 ("TlsStream.write_all", Dir::Sends),

@@ -6610,12 +6610,9 @@ fn tcp_tls_ws_network_effects_propagate_to_callers() {
             let s = l.accept().unwrap();
             0
         }
-        fn tls_connect_caller() -> i64 {
-            let s = TlsStream.connect("127.0.0.1:8443", "localhost", "roots").unwrap();
-            0
-        }
         fn tls_io_caller() -> i64 {
-            let s = TlsStream.connect("127.0.0.1:8443", "localhost", "roots").unwrap();
+            let l = TlsListener.bind_tls("127.0.0.1:0", "cert", "key").unwrap();
+            let s = l.accept().unwrap();
             let mut buf: Array[u8, 16] = [0u8; 16];
             let r = s.read(mut buf);
             let w = s.write(buf.as_slice());
@@ -6638,7 +6635,6 @@ fn tcp_tls_ws_network_effects_propagate_to_callers() {
     let result = effectcheck_full_pipeline(src);
     for fn_name in [
         "tcp_io_caller",
-        "tls_connect_caller",
         "tls_io_caller",
         "ws_accept_caller",
         "ws_io_caller",

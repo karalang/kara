@@ -2279,7 +2279,7 @@ fn native_effects(base: &str, method: &str) -> Option<Vec<(Verb, &'static str, O
         ("TcpListener" | "UdpSocket" | "TlsListener", "local_addr")
         | ("TcpStream" | "UdpSocket", "try_clone") => vec![HEAP],
         ("TcpStream" | "UdpSocket" | "TlsStream" | "WebSocket", "set_read_timeout") => vec![],
-        ("TcpStream" | "TlsStream", "connect") => vec![
+        ("TcpStream", "connect") => vec![
             (Sends, "Network", None),
             (Receives, "Network", None),
             (Suspends, "", None),
