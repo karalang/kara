@@ -3328,6 +3328,21 @@ impl<'a> Lcx<'a> {
     }
 
     /// The declared return type of `f`, instantiated.
+    /// `def`'s declared return type in its own generic parameters, as
+    /// [`Self::fn_return`] reads it before substituting.
+    fn fn_declared_return(&mut self, def: DefId) -> Option<Ty> {
+        let key = self.fn_key(def);
+        let (ty, frame) = self.tc.fn_return_types.get(&key)?;
+        let params = self
+            .tc
+            .node_generic_frames
+            .get(*frame as usize)
+            .cloned()
+            .unwrap_or_default();
+        let projs = self.tc.node_generic_frame_proj_traits.get(*frame as usize);
+        self.lower_legacy(ty, &params, projs).ok()
+    }
+
     fn fn_return(&mut self, def: DefId, args: &[Ty]) -> Result<Ty, String> {
         let key = self.fn_key(def);
         let Some((ty, frame)) = self.tc.fn_return_types.get(&key) else {
@@ -22978,7 +22993,11 @@ impl<'l, 'a> Bx<'l, 'a> {
         // `String.len(s)`: a built-in type's method called through its
         // value is the library function that stands for it, as the checker
         // typed it (B-2026-11-24-7).
-        if let Some(d) = self.builtin_method_value(callee) {
+        // Not one whose call stays the native's (see `call_keeps_native`).
+        if let Some(d) = self
+            .builtin_method_value(callee)
+            .filter(|_| !call_keeps_native(callee))
+        {
             if let Some(f) = self.lcx.fns.get(&d).map(|i| i.f) {
                 return self.def_call(e, d, f, Vec::new(), None, args, dest);
             }
@@ -29029,6 +29048,49 @@ impl<'l, 'a> Bx<'l, 'a> {
                 0
             }
         });
+        // A method of `impl[T] Slice[T]` named as a value
+        // (`Slice.starts_with`): its one argument is the receiver's element
+        // (B-2026-12-03-48).
+        let slice_impl = self
+            .lcx
+            .fns
+            .get(&d)
+            .is_some_and(|i| i.impl_slice && i.f.self_param.is_some() && n_generic == 0);
+        if slice_impl {
+            let want = match want {
+                Some(t) => t,
+                None => self.expr_ty(e)?,
+            };
+            let tcx = self.tys().tcx();
+            let elem = match tcx.kind(want) {
+                HK::Fn { params, .. } => tcx.list(params).first().copied().and_then(|r| {
+                    let r = match tcx.kind(r) {
+                        HK::Ref(i) | HK::MutRef(i) => i,
+                        _ => r,
+                    };
+                    match tcx.kind(r) {
+                        HK::Slice { elem, .. } => Some(elem),
+                        _ => None,
+                    }
+                }),
+                _ => None,
+            };
+            let Some(elem) = elem else {
+                return self.unsupported(e.span, "a slice method as a value");
+            };
+            let args = vec![elem];
+            let name = self.lcx.instance(d, args.clone());
+            let t = {
+                let tcx = self.tys().tcx();
+                let list = tcx.intern_list(&args);
+                tcx.intern(HK::FnDef { def: d, args: list })
+            };
+            let op = Operand::Const(Const {
+                ty: t,
+                kind: ConstKind::FnDef(InstanceId { def: d, args, name }),
+            });
+            return Ok((op, t));
+        }
         if impl_n > 0 {
             let want = match want {
                 Some(t) => t,
@@ -29196,6 +29258,21 @@ impl<'l, 'a> Bx<'l, 'a> {
             };
             self.solve_params(g, w, &mut out);
         }
+        // A parameter only the result names (`Slice.try_into_array`'s
+        // `N`, B-2026-12-03-47) is read off the slot's return type.
+        if out.iter().any(Option::is_none) {
+            let tcx = self.tys().tcx();
+            if let HK::Fn { ret, .. } = tcx.kind(want) {
+                // In the builder's own form, as the parameters are.
+                let g = self
+                    .lcx
+                    .fn_declared_return(d)
+                    .and_then(|g| self.lcx.convert(g).ok());
+                if let Some(g) = g {
+                    self.solve_params(g, ret, &mut out);
+                }
+            }
+        }
         Ok(out.into_iter().collect())
     }
 
@@ -29233,6 +29310,24 @@ impl<'l, 'a> Bx<'l, 'a> {
                 for (&gx, &cy) in x.iter().zip(&y) {
                     self.solve_params(gx, cy, out);
                 }
+            }
+            // A const parameter in an array's length is carried as the
+            // length of a `()` array, as `subst_len` reads it.
+            (
+                HK::Array {
+                    elem: a,
+                    len: crate::ty::ArrayLen::Param(p),
+                },
+                HK::Array {
+                    elem: b,
+                    len: n @ crate::ty::ArrayLen::Known(_),
+                },
+            ) => {
+                if let Some(slot) = out.get_mut(p.index as usize) {
+                    let unit = tcx.intern(HK::Unit);
+                    slot.get_or_insert(tcx.intern(HK::Array { elem: unit, len: n }));
+                }
+                self.solve_params(a, b, out)
             }
             (HK::Slice { elem: a, .. }, HK::Slice { elem: b, .. })
             | (HK::Array { elem: a, .. }, HK::Array { elem: b, .. }) => {
@@ -29325,7 +29420,27 @@ impl<'l, 'a> Bx<'l, 'a> {
             },
             _ => return None,
         };
-        self.lcx.defs.lookup(0, &format!("method_value_{ty}_{m}"))
+        let wrapper = format!("method_value_{ty}_{m}");
+        // The wrapper's own body calls the native it stands for
+        // (`Vec.with_capacity(n)` in `method_value_Vec_with_capacity`),
+        // never itself (B-2026-12-03-47).
+        let current = &self.b.instance().name;
+        if current == &wrapper || current.starts_with(&format!("{wrapper}[")) {
+            return None;
+        }
+        if let Some(d) = self.lcx.defs.lookup(0, &wrapper) {
+            return Some(d);
+        }
+        // A library method written in Kāra on a type with no definition of
+        // its own (`impl[T: PartialEq] Slice[T] { fn starts_with .. }`) is
+        // its own value (B-2026-12-03-48).
+        let defs = &self.lcx.defs;
+        defs.builtin_methods
+            .get(ty)?
+            .get(m)?
+            .iter()
+            .copied()
+            .find(|&d| !defs.is_trait_method(d) && self.lcx.fns.contains_key(&d))
     }
 
     /// The library function that stands for `String.from` (or
@@ -35824,6 +35939,46 @@ fn instantiation_site(
 /// (`borrowck::ClosureSig`; B-2026-11-16-42). A `DefId` whose instances
 /// disagree is left out, and so is any body that is not a closure's, which
 /// no closure type names.
+/// A call `Type.f(args)` that stays the native's own, though the library has
+/// a `method_value_*` wrapper that stands for `Type.f` as a value
+/// (B-2026-12-03-47): the natives whose wrappers came with the values, and
+/// a library `Slice` method, which a call reaches as it did before. A
+/// receiverless one (`Vec.filled(n, v)`) would otherwise be the wrapper's
+/// call, and a `Slice` one a generic call with its element unsolved.
+fn call_keeps_native(callee: &Expr) -> bool {
+    let ExprKind::Path { segments, .. } = &callee.kind else {
+        return false;
+    };
+    let [ty, m] = segments.as_slice() else {
+        return false;
+    };
+    match ty.as_str() {
+        "Slice" | "Entry" | "Mutex" | "Sender" | "Receiver" | "Atomic" | "CStr" => true,
+        "Vec" => matches!(
+            m.as_str(),
+            "with_capacity"
+                | "filled"
+                | "from_fn"
+                | "as_slice"
+                | "as_ptr"
+                | "retain"
+                | "dedup"
+                | "split_off"
+                | "clear"
+                | "resize"
+                | "extend_from_slice"
+                | "capacity"
+                | "reserve"
+                | "reserve_exact"
+        ),
+        "VecDeque" => matches!(m.as_str(), "with_capacity" | "try_with_capacity"),
+        "SortedSet" => m == "clear",
+        "Option" => matches!(m.as_str(), "take" | "replace"),
+        "String" => m == "with_capacity",
+        _ => false,
+    }
+}
+
 fn closure_sigs(
     lowered: &Lowered,
 ) -> FxHashMap<crate::ids::DefId, Option<(Vec<crate::mir::ty::Ty>, crate::mir::ty::Ty)>> {

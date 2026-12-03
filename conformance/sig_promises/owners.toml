@@ -9,11 +9,11 @@
 #   skip = "why", broken = "B-...", subst = { T = "i64" },
 #   call = true (probe by a call, not the value), no_effects = true.
 
-# The rows that hold every std method whose function value (design.md §
-# Function values) is missing or typed unlike its call; the runner probes
-# those methods by their calls and prints them on its KNOWN lines.
-value_gap_row = "B-2026-12-03-47"
-value_disagree_row = "B-2026-12-03-48"
+# The row that holds the std functions that are not yet function values
+# (design.md § Function values); the runner probes them by their calls and
+# prints them on its KNOWN line. A value typed unlike its call, or a missing
+# value with no row here, fails.
+value_gap_row = "B-2026-12-04-40"
 
 # The kara-data package is library code outside std, not yet on the v2 pipeline.
 [[section]]

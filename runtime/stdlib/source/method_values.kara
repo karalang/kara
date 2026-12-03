@@ -1110,10 +1110,397 @@ fn method_value_SortedMap_contains_key[K: Ord, V](x: SortedMap[K, V], k: K) -> b
     x.contains_key(k)
 }
 
-fn method_value_SortedSet_min[T: Ord + Clone](x: SortedSet[T]) -> Option[T] {
-    x.min().cloned()
+fn method_value_SortedSet_min[T: Ord](x: SortedSet[T]) -> Option[ref T] {
+    x.min()
 }
 
-fn method_value_SortedSet_max[T: Ord + Clone](x: SortedSet[T]) -> Option[T] {
-    x.max().cloned()
+fn method_value_SortedSet_max[T: Ord](x: SortedSet[T]) -> Option[ref T] {
+    x.max()
+}
+
+// The rest of the documented natives named as values (B-2026-12-03-47).
+
+fn method_value_Slice_len[T](x: Slice[T]) -> i64 {
+    x.len()
+}
+
+fn method_value_Slice_is_empty[T](x: Slice[T]) -> bool {
+    x.is_empty()
+}
+
+fn method_value_Slice_get[T](x: Slice[T], i: i64) -> Option[ref T] {
+    x.get(i)
+}
+
+fn method_value_Slice_first[T](x: Slice[T]) -> Option[ref T] {
+    x.first()
+}
+
+fn method_value_Slice_last[T](x: Slice[T]) -> Option[ref T] {
+    x.last()
+}
+
+fn method_value_Slice_contains[T: Eq](x: Slice[T], v: T) -> bool {
+    x.contains(v)
+}
+
+fn method_value_Slice_binary_search[T: Ord](x: Slice[T], v: T) -> Option[i64] {
+    x.binary_search(v)
+}
+
+fn method_value_Slice_is_sorted[T: Ord](x: Slice[T]) -> bool {
+    x.is_sorted()
+}
+
+fn method_value_Slice_split_at[T](x: Slice[T], i: i64) -> (Slice[T], Slice[T]) {
+    x.split_at(i)
+}
+
+fn method_value_Slice_windows[T](x: Slice[T], n: i64) -> Vec[Slice[T]] {
+    x.windows(n)
+}
+
+fn method_value_Slice_chunks[T](x: Slice[T], n: i64) -> Vec[Slice[T]] {
+    x.chunks(n)
+}
+
+fn method_value_Slice_to_vec[T: Clone](x: Slice[T]) -> Vec[T] {
+    x.to_vec()
+}
+
+fn method_value_Slice_sort[T: Ord](x: mut Slice[T]) {
+    x.sort()
+}
+
+fn method_value_Slice_sort_by[T](x: mut Slice[T], f: own MutFn(T, T) -> Ordering) {
+    x.sort_by(f)
+}
+
+fn method_value_Slice_reverse[T](x: mut Slice[T]) {
+    x.reverse()
+}
+
+fn method_value_Slice_fill[T: Clone](x: mut Slice[T], v: T) {
+    x.fill(v)
+}
+
+fn method_value_Slice_swap[T](x: mut Slice[T], i: i64, j: i64) {
+    x.swap(i, j)
+}
+
+fn method_value_Slice_split_at_mut[T](x: mut Slice[T], i: i64) -> (mut Slice[T], mut Slice[T]) {
+    x.split_at_mut(i)
+}
+
+fn method_value_Vec_with_capacity[T](n: i64) -> Vec[T] {
+    Vec.with_capacity(n)
+}
+
+fn method_value_Vec_filled[T: Clone](n: i64, v: own T) -> Vec[T] {
+    Vec.filled(n, v)
+}
+
+fn method_value_Vec_from_fn[T](n: i64, f: own MutFn(i64) -> T) -> Vec[T] {
+    Vec.from_fn(n, f)
+}
+
+fn method_value_Vec_as_slice[T](x: Vec[T]) -> Slice[T] {
+    x.as_slice()
+}
+
+fn method_value_Vec_as_ptr[T](x: Vec[T]) -> *const T {
+    x.as_ptr()
+}
+
+fn method_value_Vec_retain[T](x: mut ref Vec[T], f: own MutFn(T) -> bool) {
+    x.retain(f)
+}
+
+fn method_value_Vec_dedup[T: Eq](x: mut ref Vec[T]) {
+    x.dedup()
+}
+
+fn method_value_Vec_split_off[T](x: mut ref Vec[T], i: i64) -> Vec[T] {
+    x.split_off(i)
+}
+
+fn method_value_Vec_clear[T](x: mut ref Vec[T]) {
+    x.clear()
+}
+
+fn method_value_Vec_resize[T: Clone](x: mut ref Vec[T], n: i64, v: own T) {
+    x.resize(n, v)
+}
+
+fn method_value_Vec_extend_from_slice[T: Clone](x: mut ref Vec[T], s: Slice[T]) {
+    x.extend_from_slice(s)
+}
+
+fn method_value_Vec_capacity[T](x: Vec[T]) -> i64 {
+    x.capacity()
+}
+
+fn method_value_Vec_reserve[T](x: mut ref Vec[T], n: i64) {
+    x.reserve(n)
+}
+
+fn method_value_Vec_reserve_exact[T](x: mut ref Vec[T], n: i64) {
+    x.reserve_exact(n)
+}
+
+fn method_value_SortedSet_clear[T: Ord](x: mut ref SortedSet[T]) {
+    x.clear()
+}
+
+fn method_value_VecDeque_with_capacity[T](n: i64) -> VecDeque[T] {
+    VecDeque.with_capacity(n)
+}
+
+fn method_value_VecDeque_try_with_capacity[T](n: i64) -> Result[VecDeque[T], AllocError] {
+    VecDeque.try_with_capacity(n)
+}
+
+fn method_value_Option_take[T](x: mut ref Option[T]) -> Option[T] {
+    x.take()
+}
+
+fn method_value_Option_replace[T](x: mut ref Option[T], v: own T) -> Option[T] {
+    x.replace(v)
+}
+
+fn method_value_Str_rfind(x: Str, p: Str) -> Option[i64] {
+    x.rfind(p)
+}
+
+fn method_value_Str_split_once(x: Str, p: Str) -> Option[(Str, Str)] {
+    x.split_once(p)
+}
+
+fn method_value_Str_rsplit_once(x: Str, p: Str) -> Option[(Str, Str)] {
+    x.rsplit_once(p)
+}
+
+fn method_value_Str_split_at(x: Str, i: i64) -> (Str, Str) {
+    x.split_at(i)
+}
+
+fn method_value_Str_normalize(x: Str, form: NormalizationForm) -> String {
+    x.normalize(form)
+}
+
+fn method_value_String_with_capacity(n: i64) -> String {
+    String.with_capacity(n)
+}
+
+fn method_value_CStr_as_ptr(x: CStr) -> *const u8 {
+    x.as_ptr()
+}
+
+fn method_value_CStr_len(x: CStr) -> i64 {
+    x.len()
+}
+
+fn method_value_CStr_is_empty(x: CStr) -> bool {
+    x.is_empty()
+}
+
+fn method_value_CStr_bytes(x: CStr) -> Slice[u8] {
+    x.bytes()
+}
+
+fn method_value_CStr_to_str(x: CStr) -> Result[Str, Utf8Error] {
+    x.to_str()
+}
+
+fn method_value_CStr_to_string(x: CStr) -> Result[String, Utf8Error] {
+    x.to_string()
+}
+
+fn method_value_CStr_to_string_lossy(x: CStr) -> String {
+    x.to_string_lossy()
+}
+
+fn method_value_Mutex_new[T](v: own T) -> Mutex[T] {
+    Mutex.new(v)
+}
+
+fn method_value_Sender_send[T: CrossTask](x: Sender[T], v: own T) -> Result[(), SendError[T]] {
+    x.send(v)
+}
+
+fn method_value_Sender_try_send[T: CrossTask](x: Sender[T], v: own T) -> Result[(), SendError[T]] {
+    x.try_send(v)
+}
+
+fn method_value_Sender_clone[T: CrossTask](x: Sender[T]) -> Sender[T] {
+    x.clone()
+}
+
+fn method_value_Receiver_recv[T: CrossTask](x: Receiver[T]) -> Option[T] {
+    x.recv()
+}
+
+fn method_value_Receiver_try_recv[T: CrossTask](x: Receiver[T]) -> Option[T] {
+    x.try_recv()
+}
+
+fn method_value_Atomic_new[T: Copy](v: T) -> Atomic[T] {
+    Atomic.new(v)
+}
+
+fn method_value_Atomic_load[T: Copy](x: Atomic[T]) -> T {
+    x.load()
+}
+
+fn method_value_Atomic_store[T: Copy](x: Atomic[T], v: T) {
+    x.store(v)
+}
+
+fn method_value_Atomic_swap[T: Copy](x: Atomic[T], v: T) -> T {
+    x.swap(v)
+}
+
+fn method_value_Atomic_compare_exchange[T: Copy](x: Atomic[T], current: T, new: T) -> Result[T, T] {
+    x.compare_exchange(current, new)
+}
+
+fn method_value_Atomic_fetch_add[T: Copy](x: Atomic[T], v: T) -> T {
+    x.fetch_add(v)
+}
+
+fn method_value_Atomic_fetch_sub[T: Copy](x: Atomic[T], v: T) -> T {
+    x.fetch_sub(v)
+}
+
+fn method_value_Atomic_fetch_and[T: Copy](x: Atomic[T], v: T) -> T {
+    x.fetch_and(v)
+}
+
+fn method_value_Atomic_fetch_or[T: Copy](x: Atomic[T], v: T) -> T {
+    x.fetch_or(v)
+}
+
+fn method_value_Atomic_fetch_xor[T: Copy](x: Atomic[T], v: T) -> T {
+    x.fetch_xor(v)
+}
+
+fn method_value_Slice_try_into_array[T: Copy, const N: i64](x: Slice[T]) -> Option[Array[T, N]] {
+    x.try_into_array()
+}
+
+fn method_value_Entry_or_insert[K: Hash + Eq, V](e: own Entry[K, V], v: own V) -> mut ref V {
+    e.or_insert(v)
+}
+
+fn method_value_Entry_or_insert_with[K: Hash + Eq, V](e: own Entry[K, V], f: own OnceFn() -> V) -> mut ref V {
+    e.or_insert_with(f)
+}
+
+fn method_value_Entry_and_modify[K: Hash + Eq, V](e: own Entry[K, V], f: own OnceFn(mut ref V)) -> Entry[K, V] {
+    e.and_modify(f)
+}
+
+// The ambient resources' functions named as values (`fs.read_to_string`):
+// each wrapper's inferred effects are the call's (B-2026-12-03-47).
+
+fn method_value_fs_read_to_string(path: Str) -> Result[String, IoError] {
+    fs.read_to_string(path)
+}
+
+fn method_value_fs_read_bytes(path: Str) -> Result[Vec[u8], IoError] {
+    fs.read_bytes(path)
+}
+
+fn method_value_fs_read_lines(path: Str) -> Result[Vec[String], IoError] {
+    fs.read_lines(path)
+}
+
+fn method_value_fs_read_dir(path: Str) -> Result[Vec[String], IoError] {
+    fs.read_dir(path)
+}
+
+fn method_value_fs_read_link(path: Str) -> Result[String, IoError] {
+    fs.read_link(path)
+}
+
+fn method_value_fs_metadata(path: Str) -> Result[Metadata, IoError] {
+    fs.metadata(path)
+}
+
+fn method_value_fs_symlink_metadata(path: Str) -> Result[Metadata, IoError] {
+    fs.symlink_metadata(path)
+}
+
+fn method_value_fs_exists(path: Str) -> bool {
+    fs.exists(path)
+}
+
+fn method_value_fs_write(path: Str, content: Str) -> Result[(), IoError] {
+    fs.write(path, content)
+}
+
+fn method_value_fs_write_bytes(path: Str, content: Slice[u8]) -> Result[(), IoError] {
+    fs.write_bytes(path, content)
+}
+
+fn method_value_fs_create_dir(path: Str) -> Result[(), IoError] {
+    fs.create_dir(path)
+}
+
+fn method_value_fs_create_dir_all(path: Str) -> Result[(), IoError] {
+    fs.create_dir_all(path)
+}
+
+fn method_value_fs_remove_dir(path: Str) -> Result[(), IoError] {
+    fs.remove_dir(path)
+}
+
+fn method_value_fs_remove_dir_all(path: Str) -> Result[(), IoError] {
+    fs.remove_dir_all(path)
+}
+
+fn method_value_fs_remove_file(path: Str) -> Result[(), IoError] {
+    fs.remove_file(path)
+}
+
+fn method_value_fs_rename(from: Str, to: Str) -> Result[(), IoError] {
+    fs.rename(from, to)
+}
+
+fn method_value_fs_symlink(target: Str, link: Str) -> Result[(), IoError] {
+    fs.symlink(target, link)
+}
+
+fn method_value_fs_copy(from: Str, to: Str) -> Result[i64, IoError] {
+    fs.copy(from, to)
+}
+
+fn method_value_fs_set_modified(path: Str, ms: i64) -> Result[(), IoError] {
+    fs.set_modified(path, ms)
+}
+
+fn method_value_fs_set_permissions(path: Str, mode: i64) -> Result[(), IoError] {
+    fs.set_permissions(path, mode)
+}
+
+// The standard streams' writers are the prelude's `print`, `println`,
+// `eprint` and `eprintln`, not the `stdout` and `stderr` resources by
+// name, which a program's own `Stdout` or `Stderr` type hides from library
+// code. The streams' `flush` and `stdin`'s readers are not values yet
+// (B-2026-12-04-40).
+
+fn method_value_stdout_print(s: Str) {
+    print(s)
+}
+
+fn method_value_stdout_println(s: Str) {
+    println(s)
+}
+
+fn method_value_stderr_print(s: Str) {
+    eprint(s)
+}
+
+fn method_value_stderr_println(s: Str) {
+    eprintln(s)
 }

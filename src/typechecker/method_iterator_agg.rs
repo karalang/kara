@@ -553,8 +553,14 @@ impl<'a> super::TypeChecker<'a> {
                     // (concurrency.md § Atomics; B-2026-10-21-74).
                     let resolved =
                         super::inference::resolve_type_var_top(&inner, &self.env.substitutions);
+                    // The library's `Atomic.fetch_add` value wrapper is
+                    // generic over its `T`, which its use fixes
+                    // (B-2026-12-03-47).
+                    let library_param = matches!(resolved, Type::TypeParam(_))
+                        && span.offset >= self.program.library_start.unwrap_or(usize::MAX);
                     if v2
                         && matches!(method, "fetch_add" | "fetch_sub")
+                        && !library_param
                         && !matches!(
                             resolved,
                             Type::Int(_) | Type::UInt(_) | Type::TypeVar(_) | Type::Error

@@ -4369,6 +4369,28 @@ impl<'a> EffectChecker<'a> {
                 }
                 result
             }
+            // A library or impl function named by its path, `fs.read_to_string`
+            // or `File.open`, brings its effects (B-2026-12-03-49).
+            ExprKind::Path { segments, .. } if segments.len() == 2 => {
+                let mut result = EffectSet::new();
+                if let Some(key) = self.fn_value_key(&segments[0], &segments[1]) {
+                    for e in self.callee_effect_sets(key).iter() {
+                        result.add(e.clone(), EffectOrigin::Direct(arg.span));
+                    }
+                }
+                result
+            }
+            ExprKind::FieldAccess { object, field } => {
+                let mut result = EffectSet::new();
+                if let ExprKind::Identifier(m) = &object.kind {
+                    if let Some(key) = self.fn_value_key(m, field) {
+                        for e in self.callee_effect_sets(key).iter() {
+                            result.add(e.clone(), EffectOrigin::Direct(arg.span));
+                        }
+                    }
+                }
+                result
+            }
             ExprKind::Closure { body, .. } => {
                 let mut calls = Vec::new();
                 let empty_bounds: FxHashMap<String, Vec<TraitBound>> = FxHashMap::default();

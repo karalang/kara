@@ -3831,6 +3831,18 @@ impl<'a> super::TypeChecker<'a> {
             .collect();
         self.errors.truncate(errors);
         self.warnings.truncate(warnings);
+        if trait_name.is_none() {
+            for i in &imp.items {
+                if let ImplItem::Method(f) = i {
+                    if let Some(sp) = &f.self_param {
+                        self.env
+                            .inherent_self_params
+                            .entry((type_name.clone(), f.name.clone()))
+                            .or_insert_with(|| sp.clone());
+                    }
+                }
+            }
+        }
         let info = ImplInfo {
             target_type: type_name,
             do_not_recommend: imp.do_not_recommend,

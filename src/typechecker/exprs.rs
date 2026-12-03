@@ -6161,11 +6161,21 @@ impl<'a> super::TypeChecker<'a> {
         // A generic function item named as a value came back with fresh
         // parameters; the slot's `Fn` type solves them
         // (`let f: Fn(own Vec[T], i64) -> i64 = shout`, B-2026-11-07-2).
-        if matches!(expr.kind, ExprKind::Identifier(_))
+        // A generic impl's method named as a value (`Option.as_deref`) is
+        // solved the same way; a projection on one of its parameters
+        // (`Option[?T].View`) is then resolved through the solved type
+        // (B-2026-12-03-48).
+        let is_path_value =
+            matches!(&expr.kind, ExprKind::Path { segments, .. } if segments.len() == 2);
+        if (matches!(expr.kind, ExprKind::Identifier(_)) || is_path_value)
             && matches!(actual, Type::Function { .. })
             && matches!(expected, Type::Function { .. })
             && contains_type_var(&actual)
         {
+            if is_path_value {
+                self.unify_fn_value_params(expected, &actual);
+                actual = self.resolve_var_projections(&actual);
+            }
             unify_types(
                 &actual,
                 expected,
@@ -11145,6 +11155,53 @@ impl<'a> super::TypeChecker<'a> {
         if super::inference::find_unbound_type_param(arg_ty, &in_scope).is_some() {
             self.node_type_slots.push((arg.id, slot.clone()));
         }
+    }
+
+    /// Unify a function value's parameters, only, with a function-typed
+    /// slot's, so its open variables are solved before its return type
+    /// (which may project through them) is compared.
+    fn unify_fn_value_params(&mut self, slot: &Type, arg: &Type) {
+        let (
+            Type::Function { params: sp, .. } | Type::OnceFunction { params: sp, .. },
+            Type::Function { params: ap, .. } | Type::OnceFunction { params: ap, .. },
+        ) = (slot, arg)
+        else {
+            return;
+        };
+        if sp.len() != ap.len() {
+            return;
+        }
+        for (s, a) in sp.iter().zip(ap) {
+            unify_types(
+                s,
+                a,
+                &mut self.env.substitutions,
+                &mut self.env.const_substitutions,
+            );
+        }
+    }
+
+    /// A projection whose receiver is a solved type variable (`?T0.View`
+    /// with `?T0 = String`) is resolved through the solved type.
+    fn resolve_var_projections(&self, ty: &Type) -> Type {
+        let mut subs = HashMap::new();
+        for (id, t) in &self.env.substitutions {
+            let t = resolve_type_vars(
+                t,
+                &self.env.substitutions,
+                &HashMap::new(),
+                &self.env.const_substitutions,
+                &HashMap::new(),
+            );
+            if !contains_type_var(&t) {
+                subs.insert(format!("?T{}", id.0), super::types::SubstValue::Type(t));
+            }
+        }
+        if subs.is_empty() {
+            return ty.clone();
+        }
+        let t = super::inference::substitute_type_params(ty, &subs);
+        self.resolve_assoc_projections(&t)
     }
 
     /// Unify a function value's parameters (a borrow read as the value it

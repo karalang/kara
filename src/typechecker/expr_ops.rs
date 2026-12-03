@@ -1769,9 +1769,22 @@ impl<'a> super::TypeChecker<'a> {
                 // the impl target here as it does in the body, written
                 // with the impl's own params (`Pair[T]`), the same
                 // shape a spelled-out `-> Pair[T]` lowers to.
-                let target = Type::Named {
-                    name: type_name.clone(),
-                    args: target_generic_args,
+                // `Slice[T]` is its own type, not a named one: a receiver
+                // written `Named("Slice")` matched no slice (B-2026-12-03-48).
+                let target = match (type_name.as_str(), target_generic_args.as_slice()) {
+                    ("Slice", [element]) => Type::Slice {
+                        element: Box::new(element.clone()),
+                        mutable: false,
+                    },
+                    // `String` is the built-in string type, not a named
+                    // one (`String.retain`'s receiver is `mut ref String`).
+                    (name, []) if self.primitive_type(name).is_some() => {
+                        self.primitive_type(name).unwrap_or(Type::Error)
+                    }
+                    _ => Type::Named {
+                        name: type_name.clone(),
+                        args: target_generic_args,
+                    },
                 };
                 // design.md §7 Function values: "User.validate is a function
                 // whose first parameter is the receiver". The signature
@@ -1782,7 +1795,15 @@ impl<'a> super::TypeChecker<'a> {
                     .map(|m| match m {
                         SelfParam::Owned => target.clone(),
                         SelfParam::Ref => Type::Ref(Box::new(target.clone())),
-                        SelfParam::MutRef => Type::MutRef(Box::new(target.clone())),
+                        // A slice's `mut ref self` is the writable view,
+                        // as `m[..].rotate_left(1)` passes it.
+                        SelfParam::MutRef => match &target {
+                            Type::Slice { element, .. } => Type::Slice {
+                                element: element.clone(),
+                                mutable: true,
+                            },
+                            t => Type::MutRef(Box::new(t.clone())),
+                        },
                     });
                 // A generic impl's parameters are open in the value
                 // (`Wrap.get` is `Fn(Wrap[?T]) -> ?T`), solved by its use

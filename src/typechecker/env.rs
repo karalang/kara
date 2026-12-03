@@ -610,6 +610,11 @@ pub struct TypeEnv {
     /// can look it up. v60 item 55 / design.md § Marker Traits.
     pub marker_traits: FxHashSet<String>,
     pub impls: Vec<ImplInfo>,
+    /// Each inherent method's receiver mode, by (type, method), for every
+    /// impl registered, baked library ones included: `File.read` named as
+    /// a value takes its receiver back in this mode (design.md § Function
+    /// values, B-2026-12-03-48).
+    pub inherent_self_params: FxHashMap<(String, String), crate::ast::SelfParam>,
     /// The dependency traits not in scope where the method call being
     /// checked is written (`crate::trait_scope`, B-2026-11-16-180): their impls answer
     /// no method lookup there.
@@ -686,6 +691,7 @@ pub struct TypeEnv {
 impl TypeEnv {
     pub(super) fn new() -> Self {
         TypeEnv {
+            inherent_self_params: FxHashMap::default(),
             open_enums: FxHashSet::default(),
             vec_is_ord: false,
             structs: FxHashMap::default(),

@@ -466,7 +466,12 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
         }
-        None
+        // A baked library impl (`File`, `OpenOptions`, `BufReader`) has no
+        // item in the program; its registration kept the mode.
+        self.env
+            .inherent_self_params
+            .get(&(type_name.to_string(), method.to_string()))
+            .cloned()
     }
 
     fn type_method_takes_self(&self, type_name: &str, method: &str) -> Option<bool> {

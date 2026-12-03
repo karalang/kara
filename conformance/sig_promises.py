@@ -418,6 +418,8 @@ def build_probes(cell, idx, sig, owner, as_kind, cfg_cell):
     recv_t = None
     if sig.self_mode is not None:
         recv_t = (f"{sig.self_mode} " if sig.self_mode and sig.self_mode != "ref" else "") + concrete
+        if base == "Slice" and sig.self_mode == "mut ref":
+            recv_t = "mut " + concrete  # design.md § Slices: a writable view is `mut Slice[T]`
     callee = sig.name if is_path or base is None else f"{base}.{name}"
     value_ok = not gens and not (ret and "impl " in ret) and not sig.unsafe and not cfg_cell.get("call") and not cfg_cell.get("recv_from") and sig.self_mode != "mut" and not any(t.startswith("escaping") for _, t in sig.params)
     if value_ok:
@@ -660,15 +662,26 @@ def main():
         if args.filter in item["id"]:
             failed += 1
             print(f"FAIL {item['id']} ({item['page']}:{item['line']}): {status}" + (f": {note}" if note else "") + f"\n    {item['sig']}")
-    if value_gaps:
-        gap = cfg.get("value_gap_row", "")
+    # With no row configured for them, a missing or disagreeing value form
+    # is a failure like any other.
+    gap = cfg.get("value_gap_row", "")
+    if value_gaps and gap:
         print(f"KNOWN value form ({gap}): {len(value_gaps)} methods are not values yet (design.md § Function values); "
               "their calls are probed instead" + (": " + ", ".join(value_gaps) if args.v else ""))
-    if VALUE_DISAGREE:
-        print(f"KNOWN value form ({cfg.get('value_disagree_row', '')}): {len(VALUE_DISAGREE)} methods' values disagree with their calls")
+    elif value_gaps:
+        failed += len(value_gaps)
+        for c in value_gaps:
+            print(f"FAIL {c}: not a function value (design.md § Function values)")
+    disagree = cfg.get("value_disagree_row", "")
+    if VALUE_DISAGREE and disagree:
+        print(f"KNOWN value form ({disagree}): {len(VALUE_DISAGREE)} methods' values disagree with their calls")
         if args.v:
             for c, m in VALUE_DISAGREE:
                 print(f"    {c}: {m}")
+    elif VALUE_DISAGREE:
+        failed += len(VALUE_DISAGREE)
+        for c, m in VALUE_DISAGREE:
+            print(f"FAIL {c}: its value disagrees with its call: {m}")
     print(f"sig_promises: {passed} passed, {failed} failed, {known} known-broken")
     sys.exit(1 if failed or not passed else 0)
 

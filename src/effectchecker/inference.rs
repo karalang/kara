@@ -966,6 +966,35 @@ impl<'a> super::EffectChecker<'a> {
     /// produced). Note: effects from closure arguments are already
     /// propagated because `collect_calls_in_expr` walks into closure
     /// bodies at the call site.
+    /// The key of `head.name` named as a function value: a user method
+    /// with a body, or a library function whose effects are seeded
+    /// (`fs.read_to_string`, `File.read`). A std function's value carries
+    /// its effects as a user function's does (design.md § Function values,
+    /// B-2026-12-03-49).
+    pub(crate) fn fn_value_key(&self, head: &str, name: &str) -> Option<Symbol> {
+        // An ambient module's functions are seeded under its resource, as
+        // the calls are routed (`fs.read_to_string` is
+        // `FileSystem.read_to_string`).
+        let head = match head {
+            "env" => "Env",
+            "clock" => "Clock",
+            "rand" => "RandomSource",
+            "stdin" => "Stdin",
+            "stdout" => "Stdout",
+            "stderr" => "Stderr",
+            "fs" => "FileSystem",
+            other => other,
+        };
+        // A seeded key was interned whole (`"FileSystem.read_to_string"`),
+        // not through the pair cache.
+        let key = self
+            .interner
+            .get_dotted(head, name)
+            .or_else(|| self.interner.get(&format!("{head}.{name}")))?;
+        (self.method_bodies.contains_key(&key) || self.inferred_effects.contains_key(&key))
+            .then_some(key)
+    }
+
     pub(crate) fn callee_effect_sets(&self, callee_name: Symbol) -> CalleeEffectSets<'_> {
         if self.observability.contains(&callee_name) {
             return CalleeEffectSets::None;
@@ -2726,6 +2755,14 @@ impl<'a> super::EffectChecker<'a> {
             }
             ExprKind::FieldAccess { object, field } => {
                 self.collect_calls_in_expr(object, calls, bounds);
+                // `fs.read_to_string` named as a value: a module's (or a
+                // type's) function, whose effects the value carries
+                // (design.md § Function values, B-2026-12-03-49).
+                if let ExprKind::Identifier(m) = &object.kind {
+                    if let Some(key) = self.fn_value_key(m, field) {
+                        calls.push((key, expr.span));
+                    }
+                }
                 // A read, write or loan of a `shared` value's flagged field
                 // checks or takes its borrow flag, which panics when another
                 // handle holds it (B-2026-11-19-21).
@@ -2844,10 +2881,8 @@ impl<'a> super::EffectChecker<'a> {
                 // a dotted composite, so that half of the old check was
                 // vacuous and is dropped.
                 if segments.len() == 2 {
-                    if let Some(key) = self.interner.get_dotted(&segments[0], &segments[1]) {
-                        if self.method_bodies.contains_key(&key) {
-                            calls.push((key, expr.span));
-                        }
+                    if let Some(key) = self.fn_value_key(&segments[0], &segments[1]) {
+                        calls.push((key, expr.span));
                     }
                 }
             }
