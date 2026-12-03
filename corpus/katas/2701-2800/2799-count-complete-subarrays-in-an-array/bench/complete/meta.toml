@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2701-2800/2799-count-complete-subarrays-in-an-array/bench/complete.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:set", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2701-2800/2799-count-complete-subarrays-in-an-array/bench/complete.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ab8137c49"
+extracted_src = "440ac628"

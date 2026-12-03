@@ -1,0 +1,5 @@
+[1, 2]
+[0, 1]
+[2, 3, 3, 4]
+1000 small cases: answers sum to 39128, checksum 835114926
+3 cases of 3000 logs: answers sum to 5948059, checksum 130512530

@@ -1,0 +1,7 @@
+true
+false
+true
+true
+false
+3000 small arrays: 1869 true, checksum 28624912
+20 arrays of 10^5: 11 true, checksum 446089507

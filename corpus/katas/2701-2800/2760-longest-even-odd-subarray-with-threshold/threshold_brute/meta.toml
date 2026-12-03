@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2701-2800/2760-longest-even-odd-subarray-with-threshold/threshold_brute.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2701-2800/2760-longest-even-odd-subarray-with-threshold/threshold.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ab8137c49"
+extracted_src = "e82ca49a"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

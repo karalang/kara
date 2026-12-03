@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2701-2800/2791-count-paths-that-can-form-a-palindrome-in-a-tree/paths_sorted.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:vecdeque"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2701-2800/2791-count-paths-that-can-form-a-palindrome-in-a-tree/paths.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ab8137c49"
+extracted_src = "d0f8b2c7"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

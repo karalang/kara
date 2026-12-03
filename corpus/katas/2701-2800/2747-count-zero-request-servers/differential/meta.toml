@@ -1,0 +1,12 @@
+source = "kara-katas/leetcode/2701-2800/2747-count-zero-request-servers/differential.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential", "post-m1:net", "lib:set"]
+class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ab8137c49"
+extracted_src = "f39143ae"
+interp_skip = "timeout >60s on mir-interp at e397793d09 (probe re-extract 2026-12-02)"

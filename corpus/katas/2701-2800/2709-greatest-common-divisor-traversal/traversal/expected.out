@@ -1,0 +1,12 @@
+true
+false
+true
+true
+false
+false
+true
+false
+true
+false
+2000 cases up to 30: 616 traversable, checksum 441635239
+100 cases up to 100000: 56 traversable, checksum 621214273, 693 smooth numbers

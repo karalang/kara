@@ -1,0 +1,7 @@
+[[1, 1, 0], [1, 0, 1], [0, 1, 1]]
+[[0]]
+[[0, 0, 0, 0, 0]]
+[[0], [0], [0]]
+[[1, 1, 1, 0], [1, 0, 0, 1], [1, 0, 0, 1], [0, 1, 1, 1]]
+50 by 50, all distinct along diagonals: corner 49, centre 1, sum 41650
+1000 grids: differences sum to 3668597, checksum 301442456

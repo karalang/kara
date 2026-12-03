@@ -1,0 +1,8 @@
+2
+4
+-1
+-1
+0
+99998
+3000 small arrays: 2400 split, indices sum to 1044, checksum 415284044
+20 arrays of 10^5: 20 split, indices sum to 42, checksum 508795728

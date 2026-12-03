@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2701-2800/2753-count-houses-in-a-circular-street-ii/count_fold.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2701-2800/2753-count-houses-in-a-circular-street-ii/count.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02) e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "ab8137c49"
+extracted_src = "7eb7cfde"

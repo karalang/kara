@@ -1,0 +1,11 @@
+source = "kara-katas/leetcode/2701-2800/2791-count-paths-that-can-form-a-palindrome-in-a-tree/bench/paths.kara"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "bench"]
+class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2701-2800/2791-count-paths-that-can-form-a-palindrome-in-a-tree/bench/paths.py), which the arm matches on mir-llvm (probe re-extract 2026-12-02)"
+bucket = "timeout"
+classified_with = "ab8137c49"
+extracted_src = "05e7dfe5"
