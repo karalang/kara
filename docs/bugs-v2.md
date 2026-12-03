@@ -67,7 +67,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | miscompile | 117 |
 | run-vs-build | 82 |
 | crash | 75 |
-| codegen-gap | 52 |
+| codegen-gap | 53 |
 | use-after-free | 14 |
 | leak | 5 |
 | double-free | 2 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1036 |
+| typecheck | 1037 |
 | mir | 369 |
 | mir-llvm | 353 |
 | cli | 339 |
@@ -2547,6 +2547,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-254 | cli+mir-llvm | high | A dependency's `[link]` table was ignored: a program using litesql (whose kara.toml names `sqlite3`) failed on every backend with `sqlite3_open_v2` i… | f2a9c66daf |
 | B-2026-12-02-255 | interp | medium | The interpreter could not run an SQLite binding: `CStr.from_ptr` of an address C returned (`sqlite3_errmsg`), an out-pointer to a pointer (`*mut *mut… | f2a9c66daf |
 | B-2026-12-02-16 | typecheck | medium | A raw pointer to a function value or closure (`ptr.const(f)`, `ptr.mut(f)`) and a private bodied `extern "C" fn` are accepted, though v1 has no C-cal… | 53efe55454 |
+| B-2026-12-02-264 | typecheck | medium | A `break` value got no expected type from its `loop`'s context, so `let v: Vec[i64] = loop { break xs.iter().map(f).collect(); }` and a `match` arm t… | 5f0494c011 |
 
 </details>
 
