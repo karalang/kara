@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 858 |
+| diagnostics | 859 |
 | false-positive | 447 |
 | missing-feature | 298 |
 | perf | 216 |
@@ -80,7 +80,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | mir | 378 |
 | mir-llvm | 363 |
 | cli | 349 |
-| parser | 191 |
+| parser | 192 |
 | ownership | 150 |
 | interp | 128 |
 | runtime | 125 |
@@ -145,6 +145,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
 | B-2026-12-03-79 | 2026-12-03 | parser | high | The parser never returns on an index whose `[` is closed by the wrong bracket or not closed at all (`v[)`, `1[}`, `s[{`, `s[[`, three bytes each): `karac check`, `fix`, `fmt` and kara-lsp's outline and formatting all spin for ever | — |
 | B-2026-12-03-80 | 2026-12-03 | cli | medium | `karac fmt` re-renders every literal from its value instead of keeping its spelling (design.md § karac fmt, "Literals keep their spelling", 7dc78dbb2): `0x55` → `85`, `0b1010` → `10`, `1_000` → `1000`, `10_i64` → `10i64`, `0.00001` → `1e-5`, `1e3` → `1000.0`, `"\u{7f}"` → `"\u{7F}"`, `r"raw\n"` → `"raw\\n"`, and a `\u{..}` escape becomes the raw character | — |
+| B-2026-12-03-81 | 2026-12-03 | parser | low | `karac fix` never converges on a stray token between `unsafe` and `extern "C" { .. }` (`unsafe ; extern "C" {}`, `😀extern "C" {}`): each pass inserts another `unsafe ` before `extern`, and `unsafe unsafe extern "C" {}` is itself refused as missing its `unsafe` | — |
 
 ### Relocated
 
