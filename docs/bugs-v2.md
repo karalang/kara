@@ -66,7 +66,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | soundness | 157 |
 | miscompile | 120 |
 | run-vs-build | 85 |
-| crash | 76 |
+| crash | 77 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 6 |
@@ -80,7 +80,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | mir | 378 |
 | mir-llvm | 363 |
 | cli | 348 |
-| parser | 190 |
+| parser | 191 |
 | ownership | 150 |
 | interp | 128 |
 | runtime | 125 |
@@ -143,6 +143,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 | B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
+| B-2026-12-03-79 | 2026-12-03 | parser | high | The parser never returns on an index whose `[` is closed by the wrong bracket or not closed at all (`v[)`, `1[}`, `s[{`, `s[[`, three bytes each): `karac check`, `fix`, `fmt` and kara-lsp's outline and formatting all spin for ever | — |
 
 ### Relocated
 
