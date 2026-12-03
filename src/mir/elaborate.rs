@@ -311,7 +311,7 @@ pub fn elaborate_drops(body: &mut Body, tys: &mut TyInterner) -> Result<(), Stri
 /// branch. A new block is reached only from the block whose terminator it
 /// replaced, so it belongs to that block's branch; the walk stops at the
 /// original blocks, which the builder already listed.
-pub(super) fn extend_par_regions(body: &mut Body, n_orig: usize) {
+fn extend_par_regions(body: &mut Body, n_orig: usize) {
     for r in body
         .par_regions
         .iter_mut()

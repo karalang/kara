@@ -31,9 +31,9 @@
 //!
 //! Separately, any checked `i + 1` in a loop that every path through the
 //! loop reaches having tested `i < b`, with nothing writing `i` since,
-//! cannot pass `b <= MAX`, and its check goes; under `i <= b` it can only
-//! at `b == MAX`, and its check narrows to that ([`own_steps`]). A step
-//! above one keeps its check.
+//! cannot pass `b <= MAX`, and its check goes; under `i <= b` it goes
+//! only when `b` is a constant below `MAX` ([`own_steps`]). A step above
+//! one keeps its check.
 
 use super::syntax::*;
 use super::ty::{TyInterner, TyKind};
@@ -55,16 +55,10 @@ pub fn elide_counter_checks(body: &mut Body, tys: &TyInterner) {
         ));
     }
     // A counter's own `+ 1` under a test of it (B-2026-12-02-262).
-    let (own, guarded) = own_steps(body, tys, &loops);
-    let guarded: Vec<_> = guarded
-        .into_iter()
-        .filter(|(cb, ..)| !dead.iter().chain(&own).any(|(d, _)| d == cb))
-        .collect();
-    dead.extend(own);
+    dead.extend(own_steps(body, tys, &loops));
     for (bb, ok) in dead {
         body.blocks[bb].terminator.kind = TerminatorKind::Goto { target: ok };
     }
-    guard_steps(body, tys, guarded);
 }
 
 /// The blocks of `body` whose switch tests a checked operation's overflow
@@ -843,27 +837,21 @@ impl Facts {
 }
 
 /// The checked `i + 1` steps of `body` that cannot overflow because every
-/// path to them tested `i < b`, with nothing writing `i` since, and the
-/// ones every path reaches with `i <= b`, which overflow only when `b` is
-/// the type's `MAX`: `(block, no-overflow target)` for the first, and
-/// `(block, b, MAX)` for the second, whose check [`guard_steps`] narrows to
-/// `b == MAX`.
+/// path to them tested `i < b`, or `i <= b` with `b` a constant below the
+/// type's `MAX`, with nothing writing `i` since: `(block, no-overflow
+/// target)`.
 ///
 /// The test may be any arm of a short-circuit `and` or `or` (a flag set
 /// from it and switched on later), so a forward pass over the step's
-/// outermost loop tracks it. Beyond the check's cost, LLVM 22's
-/// IndVarSimplify folds a loop's `j < n` exit to "never" when another exit
-/// of the loop is `j`'s own check, taken at `MAX` (llvm-project #181171,
-/// fixed in LLVM 23), and these are the checks that mislead it in a loop
-/// like `while j < n and k < m` (B-2026-12-02-262), `while j <= n and ..`,
-/// or `loop { if j >= n or k >= m { break } .. }` (B-2026-12-03-29).
-#[allow(clippy::type_complexity)]
-fn own_steps(
-    body: &Body,
-    tys: &TyInterner,
-    loops: &[Loop],
-) -> (Vec<(usize, BasicBlock)>, Vec<(usize, Operand, u128)>) {
-    let (mut dead, mut guarded) = (Vec::new(), Vec::new());
+/// outermost loop tracks it. These checks were first dropped because LLVM
+/// 22's IndVarSimplify folded a loop's `j < n` exit to "never" when
+/// another exit was `j`'s own check (llvm-project #181171,
+/// B-2026-12-02-262, B-2026-12-03-29); karac now builds against LLVM 23,
+/// which has the fix. They stay dropped because they are dead, and a dead
+/// branch still costs: kata 1570's bench runs in 166 ms without them and
+/// 223 ms with them.
+fn own_steps(body: &Body, tys: &TyInterner, loops: &[Loop]) -> Vec<(usize, BasicBlock)> {
+    let mut dead = Vec::new();
     // A local some borrow could write is never a counter or a bound here.
     let mut escaped = vec![false; body.locals.len()];
     for b in &body.blocks {
@@ -936,7 +924,7 @@ fn own_steps(
         steps.push((bi, si, i, *ok, it.bits(), it.signed(), region));
     }
     if steps.is_empty() {
-        return (dead, guarded);
+        return dead;
     }
     let order = reverse_postorder(body);
     let writes = local_writes(body);
@@ -1044,12 +1032,11 @@ fn own_steps(
                         dead.push((cb, ok));
                     }
                 }
-                Some((Rel::Le, b)) => guarded.push((cb, b, max)),
-                None => {}
+                _ => {}
             }
         }
     }
-    (dead, guarded)
+    dead
 }
 
 /// What holds about `i` against `b` just before each `(block, statement)`
@@ -1227,70 +1214,6 @@ fn facts_at(
             f.known
         })
         .collect()
-}
-
-/// Narrows each `(block, b, MAX)` step's overflow check to `b == MAX`:
-/// the step's switch, on overflow, goes to a new block that aborts only
-/// then (`i <= b` held, so `i + 1` overflows only at `i == b == MAX`).
-fn guard_steps(body: &mut Body, tys: &TyInterner, guarded: Vec<(usize, Operand, u128)>) {
-    let n_orig = body.blocks.len();
-    for (cb, b, max) in guarded {
-        let TerminatorKind::SwitchInt { targets, .. } = &body.blocks[cb].terminator.kind else {
-            continue;
-        };
-        let [(0, ok)] = targets.values.as_slice() else {
-            continue;
-        };
-        let ok = *ok;
-        let ty = match &b {
-            Operand::Copy(p) | Operand::Move(p) => body.local(p.local).ty,
-            Operand::Const(c) => c.ty,
-        };
-        let source_info = body.blocks[cb].terminator.source_info;
-        let g = Local(body.locals.len() as u32);
-        body.locals.push(LocalDecl {
-            ty: tys.bool(),
-            mutability: Mutability::Mut,
-            kind: LocalKind::Temp,
-            source_info,
-        });
-        // `cb` tests `b == MAX` and, only then, the overflow flag, whose
-        // switch moves to the new block `nb`.
-        let nb = BasicBlock(body.blocks.len() as u32);
-        let test = std::mem::replace(
-            &mut body.blocks[cb].terminator.kind,
-            TerminatorKind::SwitchInt {
-                discr: Operand::Copy(Place::local(g)),
-                targets: SwitchTargets {
-                    values: vec![(0, ok)],
-                    otherwise: nb,
-                },
-            },
-        );
-        body.blocks[cb].statements.push(Statement {
-            kind: StatementKind::Assign(
-                Place::local(g),
-                Rvalue::BinaryOp(
-                    BinOp::Eq,
-                    b,
-                    Operand::Const(Const {
-                        ty,
-                        kind: ConstKind::Scalar(max),
-                    }),
-                ),
-            ),
-            source_info,
-        });
-        body.blocks.push(BasicBlockData {
-            statements: Vec::new(),
-            terminator: Terminator {
-                kind: test,
-                source_info,
-            },
-        });
-    }
-    // The new block is part of whatever `par` branch its step is in.
-    super::elaborate::extend_par_regions(body, n_orig);
 }
 
 /// `G`'s switch leaves `lp` when `i < bound` is false: `i` and its
@@ -1533,8 +1456,6 @@ pub(super) fn increment(
         };
         // The block's switch on the overflow flag, or the goto that
         // `range_bounds::elide_proven_overflow` left of it.
-        // A switch on the overflow flag, here or, after `guard_steps`
-        // narrowed it to `b == MAX`, in the block that switch leads to.
         let flag_test = |term: &TerminatorKind| match term {
             TerminatorKind::SwitchInt {
                 discr: Operand::Copy(f),
@@ -1550,19 +1471,8 @@ pub(super) fn increment(
             },
             _ => None,
         };
-        let narrowed = |term: &TerminatorKind| match term {
-            TerminatorKind::SwitchInt {
-                discr: Operand::Copy(g),
-                targets,
-            } if g.projection.is_empty() => match targets.values.as_slice() {
-                [(0, ok)] => flag_test(&body.blocks[targets.otherwise.index()].terminator.kind)
-                    .filter(|o| o == ok),
-                _ => None,
-            },
-            _ => None,
-        };
         let ok = match &block.terminator.kind {
-            t @ TerminatorKind::SwitchInt { .. } => flag_test(t).or_else(|| narrowed(t))?,
+            t @ TerminatorKind::SwitchInt { .. } => flag_test(t)?,
             TerminatorKind::Goto { target } => *target,
             _ => return None,
         };
@@ -1755,9 +1665,7 @@ pub(super) fn natural_loops(body: &Body, preds: &[Vec<usize>], idom: &[usize]) -
 mod tests {
     use crate::mir::lower::build_source;
     use crate::mir::lower::tests::run_source;
-    use crate::mir::{
-        BinOp, Const, ConstKind, LocalKind, Operand, Rvalue, StatementKind, TerminatorKind,
-    };
+    use crate::mir::{BinOp, LocalKind, Operand, Rvalue, StatementKind, TerminatorKind};
 
     /// How many checked adds to `cnt` in `f` lost their overflow branch
     /// (`range_bounds::elide_proven_overflow` takes `i + 1`'s, under
@@ -1862,8 +1770,8 @@ fn main() {{\n    let mut v: Vec[i64] = Vec.new();\n    v.push(1);\n    v.push(2
     fn mir_counters_keeps_the_counters_own_check_off_the_shape() {
         let cases = [
             // `j <= n` lets `j` reach `n`, which may be the maximum (`n` is
-            // an element, so no length bounds it): the check narrows to
-            // `n == MAX` instead (below). `j` starts at one, so it is no
+            // an element, so no length bounds it): the check stays (below).
+            // `j` starts at one, so it is no
             // count of `s`'s trips either.
             "    let n = v[0];\n    let mut j = 1;\n    let mut s = 0;\n    while j <= n and s < 5 {\n        s = s + 1;\n        j = j + 1;\n    }\n    j",
             // A step of two can pass the maximum from below `n`.
@@ -1907,8 +1815,8 @@ fn main() {{\n    let mut v: Vec[i64] = Vec.new();\n    v.push(1);\n    v.push(2
         assert_eq!(elided_of(&src, "count", "j"), 0);
     }
 
-    /// Under `j <= n` the step overflows only when `n` is the maximum, so
-    /// its check narrows to `n == MAX`, and still traps there.
+    /// Under `j <= n` the step overflows when `n` is the maximum, so it
+    /// keeps its check, which traps there; under `j <= 100` it cannot.
     #[test]
     fn mir_counters_le_step_checks_only_the_maximum() {
         let src = |start: &str| {
@@ -1916,31 +1824,12 @@ fn main() {{\n    let mut v: Vec[i64] = Vec.new();\n    v.push(1);\n    v.push(2
                 "fn top(n: i64, s0: i64) -> i64 {{\n    let mut j = s0;\n    let mut s = 0;\n    while j <= n and s < 5 {{\n        s = s + 1;\n        j = j + 1;\n    }}\n    j\n}}\nfn main() {{\n    println(top({start}));\n}}\n"
             )
         };
-        let narrowed = |src: &str| {
-            let l = build_source(src).unwrap_or_else(|e| panic!("{e}"));
-            let body = l
-                .program
-                .bodies
-                .values()
-                .find(|b| b.instance.name == "top")
-                .unwrap();
-            body.blocks
-                .iter()
-                .filter(|b| {
-                    b.statements.iter().any(|s| {
-                        matches!(
-                            &s.kind,
-                            StatementKind::Assign(_, Rvalue::BinaryOp(BinOp::Eq, Operand::Copy(_), Operand::Const(Const {
-                                kind: ConstKind::Scalar(v),
-                                ..
-                            }))) if *v == i64::MAX as u128
-                        )
-                    })
-                })
-                .count()
-        };
+        let narrowed = |src: &str| elided_of(src, "top", "j");
+        let fixed = "fn top(s0: i64) -> i64 {\n    let mut j = s0;\n    let mut s = 0;\n    while j <= 100 and s < 5 {\n        s = s + 1;\n        j = j + 1;\n    }\n    j\n}\nfn main() {\n    println(top(0));\n}\n";
+        assert_eq!(elided_of(fixed, "top", "j"), 1);
+        assert_eq!(run_source(fixed).unwrap(), ("5\n".into(), Some(0)));
         let small = src("3, 0");
-        assert_eq!(narrowed(&small), 1);
+        assert_eq!(narrowed(&small), 0);
         assert_eq!(run_source(&small).unwrap(), ("4\n".into(), Some(0)));
         let (out, code) = run_source(&src("9223372036854775807, 9223372036854775806")).unwrap();
         assert_eq!(out, "");
