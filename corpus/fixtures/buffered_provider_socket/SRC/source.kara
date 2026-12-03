@@ -1,0 +1,88 @@
+import std.io.{BufReader, BufWriter}; import std.net.{TcpListener, TcpStream};
+
+struct Fake { n: i64, pos: i64, half: bool }
+
+impl NetworkProvider for Fake {
+    fn connect(mut ref self, addr: Str) -> Result[i64, NetError] {
+        self.n = self.n + 1;
+        Ok(self.n)
+    }
+
+    // Stream 1 hands out its text five bytes at a time; stream 2 a part
+    // of a line, then a timeout; stream 3 has no reads.
+    fn read_stream(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, NetError] {
+        if h == 2 {
+            if self.half {
+                return Err(NetError.TimedOut);
+            }
+            self.half = true;
+            buf[0] = 104u8;
+            buf[1] = 105u8;
+            return Ok(2);
+        }
+        if h == 3 {
+            return Err(NetError.Unsupported);
+        }
+        let text = "one\ntwo\nthree\n".bytes();
+        let mut k = 0;
+        while k < buf.len() and k < 5 and self.pos < text.len() {
+            buf[k] = text[self.pos];
+            self.pos = self.pos + 1;
+            k = k + 1;
+        }
+        Ok(k)
+    }
+
+    fn write_stream(mut ref self, h: i64, buf: Slice[u8]) -> Result[i64, NetError] {
+        println(f"write {h} {buf.len()}");
+        Ok(buf.len())
+    }
+
+    fn close(mut ref self, h: i64) {
+        println(f"close {h}");
+    }
+}
+
+fn main() {
+    let mut kept: Vec[TcpStream] = Vec.new();
+    with_provider[Network](Fake { n: 0, pos: 0, half: false }, || {
+        let r = BufReader.with_capacity(TcpStream.connect("a:1").unwrap(), 4);
+        for x in r.lines() {
+            match x {
+                Ok(t) => println(f"line {t}"),
+                Err(e) => println(f"line err {e}"),
+            }
+        }
+        drop(r);
+        let mut q = BufReader.new(TcpStream.connect("b:1").unwrap());
+        let mut s = String.new();
+        match q.read_line(mut s) {
+            Ok(n) => println(f"quiet read {n}"),
+            Err(e) => println(f"quiet err {e}"),
+        }
+        drop(q);
+        let mut u = BufReader.new(TcpStream.connect("c:1").unwrap());
+        let mut s = String.new();
+        match u.read_line(mut s) {
+            Ok(n) => println(f"other read {n}"),
+            Err(e) => println(f"other err {e}"),
+        }
+        drop(u);
+        let mut w = BufWriter.with_capacity(TcpStream.connect("d:1").unwrap(), 8);
+        let _ = w.write_all("abc".bytes());
+        println("buffered");
+        let _ = w.write_all("defg".bytes());
+        println(f"flushed {w.flush().is_ok()}");
+        let _ = w.write_all("hi".bytes());
+        drop(w);
+        kept.push(TcpStream.connect("e:1").unwrap());
+    });
+    let mut late = BufReader.new(kept.pop().unwrap());
+    let mut s = String.new();
+    match late.read_line(mut s) {
+        Ok(n) => println(f"late read {n}"),
+        Err(e) => println(f"late err {e}"),
+    }
+    drop(late);
+    println("end");
+}

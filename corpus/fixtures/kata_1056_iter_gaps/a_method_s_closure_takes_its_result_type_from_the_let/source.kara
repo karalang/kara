@@ -1,0 +1,17 @@
+
+struct Pair {
+    v: i64,
+}
+
+impl Pair {
+    fn call[A, R](ref self, init: own A, f: own MutFn(own A, own i64) -> R) -> R {
+        let mut f = f;
+        f(init, self.v)
+    }
+}
+
+fn main() {
+    let p = Pair { v: 2 };
+    let r: Result[i64, String] = p.call(1, |x, y| Ok(x + y));
+    println(f"{r}");
+}

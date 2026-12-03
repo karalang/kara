@@ -1,0 +1,71 @@
+struct Grid {
+    cells: Vec[i64],
+    w: i64,
+}
+
+impl Grid {
+    fn row_sum(ref self, r: i64) -> i64 {
+        let mut s = 0;
+        for c in 0..self.w {
+            s += self.cells[(r * self.w + c) as usize];
+        }
+        s
+    }
+}
+
+fn weigh[T](xs: ref Vec[T], f: Fn(ref T) -> i64) -> i64 {
+    let mut s = 0;
+    for i in 0..xs.len() {
+        s = f(xs[i]) + s;
+    }
+    s
+}
+
+fn len_of(s: ref String) -> i64 { s.len() as i64 }
+
+fn main() {
+    let g = Grid { cells: Vec.filled(100, 3), w: 10 };
+    println(g.row_sum(4));
+    let ws: Vec[String] = ["a".to_string(), "abc".to_string(), "abcd".to_string()];
+    println(weigh(ws, len_of));
+    let mut sq: i32 = 0;
+    for i in -5i32..3i32 {
+        sq = sq + i * i;
+    }
+    println(sq);
+    let mut none = 7;
+    for i in 10..3 {
+        none += i;
+    }
+    println(none);
+    let mut p: u64 = 1;
+    for i in 1..15 {
+        p *= i as u64;
+    }
+    println(p);
+    let mut bits: u8 = 255;
+    for i in 0..40 {
+        let b: u8 = if i % 7 == 6 { 254 } else { 255 };
+        bits = bits & b;
+    }
+    let mut any: u16 = 0;
+    for i in 0..20 {
+        any = any | (1u16 << (i % 9) as u16);
+    }
+    let mut x = 0;
+    for i in 0..1000 {
+        x = x ^ (i * 3);
+    }
+    println(f"{bits} {any} {x}");
+    for i in 0..3 {
+        println(i);
+    }
+    let f = |n: i64| {
+        let mut s = 0;
+        for i in 0..n {
+            s += i;
+        }
+        s
+    };
+    println(f(100));
+}

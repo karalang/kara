@@ -1,0 +1,40 @@
+struct Col { v: Vec[f64] }
+
+impl Add for Col {
+    type Output = Col;
+    fn add(self, rhs: Col) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for i in 0..self.v.len() { out.push(self.v[i] + rhs.v[i]); }
+        Col { v: out }
+    }
+}
+impl Mul[f64] for Col {
+    type Output = Col;
+    fn mul(self, rhs: f64) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for x in self.v { out.push(*x * rhs); }
+        Col { v: out }
+    }
+}
+impl Neg for Col {
+    type Output = Col;
+    fn neg(self) -> Col { self * -1.0 }
+}
+
+fn add_refs(x: ref Col, y: ref Col) -> Col { x + y }
+fn scale(x: ref Col) -> Col { x * 2.0 }
+fn negate(x: ref Col) -> Col { -x }
+fn mixed(x: ref Col, y: Col) -> Col { (x + y) * 3.0 + -x }
+fn bump(x: mut ref Col) { let y = x + x; x.v[0] = y.v[0]; }
+
+fn main() {
+    let a = Col { v: vec![1.0, 2.0] };
+    let b = Col { v: vec![10.0, 20.0] };
+    let c = add_refs(a, b);
+    let d = scale(a);
+    let e = negate(b);
+    let f = mixed(a, b);
+    let mut g = Col { v: vec![4.0, 5.0] };
+    bump(mut g);
+    println(f"{c.v[1]} {d.v[1]} {e.v[0]} {f.v[0]} {g.v[0]} {a.v[0]} {b.v[1]}");
+}

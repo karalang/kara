@@ -1,0 +1,3 @@
+error: FIRST/same: bad url: invalid format
+error: /only/path: url has no host
+error: 127.0.0.1:1?q: bad url: invalid format

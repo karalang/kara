@@ -1,0 +1,11 @@
+source = "tests/core_temp_into_view_elements.rs::temp_view_elem_views_and_owners_are_accepted"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "a64f9a5e"

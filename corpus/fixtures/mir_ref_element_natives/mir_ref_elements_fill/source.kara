@@ -1,0 +1,8 @@
+fn main() {
+    let s = "a".to_string();
+    let r = ref s;
+    let mut v: Vec[ref String] = Vec.new();
+    v.push(r);
+    v.fill(r);
+    println(v[0]);
+}

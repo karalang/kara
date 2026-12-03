@@ -1,0 +1,11 @@
+fn g() -> Result[i64, IoError] {
+    let h = env.var("KARAC_TEST_B_2026_11_17_7_UNSET")?;
+    let _s = TcpStream.connect(h)?;
+    Ok(1)
+}
+fn main() {
+    match g() {
+        Ok(v) => println(f"ok {v}"),
+        Err(e) => println(f"err {e}"),
+    }
+}

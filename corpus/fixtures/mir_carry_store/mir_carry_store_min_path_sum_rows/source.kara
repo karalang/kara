@@ -1,0 +1,35 @@
+fn min_path_sum(m: i64, n: i64, k: i64) -> i64 {
+    let mut dp: Vec[i64] = Vec.new();
+    let mut j = 0;
+    while j < n {
+        let cost = ((j * 3 + k) % 13) + 1;
+        if j == 0 {
+            dp.push(cost);
+        } else {
+            let prev = dp[j - 1];
+            dp.push(prev + cost);
+        }
+        j = j + 1;
+    }
+    let mut i = 1;
+    while i < m {
+        dp[0] = dp[0] + (((i * 7 + k) % 13) + 1);
+        let mut c = 1;
+        while c < n {
+            let cost = ((i * 7 + c * 3 + k) % 13) + 1;
+            dp[c] = cost + min(dp[c], dp[c - 1]);
+            c = c + 1;
+        }
+        i = i + 1;
+    }
+    dp[n - 1]
+}
+fn main() {
+    let mut acc: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 2000 {
+        acc = (acc * 131 + min_path_sum(2 + k % 9, 2 + (k / 9) % 9, k)) % 1000000007;
+        k = k + 1;
+    }
+    println(f"{acc}");
+}

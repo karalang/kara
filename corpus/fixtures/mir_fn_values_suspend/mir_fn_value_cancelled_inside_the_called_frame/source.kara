@@ -1,0 +1,40 @@
+
+import std.sync.{Receiver, Sender, TaskGroup};
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn wait_for(rx: ref Receiver[String]) -> String {
+    let inner = Noisy { name: "inner".to_string() };
+    defer println("inner deferred");
+    match rx.recv() {
+        Some(s) => s,
+        None => "none".to_string(),
+    }
+}
+
+fn worker(rxs: own Vec[Receiver[String]]) -> i64 {
+    let outer = Noisy { name: "outer".to_string() };
+    defer println("outer deferred");
+    let got: Vec[String] = rxs.iter().map(|rx| wait_for(rx)).collect();
+    println(f"got {got}");
+    1
+}
+
+fn main() {
+    let (tx, rx): (Sender[String], Receiver[String]) = channel(1);
+    let group = TaskGroup.new();
+    let h = group.spawn(|| worker([rx]));
+    sleep_ms(20);
+    group.cancel();
+    match h.try_join() {
+        Ok(v) => println(f"ok {v}"),
+        Err(_) => println("cancelled"),
+    }
+}

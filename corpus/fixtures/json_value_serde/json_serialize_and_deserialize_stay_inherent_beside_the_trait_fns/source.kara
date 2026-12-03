@@ -1,0 +1,20 @@
+import std.json.{Json};
+struct Wrapped { data: Json }
+impl Serialize for Wrapped {
+    fn serialize[S: Serializer](ref self, s: mut ref S) {
+        s.serialize_seq_begin(1);
+        s.serialize_element();
+        Serialize.serialize(self.data, s);
+        s.serialize_seq_end();
+    }
+}
+#[derive(Serialize, Deserialize)]
+struct User { name: String, age: i64 }
+fn main() {
+    let u: User = Json.deserialize("{\"name\":\"ada\",\"age\":36}").unwrap();
+    println(Json.serialize(u));
+    let w = Wrapped { data: Json.parse("{\"k\":[true]}").unwrap() };
+    println(Json.serialize(w));
+    let j: Json = Json.deserialize("[1, \"two\"]").unwrap();
+    println(Json.serialize(j));
+}

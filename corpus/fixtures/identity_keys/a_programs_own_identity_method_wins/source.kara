@@ -1,0 +1,14 @@
+shared struct Node {
+    val: i64,
+}
+
+impl Node {
+    fn identity(ref self) -> i64 {
+        self.val * 2
+    }
+}
+
+fn main() {
+    let a = Node { val: 21 };
+    println(a.identity());
+}

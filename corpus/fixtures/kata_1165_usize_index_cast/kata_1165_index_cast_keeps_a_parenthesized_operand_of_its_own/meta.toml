@@ -1,0 +1,11 @@
+source = "tests/kata_1165_usize_index_cast.rs::kata_1165_index_cast_keeps_a_parenthesized_operand_of_its_own"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "f5123d28"

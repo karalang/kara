@@ -1,0 +1,27 @@
+
+fn total[I: Iterator[Item = i64]](it: own I) -> i64 {
+    it.sum()
+}
+fn names[I: Iterator[Item = i64]](it: own I) -> Vec[String] {
+    it.map(|x| f"n{x}").collect()
+}
+fn pairs[I: Iterator[Item = i64]](it: own I) -> i64 {
+    let mut s = 0;
+    for (i, x) in it.enumerate().map(|(i, x)| (i as i64, x * 10)) {
+        s += i * x;
+    }
+    s
+}
+fn flat[I: Iterator[Item = i64]](it: own I) -> i64 {
+    it.flat_map(|x| 0..x).count()
+}
+fn main() {
+    let w: Vec[i64] = [5, 6];
+    println(total(w.into_iter()));
+    let n = names(0..3);
+    println(f"{n[0]} {n[2]}");
+    let p: Vec[i64] = [1, 1, 1];
+    println(pairs(p.into_iter()));
+    let q: Vec[i64] = [1, 2, 3];
+    println(flat(q.into_iter()));
+}

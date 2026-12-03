@@ -1,0 +1,35 @@
+shared struct N {
+    id: i64,
+    mut me: weak N,
+    mut next: Option[N],
+}
+
+impl Drop for N {
+    fn drop(mut ref self) {
+        println(f"drop {self.id} self alive {self.me.is_some()}");
+    }
+}
+
+struct Watch {
+    of: weak N,
+}
+
+fn main() {
+    let w = {
+        let a = N { id: 1, me: Option.None, next: Option.None };
+        a.me = a;
+        {
+            let early = Watch { of: a };
+            println(f"early {early.of.is_some()}");
+        }
+        {
+            let mut head = N { id: 2, me: Option.None, next: Option.None };
+            for i in 3..6 {
+                head = N { id: i, me: Option.None, next: Option.Some(head) };
+            }
+            println(f"chain head {head.id}");
+        }
+        Watch { of: a }
+    };
+    println(f"after {w.of.is_some()}");
+}

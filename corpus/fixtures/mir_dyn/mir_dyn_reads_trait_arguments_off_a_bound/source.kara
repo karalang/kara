@@ -1,0 +1,56 @@
+trait Handler[T] {
+    fn handle(ref self, x: own T) -> T;
+}
+struct Doubler {}
+impl Handler[i64] for Doubler {
+    fn handle(ref self, x: own i64) -> i64 { x * 2 }
+}
+struct Echo {}
+impl[T] Handler[T] for Echo {
+    fn handle(ref self, x: own T) -> T { x }
+}
+struct Both { k: i64 }
+impl Handler[i64] for Both {
+    fn handle(ref self, x: own i64) -> i64 { x + self.k }
+}
+impl Handler[String] for Both {
+    fn handle(ref self, x: own String) -> String { x + "!" }
+}
+struct Router[T] {
+    hs: Vec[dyn Handler[T]],
+}
+impl[T] Router[T] {
+    fn new() -> Router[T] { Router { hs: Vec.new() } }
+    fn add[H: Handler[T]](mut ref self, h: own H) {
+        self.hs.push(h);
+    }
+    fn run(ref self, x: own T) -> T {
+        let mut v = x;
+        for h in self.hs.iter() {
+            v = h.handle(v);
+        }
+        v
+    }
+}
+fn wrap[T, H: Handler[T]](h: own H) -> dyn Handler[T] {
+    h
+}
+fn main() {
+    let a = wrap(Doubler {});
+    println(a.handle(21));
+    let mut r: Router[i64] = Router.new();
+    r.add(Doubler {});
+    r.add(Echo {});
+    r.add(Both { k: 3 });
+    println(r.run(5));
+    let mut s: Router[String] = Router.new();
+    s.add(Both { k: 0 });
+    s.add(Echo {});
+    println(s.run("go".to_string()));
+    let e: dyn Handler[String] = wrap(Echo {});
+    let n: dyn Handler[i64] = wrap(Both { k: 10 });
+    println(e.handle("x".to_string()));
+    println(n.handle(1));
+    r.hs.push(a);
+    println(r.run(1));
+}

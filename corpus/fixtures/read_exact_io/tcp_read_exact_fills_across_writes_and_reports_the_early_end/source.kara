@@ -1,0 +1,24 @@
+import std.net.{TcpListener, TcpStream};
+fn main() {
+    let l = TcpListener.bind("127.0.0.1:0").unwrap();
+    let c = TcpStream.connect(l.local_addr().unwrap()).unwrap();
+    let s = l.accept().unwrap();
+    s.write_all("hel".bytes()).unwrap();
+    s.write_all("lo wor".bytes()).unwrap();
+    let mut a = [0u8; 5];
+    c.read_exact(mut a).unwrap();
+    println(f"{a[0]} {a[4]}");
+    s.write_all("ld".bytes()).unwrap();
+    s.shutdown_write().unwrap();
+    let mut b = [0u8; 8];
+    match c.read_exact(mut b) {
+        Ok(()) => println("full"),
+        Err(e) => println(f"{e}: {b[0]} {b[5]}"),
+    }
+    let mut empty = [0u8; 0];
+    println(f"{c.read_exact(mut empty).is_ok()}");
+    match c.read_exact(mut b) {
+        Err(NetError.UnexpectedEof) => println("eof"),
+        _ => println("other"),
+    }
+}

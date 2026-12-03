@@ -1,0 +1,29 @@
+fn main() {
+    let a: i8 = -17;
+    println(f"{a.div_euclid(5)} {a.rem_euclid(5)} {a.div_euclid(-5)} {a.rem_euclid(-5)}");
+    let b: i16 = -1000;
+    println(f"{b.div_euclid(7)} {b.rem_euclid(7)}");
+    let c: i32 = -17;
+    println(f"{c.div_euclid(5)} {c.rem_euclid(5)} {c.div_euclid(-5)} {c.rem_euclid(-5)}");
+    let d: i64 = -17;
+    println(f"{d.div_euclid(5)} {d.rem_euclid(5)}");
+    let e: i128 = -170000000000000000000;
+    println(f"{e.div_euclid(3)} {e.rem_euclid(3)}");
+    let f: u8 = 250;
+    println(f"{f.div_euclid(7)} {f.rem_euclid(7)}");
+    let g: u16 = 65000;
+    println(f"{g.div_euclid(9)} {g.rem_euclid(9)}");
+    let h: u32 = 17;
+    println(f"{h.div_euclid(5)} {h.rem_euclid(5)}");
+    let i: u64 = 18000000000000000000;
+    println(f"{i.div_euclid(7)} {i.rem_euclid(7)}");
+    let j: u128 = 17;
+    println(f"{j.div_euclid(5)} {j.rem_euclid(5)}");
+    let m: i8 = -128;
+    println(m.rem_euclid(-1));
+    let x: f64 = -7.5;
+    println(f"{x.div_euclid(2.0)} {x.rem_euclid(2.0)} {x.div_euclid(-2.0)} {x.rem_euclid(-2.0)}");
+    let y: f32 = -7.5;
+    println(f"{y.div_euclid(2.0)} {y.rem_euclid(2.0)}");
+}
+

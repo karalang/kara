@@ -1,0 +1,17 @@
+import std.json.{Json};
+#[derive(Serialize, Deserialize)]
+struct Envelope { kind: String, data: Json }
+fn main() {
+    let text = "{\"kind\":\"event\",\"data\":{\"id\":7,\"tags\":[\"a\",true,null,1.5,-0],\"id\":8,\"nested\":{}}}";
+    let e: Envelope = Json.deserialize(text).unwrap();
+    println(e.kind);
+    println(e.data.clone().stringify());
+    println(Json.serialize(e));
+    let j = Json.parse("[1,{\"a\":2,\"a\":3}]").unwrap();
+    println(Json.serialize(j));
+    let r: Result[Envelope, DeserializeError] = Json.deserialize("{\"kind\":\"e\",\"data\":tru}");
+    match r {
+        Ok(_) => println("read"),
+        Err(err) => println(err),
+    }
+}

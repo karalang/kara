@@ -1,0 +1,4 @@
+fn main() {
+    let v: Vec[i64] = par(limit: 1) for i in 0..4 { sleep_ms((4 - i) * 200); i };
+    println(f"{v[0]} {v[1]} {v[2]} {v[3]}");
+}

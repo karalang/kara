@@ -1,0 +1,22 @@
+shared struct P {
+    n: i64,
+}
+
+fn keep(f: escaping Fn(i64) -> i64) -> Vec[Fn(i64) -> i64] {
+    Vec[f]
+}
+
+fn twice(p: P) -> Vec[Fn(i64) -> i64] {
+    let mut v = keep(|x| x + p.n);
+    v.extend(keep(|x| x * p.n));
+    v
+}
+
+fn main() {
+    let p = P { n: 3 };
+    let fs = twice(p);
+    let q = P { n: 4 };
+    let f = |x: i64| x - q.n;
+    let gs = keep(f);
+    println(f"{(fs[0])(1)} {(fs[1])(2)} {(gs[0])(10)} {p.n} {q.n}");
+}

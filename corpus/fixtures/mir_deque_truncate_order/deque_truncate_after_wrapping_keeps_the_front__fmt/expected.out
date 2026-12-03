@@ -1,0 +1,10 @@
+drop 1
+truncate2
+drop 4
+drop 5
+drop 6
+kept 2
+kept 3
+end
+drop 2
+drop 3

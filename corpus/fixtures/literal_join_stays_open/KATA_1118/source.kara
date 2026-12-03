@@ -1,0 +1,9 @@
+fn days(month: i32, leap: bool) -> i32 {
+    let extra = if month == 2 { 0 } else { 2 };
+    let leap_day = if leap { 1 } else { 0 };
+    28 + extra + leap_day
+}
+fn main() {
+    println(days(2, true));
+    println(days(3, false));
+}

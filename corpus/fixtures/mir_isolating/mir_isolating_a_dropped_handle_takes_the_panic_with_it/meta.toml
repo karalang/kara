@@ -1,0 +1,11 @@
+source = "tests/mir_isolating.rs::mir_isolating_a_dropped_handle_takes_the_panic_with_it"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par"]
+class = "e"
+expected_from = "pin"
+note = "a v2 pin: the test's assert_runs literal, the MIR pipeline's stdout at exit 0 e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "1b15a740"

@@ -1,0 +1,11 @@
+source = "tests/assoc_fn_resolution.rs::an_inherent_assoc_fn_hides_a_traits_in_either_impl_order"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "ebb8ad60"

@@ -1,0 +1,8 @@
+defer 1
+errdefer 1
+defer 2
+p panicked: step one
+s 2
+w 42
+k cancelled
+done

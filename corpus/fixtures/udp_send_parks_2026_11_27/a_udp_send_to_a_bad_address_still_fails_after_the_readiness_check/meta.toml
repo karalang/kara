@@ -1,0 +1,11 @@
+source = "tests/udp_send_parks_2026_11_27.rs::a_udp_send_to_a_bad_address_still_fails_after_the_readiness_check"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:net"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "e2757b0a"

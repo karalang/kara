@@ -1,0 +1,24 @@
+struct D { n: i64, s: String }
+impl Drop for D { fn drop(mut ref self) { println(f"drop {self.n} {self.s}"); } }
+impl Clone for D { fn clone(self) -> D { D { n: self.n + 1000, s: f"{self.s}c" } } }
+struct C { n: i64 }
+impl Clone for C { fn clone(self) -> C { C { n: self.n + 1000 } } }
+fn main() {
+    let f = Vec.filled(2, D { n: 1, s: "a".to_string() });
+    println(f"filled {f[0].n} {f[1].n}");
+    let mut v: Vec[D] = [];
+    v.resize(2, D { n: 2, s: "b".to_string() });
+    println(f"resize {v[0].n} {v[1].n}");
+    v.resize(2, D { n: 4, s: "u".to_string() });
+    let mut w: Vec[D] = [D { n: 0, s: "z".to_string() }, D { n: 0, s: "z".to_string() }];
+    w.fill(D { n: 3, s: "c".to_string() });
+    println(f"fill {w[0].n} {w[1].n}");
+    let mut e: Vec[D] = [];
+    e.fill(D { n: 5, s: "v".to_string() });
+    let mut c: Vec[C] = [];
+    c.resize(3, C { n: 1 });
+    let mut cf: Vec[C] = [C { n: 0 }, C { n: 0 }];
+    cf.fill(C { n: 7 });
+    println(f"copyless {c[0].n} {c[1].n} {c[2].n} {cf[0].n} {cf[1].n}");
+    println("end");
+}

@@ -1,0 +1,12 @@
+import std.time.{Duration, sleep};
+import std.process;
+fn main() {
+    let s: String = "abc".to_string();
+    println(s);
+    let mut n = 0;
+    loop {
+        sleep(Duration.ms(1));
+        n = n + 1;
+        if n == 3 { println("done"); process.exit(0); }
+    }
+}

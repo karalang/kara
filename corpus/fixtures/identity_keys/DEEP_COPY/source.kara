@@ -1,0 +1,80 @@
+import std.hash.Identity;
+
+shared struct Node {
+    val: i64,
+    mut next: Option[Node],
+    mut random: weak Node,
+}
+
+fn copy_list(head: Option[Node]) -> Option[Node] {
+    let mut copies: Map[Identity[Node], Node] = Map.new();
+    let mut cur = head;
+    while let Some(n) = cur {
+        copies.insert(Identity.of(n), Node { val: n.val, next: None, random: None });
+        cur = n.next;
+    }
+    cur = head;
+    while let Some(n) = cur {
+        let c = copies[n.identity()];
+        if let Some(x) = n.next {
+            c.next = Some(copies[Identity.of(x)]);
+        }
+        if let Some(r) = n.random {
+            c.random = copies[Identity.of(r)];
+        }
+        cur = n.next;
+    }
+    match head {
+        Some(h) => Some(copies[Identity.of(h)]),
+        None => None,
+    }
+}
+
+fn show(head: Option[Node]) -> String {
+    let mut seen: Set[Identity[Node]] = Set.new();
+    let mut out = "";
+    let mut cur = head;
+    while let Some(n) = cur {
+        seen.insert(n.identity());
+        let r = match n.random {
+            Some(r) => f"{r.val}",
+            None => "-",
+        };
+        out = f"{out}[{n.val} {r}]";
+        cur = n.next;
+    }
+    f"{out} {seen.len()}"
+}
+
+fn main() {
+    let vals = [7, 13, 11, 10, 1];
+    let rnd = [-1, 0, 4, 2, 0];
+    let mut nodes: Vec[Node] = Vec.new();
+    for v in vals {
+        nodes.push(Node { val: v, next: None, random: None });
+    }
+    for i in 0..nodes.len() {
+        if i + 1 < nodes.len() {
+            nodes[i].next = Some(nodes[i + 1]);
+        }
+        if rnd[i] >= 0 {
+            nodes[i].random = nodes[rnd[i]];
+        }
+    }
+    let head = Some(nodes[0]);
+    let copy = copy_list(head);
+    println(show(head));
+    println(show(copy));
+    let mut shared_nodes = 0;
+    let mut a = head;
+    let mut b = copy;
+    while let (Some(x), Some(y)) = (a, b) {
+        if x.ref_eq(y) {
+            shared_nodes += 1;
+        }
+        a = x.next;
+        b = y.next;
+    }
+    let k = Identity.of(nodes[2]);
+    println(f"{shared_nodes} {k == nodes[2].identity()} {k == Identity.of(nodes[3])} {k.get().val} {k.clone() == k}");
+}

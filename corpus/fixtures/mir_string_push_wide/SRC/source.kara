@@ -1,0 +1,24 @@
+fn say(s: String) -> String {
+    let mut out = String.new();
+    for c in s.chars() {
+        out.push(c);
+        if c == 'e' {
+            out.push('é');
+        }
+        out.push('-');
+    }
+    out.push('日');
+    out.push('😀');
+    out
+}
+
+fn main() {
+    let mut s = "tree".to_string();
+    let mut i = 0;
+    while i < 2 {
+        s = say(s);
+        i = i + 1;
+    }
+    println(s);
+    println(s.len());
+}

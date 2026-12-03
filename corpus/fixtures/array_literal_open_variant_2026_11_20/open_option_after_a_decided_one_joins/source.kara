@@ -1,0 +1,5 @@
+fn main() {
+    let v = [None, Some(5), None, Some(1)];
+    let n: Option[i64] = v[2];
+    println(f"{v.len()} {n.is_none()} {v[3] ?? 0}");
+}

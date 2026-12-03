@@ -1,0 +1,17 @@
+import std.net.{TcpListener, TcpStream};
+fn main() {
+    let l = TcpListener.bind("127.0.0.1:0").unwrap();
+    let c = TcpStream.connect(l.local_addr().unwrap()).unwrap();
+    let s = l.accept().unwrap();
+    let block = Vec.filled(5000, 7u8);
+    for _ in 0..4 {
+        s.write_all(block).unwrap();
+    }
+    s.write_all("end".bytes()).unwrap();
+    drop(s);
+    let mut got: Vec[u8] = "pre:".bytes().to_vec();
+    let n = c.read_to_end(mut got).unwrap();
+    println(f"{n} {got.len()} {got[4]} {got[got.len() - 1]}");
+    let mut more = Vec.new();
+    println(f"{c.read_to_end(mut more).unwrap()} {more.len()}");
+}

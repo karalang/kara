@@ -1,0 +1,17 @@
+fn main() {
+    let s = String.from("héllo wörld");
+    println(s.chars().last());
+    let mut it = s.chars();
+    it.next();
+    println(it.last());
+    println(String.new().chars().last());
+    let one = String.from("é");
+    let mut j = one.chars();
+    j.next();
+    println(j.last());
+    let v: Str = s[0..6];
+    println(v.chars().last());
+    let mut w = v.chars();
+    w.next_back();
+    println(w.last());
+}

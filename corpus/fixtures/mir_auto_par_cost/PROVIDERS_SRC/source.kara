@@ -1,0 +1,56 @@
+pub trait Recorder {
+    fn record(mut ref self, value: i64);
+}
+
+pub effect resource MetricsA: Recorder;
+pub effect resource MetricsB: Recorder;
+pub effect resource MetricsC: Recorder;
+
+pub struct Mem {
+    count: i64,
+    total: i64,
+}
+
+impl Recorder for Mem {
+    fn record(mut ref self, value: i64) {
+        let mut sum: i64 = 0;
+        let mut i: i64 = 0;
+        while i < value {
+            sum = sum + i;
+            i = i + 1;
+        }
+        self.total = self.total + sum;
+        self.count = self.count + 1;
+    }
+}
+
+pub const WORK: i64 = 1000000;
+
+fn record_a() with writes(MetricsA) {
+    MetricsA.record(WORK);
+}
+
+fn record_b() with writes(MetricsB) {
+    MetricsB.record(WORK);
+}
+
+fn record_c() with writes(MetricsC) {
+    MetricsC.record(WORK);
+}
+
+pub fn process_request() with writes(MetricsA) writes(MetricsB) writes(MetricsC) {
+    record_a(); // group
+    record_b();
+    record_c();
+}
+
+fn main() {
+    providers {
+        MetricsA => Mem { count: 0, total: 0 },
+        MetricsB => Mem { count: 0, total: 0 },
+        MetricsC => Mem { count: 0, total: 0 },
+    } in {
+        process_request();
+    }
+    println("done");
+}

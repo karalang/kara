@@ -1,0 +1,40 @@
+
+import std.sync.{Sender, TaskGroup};
+import std.time.{Duration};
+fn later(tx: own Sender[i64]) {
+    sleep_ms(30);
+    let _ = tx.send(7);
+}
+fn recv_text(r: Result[i64, RecvTimeoutError]) -> String {
+    match r {
+        Ok(v) => f"got {v}",
+        Err(RecvTimeoutError.TimedOut) => "timed out".to_string(),
+        Err(RecvTimeoutError.Closed) => "closed".to_string(),
+    }
+}
+fn main() {
+    let (tx, rx) = channel(1);
+    println(recv_text(rx.recv_timeout(Duration.ms(10))));
+    let group = TaskGroup.new();
+    let h = group.spawn(|| later(tx));
+    println(recv_text(rx.recv_timeout(Duration.ms(5000))));
+    h.join();
+    println(recv_text(rx.recv_timeout(Duration.ms(5000))));
+    let (stx, srx) = channel(1);
+    println(f"{stx.send_timeout("a".to_string(), Duration.ms(10)).is_ok()}");
+    match stx.send_timeout("b".to_string(), Duration.ms(10)) {
+        Ok(()) => println("sent b"),
+        Err(SendTimeoutError.TimedOut(v)) => println(f"timed out, back {v}"),
+        Err(SendTimeoutError.Closed(v)) => println(f"closed, back {v}"),
+    }
+    match srx.recv() { Some(s) => println(s), None => println("none") }
+    {
+        let gone = srx;
+        let _ = gone;
+    }
+    match stx.send_timeout("c".to_string(), Duration.ms(5000)) {
+        Ok(()) => println("sent c"),
+        Err(SendTimeoutError.TimedOut(v)) => println(f"timed out, back {v}"),
+        Err(SendTimeoutError.Closed(v)) => println(f"closed, back {v}"),
+    }
+}

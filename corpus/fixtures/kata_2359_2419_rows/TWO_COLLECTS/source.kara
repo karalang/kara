@@ -1,0 +1,11 @@
+fn take(pair: (Vec[i64], Vec[String])) -> i64 {
+    pair.0.len() + pair.1.len()
+}
+
+fn main() {
+    let xs: Vec[i64] = [1, 2, 3].to_vec();
+    let pair = (xs.iter().map(|x| x * 2).collect(), xs.iter().map(|x| f"{x}").collect());
+    let one = (xs.iter().map(|x| x + 1).collect(), 5);
+    let v: Vec[i64] = one.0;
+    println(f"{take(pair)} {v.len()} {one.1}");
+}

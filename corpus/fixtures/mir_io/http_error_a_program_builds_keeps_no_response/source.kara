@@ -1,0 +1,17 @@
+import std.net.{Client, HttpError, Request, Response};
+struct Down {}
+
+impl NetworkProvider for Down {
+    fn send(mut ref self, req: Request) -> Result[Response, HttpError] {
+        Err(HttpError { message: f"down: {req.path()}" })
+    }
+}
+
+fn main() {
+    with_provider[Network](Down {}, || {
+        match Client.new().get("http://api.test/x") {
+            Ok(r) => println(f"ok {r.status()}"),
+            Err(e) => println(f"{e.message()} {e.status().is_none()} {e.header("a".to_string()).is_none()} {e.body().is_none()}"),
+        }
+    });
+}

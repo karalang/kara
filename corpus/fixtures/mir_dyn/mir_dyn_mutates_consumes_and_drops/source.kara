@@ -1,0 +1,51 @@
+trait Counter {
+    fn get(self) -> i64;
+    fn bump(mut ref self);
+    fn finish(own self) -> String;
+}
+struct Tally { n: i64, tag: String }
+struct Loud { n: i64 }
+impl Counter for Tally {
+    fn get(self) -> i64 { self.n }
+    fn bump(mut ref self) { self.n += 1; }
+    fn finish(own self) -> String { f"{self.tag}={self.n}" }
+}
+impl Counter for Loud {
+    fn get(self) -> i64 { self.n * 10 }
+    fn bump(mut ref self) { self.n += 2; }
+    fn finish(own self) -> String { f"loud {self.n}" }
+}
+impl Drop for Loud {
+    fn drop(mut ref self) { println(f"drop loud {self.n}"); }
+}
+struct Holder { c: dyn Counter, label: String }
+fn twice(c: mut ref dyn Counter) {
+    c.bump();
+    c.bump();
+}
+fn main() {
+    let mut a: dyn Counter = Tally { n: 1, tag: "t" };
+    a.bump();
+    twice(mut a);
+    println(f"{a.get()}");
+    println(a.finish());
+    let mut l = Loud { n: 1 };
+    twice(mut l);
+    println(f"{l.get()}");
+    let mut v: Vec[dyn Counter] = Vec.new();
+    v.push(Tally { n: 5, tag: "v" });
+    v.push(Loud { n: 7 });
+    for c in v.iter() {
+        println(f"{c.get()}");
+    }
+    let h = Holder { c: Loud { n: 100 }, label: "h" };
+    println(f"{h.label} {h.c.get()}");
+    let o: Option[dyn Counter] = Some(Tally { n: 3, tag: "o" });
+    match o {
+        Some(c) => println(c.finish()),
+        None => println("none"),
+    }
+    let gone: dyn Counter = Loud { n: 9 };
+    println(gone.finish());
+    println("end");
+}

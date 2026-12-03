@@ -1,0 +1,7 @@
+a panicked: division by zero
+b panicked: byte index 2 is not a char boundary
+c panicked: key not found
+d panicked: index out of bounds
+e panicked: integer overflow
+f ok 1
+done

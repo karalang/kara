@@ -1,0 +1,12 @@
+fn main() {
+    let a = 6;
+    println(f"{2.add(3)} {a.sub(1)} {a.mul(7)} {a.div(4)} {a.rem(4)} {a.neg()}");
+    println(f"{a.bitand(3)} {a.bitor(9)} {a.bitxor(1)} {a.shl(2)} {a.shr(1)} {a.not()}");
+    let f = 2.5;
+    println(f"{f.mul(4.0)} {f.neg()} {f.div(2.0)} {f.sub(1.0)} {true.not()}");
+    println(f"{i64.neg(4)} {i64.bitand(6, 3)} {f64.mul(2.0, 1.5)} {bool.not(false)}");
+    let v = vec![1, 2];
+    for x in v.iter() {
+        println(f"{x.add(10)} {x.neg()}");
+    }
+}

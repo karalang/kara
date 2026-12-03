@@ -1,0 +1,16 @@
+import std.sync.{Semaphore};
+import std.arena.{Arena};
+
+fn r(s: ref Semaphore) -> () {
+    s.release()
+}
+fn main() {
+    let s = Semaphore.new(0);
+    r(s);
+    match s.acquire(10) { Ok(()) => println("got"), Err(_) => println("none") }
+    let a: Arena[i64] = Arena.new();
+    let cp = a.high_water_mark();
+    a.push(1);
+    let u: () = a.rewind_to(cp);
+    println(a.len());
+}

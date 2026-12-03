@@ -1,0 +1,53 @@
+struct Col { v: Vec[f64] }
+struct Flags { on: Vec[bool] }
+
+fn scaled(c: ref Col, k: f64) -> Col {
+    let mut out: Vec[f64] = Vec.new();
+    for x in c.v { out.push(*x * k); }
+    Col { v: out }
+}
+
+impl Mul[f64] for Col {
+    type Output = Col;
+    fn mul(self, rhs: f64) -> Col { scaled(self, rhs) }
+}
+impl Mul[i64] for Col {
+    type Output = Col;
+    fn mul(self, rhs: i64) -> Col { scaled(self, rhs as f64) }
+}
+impl Mul[Col] for Col {
+    type Output = Col;
+    fn mul(self, rhs: Col) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for i in 0..self.v.len() { out.push(self.v[i] * rhs.v[i]); }
+        Col { v: out }
+    }
+}
+impl Mul[Flags] for Col {
+    type Output = Col;
+    fn mul(self, rhs: Flags) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for i in 0..self.v.len() { out.push(if rhs.on[i] { self.v[i] } else { 0.0 }); }
+        Col { v: out }
+    }
+}
+impl Mul[Col] for f64 {
+    type Output = Col;
+    fn mul(self, rhs: Col) -> Col { scaled(rhs, self) }
+}
+
+fn show(c: Col) { println(f"{c.v[0]} {c.v[1]}"); }
+
+fn main() {
+    let c = Col { v: vec![1.0, 2.0] };
+    let m = Flags { on: vec![false, true] };
+    show(c.mul(2.0));
+    show(c.mul(3));
+    show(c.mul(c));
+    show(c.mul(m));
+    show(2.5.mul(c));
+    show(Mul.mul(c, 4.0));
+    show(Mul.mul(c, m));
+    show(Mul.mul(10.0, c));
+    println(f"{2.0.mul(3.0)} {Mul.mul(2.0, 0.5)}");
+}

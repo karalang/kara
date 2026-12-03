@@ -1,0 +1,34 @@
+
+import std.sync.{TaskGroup};
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn sleeper() -> i64 {
+    defer println("deferred");
+    let n = Noisy { name: "inner".to_string() };
+    sleep_ms(10000);
+    1
+}
+
+fn nested() -> i64 {
+    let n = Noisy { name: "outer".to_string() };
+    let inner = TaskGroup.new();
+    let h = inner.spawn(|| sleeper());
+    h.join()
+}
+
+fn main() {
+    let group = TaskGroup.new();
+    let a = group.spawn(|| sleeper());
+    let b = group.spawn(|| nested());
+    sleep_ms(20);
+    group.cancel();
+    println("cancelled");
+}

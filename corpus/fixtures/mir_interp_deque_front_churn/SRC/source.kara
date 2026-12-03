@@ -1,0 +1,13 @@
+fn main() {
+    let mut line: VecDeque[i64] = (0..60000).collect();
+    let mut check = 0;
+    for _ in 0..120000 {
+        let a = line.pop_front().unwrap();
+        let b = line.pop_front().unwrap();
+        let (winner, loser) = if a > b { (a, b) } else { (b, a) };
+        check = (check * 31 + winner) % 1000000007;
+        line.push_front(winner);
+        line.push_back(loser);
+    }
+    println(f"{line.len()} {line.front().unwrap()} {check}");
+}

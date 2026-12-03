@@ -1,0 +1,18 @@
+trait Put { fn put(ref self, n: i64) -> String; }
+trait Get { fn get(n: i64) -> Self; }
+struct W { v: i64 }
+impl W {
+    fn put(text: String) -> String { f"inherent put {text}" }
+    fn get(text: String) -> W { W { v: text.len() as i64 } }
+}
+impl Put for W { fn put(ref self, n: i64) -> String { f"trait put {self.v} {n}" } }
+impl Get for W { fn get(n: i64) -> W { W { v: n * 100 } } }
+fn main() {
+    println(W.put("abc".to_string()));
+    let g = W.get("abcd".to_string());
+    println(g.v);
+    let w = W { v: 1 };
+    println(Put.put(w, 2));
+    let h: W = Get.get(7);
+    println(h.v);
+}

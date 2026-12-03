@@ -1,0 +1,72 @@
+import std.sync.{Sender};
+import std.sync.{Mutex, TaskGroup};
+
+struct Turns {
+    stage: i64,
+    waiting: Vec[(i64, Sender[()])],
+}
+
+sync struct Gate {
+    turns: Mutex[Turns],
+}
+
+impl Gate {
+    fn new() -> Gate {
+        Gate { turns: Mutex.new(Turns { stage: 0, waiting: [] }) }
+    }
+
+    // The receiving end drops on the waiting task, the sending end on
+    // whichever task finishes the stage it waits for.
+    fn wait_for(self, stage: i64) {
+        let (tx, rx) = channel(1);
+        {
+            let g = self.turns.lock();
+            if g.value.stage >= stage {
+                return;
+            }
+            g.value.waiting.push((stage, tx));
+        }
+        let _ = rx.recv();
+    }
+
+    fn finish(self) {
+        let g = self.turns.lock();
+        g.value.stage += 1;
+        let stage = g.value.stage;
+        let mut still: Vec[(i64, Sender[()])] = [];
+        for (want, tx) in g.value.waiting.drain(0..g.value.waiting.len()) {
+            if want <= stage {
+                let _ = tx.send(());
+            } else {
+                still.push((want, tx));
+            }
+        }
+        g.value.waiting = still;
+    }
+}
+
+fn run(order: i64) -> i64 {
+    let gate = Gate.new();
+    let done = Mutex.new(0);
+    {
+        let group = TaskGroup.new();
+        for k in 0..3 {
+            let stage = (k + order) % 3;
+            group.spawn(|| {
+                gate.wait_for(stage);
+                done.lock().value += stage + 1;
+                gate.finish();
+            });
+        }
+    }
+    let d = done.lock();
+    d.value
+}
+
+fn main() {
+    let mut total = 0;
+    for i in 0..600 {
+        total += run(i % 3);
+    }
+    println(total);
+}

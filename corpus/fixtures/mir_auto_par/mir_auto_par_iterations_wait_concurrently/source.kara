@@ -1,0 +1,12 @@
+fn slow(i: i64) -> i64 {
+    sleep_ms(100);
+    i * 2
+}
+
+fn main() {
+    let mut total = 0;
+    for i in 0..8 {
+        total += slow(i);
+    }
+    println(total);
+}

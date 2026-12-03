@@ -1,0 +1,11 @@
+fn sq(x: i64) -> i64 {
+    x * x
+}
+
+fn main() {
+    let mut c = 0;
+    for i in 0..3 {
+        c = c + sq((i + 1) as i64);
+    }
+    println(f"{c}");
+}

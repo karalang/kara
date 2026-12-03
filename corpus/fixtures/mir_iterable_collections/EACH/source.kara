@@ -1,0 +1,34 @@
+
+fn total[C: Iterable[Item = ref i64]](c: C) -> i64 {
+    let mut t = 0;
+    for x in c { t += *x; }
+    t
+}
+fn count[C: Iterable](c: C) -> i64 {
+    let mut n = 0;
+    for _ in c { n += 1; }
+    n
+}
+fn keys[C: Iterable[Item = (ref String, ref i64)]](c: C) -> i64 {
+    let mut t = 0;
+    for (k, v) in c { t += k.len() + *v; }
+    t
+}
+fn main() {
+    let v = vec![1, 2, 3];
+    println(total(v));
+    let mut d: VecDeque[i64] = VecDeque.new(); d.push_back(4); d.push_back(5);
+    println(total(d));
+    let s: Set[i64] = Set.from(vec![7, 8]);
+    println(total(s));
+    let mut ss: SortedSet[i64] = SortedSet.new(); ss.insert(1); ss.insert(9);
+    println(total(ss));
+    let mut m: Map[String, i64] = Map.new(); m.insert("ab".to_string(), 1);
+    println(keys(m));
+    let mut sm: SortedMap[String, i64] = SortedMap.new(); sm.insert("abc".to_string(), 2);
+    println(keys(sm));
+    println(count(v) + count(m));
+    for x in v { println(x); }
+    let w: Vec[i64] = v.into_iter().map(|x| x * 2).collect();
+    println(w.len());
+}

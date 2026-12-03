@@ -1,0 +1,10 @@
+import std.sync.{TaskGroup};
+fn main() {
+    let g = TaskGroup.isolating();
+    g.spawn(|| {
+        println("one");
+        panic("dropped handle");
+    });
+    g.spawn(|| println("two"));
+    println("main");
+}

@@ -1,0 +1,13 @@
+
+import std.sync.{Receiver, Sender};
+fn main() {
+    let (tx, rx): (Sender[Fn(i64) -> i64 + CrossTask], Receiver[Fn(i64) -> i64 + CrossTask]) = channel(4);
+    tx.send(|x| x * 3).unwrap();
+    tx.send(|x| x + 1).unwrap();
+    { let d = tx; }
+    let mut t = 0;
+    for f in rx.into_iter() {
+        t += f(10);
+    }
+    println(t);
+}

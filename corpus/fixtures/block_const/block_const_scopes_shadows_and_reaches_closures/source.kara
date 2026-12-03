@@ -1,0 +1,24 @@
+const MOD: i64 = 5;
+
+fn twice() -> i64 {
+    MOD * 2
+}
+
+fn main() {
+    println(f"before {MOD}");
+    const MOD: i64 = 1000000007;
+    const BIG: i64 = MOD * 2 + 1;
+    println(f"inside {MOD} {BIG}");
+    {
+        println(f"nested before {MOD}");
+        const MOD: i64 = MOD + 1;
+        println(f"nested after {MOD}");
+        const SEVEN: i64 = 7;
+        match 7 {
+            SEVEN => println(f"matched {SEVEN}"),
+            _ => println("no match"),
+        }
+    }
+    let f = |x: i64| x % MOD;
+    println(f"after {MOD}, closure {f(1000000010)}, other fn {twice()}");
+}

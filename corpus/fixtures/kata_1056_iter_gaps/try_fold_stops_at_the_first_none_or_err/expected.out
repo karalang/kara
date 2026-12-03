@@ -1,0 +1,5 @@
+Some(6)
+None
+None after 5
+Err(stop at 5)
+Ok(24)

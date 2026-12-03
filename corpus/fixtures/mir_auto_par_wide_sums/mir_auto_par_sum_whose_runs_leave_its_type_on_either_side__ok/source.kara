@@ -1,0 +1,24 @@
+fn term(v: ref Vec[i32], i: i64) -> i32 {
+    let mut s: i32 = 0;
+    let mut j = 0;
+    while j < 300 {
+        s = s + ((j % 2) as i32) - ((j % 2) as i32);
+        j = j + 1;
+    }
+    v[i] + s
+}
+fn main() {
+    let mut v: Vec[i32] = Vec.new();
+    for i in 0..64 {
+        if i % 4 < 2 {
+            v.push(2000000000);
+        } else {
+            v.push(-2000000000);
+        }
+    }
+    let mut total: i32 = -2000000000;
+    for i in 0..64 {
+        total = total + term(v, i);
+    }
+    println(f"{total}");
+}

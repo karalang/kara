@@ -1,0 +1,5 @@
+fn main() {
+    let mut d: Vec[Vec[Option[i64]]] = Vec.new();
+    d.push(Vec.filled(3, None));
+    println(f"{d[0].len()} {d[0][2].is_none()}");
+}

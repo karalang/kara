@@ -1,0 +1,12 @@
+struct G[T] { v: T }
+struct P[T] { a: T, b: Option[T] }
+fn main() {
+    let s: Option[G[Option[i64]]] = Some(G { v: None });
+    match s { Some(g) => println(g.v.is_none()), None => println("none") }
+    let u: Option[G[Option[String]]] = Some(G { v: None });
+    println(u.is_some());
+    let p: P[Option[i64]] = P { a: None, b: None };
+    println(p.a.is_none());
+    let q: Option[P[Option[i64]]] = Some(P { a: Some(1), b: None });
+    println(q.unwrap().a.unwrap());
+}

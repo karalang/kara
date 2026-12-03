@@ -1,0 +1,11 @@
+struct R { v: i64 }
+impl Drop for R { fn drop(mut ref self) { println("drop R"); } }
+trait Eat { fn eat(own self, x: own R) -> i64; }
+struct S { k: i64, name: String }
+impl Drop for S { fn drop(mut ref self) { println("drop S"); } }
+impl Eat for S { fn eat(self, x: R) -> i64 { x.v + self.k + self.name.len() } }
+fn main() {
+    let e: dyn Eat = S { k: 2, name: "s".to_string() };
+    let n = e.eat(R { v: 40 });
+    println(n);
+}

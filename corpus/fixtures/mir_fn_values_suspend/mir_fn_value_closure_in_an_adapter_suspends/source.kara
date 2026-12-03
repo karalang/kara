@@ -1,0 +1,24 @@
+
+import std.sync.{TaskGroup};
+fn slow(n: i64) -> i64 {
+    sleep_ms(60);
+    n * 2
+}
+
+fn ticker() -> i64 {
+    for i in 0..3 {
+        println(f"tick {i}");
+        sleep_ms(50);
+    }
+    0
+}
+
+fn main() {
+    let k = 1;
+    let group = TaskGroup.new();
+    let t = group.spawn(|| ticker());
+    let v = [1, 2, 3];
+    let w: Vec[i64] = v.iter().map(|x| slow(*x + k)).collect();
+    println(f"{w}");
+    let _ = t.join();
+}

@@ -1,0 +1,47 @@
+
+import std.io.{FileSystemProvider};
+struct MemFs { files: Map[String, String] }
+
+impl FileSystemProvider for MemFs {
+    fn read_to_string(ref self, path: Str) -> Result[String, IoError] {
+        match self.files.get(path) {
+            Some(s) => Ok(s.clone()),
+            None => Err(IoError.NotFound),
+        }
+    }
+
+    fn exists(ref self, path: Str) -> bool {
+        self.files.contains_key(path)
+    }
+
+    fn write(mut ref self, path: Str, contents: Str) -> Result[(), IoError] {
+        self.files.insert(path.to_string(), contents.to_string());
+        Ok(())
+    }
+}
+
+fn save(name: Str) -> Result[(), IoError] with writes(FileSystem) {
+    fs.write(name, f"hello {name}")
+}
+
+fn main() {
+    let r = with_provider[FileSystem](MemFs { files: Map.new() }, || {
+        let a = save("kprov-a.txt");
+        println(f"saved {a.is_ok()} {fs.exists("kprov-a.txt")} {fs.exists("kprov-b.txt")}");
+        match FileSystem.read_to_string("kprov-a.txt") {
+            Ok(s) => println(f"read {s}"),
+            Err(e) => println(f"err {e}"),
+        }
+        match fs.read_to_string("kprov-b.txt") {
+            Ok(s) => println(f"read {s}"),
+            Err(e) => println(f"err {e}"),
+        }
+        3
+    });
+    println(f"after {r} {fs.exists("kprov-a.txt")}");
+    let w = fs.write("kprov-c.txt", "on disk");
+    match fs.read_to_string("kprov-c.txt") {
+        Ok(s) => println(f"{w.is_ok()} {s}"),
+        Err(e) => println(f"err {e}"),
+    }
+}

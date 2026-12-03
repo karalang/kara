@@ -1,0 +1,35 @@
+
+import std.sync.{TaskFailed, TaskGroup};
+fn boom(n: i64) -> i64 {
+    let none: Option[i64] = None;
+    none.unwrap() + n
+}
+
+fn after_wait(n: i64) -> i64 {
+    sleep_ms(1);
+    boom(n)
+}
+
+fn through(f: Fn(i64) -> i64) -> i64 {
+    sleep_ms(1);
+    f(1)
+}
+
+fn show(r: Result[i64, TaskFailed]) {
+    match r {
+        Ok(v) => println(f"ok {v}"),
+        Err(TaskFailed.Panicked { message, location: _ }) => println(f"panicked: {message}"),
+        Err(TaskFailed.Cancelled) => println("cancelled"),
+    }
+}
+
+fn main() {
+    let g = TaskGroup.isolating();
+    let a = g.spawn(|| after_wait(1));
+    let b = g.spawn(|| through(boom));
+    let c = g.spawn(|| through(|x| x + 1));
+    show(a.join());
+    show(b.join());
+    show(c.join());
+    println("still here");
+}

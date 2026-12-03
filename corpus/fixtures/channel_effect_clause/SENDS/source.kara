@@ -1,0 +1,25 @@
+
+import std.sync.{Channel, Receiver, Sender};
+struct Out { put: Fn(ref Sender[i64], i64) with sends(Channel) blocks }
+
+fn put(tx: ref Sender[i64], v: i64) {
+    let _ = tx.send(v);
+}
+
+pub fn drain(rx: ref Receiver[i64], n: i64) -> i64 with receives(Channel) blocks {
+    let mut s = 0;
+    for _ in 0..n {
+        if let Some(v) = rx.recv() {
+            s += v;
+        }
+    }
+    s
+}
+
+fn main() {
+    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(8);
+    let o = Out { put: put };
+    (o.put)(tx, 3);
+    (o.put)(tx, 4);
+    println(f"{drain(rx, 2)}");
+}

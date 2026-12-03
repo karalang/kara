@@ -1,0 +1,38 @@
+trait Handler {
+    fn handle(self, req: i64) -> i64;
+}
+
+struct Double {}
+impl Handler for Double {
+    fn handle(self, req: i64) -> i64 { req * 2 }
+}
+
+struct Add { n: i64 }
+impl Handler for Add {
+    fn handle(self, req: i64) -> i64 { req + self.n }
+}
+
+struct Router[with E] {
+    routes: Vec[(String, dyn Handler with E)],
+}
+
+impl[with E] Router[with E] {
+    fn add(mut ref self, path: Str, h: escaping dyn Handler with E) {
+        self.routes.push((path.to_string(), h));
+    }
+    fn dispatch(self, path: Str, req: i64) -> i64 with E {
+        for (p, h) in self.routes.iter() {
+            if p == path { return h.handle(req); }
+        }
+        -1
+    }
+}
+
+fn main() {
+    let mut r = Router { routes: Vec.new() };
+    r.add("/double", Double {});
+    r.add("/add", Add { n: 5 });
+    println(r.dispatch("/double", 21));
+    println(r.dispatch("/add", 1));
+    println(r.dispatch("/none", 1));
+}

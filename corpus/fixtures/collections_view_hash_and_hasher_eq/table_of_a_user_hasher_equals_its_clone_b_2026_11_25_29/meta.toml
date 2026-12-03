@@ -1,0 +1,13 @@
+source = "tests/collections_view_hash_and_hasher_eq.rs::table_of_a_user_hasher_equals_its_clone_b_2026_11_25_29"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:set"]
+class = "b"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "b->e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "fa34fff6"
+fixed_by_classify = true
+fixed_src = "beb66724"

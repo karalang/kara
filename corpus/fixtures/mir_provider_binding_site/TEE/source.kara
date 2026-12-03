@@ -1,0 +1,27 @@
+import std.io.{StdoutProvider};
+struct Outer {}
+impl StdoutProvider for Outer {
+    fn write(mut ref self, s: Str) { eprint(f"<{s}>"); }
+    fn flush(mut ref self) {}
+}
+
+struct Tee { n: i64 }
+impl StdoutProvider for Tee {
+    fn write(mut ref self, s: Str) {
+        self.n = self.n + 1;
+        print(f"{self.n}:{s}");
+    }
+    fn flush(mut ref self) {}
+}
+
+fn main() {
+    with_provider[Stdout](Tee { n: 0 }, || {
+        print("a");
+        print("b");
+    });
+    with_provider[Stdout](Outer {}, || {
+        with_provider[Stdout](Tee { n: 10 }, || print("c"));
+        print("d");
+    });
+    println("");
+}

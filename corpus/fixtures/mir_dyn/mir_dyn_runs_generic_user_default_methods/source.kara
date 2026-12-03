@@ -1,0 +1,28 @@
+trait Named {
+    fn id(self) -> i64;
+    fn tag[T](self, t: own T) -> (i64, T) { (self.id(), t) }
+}
+trait Shape: Named {
+    fn area(self) -> i64;
+    fn both[U](self, u: own U) -> (i64, U) {
+        let p: (i64, U) = self.tag(u);
+        (p.0 + self.area(), p.1)
+    }
+}
+struct Sq { s: i64 }
+impl Named for Sq { fn id(self) -> i64 { 100 } }
+impl Shape for Sq { fn area(self) -> i64 { self.s * self.s } }
+struct Pt {}
+impl Named for Pt { fn id(self) -> i64 { 7 } }
+impl Shape for Pt { fn area(self) -> i64 { 0 } }
+fn main() {
+    let d: dyn Shape = Sq { s: 3 };
+    let (a, b) = d.tag("x");
+    let (c, e) = d.both(true);
+    println(f"{a} {b} {c} {e}");
+    let shapes: Vec[dyn Shape] = vec![Sq { s: 2 }, Pt {}];
+    for s in shapes.iter() {
+        let (n, w) = s.both("w");
+        println(f"{n} {w}");
+    }
+}

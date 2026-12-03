@@ -1,0 +1,16 @@
+fn names() -> Vec[(String, i64)] {
+    let mut v: Vec[(String, i64)] = Vec.new();
+    v.push(("a".to_string(), 1));
+    v.push(("b".to_string(), 2));
+    v
+}
+fn main() {
+    let want = "b".to_string();
+    let ns = names();
+    for (o, n) in ns {
+        if *o == want { println(f"{n} {n}"); }
+    }
+    for (o, _) in names() {
+        if *o != want { println(f"{o}"); }
+    }
+}

@@ -1,0 +1,12 @@
+
+#[repr(C)]
+struct D { length: u8, kind: u8, bcd: u16, cls: u8 }
+#[repr(transparent)]
+struct W { v: i64 }
+#[repr(u8)]
+enum K { A = 1, B = 2 }
+#[repr(i64)]
+enum L { A, B }
+#[repr(C)]
+enum M { A, B }
+fn main() { let d = D { length: 6, kind: 1, bcd: 0x0200, cls: 2 }; let w = W { v: 4 }; println(f"{d.length} {d.cls} {w.v} {K.B.discriminant()}"); }

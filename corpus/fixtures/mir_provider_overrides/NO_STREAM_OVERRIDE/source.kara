@@ -1,0 +1,16 @@
+
+import std.env.{EnvProvider};
+struct FakeEnv { }
+
+impl EnvProvider for FakeEnv {
+    fn var(ref self, name: Str) -> Result[String, VarError] { Ok("faked") }
+}
+
+fn main() {
+    let v = with_provider[Env](FakeEnv { }, || Env.var("A"));
+    match v {
+        Ok(s) => println(f"var {s}"),
+        Err(_) => println("none"),
+    }
+    eprintln("done");
+}

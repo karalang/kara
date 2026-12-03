@@ -1,0 +1,43 @@
+import std.net.{Client, HttpError, Request, Response}; struct Recorder { seen: i64 }
+
+impl NetworkProvider for Recorder {
+    fn send(mut ref self, req: Request) -> Result[Response, HttpError] {
+        self.seen = self.seen + 1;
+        let mut text = f"{req.method()} {req.url()} path={req.path()}";
+        for (k, v) in req.query() {
+            text = text + f" q:{k}={v}";
+        }
+        for (k, v) in req.headers() {
+            text = text + f" h:{k}={v}";
+        }
+        text = text + f" body={req.body()} n={self.seen}";
+        if req.path() == "/fail" {
+            return Err(HttpError { message: "down".to_string() });
+        }
+        Ok(Response { status: 200, body: text })
+    }
+}
+
+fn show(r: Result[Response, HttpError]) {
+    match r {
+        Ok(resp) => println(f"{resp.status()} {resp.body()}"),
+        Err(e) => println(f"err {e.message()}"),
+    }
+}
+
+fn handler(req: ref Request) -> Response {
+    Response { status: 201, body: f"handled {req.method()} {req.path()} {req.body()}" }
+}
+
+fn main() {
+    with_provider[Network](Recorder { seen: 0 }, || {
+        let c = Client.new();
+        show(c.get("http://api.test/items?id=7&q=a+b"));
+        show(c.post("http://api.test/items", "{\"x\":1}"));
+        show(c.request("PUT", "https://api.test").header("X-Key", "k1").body("pp").send());
+        show(c.get("http://api.test/fail"));
+    });
+    let req = Request.new("DELETE".to_string(), "/items/3?force=1".to_string()).with_header("A".to_string(), "b".to_string()).with_body("bye".to_string());
+    let resp = handler(req);
+    println(f"{resp.status} {resp.body} url={req.url()} q={req.query().len()} h={req.header("a".to_string())}");
+}

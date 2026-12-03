@@ -1,0 +1,51 @@
+
+trait Shape: Display {
+    fn area(ref self) -> i64;
+}
+
+struct Sq {
+    s: i64,
+}
+
+impl Display for Sq {
+    fn to_string(ref self) -> String {
+        f"Sq({self.s})"
+    }
+}
+
+impl Shape for Sq {
+    fn area(ref self) -> i64 {
+        self.s * self.s
+    }
+}
+
+fn show(d: ref dyn Display) -> String {
+    f"<{d}>"
+}
+
+fn stringify[T: Display](x: T) -> String {
+    x.to_string()
+}
+
+fn main() {
+    let a: dyn Display = 5;
+    let b: dyn Display = "hi";
+    let c: dyn Display = Sq { s: 3 };
+    let e: dyn Display = true;
+    println(f"{a} {b} {c} {e}");
+    println(a);
+    println(c.to_string());
+    let s: dyn Shape = Sq { s: 4 };
+    println(f"{s} has area {s.area()}");
+    let mut v: Vec[dyn Display] = Vec.new();
+    v.push(1.5);
+    v.push(String.from("owned"));
+    v.push(Sq { s: 2 });
+    v.push('q');
+    for d in v.iter() {
+        println(show(d));
+    }
+    println(stringify(7));
+    println(stringify('c'));
+    println(stringify(Sq { s: 9 }));
+}

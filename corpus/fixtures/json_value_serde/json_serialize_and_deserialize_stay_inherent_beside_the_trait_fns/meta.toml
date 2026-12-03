@@ -1,0 +1,11 @@
+source = "tests/json_value_serde.rs::json_serialize_and_deserialize_stay_inherent_beside_the_trait_fns"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "22067782"

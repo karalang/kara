@@ -1,0 +1,13 @@
+
+fn main() {
+    let n: *const i64 = ptr.null();
+    let v: Vec[i64] = [10, 20, 30].to_vec();
+    let p = v.as_ptr();
+    // Safety: index 2 is in bounds of v.
+    let x = unsafe { *p.offset(2) };
+    let mut w: Vec[i64] = [1, 2, 3].to_vec();
+    let q: *mut i64 = ptr.mut(w[1]);
+    // Safety: q points at w[1].
+    unsafe { q.write(x * 2); }
+    println(f"{ptr.is_null(n)} {x} {w[1]}");
+}

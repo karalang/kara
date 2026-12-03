@@ -1,0 +1,27 @@
+struct Sparse { pairs: Vec[(i64, i64)] }
+impl Sparse {
+    fn dot(ref self, other: Sparse) -> i64 {
+        let mut i = 0;
+        let mut j = 0;
+        let mut total = 0;
+        while i < self.pairs.len() and j < other.pairs.len() {
+            let (a, x) = self.pairs[i];
+            let (b, y) = other.pairs[j];
+            if a == b {
+                total += x * y;
+                i += 1;
+                j += 1;
+            } else if a < b {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        total
+    }
+}
+fn main() {
+    let u = Sparse { pairs: [(0, 2), (3, 4), (7, 1)].to_vec() };
+    let v = Sparse { pairs: [(3, 5), (7, 6), (9, 9)].to_vec() };
+    println(u.dot(v));
+}

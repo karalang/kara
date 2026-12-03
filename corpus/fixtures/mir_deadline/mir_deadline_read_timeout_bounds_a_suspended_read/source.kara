@@ -1,0 +1,65 @@
+
+import std.net.{TcpError, TcpListener, TcpStream}; import std.sync.{TaskGroup};
+fn ticks(tag: String) {
+    for i in 0..3 {
+        sleep_ms(20);
+        println(f"{tag} tick {i}");
+    }
+}
+
+fn reader(s: own TcpStream) {
+    let mut buf: Array[u8, 8] = [0u8; 8];
+    match s.read(mut buf) {
+        Ok(n) => println(f"read {n}"),
+        Err(TcpError.TimedOut) => println("read timed out"),
+        Err(_) => println("read failed"),
+    }
+}
+
+fn writer(c: own TcpStream) {
+    sleep_ms(30);
+    match c.write_all("xy".to_string().bytes()) {
+        Ok(_) => println("wrote"),
+        Err(_) => println("write failed"),
+    }
+}
+
+fn receiver(u: own UdpSocket) {
+    let mut buf: Array[u8, 8] = [0u8; 8];
+    match u.recv(mut buf) {
+        Ok(n) => println(f"datagram {n}"),
+        Err(TcpError.TimedOut) => println("recv timed out"),
+        Err(_) => println("recv failed"),
+    }
+}
+
+fn main() {
+    let l = TcpListener.bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap();
+    // Nothing arrives: the read ends at its timeout, and the other task
+    // runs while it waits.
+    let c = TcpStream.connect(at).unwrap();
+    let server = l.accept().unwrap();
+    let _ = server.set_read_timeout(Some(150));
+    let group = TaskGroup.new();
+    let r = group.spawn(|| reader(server));
+    let t = group.spawn(|| ticks("a"));
+    r.join();
+    t.join();
+    // Bytes arrive before the timeout: the read returns them.
+    let c2 = TcpStream.connect(at).unwrap();
+    let server2 = l.accept().unwrap();
+    let _ = server2.set_read_timeout(Some(5000));
+    let r2 = group.spawn(|| reader(server2));
+    let w = group.spawn(|| writer(c2));
+    r2.join();
+    w.join();
+    // A UDP receive ends at its timeout too.
+    let u = UdpSocket.bind("127.0.0.1:0").unwrap();
+    let _ = u.set_read_timeout(Some(150));
+    let r3 = group.spawn(|| receiver(u));
+    let t3 = group.spawn(|| ticks("b"));
+    r3.join();
+    t3.join();
+    let _ = c;
+}

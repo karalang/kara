@@ -1,0 +1,46 @@
+import std.sync.{Semaphore};
+import std.sync.{Atomic, TaskGroup};
+import std.time.{Instant};
+
+fn spin(k: i64, steps: i64) -> i64 {
+    let mut x = k;
+    for i in 0..steps {
+        x = (x * 31 + i) % 1000003;
+    }
+    x
+}
+
+fn main() {
+    let mut seed = 1115;
+    let mut slow = 0;
+    let sum: Atomic[i64] = Atomic.new(0);
+    for round in 0..20000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        let n = seed / 65536 % 12 + 1;
+        let work = seed / 7 % 20;
+        let foo_sem = Semaphore.new(1);
+        let bar_sem = Semaphore.new(0);
+        let t0 = Instant.now();
+        {
+            let group = TaskGroup.new();
+            group.spawn(|| {
+                for _ in 0..n {
+                    let _ = foo_sem.acquire(5000);
+                    let _ = sum.fetch_add(spin(round, work));
+                    bar_sem.release();
+                }
+            });
+            group.spawn(|| {
+                for _ in 0..n {
+                    let _ = bar_sem.acquire(5000);
+                    let _ = sum.fetch_add(spin(round, work) % 7);
+                    foo_sem.release();
+                }
+            });
+        }
+        if t0.elapsed().as_ms() > 1000 {
+            slow += 1;
+        }
+    }
+    println(f"slow groups: {slow} {sum.load() > 0}");
+}

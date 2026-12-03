@@ -1,0 +1,21 @@
+
+import std.iter.Extend;
+fn fill[C: Extend[i64]](c: mut ref C) {
+    c.extend(1..4);
+    c.extend(vec![10]);
+}
+fn main() {
+    let mut v: Vec[i64] = Vec.new();
+    fill(mut v);
+    println(v.len());
+    let mut d: VecDeque[i64] = VecDeque.new();
+    fill(mut d);
+    println(d.len());
+    let mut s: Set[i64] = Set.new();
+    fill(mut s);
+    s.extend(vec![1, 2]);
+    println(s.len());
+    let mut ss: SortedSet[i64] = SortedSet.new();
+    fill(mut ss);
+    println(ss.len());
+}

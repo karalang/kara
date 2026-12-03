@@ -1,0 +1,17 @@
+trait Shape { fn area(self) -> f64; fn name(self) -> String; }
+struct Circle { r: f64 }
+impl Shape for Circle {
+    fn area(self) -> f64 { 3.0 * self.r * self.r }
+    fn name(self) -> String { "circle".to_string() }
+}
+struct Sq { s: f64 }
+impl Shape for Sq {
+    fn area(self) -> f64 { self.s * self.s }
+    fn name(self) -> String { "square".to_string() }
+}
+fn main() {
+    let c: dyn Shape = Circle { r: 1.0 };
+    println(c.area());
+    let shapes: Vec[dyn Shape] = [Circle { r: 2.0 }, Sq { s: 3.0 }];
+    for s in shapes.iter() { println(f"{s.name()} {s.area()}"); }
+}

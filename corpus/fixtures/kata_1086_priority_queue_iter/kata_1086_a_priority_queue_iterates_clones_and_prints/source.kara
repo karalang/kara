@@ -1,0 +1,31 @@
+fn total[C: Iterable[Item = ref i64]](c: C) -> i64 {
+    let mut t = 0;
+    for x in c.iter() {
+        t += x;
+    }
+    t
+}
+
+fn main() {
+    let mut pq: PriorityQueue[i64] = PriorityQueue.max_first();
+    for x in [5, 1, 4, 9, 2].iter() {
+        pq.push(x);
+    }
+    let mut s = 0;
+    for x in pq {
+        s += x;
+    }
+    let t: i64 = pq.iter().sum();
+    println(f"{pq} {s} {t} {total(pq)}");
+    let q = pq.clone();
+    pq.pop();
+    println(f"{pq} {q}");
+    let v: Vec[i64] = q.into_iter().collect();
+    println(f"{v}");
+    let mut ps: PriorityQueue[String] = PriorityQueue.new();
+    ps.push("b".to_string());
+    ps.push("a".to_string());
+    let c = ps.clone();
+    let w: Vec[String] = ps.into_iter().map(|s| s + "!").collect();
+    println(f"{w} {c.into_vec()}");
+}

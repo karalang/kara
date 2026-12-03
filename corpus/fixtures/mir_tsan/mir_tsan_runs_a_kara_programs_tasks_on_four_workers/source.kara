@@ -1,0 +1,22 @@
+import std.sync.{TaskGroup};
+fn sq(x: i64) -> i64 {
+    let mut v: Vec[i64] = Vec.new();
+    for i in 0..1000 {
+        v.push(i * x);
+    }
+    v.len() * x
+}
+
+fn main() {
+    let g = TaskGroup.new();
+    let mut hs = Vec.new();
+    for k in 0..16 {
+        hs.push(g.spawn(|| sq(k)));
+    }
+    let mut t = 0;
+    for h in hs.into_iter() {
+        t = t + h.join();
+    }
+    let (a, b) = par { sq(3), sq(4) };
+    println(f"{t} {a + b}");
+}

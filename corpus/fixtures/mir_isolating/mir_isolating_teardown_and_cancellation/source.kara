@@ -1,0 +1,50 @@
+import std.sync.{Receiver, Sender, TaskFailed, TaskGroup};
+import std.time.{Duration};
+
+fn step(n: i64) -> Result[i64, String] {
+    errdefer println(f"errdefer {n}");
+    errdefer(e) println(f"errdefer(e) {n} {e}");
+    defer println(f"defer {n}");
+    if n == 1 {
+        panic("step one");
+    }
+    Ok(n)
+}
+
+fn main() {
+    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);
+    let g = TaskGroup.isolating();
+    // A task waiting on the channel runs on after its sibling panics.
+    let w = g.spawn(|| {
+        let v = rx.recv();
+        v.unwrap_or(0) + 1
+    });
+    let p = g.spawn(|| step(1));
+    let s = g.spawn(|| {
+        let _ = tx.send(41);
+        step(2)
+    });
+    match p.try_join() {
+        Ok(Err(TaskFailed.Panicked { message, location: _ })) => println(f"p panicked: {message}"),
+        _ => println("p other"),
+    }
+    match s.join() {
+        Ok(Ok(v)) => println(f"s {v}"),
+        _ => println("s other"),
+    }
+    match w.join() {
+        Ok(v) => println(f"w {v}"),
+        Err(_) => println("w failed"),
+    }
+    // A cancelled task of an isolating group is `Cancelled`.
+    let (tx2, rx2): (Sender[i64], Receiver[i64]) = channel(1);
+    let c = TaskGroup.isolating().with_deadline(Duration.ms(20));
+    let k = c.spawn(|| rx2.recv().unwrap_or(0));
+    match k.join() {
+        Err(TaskFailed.Cancelled) => println("k cancelled"),
+        Err(TaskFailed.Panicked { .. }) => println("k panicked"),
+        Ok(v) => println(f"k {v}"),
+    }
+    let _ = tx2.send(1);
+    println("done");
+}

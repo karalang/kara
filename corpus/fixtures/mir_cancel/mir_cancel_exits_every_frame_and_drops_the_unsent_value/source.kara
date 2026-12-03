@@ -1,0 +1,60 @@
+
+import std.sync.{Receiver, Sender, TaskGroup};
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn fetch(rx: ref Receiver[String]) -> String {
+    let inner = Noisy { name: "fetch".to_string() };
+    match rx.recv() {
+        Some(s) => s,
+        None => "none".to_string(),
+    }
+}
+
+fn reader(rx: own Receiver[String]) -> i64 {
+    let a = Noisy { name: "reader".to_string() };
+    defer println("reader deferred");
+    let s = fetch(rx);
+    println(f"got {s}");
+    1
+}
+
+fn sender(tx: own Sender[Noisy]) -> i64 {
+    let held = Noisy { name: "held".to_string() };
+    tx.send(Noisy { name: "unsent".to_string() });
+    println("sent");
+    2
+}
+
+fn main() {
+    let (tx, rx): (Sender[String], Receiver[String]) = channel(1);
+    let (ntx, nrx): (Sender[Noisy], Receiver[Noisy]) = channel(1);
+    let _ = ntx.send(Noisy { name: "queued".to_string() });
+    let group = TaskGroup.new();
+    let a = group.spawn(|| reader(rx));
+    let b = group.spawn(|| sender(ntx));
+    sleep_ms(20);
+    println("cancelling");
+    group.cancel();
+    match a.try_join() {
+        Ok(v) => println(f"reader {v}"),
+        Err(_) => println("reader cancelled"),
+    }
+    match b.try_join() {
+        Ok(v) => println(f"sender {v}"),
+        Err(_) => println("sender cancelled"),
+    }
+    match nrx.recv() {
+        Some(n) => println(f"left {n.name}"),
+        None => println("left none"),
+    }
+    let _ = tx;
+    println("done");
+}

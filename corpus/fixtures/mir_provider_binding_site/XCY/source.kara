@@ -1,0 +1,40 @@
+import std.io.{StderrProvider, StdoutProvider};
+struct X {}
+impl StderrProvider for X {
+    fn write(mut ref self, s: Str) { print(f"X[{s}]"); }
+    fn flush(mut ref self) {}
+}
+
+struct C {}
+impl StdoutProvider for C {
+    fn write(mut ref self, s: Str) { eprint(f"C[{s}]"); }
+    fn flush(mut ref self) {}
+}
+
+struct Y {}
+impl StderrProvider for Y {
+    fn write(mut ref self, s: Str) { print(f"Y[{s}]"); }
+    fn flush(mut ref self) {}
+}
+
+fn shout(s: Str) {
+    print(s);
+}
+
+fn twice(f: Fn() -> ()) {
+    f();
+    f();
+}
+
+fn main() {
+    with_provider[Stderr](X {}, || {
+        with_provider[Stdout](C {}, || {
+            with_provider[Stderr](Y {}, || {
+                shout("hi");
+                eprint("e");
+                twice(|| print("t"));
+            });
+        });
+    });
+    println("");
+}

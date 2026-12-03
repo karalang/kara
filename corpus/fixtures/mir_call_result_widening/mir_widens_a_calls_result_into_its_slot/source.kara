@@ -1,0 +1,55 @@
+struct S {
+    x: f32,
+}
+
+impl S {
+    fn get(ref self) -> f32 {
+        self.x
+    }
+}
+
+fn h() -> f32 {
+    1.5
+}
+
+fn i() -> i32 {
+    -7
+}
+
+fn ret_stmt() -> f64 {
+    return h();
+}
+
+fn ret_tail() -> f64 {
+    h()
+}
+
+fn ret_int() -> i64 {
+    i()
+}
+
+fn take(x: f64) -> f64 {
+    x
+}
+
+fn main() {
+    let a: f64 = h();
+    println(f"let call: {a}");
+    let n: i64 = i();
+    println(f"let int call: {n}");
+    let s = S { x: 2.5 };
+    let m: f64 = s.get();
+    println(f"let method: {m}");
+    println(f"return stmt: {ret_stmt()}");
+    println(f"tail: {ret_tail()}");
+    println(f"tail int: {ret_int()}");
+    let b: f64 = if true { h() } else { 0.0 };
+    println(f"if arm: {b}");
+    let mut c: f64 = 0.0;
+    c = h();
+    println(f"assign: {c}");
+    println(f"argument: {take(h())}");
+    let g = h();
+    let d: f64 = g;
+    println(f"let from a binding: {d}");
+}

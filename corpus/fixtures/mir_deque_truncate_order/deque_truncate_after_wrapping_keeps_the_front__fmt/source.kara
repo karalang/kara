@@ -1,0 +1,20 @@
+struct T { n: i64 }
+impl Drop for T { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+fn mk() -> VecDeque[T] {
+  let mut d: VecDeque[T] = VecDeque.new();
+  d.push_back(T { n: 2 });
+  d.push_back(T { n: 3 });
+  d.push_back(T { n: 4 });
+  d.push_front(T { n: 1 });
+  d
+}
+fn main() {
+  let mut d = mk();
+  let _ = d.pop_front();
+  d.push_back(T { n: 5 });
+  d.push_back(T { n: 6 });
+  println("truncate2");
+  d.truncate(2);
+  for t in d.iter() { println(f"kept {t.n}"); }
+  println("end");
+}

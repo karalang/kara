@@ -1,0 +1,13 @@
+source = "tests/mir_tsan.rs::mir_tsan_runs_a_kara_programs_tasks_on_four_workers"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par"]
+class = "b"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "b->e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "0469a94c"
+fixed_by_classify = true
+fixed_src = "ff73bf04"

@@ -1,0 +1,14 @@
+
+fn total[C: IntoIterator[Item = i64]](c: own C) -> i64 {
+    let mut s = 0;
+    for x in c.into_iter() { s += x; }
+    s
+}
+fn main() {
+    println(total(vec![1, 2, 3]));
+    println(total(vec![1, 2, 3].into_iter()));
+    println(total((1..4).map(|x| x * 2)));
+    println(total(1..5));
+    let v = vec![5, 6];
+    println(total(v.iter().map(|x| *x)));
+}

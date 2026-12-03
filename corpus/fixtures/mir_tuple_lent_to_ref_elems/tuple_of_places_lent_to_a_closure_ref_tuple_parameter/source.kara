@@ -1,0 +1,10 @@
+fn main() {
+    let mut a = [1, 2];
+    let b = [10, 20];
+    let f = |(x, y): (ref i64, ref i64)| x + y;
+    println(f((a[0], b[0])));
+    let g = |p: (ref i64, ref i64)| p.0 * p.1;
+    println(g((a[1], b[1])));
+    a[0] = 7;
+    println(f((a[0], a[1])));
+}

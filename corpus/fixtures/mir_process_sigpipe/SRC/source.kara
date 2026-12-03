@@ -1,0 +1,12 @@
+import std.process.{Command, Stdio};
+fn main() {
+    let child = Command.new("true").stdin(Stdio.piped()).spawn().unwrap();
+    let w = child.stdin().unwrap();
+    let _ = child.wait();
+    let buf: Vec[u8] = Vec.filled(65536, 7);
+    match w.write_all(buf.as_slice()) {
+        Ok(_) => println("wrote"),
+        Err(_) => println("write failed"),
+    }
+    println("survived");
+}

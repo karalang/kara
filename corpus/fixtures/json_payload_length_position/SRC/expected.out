@@ -1,0 +1,6 @@
+ERR too few values in a variant's payload at line 1 column 10
+ERR too many values in E.Tup at line 1 column 16
+ERR p: too few values in a tuple at line 1 column 8
+ERR p: too many values in a tuple at line 2 column 6
+ERR too few values in a variant's payload at line 1 column 11
+OK {"Tup":[1,true]}

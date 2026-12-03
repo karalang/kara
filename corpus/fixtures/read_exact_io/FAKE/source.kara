@@ -1,0 +1,53 @@
+import std.net.{TcpStream};
+import std.io.{BufReader};
+
+struct Fake { n: i64, given: i64 }
+
+impl NetworkProvider for Fake {
+    fn connect(mut ref self, addr: Str) -> Result[i64, NetError] {
+        self.n = self.n + 1;
+        Ok(self.n)
+    }
+
+    // Stream 1 hands out "abcdefg" two bytes at a time; stream 2 fails
+    // with `UnexpectedEof` at once.
+    fn read_stream(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, NetError] {
+        if h == 2 {
+            return Err(NetError.UnexpectedEof);
+        }
+        let text = "abcdefg".bytes();
+        let mut k = 0;
+        while k < 2 and self.given < text.len() and k < buf.len() {
+            buf[k] = text[self.given];
+            self.given = self.given + 1;
+            k = k + 1;
+        }
+        Ok(k)
+    }
+
+    fn write_stream(mut ref self, h: i64, buf: Slice[u8]) -> Result[i64, NetError] {
+        Ok(buf.len())
+    }
+
+    fn close(mut ref self, h: i64) {}
+}
+
+fn main() {
+    let fake = Fake { n: 0, given: 0 };
+    with_provider[Network](fake, || {
+        let c = TcpStream.connect("fake:1").unwrap();
+        let mut a = [0u8; 5];
+        c.read_exact(mut a).unwrap();
+        println(f"{a[0]} {a[4]}");
+        match c.read_exact(mut a) {
+            Err(e) => println(f"{e}"),
+            Ok(()) => println("full"),
+        }
+        let mut r = BufReader.new(TcpStream.connect("fake:2").unwrap());
+        let mut line = String.new();
+        match r.read_line(mut line) {
+            Err(e) => println(f"buffered: {e}"),
+            Ok(n) => println(f"read {n}"),
+        }
+    });
+}

@@ -1,0 +1,9 @@
+#[derive(PartialEq, PartialOrd)]
+struct P { x: f64 }
+fn main() {
+    let a = P { x: 0.0 / 0.0 };
+    let b = P { x: 1.0 };
+    println(f"{a < b} {a <= b} {a > b} {a >= b}");
+    println(f"{(0.0 / 0.0, 1) >= (1.0, 1)} {[0.0 / 0.0] >= [1.0]} {[0.0 / 0.0] <= [1.0]}");
+    println(f"{P { x: 1.0 } <= P { x: 1.0 }} {(2.0, 1) >= (1.0, 5)}");
+}

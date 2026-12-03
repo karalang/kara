@@ -1,0 +1,33 @@
+struct Col { v: Vec[f64] }
+struct Frame { names: Vec[String], cols: Vec[Col] }
+
+impl Index[i64] for Col {
+    type Output = f64;
+    fn index(self, i: i64) -> ref f64 { ref self.v[i] }
+}
+
+impl Index[String] for Frame {
+    type Output = Col;
+    fn index(self, name: String) -> ref Col {
+        let mut at = 0;
+        for i in 0..self.names.len() {
+            if self.names[i] == name { at = i; }
+        }
+        ref self.cols[at]
+    }
+}
+
+impl Index[i64] for Frame {
+    type Output = Col;
+    fn index(self, i: i64) -> ref Col { ref self.cols[i] }
+}
+
+fn main() {
+    let f = Frame {
+        names: ["a".to_string(), "b".to_string()].to_vec(),
+        cols: vec![Col { v: vec![1.0, 2.0] }, Col { v: vec![3.0, 4.0] }],
+    };
+    println(f"{f[1][0]} {f["a"][1]} {f[0][0]} {f["b"][1]}");
+    let k = "b".to_string();
+    println(f"{f[k][0]} {k}");
+}

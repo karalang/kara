@@ -1,0 +1,15 @@
+import std.secret.{Secret};
+fn main() {
+    let a = Secret.new("hunter2".to_string());
+    let b = Secret.new("hunter2".to_string());
+    let c = Secret.new("hunter3".to_string());
+    let d = Secret.new("hunt".to_string());
+    println(a.ct_eq(b));
+    println(a.ct_eq(c));
+    println(a.ct_eq(d));
+    let x: Secret[Vec[u8]] = Secret.new([1u8, 2, 3].to_vec());
+    let y: Secret[Vec[u8]] = Secret.new([1u8, 2, 3].to_vec());
+    let z: Secret[Vec[u8]] = Secret.new([1u8, 2, 4].to_vec());
+    println(x.ct_eq(y));
+    println(x.ct_eq(z));
+}

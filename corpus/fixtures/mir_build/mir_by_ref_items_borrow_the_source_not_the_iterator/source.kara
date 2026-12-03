@@ -1,0 +1,19 @@
+fn main() {
+    let line = "-v -x -- a b".to_string();
+    let mut words = line.split_whitespace();
+    let mut flags: Vec[Str] = Vec.new();
+    for w in words.by_ref() {
+        if w == "--" { break; }
+        flags.push(w);
+    }
+    let rest: Vec[Str] = words.collect();
+    println(f"{flags.len()} {rest.len()}");
+    for f in flags { println(f); }
+    for r in rest { println(r); }
+    let v = vec![1, 2, 3];
+    let mut it = v.iter();
+    let mut got: Vec[ref i64] = Vec.new();
+    for x in it.by_ref() { if *x == 2 { break; } got.push(x); }
+    let more: Vec[ref i64] = it.collect();
+    println(f"{got.len()} {more.len()} {*more[0]}");
+}

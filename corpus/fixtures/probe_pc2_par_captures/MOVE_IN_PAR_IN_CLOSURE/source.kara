@@ -1,0 +1,6 @@
+fn eat(s: own String) -> i64 { s.len() }
+fn run(f: own OnceFn() -> i64) -> i64 { f() }
+fn main() {
+    let s = "abc".to_string();
+    println(run(|| { let (x, y) = par { eat(s), 1 }; x + y }));
+}

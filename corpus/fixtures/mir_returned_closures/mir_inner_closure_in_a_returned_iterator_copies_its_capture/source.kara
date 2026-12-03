@@ -1,0 +1,7 @@
+fn main() {
+    let n = 4;
+    let pairs: Vec[i64] = (0..n).flat_map(|i| (i + 1..n).map(|j| i * 10 + j)).collect();
+    println(f"{pairs}");
+    let q: Vec[i64] = (0..n).flat_map(|i| { let base = i * 10; (i + 1..n).map(|j| base + j) }).collect();
+    println(f"{q}");
+}

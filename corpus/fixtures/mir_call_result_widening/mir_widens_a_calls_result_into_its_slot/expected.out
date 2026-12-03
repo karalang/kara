@@ -1,0 +1,10 @@
+let call: 1.5
+let int call: -7
+let method: 2.5
+return stmt: 1.5
+tail: 1.5
+tail int: -7
+if arm: 1.5
+assign: 1.5
+argument: 1.5
+let from a binding: 1.5

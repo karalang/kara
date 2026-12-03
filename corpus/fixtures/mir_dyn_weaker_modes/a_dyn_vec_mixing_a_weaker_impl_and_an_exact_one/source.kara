@@ -1,0 +1,13 @@
+trait Tk { fn tk(mut ref self, x: own String) -> i64; }
+struct S { k: i64 }
+impl Tk for S { fn tk(self, x: String) -> i64 { x.len() + self.k } }
+struct U { k: i64 }
+impl Tk for U { fn tk(mut ref self, x: own String) -> i64 { self.k += 1; x.len() * self.k } }
+fn main() {
+    let mut v: Vec[dyn Tk] = Vec.new();
+    v.push(S { k: 10 });
+    v.push(U { k: 1 });
+    let mut t = 0;
+    for mut ref e in v { t += e.tk("hello".to_string()); }
+    println(t);
+}

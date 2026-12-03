@@ -1,0 +1,7 @@
+fn main() {
+    let s = "hello";
+    println(f"[{s.substring(-5, 2)}] [{s.substring(-1)}] [{s.substring(-1, 100)}] [{s.substring(0, 2)}]");
+    println(f"[{s.substring(-9, -2)}] [{s.substring(4, -1)}] [{s.substring(9, 2)}] [{s.substring(5)}]");
+    let t = "日本語";
+    println(f"[{t.substring(-2, 3)}] [{t.substring(-100, 100)}] [{t.substring(6, -4)}]");
+}

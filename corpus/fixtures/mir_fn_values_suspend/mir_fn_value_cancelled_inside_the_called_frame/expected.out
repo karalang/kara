@@ -1,0 +1,5 @@
+inner deferred
+drop inner
+outer deferred
+drop outer
+cancelled

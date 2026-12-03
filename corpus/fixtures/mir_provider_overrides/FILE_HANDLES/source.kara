@@ -1,0 +1,69 @@
+
+import std.io.{File, FileSystemProvider, OpenOptions};
+struct MemFs { data: Vec[u8], opened: i64, closed: i64 }
+
+impl FileSystemProvider for MemFs {
+    fn open(mut ref self, path: Str, opts: ref OpenOptions) -> Result[i64, IoError] {
+        if path == "missing" {
+            return Err(IoError.NotFound);
+        }
+        self.opened = self.opened + 1;
+        Ok(self.opened)
+    }
+
+    fn read_handle(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, IoError] {
+        let mut n = 0;
+        while n < buf.len() and n < self.data.len() {
+            buf[n] = self.data[n];
+            n = n + 1;
+        }
+        Ok(n)
+    }
+
+    fn write_handle(mut ref self, h: i64, buf: Slice[u8]) -> Result[i64, IoError] {
+        for b in buf {
+            self.data.push(*b);
+        }
+        Ok(buf.len())
+    }
+
+    fn close(mut ref self, h: i64) {
+        self.closed = self.closed + 1;
+        println(f"close {h}");
+    }
+}
+
+fn write_it() -> Result[i64, IoError] with writes(FileSystem) {
+    let f = File.create("notes.txt")?;
+    f.write("hello".bytes())
+}
+
+fn main() {
+    let mut kept: Vec[File] = Vec.new();
+    let total = with_provider[FileSystem](MemFs { data: Vec.new(), opened: 0, closed: 0 }, || {
+        println(f"wrote {write_it()}");
+        match File.open("missing") {
+            Ok(_) => println("opened?"),
+            Err(e) => println(f"err {e}"),
+        }
+        let f = File.options().read(true).open("notes.txt")?;
+        let mut buf = [0u8; 8];
+        let n = f.read(buf[..])?;
+        println(f"read {n} {buf[0]} {f.flush().is_ok()} {f.seek(SeekFrom.Start, 0).is_ok()}");
+        kept.push(File.open("later")?);
+        Ok(n)
+    });
+    println(f"total {total}");
+    let g = kept.pop();
+    match g {
+        Some(f) => {
+            let mut buf = [0u8; 4];
+            match f.read(buf[..]) {
+                Ok(n) => println(f"late read {n}"),
+                Err(e) => println(f"late err {e}"),
+            }
+        }
+        None => println("none"),
+    }
+    println("end");
+}

@@ -1,0 +1,46 @@
+fn ways(seed: i64) -> i64 {
+    let n = 40;
+    let win = 6;
+    let mut s: Vec[i64] = Vec.new();
+    let mut i = 0;
+    while i < n {
+        s.push((seed + i * 7) % 3);
+        i = i + 1;
+    }
+    let mut dp: Vec[bool] = Vec.new();
+    let mut d = 0;
+    while d <= win {
+        dp.push(false);
+        d = d + 1;
+    }
+    let mut total = 0;
+    let mut off = 0;
+    while off < n - win {
+        let mut z = 0;
+        while z <= win {
+            dp[z] = false;
+            z = z + 1;
+        }
+        dp[0] = true;
+        let mut ii = 1;
+        while ii <= win {
+            let mut j = ii - 1;
+            while j >= 0 {
+                if dp[j] and s[off + j] != 1 {
+                    dp[ii] = true;
+                    break;
+                }
+                j = j - 1;
+            }
+            ii = ii + 1;
+        }
+        if dp[win] {
+            total = total + off + 1;
+        }
+        off = off + 1;
+    }
+    total
+}
+fn main() {
+    println(f"{ways(0)} {ways(1)} {ways(2)}");
+}

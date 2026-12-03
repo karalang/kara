@@ -1,0 +1,35 @@
+
+import std.net.{TcpListener, TcpStream}; import std.sync.{TaskGroup};
+fn reader(conn: TcpStream, want: i64) -> i64 {
+    let mut got = 0;
+    let mut buf: Array[u8, 4096] = [0u8; 4096];
+    while got < want {
+        match conn.read(mut buf) {
+            Ok(0) => return got,
+            Ok(n) => got += n,
+            Err(_) => return -1,
+        }
+    }
+    got
+}
+fn main() {
+    let listener = TcpListener.bind("127.0.0.1:47641".to_string()).unwrap();
+    let out = TcpStream.connect("127.0.0.1:47641".to_string()).unwrap();
+    let conn = listener.accept().unwrap();
+    let total = 8 * 1024 * 1024;
+    let group = TaskGroup.new();
+    let r = group.spawn(|| reader(conn, total));
+    let chunk: Vec[u8] = Vec.filled(65536, 7u8);
+    let mut sent = 0;
+    while sent < total {
+        // A write may take part of the chunk; the last takes the rest.
+        let left = total - sent;
+        let end = if left < chunk.len() { left } else { chunk.len() };
+        match out.write(chunk[0..end]) {
+            Ok(n) => sent += n,
+            Err(_) => { println("write failed"); return; }
+        }
+    }
+    println(f"sent {sent}");
+    println(f"read {r.join()}");
+}

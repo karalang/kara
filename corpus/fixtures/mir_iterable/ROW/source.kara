@@ -1,0 +1,7 @@
+
+struct Bag { items: Vec[i64] }
+impl Iterable for Bag {
+    type Item = ref i64;
+    fn iter(self) -> impl Iterator[Item = ref i64] { self.items.iter() }
+}
+fn main() { let b = Bag { items: vec![3, 4] }; for x in b { println(x); } println(b.items.len()); }

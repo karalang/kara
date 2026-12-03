@@ -1,0 +1,11 @@
+source = "tests/kata_1056_iter_gaps.rs::collect_into_option_or_result_stops_at_the_first_none_or_err"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:set", "lib:sortedmap"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "3815b71d"

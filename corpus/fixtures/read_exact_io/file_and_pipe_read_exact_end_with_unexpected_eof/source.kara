@@ -1,0 +1,22 @@
+import std.io.{File}; import std.process.{Command, Stdio};
+fn main() {
+    fs.write("data.bin", "abcdefghij").unwrap();
+    let f = File.open("data.bin").unwrap();
+    let mut a = [0u8; 4];
+    f.read_exact(mut a).unwrap();
+    f.read_exact(mut a).unwrap();
+    println(f"{a[0]} {a[3]}");
+    match f.read_exact(mut a) {
+        Ok(()) => println("full"),
+        Err(e) => println(f"file: {e}"),
+    }
+    let mut child = Command.new("printf").arg("abcdef").stdout(Stdio.piped()).spawn().unwrap();
+    let out = child.stdout().unwrap();
+    out.read_exact(mut a).unwrap();
+    println(f"{a[0]} {a[3]}");
+    match out.read_exact(mut a) {
+        Err(IoError.UnexpectedEof) => println("pipe: eof"),
+        _ => println("pipe: other"),
+    }
+    child.wait().unwrap();
+}

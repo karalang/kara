@@ -1,0 +1,10 @@
+struct W[T] { v: T }
+impl[T: Ord] W[T] {
+    fn rev(ref self, o: ref W[T]) -> Ordering { o.v.cmp(self.v) }
+}
+fn less[T: Ord](a: T, b: T) -> bool { a.cmp(b) == Ordering.Less }
+fn main() {
+    let a = W { v: "a".to_string() };
+    let b = W { v: "b".to_string() };
+    println(f"{a.rev(b) == Ordering.Greater} {W { v: 1 }.rev(W { v: 2 }) == Ordering.Greater} {less(1, 2)} {less("b", "a")}");
+}

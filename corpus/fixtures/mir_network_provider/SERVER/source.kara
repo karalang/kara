@@ -1,0 +1,90 @@
+import std.net.{TcpListener};
+struct Wire { next: i64, pending: Vec[i64], log: Vec[String] }
+
+impl NetworkProvider for Wire {
+    fn bind(mut ref self, addr: Str) -> Result[i64, NetError] {
+        if addr == "busy" {
+            return Err(NetError.AddrInUse);
+        }
+        self.pending.push(7);
+        self.pending.push(8);
+        Ok(100)
+    }
+
+    fn accept(mut ref self, listener: i64) -> Result[i64, NetError] {
+        match self.pending.pop() {
+            Some(h) => Ok(h),
+            None => Err(NetError.Other(42)),
+        }
+    }
+
+    fn read_stream(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, NetError] {
+        if h == 7 {
+            return Err(NetError.TimedOut);
+        }
+        buf[0] = 104u8;
+        buf[1] = 105u8;
+        Ok(2)
+    }
+
+    fn write_stream(mut ref self, h: i64, buf: Slice[u8]) -> Result[i64, NetError] {
+        println(f"write {h} {buf.len()}");
+        Ok(buf.len())
+    }
+
+    fn close(mut ref self, h: i64) {
+        println(f"close {h}");
+    }
+}
+
+fn why(e: NetError) -> String {
+    match e {
+        NetError.AddrInUse => "in use".to_string(),
+        NetError.TimedOut => "timed out".to_string(),
+        NetError.ProviderUnavailable => "provider unavailable".to_string(),
+        NetError.Other(c) => f"other {c}",
+        NetError.Unsupported => "unsupported".to_string(),
+        _ => "else".to_string(),
+    }
+}
+
+fn serve() -> Result[i64, NetError] {
+    let l = TcpListener.bind("0.0.0.0:80")?;
+    let mut total = 0;
+    loop {
+        let s = match l.accept() {
+            Ok(s) => s,
+            Err(e) => {
+                println(f"accept {why(e)}");
+                return Ok(total);
+            }
+        };
+        let mut buf = [0u8; 4];
+        match s.read(mut buf) {
+            Ok(n) => {
+                total = total + n;
+                let _ = s.write_all(buf[0..n])?;
+            }
+            Err(e) => println(f"read {why(e)}"),
+        }
+        match s.try_clone() {
+            Ok(_) => println("clone?"),
+            Err(e) => println(f"clone {why(e)}"),
+        }
+    }
+}
+
+fn main() {
+    providers {
+        Network => Wire { next: 0, pending: Vec.new(), log: Vec.new() },
+    } in {
+        match serve() {
+            Ok(n) => println(f"served {n}"),
+            Err(e) => println(f"err {why(e)}"),
+        }
+        match TcpListener.bind("busy") {
+            Ok(_) => println("?"),
+            Err(e) => println(f"bind {why(e)}"),
+        }
+    }
+}

@@ -1,0 +1,19 @@
+
+fn main() {
+    let names: Vec[String] = ["a", "b"].to_vec();
+    let mut count: Map[Str, i64] = Map.new();
+    for n in names.iter() {
+        count.insert(n.as_str(), 2);
+    }
+    let keys: Vec[Str] = names.iter().map(|n| n.as_str()).collect();
+    for k in keys.iter() {
+        let d = count.get_mut(k).unwrap();
+        *d -= 1;
+    }
+    for k in keys.iter() {
+        if let Some(d) = count.get_mut(k) {
+            *d -= 1;
+        }
+    }
+    println(f"{count["a"]} {count["b"]}");
+}

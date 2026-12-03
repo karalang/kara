@@ -1,0 +1,9 @@
+import std.sync.{TaskGroup};
+
+fn eat(s: own String) -> i64 { s.len() }
+fn main() {
+    let s = "abc".to_string();
+    let g = TaskGroup.new();
+    let h = g.spawn(|| { let (x, y) = par { eat(s), 1 }; x + y });
+    println(h.join());
+}

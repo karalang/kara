@@ -1,0 +1,8 @@
+
+fn main() {
+    let mut x: i64 = 5;
+    let p: *mut i64 = ptr.mut(x);
+    // Safety: p points at x.
+    unsafe { p.write(7); }
+    println(x);
+}

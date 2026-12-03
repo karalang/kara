@@ -1,0 +1,10 @@
+import std.pool.{Pool};
+struct Duration { secs: i64 }
+fn make() -> Result[i64, String] { Ok(7) }
+fn main() {
+    let d = Duration { secs: 3 };
+    let pool: Pool[i64, String] = Pool.new(make, 2, 4);
+    println(f"{d.secs}");
+    pool.close();
+    println("closed");
+}

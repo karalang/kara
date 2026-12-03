@@ -1,0 +1,42 @@
+
+import std.sync.{TaskGroup};
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+struct Step {
+    run: Fn(i64) -> String with suspends,
+}
+
+fn ticker() -> i64 {
+    for i in 0..3 {
+        println(f"tick {i}");
+        sleep_ms(10);
+    }
+    0
+}
+
+fn main() {
+    let tag = "slow".to_string();
+    let n = Noisy { name: "env".to_string() };
+    let steps = [
+        Step { run: |x| {
+            let local = Noisy { name: "local".to_string() };
+            sleep_ms(150);
+            f"{tag} {x} {n.name}"
+        } },
+        Step { run: |x| f"fast {x}" },
+    ];
+    let group = TaskGroup.new();
+    let t = group.spawn(|| ticker());
+    for s in steps.iter() {
+        println((s.run)(7));
+    }
+    let _ = t.join();
+}

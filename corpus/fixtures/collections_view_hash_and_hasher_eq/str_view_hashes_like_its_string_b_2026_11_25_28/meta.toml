@@ -1,0 +1,13 @@
+source = "tests/collections_view_hash_and_hasher_eq.rs::str_view_hashes_like_its_string_b_2026_11_25_28"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "b"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "b->e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "e397b627"
+fixed_by_classify = true
+fixed_src = "21c1c3f3"

@@ -1,0 +1,44 @@
+struct Col { v: Vec[f64] }
+
+impl Mul[Col] for f64 {
+    type Output = Col;
+    fn mul(own self, rhs: own Col) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for x in rhs.v { out.push(self * *x); }
+        Col { v: out }
+    }
+}
+
+struct ICol { v: Vec[i64] }
+
+impl Mul[ICol] for i64 {
+    type Output = ICol;
+    fn mul(own self, rhs: own ICol) -> ICol {
+        let mut out: Vec[i64] = Vec.new();
+        for x in rhs.v { out.push(self * *x); }
+        ICol { v: out }
+    }
+}
+
+impl Sub[Col] for f64 {
+    type Output = Col;
+    fn sub(own self, rhs: own Col) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for x in rhs.v { out.push(self - *x); }
+        Col { v: out }
+    }
+}
+
+fn main() {
+    let c = Col { v: vec![1.0, 2.0] };
+    let d = 2.0 * c;
+    println(f"{d.v[0]} {d.v[1]}");
+    let e = 10.0 - d;
+    println(f"{e.v[0]} {e.v[1]}");
+    let ic = ICol { v: vec![1, 2, 3] };
+    let id = 5 * ic;
+    println(f"{id.v[0]} {id.v[2]}");
+    let x = 2.0 * 3.0;
+    let y = 5 * 7;
+    println(f"{x} {y}");
+}

@@ -1,0 +1,10 @@
+a tick 0
+a tick 1
+a tick 2
+read timed out
+wrote
+read 2
+b tick 0
+b tick 1
+b tick 2
+recv timed out

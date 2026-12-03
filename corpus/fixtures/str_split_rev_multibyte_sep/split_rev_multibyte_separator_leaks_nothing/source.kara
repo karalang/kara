@@ -1,0 +1,21 @@
+fn back(s: Str, p: Str) {
+    let v: Vec[Str] = s.split(p).rev().collect();
+    let mut o = "".to_string();
+    let mut first = true;
+    for x in v {
+        if not first { o.push_str("|"); }
+        first = false;
+        o.push_str(x);
+    }
+    println(o);
+}
+
+fn main() {
+    back("aöböc", "ö");
+    back("日本語本", "本");
+    back("aaaaa", "aa");
+    back("öxöxö", "öxö");
+    back("abc", "ö");
+    back("xyxyx", "xyx");
+    back("ööö", "öö");
+}

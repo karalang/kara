@@ -1,0 +1,8 @@
+fn main() {
+    let j: u128 = 340282366920938463463374607431768211455;
+    println(f"{j.div_euclid(7)} {j.rem_euclid(7)}");
+    let k: u64 = 18446744073709551615;
+    println(f"{k.div_euclid(10)} {k.rem_euclid(10)}");
+    let m: i128 = -170141183460469231731687303715884105728;
+    println(m.rem_euclid(-1));
+}

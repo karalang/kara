@@ -1,0 +1,9 @@
+struct P { a: i64, b: i64 }
+fn main() {
+    let mut p = P { a: 1, b: 2 };
+    let (r1, r2) = par {
+        { let t = p.a; t },
+        { let t = p.a; p.b = 2; t },
+    };
+    println(f"{r1} {r2} {p.a} {p.b}");
+}

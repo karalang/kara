@@ -1,0 +1,11 @@
+struct T { n: i64 }
+impl Drop for T { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+struct S { a: T, b: T, c: T }
+fn eat(t: own T) { println(f"eat {t.n}"); }
+fn main() {
+  let s = S { a: T { n: 1 }, b: T { n: 2 }, c: T { n: 3 } };
+  let f = || eat(s.a);
+  eat(s.b);
+  f();
+  println("end");
+}

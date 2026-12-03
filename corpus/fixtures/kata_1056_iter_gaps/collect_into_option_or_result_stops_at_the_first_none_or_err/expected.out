@@ -1,0 +1,7 @@
+Some(6809)
+None after 4
+2
+Some({1: 2, 3: 6})
+Ok([2, 1])
+Err(too long: cdef)
+true

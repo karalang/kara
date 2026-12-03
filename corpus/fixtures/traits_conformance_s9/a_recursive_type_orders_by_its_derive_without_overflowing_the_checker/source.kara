@@ -1,0 +1,21 @@
+#[derive(PartialEq, PartialOrd, Debug)]
+enum Tree { Leaf(f64), Node(Vec[Tree]) }
+#[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum T2 { L(i64), N(Vec[T2]) }
+#[derive(PartialEq, PartialOrd)]
+struct S { k: Vec[S], v: i64 }
+fn main() {
+    println(Tree.Leaf(1.0) < Tree.Node([]));
+    println(Tree.Node([Tree.Leaf(2.0)]) < Tree.Node([Tree.Leaf(1.0)]));
+    println(Tree.Node([Tree.Leaf(1.0)]) < Tree.Node([Tree.Leaf(1.0), Tree.Leaf(0.0)]));
+    let nan = Tree.Node([Tree.Leaf(0.0 / 0.0), Tree.Leaf(1.0)]);
+    let one = Tree.Node([Tree.Leaf(1.0), Tree.Leaf(0.0)]);
+    println(nan < one);
+    println(nan >= one);
+    println(nan.partial_cmp(one) == None);
+    println(T2.N([T2.L(3)]).cmp(T2.N([T2.L(2), T2.L(9)])) == Ordering.Greater);
+    let mut v = [T2.N([T2.L(2)]), T2.L(5), T2.N([]), T2.N([T2.N([])])];
+    v.sort();
+    dbg(v);
+    println(S { k: [S { k: [], v: 2 }], v: 0 } > S { k: [S { k: [], v: 1 }], v: 9 });
+}

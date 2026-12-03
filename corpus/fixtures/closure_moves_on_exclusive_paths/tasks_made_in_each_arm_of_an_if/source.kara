@@ -1,0 +1,20 @@
+import std.sync.{TaskGroup};
+
+fn work(s: String, n: i64) -> i64 {
+    s.len() + n
+}
+
+fn main() {
+    let group = TaskGroup.new();
+    let mut handles = Vec.new();
+    let text = "text".to_string();
+    let i = 3;
+    if i > 2 {
+        handles.push(group.spawn(|| work(text, i)));
+    } else {
+        handles.push(group.spawn(|| work(text, i * 10)));
+    }
+    for h in handles.into_iter() {
+        println(h.join());
+    }
+}

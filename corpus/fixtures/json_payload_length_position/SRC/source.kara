@@ -1,0 +1,20 @@
+import std.json.{Json};
+#[derive(Serialize, Deserialize)] enum E { Unit, New(i64), Tup(i64, bool), St { s: i64 } }
+#[derive(Serialize, Deserialize)] struct P { p: (i64, i64) }
+fn show[T: Serialize](r: Result[T, DeserializeError]) -> String {
+    match r { Ok(v) => f"OK {Json.serialize(v)}", Err(e) => f"ERR {e}" }
+}
+fn main() {
+    let a: Result[E, DeserializeError] = Json.deserialize("{\"Tup\":[1]}");
+    println(show(a));
+    let b: Result[E, DeserializeError] = Json.deserialize("{\"Tup\":[1,true,3]}");
+    println(show(b));
+    let c: Result[P, DeserializeError] = Json.deserialize("{\"p\":[1]}");
+    println(show(c));
+    let d: Result[P, DeserializeError] = Json.deserialize("{\"p\":\n[1,2,3]}");
+    println(show(d));
+    let e: Result[Vec[E], DeserializeError] = Json.deserialize("[{\"Tup\":[ ]}]");
+    println(show(e));
+    let f: Result[E, DeserializeError] = Json.deserialize("{\"Tup\":[1,true]}");
+    println(show(f));
+}

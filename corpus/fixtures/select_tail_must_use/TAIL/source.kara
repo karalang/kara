@@ -1,0 +1,12 @@
+import std.sync.{Receiver, Sender}; import std.time.{Duration};
+fn get(rx: Receiver[i64]) -> Result[i64, String] {
+    select {
+        v = rx.recv() => match v { Some(v) => Ok(v), None => Err("closed".to_string()) },
+        _ = after(Duration.ms(5)) => Err("timeout".to_string()),
+    }
+}
+fn main() {
+    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);
+    let _ = tx.send(3);
+    println(get(rx).unwrap());
+}

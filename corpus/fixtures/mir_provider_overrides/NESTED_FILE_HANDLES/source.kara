@@ -1,0 +1,62 @@
+
+import std.io.{File, FileSystemProvider, OpenOptions};
+struct Tagged { name: String, next: i64 }
+
+impl FileSystemProvider for Tagged {
+    fn open(mut ref self, path: Str, opts: ref OpenOptions) -> Result[i64, IoError] {
+        if path == "bad" {
+            return Err(IoError.Other(f"{self.name} refuses {path}"));
+        }
+        self.next = self.next + 1;
+        Ok(self.next)
+    }
+
+    fn read_handle(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, IoError] {
+        println(f"{self.name} reads {h}");
+        if h == 99 {
+            return Err(IoError.Other("never"));
+        }
+        Ok(0)
+    }
+
+    fn write_handle(mut ref self, h: i64, buf: Slice[u8]) -> Result[i64, IoError] {
+        Err(IoError.Other(f"{self.name} is read-only"))
+    }
+
+    fn close(mut ref self, h: i64) {
+        println(f"{self.name} closes {h}");
+    }
+}
+
+fn peek(f: ref File) -> i64 with reads(FileSystem) {
+    let mut b = [0u8; 2];
+    match f.read(mut b[..]) {
+        Ok(n) => n,
+        Err(_) => -1,
+    }
+}
+
+fn main() {
+    with_provider[FileSystem](Tagged { name: "outer", next: 0 }, || {
+        let f = File.open("a").unwrap();
+        match File.open("bad") {
+            Ok(_) => println("?"),
+            Err(e) => println(f"err {e}"),
+        }
+        match f.write("x".bytes()) {
+            Ok(_) => println("?"),
+            Err(e) => println(f"err {e}"),
+        }
+        with_provider[FileSystem](Tagged { name: "inner", next: 10 }, || {
+            println(f"peek outer file {peek(f)}");
+            let g = File.open("b").unwrap();
+            println(f"peek inner file {peek(g)}");
+            let mut v: Vec[File] = Vec.new();
+            v.push(File.open("c").unwrap());
+            v.push(File.open("d").unwrap());
+            println("vec built");
+        });
+        println("inner done");
+    });
+    println("end");
+}

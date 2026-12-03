@@ -1,0 +1,26 @@
+fn expand(chars: ref Vec[char], lo0: i64, hi0: i64) -> Array[i64, 2] {
+    let mut lo = lo0;
+    let mut hi = hi0;
+    let n = chars.len();
+    while lo >= 0 and hi < n and chars[lo] == chars[hi] {
+        lo = lo - 1;
+        hi = hi + 1;
+    }
+    [lo + 1, hi - lo - 1]
+}
+fn main() {
+    let mut chars: Vec[char] = Vec.new();
+    for c in "abacabad".chars() {
+        chars.push(c);
+    }
+    let mut best = 0;
+    let mut at = 0;
+    for i in 0..chars.len() {
+        let r = expand(chars, i, i);
+        if r[1] > best {
+            best = r[1];
+            at = r[0];
+        }
+    }
+    println(f"{at} {best}");
+}

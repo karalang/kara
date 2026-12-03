@@ -1,0 +1,28 @@
+#[derive(Clone)]
+struct H { n: i64, s: String, v: Vec[String] }
+fn make(ok: bool) -> Result[H, String] {
+    if ok { Ok(H { n: 1, s: "hello".to_string(), v: ["a".to_string(), "b".to_string()] }) } else { Err("bad".to_string()) }
+}
+fn main() {
+    let r = make(true);
+    let mut c = r.clone();
+    match c { Ok(mut ref h) => { h.s.push_str("!"); h.v.push("c".to_string()); }, Err(_) => {} }
+    match r { Ok(h) => println(f"{h.n} {h.s} {h.v.len()}"), Err(e) => println(e) }
+    match c { Ok(h) => println(f"{h.n} {h.s} {h.v.len()}"), Err(e) => println(e) }
+    let e = make(false);
+    let e2 = e.clone();
+    println(e2.is_err());
+    let xs: Vec[Result[H, String]] = [make(true), make(false)];
+    let y = xs[0].clone();
+    println(y.is_ok());
+    let o: Result[Option[String], i64] = Ok(Some("z".to_string()));
+    let mut o2 = o.clone();
+    match o2 { Ok(Some(mut ref s)) => s.push_str("!"), _ => {} }
+    println(f"{o.unwrap().unwrap()} {o2.unwrap().unwrap()}");
+    let mut m: Map[i64, i64] = Map.new();
+    m[1] = 2;
+    let rm: Result[Map[i64, i64], i64] = Ok(m);
+    let mut rm2 = rm.clone();
+    match rm2 { Ok(mut ref mm) => mm[3] = 4, Err(_) => {} }
+    println(f"{rm.unwrap().len()} {rm2.unwrap().len()}");
+}

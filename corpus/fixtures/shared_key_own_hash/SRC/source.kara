@@ -1,0 +1,25 @@
+shared struct M { v: i64, tag: String, kids: Set[M] }
+
+impl Hash for M {
+    fn hash[H: Hasher](self, hasher: mut ref H) {
+        hasher.write_i64(self.v);
+    }
+}
+
+impl PartialEq for M {
+    fn eq(self, other: M) -> bool { self.v == other.v }
+}
+
+impl Eq for M {}
+
+fn main() {
+    let mut s: Set[M] = Set.new();
+    let mut m: Map[M, i64] = Map.new();
+    let mut i = 0;
+    while i < 50 {
+        s.insert(M { v: i % 5, tag: f"t{i}", kids: Set.new() });
+        m[M { v: i % 7, tag: f"m{i}", kids: Set.new() }] = i;
+        i += 1;
+    }
+    println(f"{s.len()} {m.len()} {s.contains(M { v: 3, tag: "other", kids: Set.new() })}");
+}

@@ -1,0 +1,13 @@
+
+import std.time.{Duration, timeout};
+
+fn main() {
+    let s = "x".to_string();
+    match timeout(Duration.ms(100), || {
+        let t = s;
+        t.len()
+    }) {
+        Ok(v) => println(f"ok {v}"),
+        Err(_) => println("timed out"),
+    }
+}

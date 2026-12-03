@@ -1,0 +1,11 @@
+source = "tests/mir_isolating_after_wait.rs::mir_isolating_panic_after_a_wait_ends_only_its_task"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "de7d122d"

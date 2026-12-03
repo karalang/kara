@@ -1,0 +1,23 @@
+shared struct P {
+    n: i64,
+}
+
+shared struct Op {
+    run: Fn(i64) -> i64,
+}
+
+fn new_op(run: escaping Fn(i64) -> i64) -> Op {
+    Op { run: run }
+}
+
+fn adder(p: P) -> Op {
+    new_op(|x| x + p.n)
+}
+
+fn main() {
+    let op = adder(P { n: 5 });
+    let junk = Vec[P { n: 100 }, P { n: 200 }];
+    let a = (op.run)(1);
+    let b = (op.run)(2);
+    println(f"{a} {b} {junk.len()}");
+}

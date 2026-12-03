@@ -1,0 +1,9 @@
+comptime fn total(n: i64) -> i64 {
+    let v: Vec[i64] = (1..=n).collect();
+    let mut s = 0;
+    for x in v {
+        s += x;
+    }
+    s
+}
+fn main() { println(comptime { total(4) }); }

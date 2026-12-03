@@ -1,0 +1,38 @@
+
+fn single(nums: Vec[i64]) -> i64 {
+    let mut low = 0;
+    let mut high = nums.len() - 1;
+    while low < high {
+        let mut mid = (low + high) / 2;
+        if mid % 2 == 1 {
+            mid -= 1;
+        }
+        if nums[mid] == nums[mid + 1] {
+            low = mid + 2;
+        } else {
+            high = mid;
+        }
+    }
+    nums[low]
+}
+
+fn halves(x: i64, d: i64) -> String {
+    f"{x / 2} {x % 2} {x / d} {x % d}"
+}
+
+fn counted(n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        s += i / 3 + i % 4;
+    }
+    s
+}
+
+fn main() {
+    let nums: Vec[i64] = [1, 1, 2, 3, 3, 4, 4, 8, 8];
+    println(f"{single(nums)}");
+    println(halves(-7, 2));
+    println(halves(7, -2));
+    println(halves(-8, -3));
+    println(f"{counted(10)} {counted(-5)}");
+}

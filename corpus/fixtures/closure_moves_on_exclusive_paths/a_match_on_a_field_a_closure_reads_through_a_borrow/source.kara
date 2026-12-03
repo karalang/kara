@@ -1,0 +1,26 @@
+enum C {
+    N,
+    At(String),
+}
+
+struct P {
+    c: C,
+}
+
+fn f(ps: Vec[P]) {
+    for p in ps.iter() {
+        let fits = |x: i64| match p.c {
+            C.At(s) => s.len() == x,
+            _ => true,
+        };
+        let w = match p.c {
+            C.At(s) => s.clone(),
+            _ => "".to_string(),
+        };
+        println(f"{fits(1)} {w}");
+    }
+}
+
+fn main() {
+    f(vec![P { c: C.At("x".to_string()) }, P { c: C.N }]);
+}

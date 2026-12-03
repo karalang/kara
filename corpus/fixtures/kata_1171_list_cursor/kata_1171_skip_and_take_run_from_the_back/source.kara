@@ -1,0 +1,13 @@
+fn main() {
+    let v = [1, 2, 3, 4, 5];
+    let a: Vec[i64] = v.iter().skip(1).rev().cloned().collect();
+    let b: Vec[i64] = v.iter().take(3).rev().cloned().collect();
+    let c: Vec[i64] = v.iter().skip(7).rev().cloned().collect();
+    let d: Vec[i64] = v.iter().take(9).rev().cloned().collect();
+    let e: Vec[i64] = v.iter().skip(1).take(3).rev().cloned().collect();
+    let f: Vec[(i64, i64)] = v.iter().skip(2).enumerate().rev().map(|(i, x)| (i, x)).collect();
+    let mut it = v.iter().skip(1);
+    let front = it.next();
+    let back = it.next_back();
+    println(f"{a} {b} {c} {d} {e} {f} {front} {back} {v.iter().skip(2).len()} {v.iter().take(2).len()}");
+}

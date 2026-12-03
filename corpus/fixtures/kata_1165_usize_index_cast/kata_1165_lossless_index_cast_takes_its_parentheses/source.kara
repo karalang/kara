@@ -1,0 +1,5 @@
+fn main() {
+    let to = [7, 8, 9];
+    let v: Vec[i64] = "bca".bytes().iter().map(|b| to[(b - b'a') as i64]).collect();
+    println(f"{v}");
+}

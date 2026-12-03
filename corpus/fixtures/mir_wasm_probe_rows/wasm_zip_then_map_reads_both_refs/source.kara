@@ -1,0 +1,7 @@
+fn main() {
+    let a = [1, 2];
+    let b = [3, 4];
+    for s in a.iter().zip(b.iter()).map(|(x, y)| x + y) { println(s); }
+    let v: Vec[i64] = a.iter().zip(b.iter()).map(|p| p.0 * p.1).collect();
+    println(f"{v}");
+}

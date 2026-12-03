@@ -1,0 +1,30 @@
+fn put(a: mut ref Str, b: Str) {
+    *a = b;
+}
+
+fn shout(a: mut ref Str) -> i64 {
+    let n = a.len();
+    if a.starts_with("w") and *a == "world" {
+        println(f"saw {a} ({n})");
+    }
+    n
+}
+
+fn first(s: ref Str) -> Str {
+    s[0..1]
+}
+
+fn main() {
+    let mut x: Str = "hello";
+    put(mut x, "world");
+    let n = shout(mut x);
+    println(f"{x} {first(x)} {n}");
+    let words = ["red".to_string(), "green".to_string()];
+    let mut pick: Str = "none";
+    for w in words.iter() {
+        if w.len() > 3 {
+            put(mut pick, w.as_str());
+        }
+    }
+    println(pick);
+}

@@ -1,0 +1,23 @@
+fn f() -> impl Iterator[Item = i64] { 0..3 }
+fn g() -> impl Iterator[Item = i32] { 0..3 }
+fn h() -> impl Iterator[Item = u8] { [250, 255].into_iter() }
+trait Src { fn items(self) -> impl Iterator[Item = i64]; }
+struct A { n: i64 }
+impl Src for A { fn items(self) -> impl Iterator[Item = i64] { 0..self.n } }
+struct B {}
+impl Src for B { fn items(self) -> impl Iterator[Item = i64] { [7, 8].into_iter() } }
+fn sum[S: Src](s: S) -> i64 { s.items().sum() }
+fn main() {
+    let v: Vec[i64] = f().collect();
+    println(v);
+    for x in g() { let y: i32 = x; print(f"{y} "); }
+    println("");
+    let mut t: u32 = 0;
+    for b in h() { t += b; }
+    println(t);
+    println(sum(A { n: 4 }));
+    println(sum(B {}));
+    let it: dyn Iterator[Item = i64] = [1, 2, 3].into_iter();
+    let w: Vec[i64] = it.map(|x| x * 10).collect();
+    println(w);
+}

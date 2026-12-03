@@ -1,0 +1,8 @@
+import std.time.{sleep, Duration};
+fn main() {
+    let g = TaskGroup.new();
+    let h = g.spawn(|| { let v = par for x in vec![1, 2] { if x == 1 { sleep(Duration.ms(2000)); } x }; v.len() });
+    sleep(Duration.ms(20));
+    g.cancel();
+    println(h.try_join().is_err());
+}

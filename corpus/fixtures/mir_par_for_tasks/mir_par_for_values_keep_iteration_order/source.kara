@@ -1,0 +1,26 @@
+struct P { name: String, n: i64 }
+fn total[T: Copy + CrossTask](xs: ref Vec[T], f: Fn(T) -> i64 + CrossTask) -> Vec[i64] {
+    let r: Vec[i64] = par for x in xs.iter() { f(*x) };
+    r
+}
+fn label(s: ref String, k: i64) -> String { f"{s}-{k}" }
+fn main() {
+    let v = vec![3, 1, 4, 1, 5];
+    let t = total(v, |x| x * 3);
+    println(f"{t.len()} {t[2]}");
+    let ps: Vec[P] = par for i in 0..3 {
+        let mut s = String.new();
+        for _ in 0..i { s.push_str("ab"); }
+        P { name: s, n: i }
+    };
+    for p in ps { println(f"{p.n}:{p.name}"); }
+    let grid: Vec[Vec[i64]] = par for r in 0..3 {
+        let row: Vec[i64] = par for c in 0..3 { r * 10 + c };
+        row
+    };
+    println(f"{grid[2][1]} {grid[0].len()}");
+    let names = vec!["a".to_string(), "bb".to_string()];
+    let base = "n".to_string();
+    let ls: Vec[String] = par for s in names { label(base, s.len() as i64) };
+    println(f"{ls[0]} {ls[1]}");
+}

@@ -1,0 +1,15 @@
+fn main() {
+    let s = "abca";
+    let firsts: Vec[Array[Option[i64], 4]] = s
+        .char_indices()
+        .map(|(i, ch)| (i, (ch as u32 - 'a' as u32) as i64))
+        .scan([None; 4], |last, (i, c)| {
+            let mut last = last;
+            last[c] = Some(i);
+            Some((last, last))
+        })
+        .collect();
+    for f in firsts {
+        println(f"{f[0]} {f[1]} {f[2]}");
+    }
+}

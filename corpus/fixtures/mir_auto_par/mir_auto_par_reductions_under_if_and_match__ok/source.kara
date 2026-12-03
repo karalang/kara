@@ -1,0 +1,38 @@
+fn pick(i: i64) -> Option[i64] {
+    if i % 3 == 0 { Some(i * 2) } else { None }
+}
+
+fn main() {
+    let mut s = 0;
+    for i in 0..3000 {
+        match pick(i) {
+            Some(v) => { s = s + v; }
+            None => {}
+        }
+    }
+    let mut hits = 0;
+    for c in 0..500 {
+        if c % 7 == 1 { hits = hits + 1; }
+    }
+    let mut odd: u64 = 0;
+    for i in 0..400 {
+        if i % 2 == 1 {
+            odd += i as u64;
+        } else if i % 5 == 0 {
+            odd += 1;
+        }
+    }
+    println(f"{s} {hits} {odd}");
+    let mut v: Vec[i64] = Vec.new();
+    v.push(9223372036854775807);
+    for _ in 0..500 {
+        v.push(-1);
+    }
+    let mut acc = -10;
+    for i in 0..v.len() {
+        if v[i] != 0 {
+            acc += v[i];
+        }
+    }
+    println(acc);
+}

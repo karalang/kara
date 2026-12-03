@@ -1,0 +1,40 @@
+import std.net.{TcpStream}; import std.sync.{TaskGroup};
+struct Named { name: String, next: i64 }
+
+impl NetworkProvider for Named {
+    fn connect(mut ref self, addr: Str) -> Result[i64, NetError] {
+        self.next = self.next + 1;
+        Ok(self.next)
+    }
+
+    fn read_stream(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, NetError] {
+        println(f"{self.name} reads {h}");
+        Ok(0)
+    }
+
+    fn close(mut ref self, h: i64) {
+        println(f"{self.name} closes {h}");
+    }
+}
+
+fn drain(s: ref TcpStream) -> i64 {
+    let mut b = [0u8; 4];
+    match s.read(b[..]) {
+        Ok(n) => n,
+        Err(_) => -1,
+    }
+}
+
+fn main() {
+    with_provider[Network](Named { name: "outer".to_string(), next: 0 }, || {
+        let s = TcpStream.connect("a:1").unwrap();
+        with_provider[Network](Named { name: "inner".to_string(), next: 10 }, || {
+            let t = TcpStream.connect("b:1").unwrap();
+            println(f"s {drain(s)} t {drain(t)}");
+        });
+        let group = TaskGroup.new();
+        let h = group.spawn(|| drain(s));
+        println(f"task {h.join()}");
+    });
+    println("end");
+}

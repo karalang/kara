@@ -1,0 +1,5 @@
+writing a
+read_to_string [got hi] 6
+writing b
+read 16 bytes
+done

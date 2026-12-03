@@ -1,0 +1,4 @@
+fn main() {
+    let a: Vec[i64] = (1..=3).chain(7..=9).chain(20..25).collect();
+    println(f"{a.len()} {a.capacity()}");
+}

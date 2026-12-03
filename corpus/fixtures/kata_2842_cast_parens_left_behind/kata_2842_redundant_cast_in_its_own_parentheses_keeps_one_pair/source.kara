@@ -1,0 +1,8 @@
+fn main() {
+    let n = 9;
+    let mut c = 1;
+    for i in 0..3 {
+        c = c * ((n - i) as i64) % 1000;
+    }
+    println(f"{c}");
+}

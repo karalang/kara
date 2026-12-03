@@ -1,0 +1,6 @@
+fn main() {
+    let base = vec![1, 2, 3];
+    let make = |n: i64| |x: i64| x + n + base.len();
+    let f = make(1);
+    println(f"{f(0)} {f(10)}");
+}

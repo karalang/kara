@@ -1,0 +1,31 @@
+import std.sync.{TaskGroup};
+import std.sync.{Atomic};
+
+sync struct Stats {
+    n: Atomic[i64],
+    u: Atomic[u32],
+    flag: Atomic[bool],
+}
+
+fn bump(s: Stats, k: i64) -> i64 {
+    sleep_ms(5);
+    s.n.fetch_add(k)
+}
+
+fn main() {
+    let s = Stats { n: Atomic.new(10), u: Atomic.new(4_u32), flag: Atomic.new(false) };
+    println(f"{s.n.fetch_add(5)} {s.n.load()}");
+    println(f"{s.n.fetch_sub(20)} {s.n.load()}");
+    println(f"{s.n.swap(7)} {s.n.load()}");
+    match s.n.compare_exchange(7, 9) { Ok(p) => println(f"ok {p}"), Err(a) => println(f"err {a}") }
+    match s.n.compare_exchange(7, 11) { Ok(p) => println(f"ok {p}"), Err(a) => println(f"err {a}") }
+    println(f"{s.u.fetch_sub(5_u32)} {s.u.load()}");
+    s.flag.store(true);
+    println(f"{s.flag.load()} {s.flag.swap(false)} {s.flag.load()}");
+    match s.flag.compare_exchange(false, true) { Ok(p) => println(f"ok {p}"), Err(a) => println(f"err {a}") }
+    let g = TaskGroup.new();
+    let a = { let c = s.clone(); g.spawn(|| bump(c, 100)) };
+    let b = { let c = s.clone(); g.spawn(|| bump(c, 1000)) };
+    let _ = a.join() + b.join();
+    println(f"end {s.n.load()}");
+}

@@ -1,0 +1,28 @@
+import std.sync.{Receiver, Sender};
+fn total[C: IntoIterator[Item = i64]](c: own C) -> i64 {
+    let mut s = 0;
+    for x in c.into_iter() { s += x; }
+    s
+}
+fn count[C: IntoIterator](c: own C) -> i64 { c.into_iter().count() }
+fn main() {
+    println(total(vec![1, 2, 3]));
+    let mut d: VecDeque[i64] = VecDeque.new();
+    d.push_back(5);
+    println(total(d));
+    let mut s: SortedSet[i64] = SortedSet.new();
+    s.insert(7);
+    s.insert(8);
+    println(total(s));
+    let mut m: Map[String, i64] = Map.new();
+    m.insert("a".to_string(), 1);
+    println(count(m));
+    let v = vec![4, 5];
+    for x in v { println(x); }
+    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);
+    {
+        let t = tx;
+        let _ = t.send(3);
+    }
+    println(total(rx));
+}

@@ -1,0 +1,16 @@
+fn slow(n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..4 {
+        sleep_ms(50);
+        s = s * 2 + i * n;
+    }
+    s
+}
+
+fn main() {
+    let a = slow(1);
+    let b = slow(2);
+    let c = slow(3);
+    let d = slow(4);
+    println(a + b + c + d);
+}

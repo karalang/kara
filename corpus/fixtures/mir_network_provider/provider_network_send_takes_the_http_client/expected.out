@@ -1,0 +1,5 @@
+200 GET http://api.test/items?id=7&q=a+b path=/items q:id=7 q:q=a b body= n=1
+200 POST http://api.test/items path=/items body={"x":1} n=2
+200 PUT https://api.test path=/ h:X-Key=k1 body=pp n=3
+err down
+201 handled DELETE /items/3 bye url=/items/3?force=1 q=1 h=Some(b)

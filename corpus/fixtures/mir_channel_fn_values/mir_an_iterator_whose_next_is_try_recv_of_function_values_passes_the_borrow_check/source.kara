@@ -1,0 +1,24 @@
+
+import std.sync.{Receiver, Sender};
+struct Jobs {
+    rx: Receiver[Fn(i64) -> i64 + CrossTask],
+}
+
+impl Iterator for Jobs {
+    type Item = Fn(i64) -> i64 + CrossTask;
+
+    fn next(mut ref self) -> Option[Self.Item] {
+        self.rx.try_recv()
+    }
+}
+
+fn main() {
+    let (tx, rx): (Sender[Fn(i64) -> i64 + CrossTask], Receiver[Fn(i64) -> i64 + CrossTask]) = channel(4);
+    tx.send(|x| x * 5).unwrap();
+    let mut jobs = Jobs { rx: rx };
+    let mut t = 0;
+    while let Some(f) = jobs.next() {
+        t += f(2);
+    }
+    println(t);
+}

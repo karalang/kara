@@ -1,0 +1,6 @@
+idle
+sent true
+timeout
+got 42
+closed true
+hello

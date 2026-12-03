@@ -1,0 +1,8 @@
+close 1
+wrote Ok(5)
+err not found
+read 5 104 true false
+close 2
+total Ok(5)
+late err provider unavailable
+end

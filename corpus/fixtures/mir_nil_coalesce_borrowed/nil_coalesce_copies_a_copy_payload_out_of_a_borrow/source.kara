@@ -1,0 +1,12 @@
+fn total(r: Result[i64, String], o: ref Option[i64]) -> i64 {
+    (r ?? 0) + (*o ?? 1)
+}
+fn main() {
+    let r: Result[i64, String] = Err("e".to_string());
+    let o: Option[i64] = None;
+    println(f"{total(r, o)}");
+    let w: Vec[Option[i64]] = vec![Some(3), None];
+    let mut s = 0;
+    for x in w { s += x ?? 10; }
+    println(f"{s}");
+}

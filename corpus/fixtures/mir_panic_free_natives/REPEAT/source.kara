@@ -1,0 +1,12 @@
+
+fn main() {
+    let t = "ab".repeat(5);
+    println(t);
+    println(t.len());
+    println("".repeat(1000).len());
+    println("xyz".repeat(0).len());
+    println("q".repeat(-3).len());
+    let big = "abc".repeat(1000);
+    println(f"{big.len()} {big.substring(2997, 3000)}");
+    println("é".repeat(3));
+}

@@ -1,0 +1,11 @@
+
+trait Plus[Rhs = Self] {
+    type Output;
+    fn plus(own self, rhs: own Rhs) -> Self.Output;
+}
+struct M { c: i64 }
+impl Plus[i64] for M {
+    type Output = M;
+    fn plus(own self, rhs: own i64) -> M { M { c: self.c + rhs } }
+}
+fn main() { println(M { c: 1 }.plus(2).c); }

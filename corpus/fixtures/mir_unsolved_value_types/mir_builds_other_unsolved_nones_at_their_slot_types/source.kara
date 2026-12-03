@@ -1,0 +1,12 @@
+fn main() {
+    let mut d: Vec[Vec[Option[i64]]] = Vec.new();
+    d.push(Vec.filled(3, None));
+    d[0][1] = Some(7);
+    let mut e: Vec[Vec[Option[Vec[u8]]]] = Vec.new();
+    e.push(Vec.filled(2, None));
+    e[0][0] = Some(vec![1, 2]);
+    let f: Vec[Option[(i64, String)]] = vec![None; 3];
+    let mut g: Vec[Vec[Option[i64]]] = Vec.new();
+    g.push(vec![None; 4]);
+    println(f"{d[0].len()} {d[0][2].is_none()} {d[0][1]} {e[0].len()} {e[0][0]} {f.len()} {g[0].len()} {g[0][3].is_none()}");
+}

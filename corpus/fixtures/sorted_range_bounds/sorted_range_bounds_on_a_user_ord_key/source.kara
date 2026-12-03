@@ -1,0 +1,47 @@
+struct Gap {
+    len: i64,
+    at: i64,
+}
+
+impl PartialEq for Gap {
+    fn eq(ref self, other: ref Gap) -> bool {
+        self.len == other.len and self.at == other.at
+    }
+}
+
+impl Eq for Gap {}
+
+impl PartialOrd for Gap {
+    fn partial_cmp(ref self, other: ref Gap) -> Option[Ordering] {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Gap {
+    fn cmp(ref self, other: ref Gap) -> Ordering {
+        if self.len != other.len {
+            other.len.cmp(self.len)
+        } else {
+            self.at.cmp(other.at)
+        }
+    }
+}
+
+fn main() {
+    let mut s: SortedSet[Gap] = SortedSet.new();
+    for (l, a) in [(3, 0), (5, 2), (3, 9), (1, 4), (5, 0)] {
+        s.insert(Gap { len: l, at: a });
+    }
+    for g in s.range(Gap { len: 5, at: 1 }, Gap { len: 3, at: 9 }) {
+        println(f"{g.len}@{g.at}");
+    }
+    println(s.range_inclusive(Gap { len: 5, at: 1 }, Gap { len: 3, at: 9 }).count());
+    let mut m: SortedMap[i64, String] = SortedMap.new();
+    for k in [40, 10, 30, 20] {
+        m.insert(k, f"v{k}");
+    }
+    for (k, v) in m.range(15, 35) {
+        println(f"{k}:{v}");
+    }
+    println(f"{m.range(41, 50).count()} {m.range(30, 30).count()} {m.range_inclusive(30, 30).count()}");
+}

@@ -1,0 +1,23 @@
+
+fn main() {
+    let arr: Vec[i64] = (0..11).map(|i| i * 10).collect();
+    let mut bad = 0;
+    let mut items = 0;
+    for k in 1..13 {
+        for r in 0..13 {
+            let chain: Vec[i64] = arr.iter().skip(r).step_by(k).collect();
+            let mut want: Vec[i64] = Vec.new();
+            let mut i = r;
+            while i < arr.len() {
+                want.push(arr[i]);
+                i += k;
+            }
+            if chain != want {
+                bad += 1;
+            }
+            items += chain.len();
+        }
+    }
+    let n = (0..10).skip(3).step_by(3).count();
+    println(f"{bad} {items} {n}");
+}

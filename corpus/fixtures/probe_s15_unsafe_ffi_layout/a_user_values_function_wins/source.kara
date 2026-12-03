@@ -1,0 +1,4 @@
+
+enum E { A, B }
+impl E { fn values() -> i64 { 7 } }
+fn main() { println(E.values()); }

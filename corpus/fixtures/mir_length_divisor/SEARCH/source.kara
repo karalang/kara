@@ -1,0 +1,41 @@
+fn search_matrix(m: ref Vec[Vec[i64]], target: i64) -> bool {
+    let rows = m.len();
+    if rows == 0 {
+        return false;
+    }
+    let cols = m[0].len();
+    if cols == 0 {
+        return false;
+    }
+    let mut lo = 0;
+    let mut hi = rows * cols - 1;
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2;
+        let v = m[mid / cols][mid % cols];
+        if v == target {
+            return true;
+        } else if v < target {
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    false
+}
+fn main() {
+    let mut m: Vec[Vec[i64]] = Vec.new();
+    for i in 0..7 {
+        let mut row: Vec[i64] = Vec.new();
+        for j in 0..5 {
+            row.push((i * 5 + j) * 2);
+        }
+        m.push(row);
+    }
+    let mut hits = 0;
+    for t in 0..80 {
+        if search_matrix(m, t) {
+            hits = hits + 1;
+        }
+    }
+    println(f"{hits}");
+}

@@ -1,0 +1,33 @@
+
+import std.sync.{Mutex};
+
+struct Counter { n: i64 }
+
+struct Port {
+    state: ref Mutex[Counter],
+    log: Vec[String],
+}
+
+impl Port {
+    fn note(mut ref self, who: Str, data: Slice[u8]) -> i64 {
+        self.log.push(f"{who}: {data.len()}");
+        self.state.lock().value.n += 1;
+        data.len()
+    }
+
+    fn serve(own self) -> Port {
+        let buf = [1u8, 2, 3];
+        let who = "nas".to_string();
+        let n = self.note(who, buf[..2]);
+        self.log.push(f"n {n}");
+        self
+    }
+}
+
+fn main() {
+    let state = Mutex.new(Counter { n: 0 });
+    let p = Port { state: state, log: Vec.new() };
+    let p = p.serve();
+    println(p.log.join(","));
+    println(state.lock().value.n);
+}

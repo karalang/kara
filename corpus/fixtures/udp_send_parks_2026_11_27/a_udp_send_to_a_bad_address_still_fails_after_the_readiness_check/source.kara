@@ -1,0 +1,8 @@
+
+fn main() {
+    let s = UdpSocket.bind("127.0.0.1:0").unwrap();
+    match s.send_to([1u8].as_slice(), "not an address".to_string()) {
+        Ok(_) => println("sent"),
+        Err(_) => println("refused"),
+    }
+}

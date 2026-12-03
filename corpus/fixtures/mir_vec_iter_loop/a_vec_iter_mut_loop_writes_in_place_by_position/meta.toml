@@ -1,0 +1,11 @@
+source = "tests/mir_vec_iter_loop.rs::a_vec_iter_mut_loop_writes_in_place_by_position"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "pin"
+note = "a v2 pin: the test's assert_runs literal, the MIR pipeline's stdout at exit 0 e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "a6eec58c"

@@ -1,0 +1,34 @@
+
+import std.net.{TcpListener, TcpStream}; import std.sync.{TaskGroup};
+fn client(at: String) -> i64 {
+    let s = TcpStream.connect(at).unwrap();
+    let msg: Vec[u8] = Vec.filled(3, 1u8);
+    match s.write(msg[0..3]) {
+        Ok(n) => n,
+        Err(_) => -1,
+    }
+}
+fn refused() -> bool {
+    match TcpStream.connect("127.0.0.1:1".to_string()) {
+        Ok(_) => false,
+        Err(_) => true,
+    }
+}
+fn main() {
+    let listener = TcpListener.bind("127.0.0.1:0".to_string()).unwrap();
+    let at = listener.local_addr().unwrap();
+    let group = TaskGroup.new();
+    let c = group.spawn(|| client(at));
+    let r = group.spawn(|| refused());
+    let conn = listener.accept().unwrap();
+    let mut got = 0;
+    let mut buf: Array[u8, 8] = [0u8; 8];
+    while got < 3 {
+        match conn.read(mut buf) {
+            Ok(0) => break,
+            Ok(n) => got += n,
+            Err(_) => break,
+        }
+    }
+    println(f"got {got} wrote {c.join()} refused {r.join()}");
+}

@@ -1,0 +1,8 @@
+early true
+chain head 5
+drop 5 self alive false
+drop 4 self alive false
+drop 3 self alive false
+drop 2 self alive false
+drop 1 self alive false
+after false

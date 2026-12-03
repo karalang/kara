@@ -1,0 +1,18 @@
+import std.sync.{TaskGroup};
+struct Noisy { name: String }
+impl Drop for Noisy { fn drop(mut ref self) { println(f"drop {self.name}"); } }
+fn make(n: own String, ms: i64) -> Noisy { sleep_ms(ms); Noisy { name: n } }
+fn main() {
+    let g = TaskGroup.new();
+    {
+        let _early = g.spawn(|| make("detached-running", 30));
+    }
+    let done = g.spawn(|| make("joined", 1));
+    let late = g.spawn(|| make("dropped-after-done", 1));
+    sleep_ms(10);
+    println(f"got {done.join().name}");
+    {
+        let _l = late;
+    }
+    println("end");
+}

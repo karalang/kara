@@ -1,0 +1,35 @@
+shared enum Node {
+    Leaf(i64),
+    Pair(Node, Node),
+}
+
+struct Holder {
+    d: Option[Node],
+    p: Option[(Node, i64)],
+}
+
+fn show(n: Node) -> String {
+    match n {
+        Node.Leaf(v) => f"{v}",
+        _ => "pair",
+    }
+}
+
+fn field(h: Holder) -> Node {
+    h.d ?? Node.Leaf(-1)
+}
+
+fn pair(h: Holder) -> i64 {
+    let (_, k) = h.p ?? (Node.Leaf(0), -1);
+    k
+}
+
+fn main() {
+    let h = Holder { d: Some(Node.Leaf(3)), p: Some((Node.Leaf(1), 7)) };
+    println(show(field(h)));
+    println(show(field(h)));
+    println(f"{pair(h)}");
+    let e = Holder { d: None, p: None };
+    println(show(field(e)));
+    println(f"{pair(e)}");
+}

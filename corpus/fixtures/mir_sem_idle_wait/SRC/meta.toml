@@ -1,0 +1,10 @@
+source = "tests/mir_sem_idle_wait.rs::SRC"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par"]
+class = "e"
+expected_from = "oracle"
+bucket = "e-differs:stdout"
+classified_with = "29c94b5a4"
+extracted_src = "3b6c3507"

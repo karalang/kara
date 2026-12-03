@@ -1,0 +1,24 @@
+fn main() {
+    // the head marched past the middle of the ring before each growth
+    let mut q: VecDeque[String] = VecDeque.new();
+    let mut popped = 0;
+    let mut h = 0;
+    for r in 0..40 {
+        for k in 0..(r % 11 + 3) {
+            q.push_back(f"back-{r}-{k}-padded-to-live-on-the-heap");
+        }
+        if r % 3 == 0 {
+            q.push_front(f"front-{r}-padded-to-live-on-the-heap");
+        }
+        for _ in 0..(r % 7 + 2) {
+            match q.pop_front() {
+                Some(s) => {
+                    popped += 1;
+                    h = (h * 31 + s.len()) % 1000000007;
+                }
+                None => {}
+            }
+        }
+    }
+    println(f"{q.len()} {popped} {h} {q.front().unwrap()} {q.back().unwrap()}");
+}

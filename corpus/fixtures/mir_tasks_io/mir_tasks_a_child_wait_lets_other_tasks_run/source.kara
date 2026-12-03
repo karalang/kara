@@ -1,0 +1,20 @@
+
+import std.process.{Command}; import std.sync.{TaskGroup};
+fn ticks(n: i64) {
+    let mut i = 0;
+    while i < n {
+        sleep_ms(50);
+        println(f"tick {i}");
+        i += 1;
+    }
+}
+fn main() {
+    let child = Command.new("sleep").arg("0.6").spawn().unwrap();
+    let group = TaskGroup.new();
+    let t = group.spawn(|| ticks(3));
+    match child.wait() {
+        Ok(st) => println(f"child exited {st.success()}"),
+        Err(_) => println("wait failed"),
+    }
+    t.join();
+}

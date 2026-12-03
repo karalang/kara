@@ -1,0 +1,18 @@
+fn f(s: Str) with writes(Env, Stdout, Stderr) {
+    stdout.println(s);
+    stdout.print(s);
+    stdout.println("");
+    stderr.println(s);
+    stderr.print(s);
+    env.set(s, s);
+}
+fn main() {
+    f("KARA_LIBSIG_X");
+    let owned = "own".to_string();
+    stdout.println(owned);
+    stdout.println(owned);
+    env.set("KARA_LIBSIG_Y", owned);
+    match env.var("KARA_LIBSIG_X") { Ok(v) => println(v), Err(_) => println("unset") }
+    match env.var("KARA_LIBSIG_Y") { Ok(v) => println(v), Err(_) => println("unset") }
+    stdout.println(f"{owned}!");
+}

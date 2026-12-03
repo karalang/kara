@@ -1,0 +1,8 @@
+import std.random.{RandomProvider}; import std.time.{ClockProvider};
+import std.time.{Clock};
+import std.random;
+struct R1 { k: u64 }
+impl RandomProvider for R1 { fn next_u64(mut ref self) -> u64 { Clock.now() as u64 } }
+struct FakeClock {}
+impl ClockProvider for FakeClock { fn now(ref self) -> i64 { random.next_u64() as i64 } }
+fn main() { println(with_provider[RandomSource](R1 { k: 0 }, || random.next_u64() + random.next_u64()) > 0); println(with_provider[Clock](FakeClock {}, || Clock.now()) != 0); }

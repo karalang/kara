@@ -1,0 +1,16 @@
+/// # Safety
+/// libc, reading `n` bytes of each.
+unsafe extern "C" {
+    pure fn strncmp(a: *const u8, b: *const u8, n: usize) -> i32;
+    pure fn memchr(s: *const u8, c: i32, n: usize) -> *const u8;
+}
+fn main() {
+    let s: Str = "hello world";
+    let t = String.from("hello there");
+    println(strncmp(s.as_ptr(), t.as_ptr(), 6));
+    println(strncmp(s.as_ptr(), t.as_ptr(), 7) > 0);
+    let at = memchr(t.as_ptr(), 116, t.len() as usize);
+    println(ptr.addr(at) - ptr.addr(t.as_ptr()));
+    let p = t.as_ptr();
+    println(unsafe { p.read() });
+}

@@ -1,0 +1,27 @@
+fn squares(n: i64) -> Vec[Vec[i64]] {
+    let mut out: Vec[Vec[i64]] = Vec.new();
+    let mut i = 0;
+    while i < n {
+        let mut row: Vec[i64] = Vec.new();
+        let mut j = 0;
+        while j < i {
+            row.push(i * j);
+            j = j + 1;
+        }
+        out.push(row);
+        i = i + 1;
+    }
+    out
+}
+
+fn tally(n: i64, acc: mut ref i64) {
+    let rows = squares(n);
+    *acc = *acc + rows.len();
+}
+
+fn main() {
+    let mut acc = 0;
+    tally(5, mut acc);
+    tally(7, mut acc);
+    println(acc);
+}

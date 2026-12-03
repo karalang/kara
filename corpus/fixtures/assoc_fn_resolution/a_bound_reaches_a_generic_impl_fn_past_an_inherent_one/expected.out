@@ -1,0 +1,5 @@
+10
+emit 10 2
+emit 10 3
+4
+inherent emit x

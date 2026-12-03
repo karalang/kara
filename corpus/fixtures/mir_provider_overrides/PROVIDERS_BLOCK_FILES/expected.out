@@ -1,0 +1,14 @@
+close 1
+wrote 5
+read 5 104
+os read 4 100
+os write 1
+close 2
+close 21
+close 11
+early err not found
+kept 3
+late err provider unavailable
+late err provider unavailable
+late err provider unavailable
+end

@@ -1,0 +1,22 @@
+import std.net.{TcpStream, WebSocket}; struct Fake { }
+impl NetworkProvider for Fake {
+    fn connect(mut ref self, addr: Str) -> Result[i64, NetError] { Err(NetError.ConnectionRefused) }
+}
+
+fn tick() -> i64 with sends(Network) receives(Network) {
+    match TcpStream.connect("127.0.0.1:1") {
+        Ok(_) => 1,
+        Err(_) => 0,
+    }
+}
+
+fn main() {
+    match UdpSocket.bind("127.0.0.1:0") {
+        Ok(_) => println("udp"),
+        Err(_) => println("udp"),
+    }
+    with_provider[Network](Fake { }, || {
+        println(tick());
+        println(WebSocket.max_message() > 0);
+    });
+}

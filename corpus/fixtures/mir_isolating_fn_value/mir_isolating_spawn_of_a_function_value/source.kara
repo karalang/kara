@@ -1,0 +1,45 @@
+
+import std.sync.{TaskFailed, TaskGroup};
+struct Job { n: i64 }
+
+impl Job {
+    fn start() -> i64 { 5 }
+}
+
+fn work() -> i64 { 7 }
+
+fn boom() -> i64 {
+    let v: Vec[i64] = Vec.new();
+    v[3]
+}
+
+fn show(name: String, r: Result[i64, TaskFailed]) {
+    match r {
+        Ok(v) => println(f"{name} ok {v}"),
+        Err(TaskFailed.Panicked { message, location }) => println(f"{name} panicked: {message}"),
+        Err(TaskFailed.Cancelled) => println(f"{name} cancelled"),
+    }
+}
+
+fn through(f: own OnceFn() -> i64 + CrossTask) -> Result[i64, TaskFailed] {
+    let g = TaskGroup.isolating();
+    let h = g.spawn(f);
+    h.join()
+}
+
+fn main() {
+    let s = "moved".to_string();
+    let c = || s.len();
+    let g = TaskGroup.isolating();
+    let a = g.spawn(work);
+    let b = g.spawn(boom);
+    let j = g.spawn(Job.start);
+    let k = g.spawn(c);
+    show("work", a.join());
+    show("boom", b.join());
+    show("start", j.join());
+    show("closure", k.join());
+    show("param work", through(work));
+    show("param boom", through(boom));
+    show("param closure", through(|| 41 + 1));
+}

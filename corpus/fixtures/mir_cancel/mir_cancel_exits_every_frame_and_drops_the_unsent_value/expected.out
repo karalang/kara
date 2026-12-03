@@ -1,0 +1,11 @@
+cancelling
+drop fetch
+reader deferred
+drop reader
+drop unsent
+drop held
+reader cancelled
+sender cancelled
+left queued
+drop queued
+done

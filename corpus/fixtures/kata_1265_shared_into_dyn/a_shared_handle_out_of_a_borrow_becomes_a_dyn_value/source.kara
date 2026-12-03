@@ -1,0 +1,43 @@
+trait Show {
+    fn show(self) -> i64;
+}
+
+shared struct Node {
+    val: i64,
+    next: Option[Node],
+}
+
+impl Show for Node {
+    fn show(self) -> i64 {
+        self.val
+    }
+}
+
+fn a(n: Node) -> Option[dyn Show] {
+    match n.next {
+        Some(m) => Some(m),
+        None => None,
+    }
+}
+
+fn b(n: Node) -> dyn Show {
+    let m = n.next.unwrap();
+    m
+}
+
+fn c(n: Node) -> dyn Show {
+    n
+}
+
+fn d(n: Node) -> Option[dyn Show] {
+    if let Some(m) = n.next {
+        return Some(m);
+    }
+    None
+}
+
+fn main() {
+    let x = Node { val: 1, next: None };
+    let y = Node { val: 2, next: Some(x) };
+    println(f"{a(y).unwrap().show()} {b(y).show()} {c(y).show()} {d(y).unwrap().show()}");
+}

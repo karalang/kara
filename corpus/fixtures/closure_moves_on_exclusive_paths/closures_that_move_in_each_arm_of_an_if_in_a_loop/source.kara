@@ -1,0 +1,18 @@
+fn work(s: own String, n: i64) -> i64 {
+    s.len() + n
+}
+
+fn main() {
+    let mut out = Vec.new();
+    for i in 0..3 {
+        let text = f"t{i}";
+        if i > 1 {
+            let c = || work(text, i);
+            out.push(c());
+        } else {
+            let c = || work(text, i * 10);
+            out.push(c());
+        }
+    }
+    println(out.len());
+}

@@ -1,0 +1,14 @@
+line [alpha]
+line [beta]
+line [gamma]
+6 [alpha] 11 [beta|gamma]
+flush true
+dropping
+close 4: 3 bytes [abc]
+close 3: 21 bytes [hello buffered world|]
+close 2: 17 bytes [alpha|beta|gamma]
+close 1: 17 bytes [alpha|beta|gamma]
+late err provider unavailable
+late write true
+late flush err provider unavailable
+end

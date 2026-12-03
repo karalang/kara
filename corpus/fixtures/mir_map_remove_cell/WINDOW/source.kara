@@ -1,0 +1,26 @@
+fn main() {
+    let mut m: Map[i64, i64] = Map.new();
+    let mut s: Set[i64] = Set.new();
+    let mut sum = 0;
+    for i in 0..2000 {
+        m.insert(i % 97, i);
+        s.insert(i % 89);
+        if i >= 40 {
+            match m.remove((i - 40) % 97) {
+                Some(v) => sum = sum + v,
+                None => {}
+            }
+            if s.remove((i - 40) % 89) {
+                sum = sum + 1;
+            }
+        }
+    }
+    let mut left = 0;
+    for k in 0..97 {
+        match m.get(k) {
+            Some(v) => left = left + k * 1000 + v,
+            None => {}
+        }
+    }
+    println(f"{sum} {left} {m.len()} {s.len()}");
+}

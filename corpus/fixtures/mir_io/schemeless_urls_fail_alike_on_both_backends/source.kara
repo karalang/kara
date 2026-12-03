@@ -1,0 +1,12 @@
+import std.net.{Client}; fn fetch(url: own String) {
+    match Client.new().request("GET", url).send() {
+        Ok(r) => println(r.body()),
+        Err(e) => println(f"error: {e.message()}"),
+    }
+}
+
+fn main() {
+    fetch("FIRST/same");
+    fetch("/only/path");
+    fetch("127.0.0.1:1?q");
+}

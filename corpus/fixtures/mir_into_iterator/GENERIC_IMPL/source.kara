@@ -1,0 +1,19 @@
+
+struct Bag[T] { items: Vec[T] }
+impl[T] IntoIterator for Bag[T] {
+    type Item = T;
+    fn into_iter(own self) -> impl Iterator[Item = T] { self.items.into_iter() }
+}
+fn first[C: IntoIterator](c: own C) -> Option[C.Item] {
+    let mut it = c.into_iter();
+    it.next()
+}
+fn evens[T: Copy](v: own Vec[T]) -> impl Iterator[Item = T] { v.into_iter() }
+fn main() {
+    let b = Bag { items: vec!["a".to_string(), "b".to_string()] };
+    println(first(b).unwrap());
+    for x in (Bag { items: vec![1, 2] }).into_iter() { println(x); }
+    let mut s = 0;
+    for x in evens(vec![1, 2, 3]) { s += x; }
+    println(s);
+}

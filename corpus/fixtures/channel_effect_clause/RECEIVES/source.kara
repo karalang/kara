@@ -1,0 +1,18 @@
+
+import std.sync.{Channel, Receiver, Sender};
+struct Job { run: Fn(ref Receiver[String]) -> String + CrossTask with writes(Stdout) receives(Channel) blocks }
+
+fn take(rx: ref Receiver[String]) -> String {
+    println("taking");
+    match rx.recv() {
+        Some(s) => s,
+        None => "none",
+    }
+}
+
+fn main() {
+    let (tx, rx): (Sender[String], Receiver[String]) = channel(4);
+    let _ = tx.send("hi");
+    let j = Job { run: take };
+    println((j.run)(rx));
+}

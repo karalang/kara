@@ -1,0 +1,44 @@
+
+import std.sync.{TaskGroup};
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn worker(g: ref TaskGroup) -> i64 {
+    let n = Noisy { name: "worker".to_string() };
+    g.cancel();
+    println("still running");
+    sleep_ms(1);
+    println("never");
+    3
+}
+
+fn eager() -> i64 {
+    let n = Noisy { name: "eager".to_string() };
+    println("eager started");
+    sleep_ms(1000);
+    4
+}
+
+fn main() {
+    let group = TaskGroup.new();
+    let h = group.spawn(|| worker(group));
+    match h.try_join() {
+        Ok(v) => println(f"worker {v}"),
+        Err(_) => println("worker cancelled"),
+    }
+    let other = TaskGroup.new();
+    let e = other.spawn(|| eager());
+    other.cancel();
+    println("cancelled eager");
+    match e.try_join() {
+        Ok(v) => println(f"eager {v}"),
+        Err(_) => println("eager cancelled"),
+    }
+}

@@ -1,0 +1,8 @@
+fn main() {
+    let w = [1, 2, 3, 4];
+    println(f"{w.iter().fold(0, |p, x| x)}");
+    let t = (0, 0);
+    println(f"{w.iter().fold(t, |(p, q), x| (x, p + q)).1}");
+    let f = [1.5, 2.5];
+    println(f"{f.iter().fold(0.0, |a, x| x)}");
+}

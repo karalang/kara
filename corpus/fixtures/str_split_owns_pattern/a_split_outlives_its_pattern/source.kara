@@ -1,0 +1,22 @@
+fn sep() -> String {
+    let mut p = String.new();
+    for _ in 0..40 { p.push(';'); }
+    p.truncate(1);
+    p
+}
+
+fn main() {
+    let s = "a;b;c;d".to_string();
+    let it = { let p = sep(); s.split(p.as_str()) };
+    let junk = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz".to_string();
+    for x in it { println(x); }
+    let back = { let p = sep(); s.split(p.as_str()) };
+    for x in back.rev() { println(x); }
+    let firsts = { let p = sep(); s.splitn(2, p.as_str()) };
+    for x in firsts { println(x); }
+    let found = { let p = sep(); s.match_indices(p.as_str()) };
+    for (i, m) in found { println(f"{i} {m}"); }
+    let count = { let p = sep(); s.matches(p.as_str()) };
+    println(count.count());
+    println(junk.len());
+}

@@ -1,0 +1,19 @@
+import std.io.{StdoutProvider};
+struct Mute {}
+impl StdoutProvider for Mute {
+    fn write(mut ref self, s: Str) { }
+}
+struct Bus[with E] { hs: Vec[Fn() with E] }
+impl[with E] Bus[with E] {
+    fn reg(mut ref self, h: escaping Fn() with E) { self.hs.push(h); }
+    fn run(ref self) with E { for h in self.hs.iter() { h(); } }
+}
+fn audit() {
+    let mut bus = Bus { hs: Vec.new() };
+    bus.reg(|| println("tick"));
+    bus.run();
+}
+fn main() {
+    audit();
+
+}

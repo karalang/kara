@@ -1,0 +1,6 @@
+struct Result { v: i64 }
+fn main() {
+    let r = Result { v: 3 };
+    println(r.v);
+    println(i64.parse("12").unwrap_or(0));
+}

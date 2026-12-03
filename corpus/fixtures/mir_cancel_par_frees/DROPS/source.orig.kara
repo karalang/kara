@@ -1,0 +1,16 @@
+import std.time.{sleep, Duration};
+struct R { id: i64 }
+impl Drop for R { fn drop(mut ref self) { println(f"d{self.id}"); } }
+fn mk(i: i64) -> R { R { id: i } }
+fn work() -> i64 {
+    let r = mk(1);
+    let (a, b) = par { { let q = mk(2); sleep(Duration.ms(2000)); q.id }, 3 };
+    a + b + r.id
+}
+fn main() {
+    let g = TaskGroup.new();
+    let h = g.spawn(|| work());
+    sleep(Duration.ms(20));
+    g.cancel();
+    println(h.try_join().is_err());
+}

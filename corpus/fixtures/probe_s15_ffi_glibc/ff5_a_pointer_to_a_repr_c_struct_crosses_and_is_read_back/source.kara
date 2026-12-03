@@ -1,0 +1,16 @@
+#[repr(C)]
+struct Tm { sec: i32, min: i32, hour: i32, mday: i32, mon: i32, year: i32, wday: i32, yday: i32, isdst: i32, gmtoff: i64, zone: *const u8 }
+/// # Safety
+/// glibc time conversion.
+unsafe extern "C" {
+    fn gmtime_r(t: *const i64, out: *mut Tm) -> *mut Tm with reads(Clock);
+    fn timegm(tm: *mut Tm) -> i64 with reads(Clock);
+}
+fn main() {
+    let t: i64 = 1700000000;
+    let mut tm: Tm = Tm { sec: 0, min: 0, hour: 0, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: ptr.null() };
+    gmtime_r(ptr.const(t), ptr.mut(tm));
+    println(f"{tm.year} {tm.mon} {tm.mday} {tm.hour} {tm.min} {tm.sec} {tm.wday}");
+    println(ptr.is_null(tm.zone));
+    println(timegm(ptr.mut(tm)));
+}

@@ -1,0 +1,10 @@
+write 8 2
+clone unsupported
+close 8
+read timed out
+clone unsupported
+close 7
+accept other 42
+close 100
+served 2
+bind in use

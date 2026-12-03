@@ -1,0 +1,28 @@
+fn put(a: mut ref Str, b: Str) {
+    *a = b;
+}
+
+fn main() {
+    let mut w: Vec[Str] = ["k", "l", "m"];
+    w[1] = "q";
+    put(mut w[0], "y");
+    let r = mut ref w[2];
+    *r = "s";
+    let names = ["ab".to_string(), "cd".to_string()];
+    for i in 0..2 {
+        w[i] = names[i].as_str();
+    }
+    println(f"{w}");
+    let mut d: VecDeque[Str] = VecDeque.new();
+    d.push_back("p");
+    d.push_back("r");
+    d[1] = "t";
+    println(f"{d[0]} {d[1]}");
+    let mut m: Map[i64, Str] = Map.new();
+    m.insert(1, "one");
+    if let Some(v) = m.get_mut(1) {
+        *v = "uno";
+    }
+    *m.entry(2).or_insert("two") = "dos";
+    println(f"{m[1]} {m[2]}");
+}

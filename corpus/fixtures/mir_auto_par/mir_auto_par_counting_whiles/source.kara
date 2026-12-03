@@ -1,0 +1,65 @@
+fn work(n: i64) -> i64 {
+    let mut s = 0;
+    let mut i = 0;
+    while i < n {
+        s = (s + i * i) % 1000007;
+        i += 1;
+    }
+    s
+}
+
+fn main() {
+    let mut total = 0;
+    let mut k = 0;
+    let iters = 1000;
+    while k < iters {
+        let w = work(k);
+        total = total + w;
+        k = k + 1;
+    }
+    println(f"{total} {k}");
+    let mut j: u32 = 5;
+    let mut x: u64 = 0;
+    while j < 40 {
+        x += j as u64;
+        j += 1;
+    }
+    let mut late: u32 = 50;
+    while late < 40 {
+        x += late as u64;
+        late += 1;
+    }
+    println(f"{x} {j} {late}");
+    let v = Vec.filled(37, 2);
+    let mut m = 3;
+    let mut bits = 0;
+    while m < v.len() {
+        bits = bits ^ (v[m] * m);
+        m += 1;
+    }
+    println(f"{bits} {m}");
+    let mut q = 0;
+    let mut out: Vec[i64] = Vec.new();
+    while q < 10 {
+        out.push(q);
+        q += 1;
+    }
+    let mut b = 0;
+    let mut found = 0;
+    while b < 100 {
+        if b * b > 50 {
+            found = b;
+            break;
+        }
+        b += 1;
+    }
+    let mut lim = 10;
+    let mut c = 0;
+    let mut seen = 0;
+    while c < lim {
+        seen += c;
+        lim = 8;
+        c += 1;
+    }
+    println(f"{out.len()} {q} {found} {b} {seen} {c}");
+}

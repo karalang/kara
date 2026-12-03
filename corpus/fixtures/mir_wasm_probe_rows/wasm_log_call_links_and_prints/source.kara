@@ -1,0 +1,5 @@
+import std.log;
+fn main() {
+    log.info("hello", n: 3);
+    println("done");
+}

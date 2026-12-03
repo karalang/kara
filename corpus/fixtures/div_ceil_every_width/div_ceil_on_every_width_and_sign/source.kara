@@ -1,0 +1,24 @@
+fn main() {
+    let a: i8 = -17;
+    println(f"{a.div_ceil(5)} {a.div_ceil(-5)} {(17i8).div_ceil(5)} {(17i8).div_ceil(-5)}");
+    let b: i16 = -1000;
+    println(b.div_ceil(7));
+    let c: i32 = 2147483647;
+    println(c.div_ceil(2));
+    let d: i64 = 10;
+    println(f"{d.div_ceil(5)} {(0).div_ceil(5)} {d.div_ceil(3)}");
+    let e: i128 = -170000000000000000000;
+    println(e.div_ceil(3));
+    let f: u8 = 250;
+    println(f.div_ceil(7));
+    let g: u16 = 65000;
+    println(g.div_ceil(9));
+    let h: u32 = 17;
+    println(h.div_ceil(5));
+    let i: u64 = 18000000000000000000;
+    println(i.div_ceil(7));
+    let j: u128 = 17;
+    println(j.div_ceil(5));
+    let m: i8 = -128;
+    println(f"{m.div_ceil(1)} {(127i8).div_ceil(-1)}");
+}

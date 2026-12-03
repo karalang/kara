@@ -1,0 +1,18 @@
+import std.sync.{TaskGroup}; fn walk(n: i64) -> i64 {
+    let steps = [3, 5, 7];
+    let mut t = 0;
+    for s in [1, 2] {
+        sleep_ms(2);
+        t += s * steps[0];
+    }
+    sleep_ms(1);
+    t + steps[2] + n + steps.len()
+}
+fn main() {
+    let group = TaskGroup.new();
+    let x = group.spawn(|| walk(1));
+    let y = group.spawn(|| walk(2));
+    let ks = [10, 20];
+    let (a, b) = par { walk(ks[0]), walk(ks[1]) };
+    println(f"{x.join() + y.join()} {a} {b}");
+}

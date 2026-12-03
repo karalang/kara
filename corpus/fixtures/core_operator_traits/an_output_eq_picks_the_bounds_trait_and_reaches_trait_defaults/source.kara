@@ -1,0 +1,24 @@
+
+struct V { x: i64 }
+impl Add for V {
+    type Output = V;
+    fn add(own self, rhs: own V) -> V { V { x: self.x + rhs.x } }
+}
+impl Mul for V {
+    type Output = i64;
+    fn mul(own self, rhs: own V) -> i64 { self.x * rhs.x }
+}
+fn sum2[T: Add[Output = T]](a: own T, b: own T) -> T { a + b }
+trait Pair[T: Add[Output = T] + Copy] {
+    fn a(ref self) -> T;
+    fn b(ref self) -> T;
+    fn both(ref self) -> T { self.a() + self.b() }
+}
+struct P { l: i64, r: i64 }
+impl Pair[i64] for P {
+    fn a(ref self) -> i64 { self.l }
+    fn b(ref self) -> i64 { self.r }
+}
+fn main() {
+    println(f"{sum2(V { x: 2 }, V { x: 3 }).x} {V { x: 2 } * V { x: 3 }} {P { l: 4, r: 5 }.both()}");
+}

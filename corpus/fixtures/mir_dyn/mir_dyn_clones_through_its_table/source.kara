@@ -1,0 +1,62 @@
+
+trait Shape: Clone {
+    fn area(ref self) -> i64;
+    fn grow(mut ref self);
+}
+
+#[derive(Clone)]
+struct Sq {
+    s: i64,
+    name: String,
+}
+
+impl Shape for Sq {
+    fn area(ref self) -> i64 {
+        self.s * self.s
+    }
+    fn grow(mut ref self) {
+        self.s += 1;
+        self.name.push_str("+");
+    }
+}
+
+impl Shape for i64 {
+    fn area(ref self) -> i64 {
+        self * 10
+    }
+    fn grow(mut ref self) {}
+}
+
+impl Shape for String {
+    fn area(ref self) -> i64 {
+        self.len()
+    }
+    fn grow(mut ref self) {
+        self.push_str("!");
+    }
+}
+
+fn main() {
+    let mut a: dyn Shape = Sq { s: 3, name: "a".to_string() };
+    let b = a.clone();
+    a.grow();
+    println(f"{a.area()} {b.area()}");
+    let mut s: dyn Shape = "hey".to_string();
+    let t = s.clone();
+    s.grow();
+    println(f"{s.area()} {t.area()}");
+    let v: Vec[dyn Shape] = [a, b, s, t, 4].to_vec();
+    let mut w = v.clone();
+    for x in w.iter_mut() {
+        x.grow();
+    }
+    let mut tv = 0;
+    for x in v.iter() {
+        tv += x.area();
+    }
+    let mut tw = 0;
+    for x in w.iter() {
+        tw += x.area();
+    }
+    println(f"{tv} {tw}");
+}

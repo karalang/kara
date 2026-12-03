@@ -1,0 +1,22 @@
+import std.sync.{TaskGroup, TaskHandle}; shared struct Bag { mut items: Vec[i64] }
+fn add_all(src: Bag, dst: Bag) {
+    for x in src.items {
+        sleep_ms(1);
+        dst.items.push(x);
+    }
+}
+fn work(n: i64) -> i64 {
+    let a = Bag { items: Vec.new() };
+    let b = Bag { items: Vec.new() };
+    for i in 0..n { a.items.push(i); }
+    for _ in 0..3 { add_all(a, b); }
+    b.items.len()
+}
+fn main() {
+    let group = TaskGroup.new();
+    let mut hs: Vec[TaskHandle[i64]] = Vec.new();
+    for _ in 0..8 { hs.push(group.spawn(|| work(5))); }
+    let mut total = 0;
+    for h in hs.into_iter() { total = total + h.join(); }
+    println(f"{total}");
+}

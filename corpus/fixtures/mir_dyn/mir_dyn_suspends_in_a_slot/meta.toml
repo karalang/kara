@@ -1,0 +1,11 @@
+source = "tests/mir_dyn.rs::mir_dyn_suspends_in_a_slot"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par", "post-m1:net", "post-m1:dyn"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "85b5a26c"

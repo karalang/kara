@@ -1,0 +1,10 @@
+fn g(p: (ref i64, ref i64)) -> i64 { let (x, y) = p; x + y }
+fn h(p: (ref String, i64)) -> i64 { p.0.len() + p.1 }
+fn main() {
+    let a = [1, 2];
+    let b = [10, 20];
+    println(g((a[0], b[0])));
+    println(g((a[1], b[1])));
+    let s = "hello".to_string();
+    println(h((s, 2)));
+}

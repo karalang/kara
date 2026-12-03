@@ -1,0 +1,32 @@
+trait Source { fn next_val(mut ref self) -> i64; }
+struct Counter { n: i64 }
+impl Source for Counter {
+    fn next_val(mut ref self) -> i64 {
+        self.n += 1;
+        self.n
+    }
+}
+trait Build { fn build[S: Source](s: mut ref S) -> Self; }
+trait Emit { fn emit[S: Source](ref self, s: mut ref S) -> String; }
+struct P { v: i64 }
+impl Build for P {
+    fn build[S: Source](s: mut ref S) -> P { P { v: s.next_val() * 10 } }
+}
+impl Emit for P {
+    fn emit[S: Source](ref self, s: mut ref S) -> String { f"emit {self.v} {s.next_val()}" }
+}
+impl P {
+    fn build(v: i64) -> P { P { v: v } }
+    fn emit(text: String) -> String { f"inherent emit {text}" }
+}
+fn make[T: Build, S: Source](s: mut ref S) -> T { T.build(s) }
+fn say[T: Emit, S: Source](t: ref T, s: mut ref S) -> String { t.emit(s) }
+fn main() {
+    let mut c = Counter { n: 0 };
+    let p: P = make(mut c);
+    println(p.v);
+    println(say(p, mut c));
+    println(p.emit(mut c));
+    println(P.build(4).v);
+    println(P.emit("x".to_string()));
+}

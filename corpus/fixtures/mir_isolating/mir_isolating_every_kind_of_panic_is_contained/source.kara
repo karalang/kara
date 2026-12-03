@@ -1,0 +1,89 @@
+import std.sync.{TaskFailed, TaskGroup};
+struct Noisy { name: String }
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn parse(s: String) -> Result[i64, String] {
+    if s == "x" {
+        return Err("not a number");
+    }
+    Ok(s.len())
+}
+
+fn first_big(v: ref Vec[i64]) -> i64 {
+    let mut big: Option[i64] = None;
+    for x in v {
+        if x > 100 {
+            big = Some(x);
+        }
+    }
+    big.unwrap()
+}
+
+fn show[T](name: String, r: Result[T, TaskFailed]) with writes(Stdout) where T: Display {
+    match r {
+        Ok(v) => println(f"{name} ok {v}"),
+        Err(TaskFailed.Panicked { message, location: _ }) => println(f"{name} panicked: {message}"),
+        Err(TaskFailed.Cancelled) => println(f"{name} cancelled"),
+    }
+}
+
+fn main() {
+    let words: Vec[String] = ["ab", "x"];
+    let g = TaskGroup.isolating(limit: 2);
+    // `?` and `return` leave the closure with its own value, in `Ok`.
+    let q = g.spawn(|| {
+        let n = parse(words[1].clone())?;
+        let m: Result[i64, String] = Ok(n);
+        m
+    });
+    let r = g.spawn(|| {
+        let _a = Noisy { name: "r" };
+        if words.len() > 1 {
+            return 7;
+        }
+        8
+    });
+    // A panic in a library body, an overflow and an index out of bounds.
+    let u = g.spawn(|| first_big([1, 2, 3]));
+    let o = g.spawn(|| {
+        let mut x: i64 = 9223372036854775807;
+        x = x + words.len();
+        x
+    });
+    let i = g.spawn(|| {
+        let v: Vec[i64] = [1];
+        v[3]
+    });
+    // A panic in a closure a library native calls.
+    let m = g.spawn(|| {
+        let mut v: Vec[i64] = [3, 1, 2];
+        v.sort_by(|a, b| {
+            if a == 2 {
+                panic("no twos");
+            }
+            a.cmp(b)
+        });
+        v.len()
+    });
+    match q.join() {
+        Ok(Err(e)) => println(f"q err {e}"),
+        Ok(Ok(n)) => println(f"q {n}"),
+        Err(_) => println("q failed"),
+    }
+    show("r", r.join());
+    show("u", u.join());
+    show("o", o.join());
+    show("i", i.join());
+    show("m", m.join());
+    let t = g.spawn(|| 5);
+    match t.try_join() {
+        Ok(Ok(v)) => println(f"t {v}"),
+        _ => println("t failed"),
+    }
+    println("done");
+}

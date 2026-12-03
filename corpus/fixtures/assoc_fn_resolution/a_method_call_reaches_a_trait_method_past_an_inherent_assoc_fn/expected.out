@@ -1,0 +1,4 @@
+trait put 1 2
+trait put 3 4
+trait put 1 5
+inherent put x

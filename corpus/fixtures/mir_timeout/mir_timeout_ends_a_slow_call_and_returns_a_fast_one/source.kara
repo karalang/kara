@@ -1,0 +1,41 @@
+
+import std.time.{Duration, timeout, TimedOut};
+
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn slow(ms: i64, tag: String) -> String {
+    let n = Noisy { name: f"slow {tag}" };
+    sleep_ms(ms);
+    f"{tag} done"
+}
+
+fn main() {
+    let keep = Noisy { name: "keep".to_string() };
+    let tag = "a".to_string();
+    match timeout(Duration.ms(30), || slow(1000, tag.clone())) {
+        Ok(s) => println(f"ok {s}"),
+        Err(TimedOut {}) => println("a timed out"),
+    }
+    match timeout(Duration.ms(2000), || slow(5, "b".to_string())) {
+        Ok(s) => println(f"ok {s}"),
+        Err(_) => println("b timed out"),
+    }
+    let mut hits = 0;
+    match timeout(Duration.ms(2000), || {
+        hits += 1;
+        hits
+    }) {
+        Ok(v) => println(f"ok {v}"),
+        Err(_) => println("c timed out"),
+    }
+    println(f"hits {hits} tag {tag}");
+    println(keep.name);
+}

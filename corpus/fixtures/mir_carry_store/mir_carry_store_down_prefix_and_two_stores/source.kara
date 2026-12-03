@@ -1,0 +1,39 @@
+fn down(n: i64, k: i64) -> i64 {
+    let mut dp: Vec[i64] = Vec.filled(n, k % 7 + 1);
+    let mut c = n - 2;
+    while c >= 0 {
+        dp[c] = dp[c] + 2 * dp[c + 1] % 1000;
+        c = c - 1;
+    }
+    dp[0]
+}
+fn prefix(n: i64, k: i64) -> i64 {
+    let mut xs: Vec[i64] = Vec.new();
+    for i in 0..n {
+        xs.push(i * i - 7 * i + k);
+    }
+    let mut pre: Vec[i64] = Vec.filled(n + 1, 0);
+    for i in 0..n {
+        pre[i + 1] = pre[i] + xs[i];
+    }
+    pre[n] - pre[n / 2]
+}
+fn two(n: i64, k: i64) -> i64 {
+    let mut a: Vec[i64] = Vec.filled(n, k % 5 + 3);
+    let mut b: Vec[i64] = Vec.filled(n, 0);
+    for i in 1..n {
+        a[i] = a[i - 1] + a[i];
+        b[i] = a[i] - b[i - 1];
+    }
+    a[n - 1] * 3 + b[n - 1]
+}
+fn main() {
+    let mut acc: i64 = 0;
+    let mut k: i64 = 0;
+    while k < 300 {
+        let n = 2 + k % 37;
+        acc = (acc * 131 + down(n, k) + prefix(n, k) + two(n, k)) % 1000000007;
+        k = k + 1;
+    }
+    println(f"{acc}");
+}

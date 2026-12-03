@@ -1,0 +1,15 @@
+
+/// Reads.
+///
+/// # Safety
+///
+/// p valid.
+unsafe fn rd(p: *const i64) -> i64 {
+    // Safety: caller.
+    unsafe { *p }
+}
+fn main() {
+    let x: i64 = 3;
+    // Safety: x is live.
+    println(unsafe { rd(ptr.const(x)) });
+}

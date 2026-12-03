@@ -1,0 +1,26 @@
+import std.sync.{TaskGroup};
+import std.regex.{Regex};
+
+fn hits(k: i64) -> i64 {
+    let re = Regex.compile("a+b").unwrap();
+    let mut n = 0;
+    for _ in 0..50 {
+        if re.is_match(f"x{k}aab") {
+            n = n + 1;
+        }
+    }
+    n
+}
+
+fn main() {
+    let g = TaskGroup.new();
+    let mut hs = Vec.new();
+    for k in 0..8 {
+        hs.push(g.spawn(|| hits(k)));
+    }
+    let mut t = 0;
+    for h in hs {
+        t = t + h.join();
+    }
+    println(t);
+}

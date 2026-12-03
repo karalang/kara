@@ -1,0 +1,30 @@
+
+import std.io.{StdoutProvider};
+struct Tag { n: i64 }
+
+impl StdoutProvider for Tag {
+    fn write(mut ref self, s: Str) {
+        self.n = self.n + 1;
+        eprintln(f"[out {self.n}] {s}|");
+    }
+
+    fn flush(mut ref self) {
+        eprintln("[flush]");
+    }
+}
+
+fn helper(x: i64) {
+    println(f"helper {x}");
+}
+
+fn main() {
+    println("before");
+    let got = with_provider[Stdout](Tag { n: 0 }, || {
+        helper(1);
+        Stdout.println("static");
+        print("a");
+        stdout.flush();
+        7
+    });
+    println(f"after {got}");
+}

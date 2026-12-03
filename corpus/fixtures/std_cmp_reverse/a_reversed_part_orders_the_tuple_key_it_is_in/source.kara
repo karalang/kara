@@ -1,0 +1,21 @@
+import std.cmp.Reverse;
+
+#[derive(Clone)]
+struct P { score: i64, name: String }
+
+fn main() {
+    let mut ps = [P { score: 2, name: "b".to_string() }, P { score: 3, name: "a".to_string() }, P { score: 2, name: "a".to_string() }].to_vec();
+    ps.sort_by_key(|p| (Reverse { value: p.score }, p.name.clone()));
+    for p in ps.iter() { print(f"{p.score}{p.name} "); }
+    println("");
+    let mut m: SortedMap[(Reverse[i64], i64), String] = SortedMap.new();
+    m.insert((Reverse { value: 1 }, 0), "one".to_string());
+    m.insert((Reverse { value: 3 }, 0), "three".to_string());
+    m.insert((Reverse { value: 2 }, 0), "two".to_string());
+    for (k, v) in m.iter() { print(f"{k.0.value}{v} "); }
+    println(f"{m.get((Reverse { value: 2 }, 0))}");
+    let mut t = [(Reverse { value: 1 }, 2), (Reverse { value: 3 }, 1), (Reverse { value: 1 }, 1)].to_vec();
+    t.sort();
+    for (r, x) in t.iter() { print(f"{r.value}/{x} "); }
+    println(f"{t.is_sorted()} {t.binary_search((Reverse { value: 1 }, 1))} {t.binary_search((Reverse { value: 1 }, 2))}");
+}

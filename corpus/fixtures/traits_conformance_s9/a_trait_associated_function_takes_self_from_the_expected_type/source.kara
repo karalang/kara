@@ -1,0 +1,23 @@
+trait Make { fn name() -> Self; fn tag() -> String; }
+struct P { v: i64 }
+impl P { fn name() -> P { P { v: 1 } } }
+impl Make for P { fn name() -> P { P { v: 2 } } fn tag() -> String { "p" } }
+struct Q { s: String }
+impl Make for Q { fn name() -> Q { Q { s: "q" } } fn tag() -> String { "q" } }
+trait Parse { fn parse_it(s: Str) -> Option[Self]; }
+impl Parse for P { fn parse_it(s: Str) -> Option[P] { Some(P { v: s.len() }) } }
+trait Build { fn build(n: i64) -> Self; }
+struct W[T] { v: Vec[T] }
+impl[T] Build for W[T] { fn build(n: i64) -> W[T] { W { v: Vec.new() } } }
+impl Build for i64 { fn build(n: i64) -> i64 { n * 2 } }
+fn mk() -> Q { Make.name() }
+fn twice() -> i64 { Build.build(21) }
+fn main() {
+    let p: P = Make.name();
+    let i: P = P.name();
+    let o: Option[P] = Parse.parse_it("abc");
+    let w: W[String] = Build.build(3);
+    let k: i64 = Build.build(4);
+    println(f"{p.v} {i.v} {mk().s} {o.unwrap().v}");
+    println(f"{w.v.len()} {k} {twice()}");
+}

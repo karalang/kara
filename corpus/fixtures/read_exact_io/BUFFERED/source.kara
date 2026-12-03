@@ -1,0 +1,60 @@
+import std.io.{File}; import std.net.{TcpListener, TcpStream}; import std.process.{Command, Stdio};
+import std.io.{BufReader};
+import std.sync.{TaskGroup};
+
+fn file_part() {
+    fs.write("data.bin", "abcdefghij").unwrap();
+    let r = BufReader.with_capacity(File.open("data.bin").unwrap(), 4);
+    let mut a = [0u8; 3];
+    r.read_exact(mut a).unwrap();
+    println(f"{a[0]} {a[2]}");
+    let mut b = [0u8; 5];
+    r.read_exact(mut b).unwrap();
+    println(f"{b[0]} {b[4]}");
+    let mut c = [0u8; 4];
+    match r.read_exact(mut c) {
+        Err(e) => println(f"{e}: {c[0]} {c[1]}"),
+        Ok(()) => println("full"),
+    }
+    let mut empty = [0u8; 0];
+    println(f"{r.read_exact(mut empty).is_ok()}");
+}
+
+fn read_head(r: mut ref BufReader[TcpStream]) -> Result[i64, IoError] {
+    let mut head = [0u8; 2];
+    r.read_exact(mut head)?;
+    Ok((head[0] as i64) * 256 + (head[1] as i64))
+}
+
+fn sock(tag: Str, l: TcpListener) {
+    let c = TcpStream.connect(l.local_addr().unwrap()).unwrap();
+    let s = l.accept().unwrap();
+    let mut r = BufReader.new(c);
+    s.write_all([1u8, 2, 3].to_vec().as_slice()).unwrap();
+    println(f"{tag} head {read_head(mut r).unwrap()}");
+    s.shutdown_write().unwrap();
+    match read_head(mut r) {
+        Ok(n) => println(f"{tag} second {n}"),
+        Err(e) => println(f"{tag} second: {e}"),
+    }
+}
+
+fn main() {
+    file_part();
+    sock("main", TcpListener.bind("127.0.0.1:0").unwrap());
+    let l2 = TcpListener.bind("127.0.0.1:0").unwrap();
+    let g = TaskGroup.new();
+    let h = g.spawn(|| sock("task", l2));
+    let _ = h.join();
+    let child = Command.new("printf").arg("xyz").stdout(Stdio.piped()).spawn().unwrap();
+    let mut p = BufReader.new(child.stdout().unwrap());
+    let mut two = [0u8; 2];
+    p.read_exact(mut two).unwrap();
+    println(f"pipe {two[0]} {two[1]}");
+    let mut more = [0u8; 2];
+    match p.read_exact(mut more) {
+        Err(e) => println(f"pipe: {e} {more[0]}"),
+        Ok(()) => println("pipe full"),
+    }
+    let _ = child.wait();
+}

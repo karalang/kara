@@ -1,0 +1,6 @@
+
+fn main() {
+    let a = "Content-Type";
+    let s: String = "CONTENT-type".to_string();
+    println(f"{a.eq_ignore_ascii_case("content-type")} {s.eq_ignore_ascii_case(a)} {"É".eq_ignore_ascii_case("é")} {"ab".eq_ignore_ascii_case("abc")} {"x-Amz".eq_ignore_ascii_case("X-AMZ")}");
+}

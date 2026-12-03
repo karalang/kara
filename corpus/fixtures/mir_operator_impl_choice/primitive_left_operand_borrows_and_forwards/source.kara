@@ -1,0 +1,39 @@
+struct Col { v: Vec[f64] }
+
+impl Mul[Col] for f64 {
+    type Output = Col;
+    fn mul(self, rhs: Col) -> Col {
+        let mut out: Vec[f64] = Vec.new();
+        for x in rhs.v { out.push(self * *x); }
+        Col { v: out }
+    }
+}
+
+impl Mul[f64] for Col {
+    type Output = Col;
+    fn mul(self, rhs: f64) -> Col {
+        rhs * self
+    }
+}
+
+shared struct Acc { n: i64 }
+
+impl Add[Acc] for i64 {
+    type Output = i64;
+    fn add(self, rhs: Acc) -> i64 { self + rhs.n }
+}
+
+fn scale(k: f64, c: ref Col) -> Col { k * c }
+
+fn main() {
+    let c = Col { v: vec![1.0, 2.0] };
+    let d = 2.0 * c;
+    let e = 3.0 * c;
+    let f = c * 0.5;
+    let g = scale(10.0, c);
+    println(f"{d.v[1]} {e.v[1]} {f.v[1]} {g.v[0]} {c.v[0]}");
+    let a = Acc { n: 40 };
+    let k = 2 + a;
+    println(f"{k} {a.n}");
+    println(f"{2.0 * 3.0} {7 + 1}");
+}

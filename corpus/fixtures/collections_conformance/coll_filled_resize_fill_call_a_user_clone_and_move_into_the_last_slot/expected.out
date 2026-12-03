@@ -1,0 +1,15 @@
+filled 1001 1
+resize 1002 2
+drop 4 u
+drop 0 z
+drop 0 z
+fill 1003 3
+drop 5 v
+copyless 1001 1001 1 1007 7
+end
+drop 1003 cc
+drop 3 c
+drop 1002 bc
+drop 2 b
+drop 1001 ac
+drop 1 a

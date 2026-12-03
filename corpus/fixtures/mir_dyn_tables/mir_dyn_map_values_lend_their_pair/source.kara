@@ -1,0 +1,39 @@
+trait Show {
+    fn show(ref self) -> String;
+    fn bump(mut ref self);
+}
+struct A { n: i64 }
+impl Show for A {
+    fn show(ref self) -> String { f"a {self.n}" }
+    fn bump(mut ref self) { self.n += 10; }
+}
+struct B {}
+impl Show for B {
+    fn show(ref self) -> String { "b" }
+    fn bump(mut ref self) {}
+}
+fn main() {
+    let mut m: Map[String, dyn Show] = Map.new();
+    m.insert("x", A { n: 5 });
+    m.insert("y", B {});
+    let r = ref m["x"];
+    println(r.show());
+    println(m["y"].show());
+    m["x"].bump();
+    let w = mut ref m["x"];
+    w.bump();
+    println(m["x"].show());
+    match m.get("y") {
+        Some(s) => println(s.show()),
+        None => println("none"),
+    }
+    let mut vals: Vec[String] = Vec.new();
+    for v in m.values() { vals.push(v.show()); }
+    vals.sort();
+    println(vals.join(","));
+    let mut s: SortedMap[i64, dyn Show] = SortedMap.new();
+    s.insert(2, A { n: 2 });
+    s.insert(1, B {});
+    println(f"{s[2].show()} {s[1].show()}");
+    for v in s.values() { println(v.show()); }
+}

@@ -1,0 +1,9 @@
+struct Option { v: i64 }
+fn main() {
+    let o = Option { v: 3 };
+    println(o.v);
+    let mut m: Map[String, i64] = Map.new();
+    m.insert("a", 5);
+    match m.get("a") { Some(v) => println(f"{v}"), None => println("none") }
+    println([4, 6].first().unwrap());
+}

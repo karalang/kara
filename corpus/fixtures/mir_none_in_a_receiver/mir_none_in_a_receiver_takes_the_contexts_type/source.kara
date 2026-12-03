@@ -1,0 +1,8 @@
+fn mk() -> Vec[Option[String]] { return [None].to_vec(); }
+fn main() {
+    let v: Vec[Option[String]] = [None].to_vec();
+    let w: Vec[Option[String]] = [None, None].to_vec();
+    let x: Vec[Option[i64]] = [None, Some(3)].to_vec();
+    let y: Option[Option[String]] = Some(None).clone();
+    println(f"{v.len()} {w.len()} {mk().len()} {x} {y.is_some()}");
+}

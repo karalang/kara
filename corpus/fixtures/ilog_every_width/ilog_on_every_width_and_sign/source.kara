@@ -1,0 +1,24 @@
+fn main() {
+    let a: i8 = 127;
+    println(f"{a.ilog2()} {a.ilog10()} {a.ilog(3)} {(1i8).ilog2()} {(1i8).ilog10()}");
+    let b: i16 = 1000;
+    println(f"{b.ilog2()} {b.ilog10()} {b.ilog(10)} {(999i16).ilog10()}");
+    let c: i32 = 2147483647;
+    println(f"{c.ilog2()} {c.ilog10()} {c.ilog(7)}");
+    let d: i64 = 9223372036854775807;
+    println(f"{d.ilog2()} {d.ilog10()} {d.ilog(1000)} {(100000i64).ilog10()} {(99999i64).ilog10()}");
+    let e: i128 = 170141183460469231731687303715884105727;
+    println(f"{e.ilog2()} {e.ilog10()} {e.ilog(3)}");
+    let f: u8 = 255;
+    println(f"{f.ilog2()} {f.ilog10()} {f.ilog(2)} {f.ilog(255)} {f.ilog(16)}");
+    let g: u16 = 65535;
+    println(f"{g.ilog2()} {g.ilog10()}");
+    let h: u32 = 4294967295;
+    println(f"{h.ilog2()} {h.ilog10()} {h.ilog(65536)}");
+    let i: u64 = 18446744073709551615;
+    println(f"{i.ilog2()} {i.ilog10()} {(10000000000000000000u64).ilog10()} {i.ilog(18446744073709551615)}");
+    let j: u128 = 340282366920938463463374607431768211455;
+    println(f"{j.ilog2()} {j.ilog10()} {j.ilog(256)}");
+    let total: i64 = d.ilog10() + i.ilog2();
+    println(total);
+}

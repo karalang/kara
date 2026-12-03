@@ -1,0 +1,9 @@
+import std.time.{sleep, Duration};
+import std.sync.{TaskGroup};
+fn main() {
+    let g = TaskGroup.new();
+    let h = g.spawn(|| { let (a, b) = par { { sleep(Duration.ms(2000)); 1 }, 2 }; a + b });
+    sleep(Duration.ms(20));
+    g.cancel();
+    println(h.try_join().is_err());
+}

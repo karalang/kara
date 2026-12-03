@@ -1,0 +1,11 @@
+struct D { n: String }
+impl Drop for D { fn drop(mut ref self) { println("drop D"); } }
+fn keep[F: Fn() -> i64](f: own F) -> F { f }
+fn mk() -> Fn() -> i64 { let s = "abc".to_string(); let f = keep(|| s.len()); f }
+fn mk2() -> Fn() -> i64 { let d = D { n: "hello".to_string() }; let f = keep(|| d.n.len()); f }
+fn main() {
+    let f = mk();
+    println(f());
+    let g = mk2();
+    println(g());
+}

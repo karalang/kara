@@ -1,0 +1,5 @@
+event
+{"id":8,"tags":["a",true,null,1.5,-0.0],"nested":{}}
+{"kind":"event","data":{"id":8,"tags":["a",true,null,1.5,-0.0],"nested":{}}}
+[1,{"a":3}]
+expected ident at line 1 column 23

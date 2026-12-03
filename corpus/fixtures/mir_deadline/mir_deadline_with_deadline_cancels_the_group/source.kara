@@ -1,0 +1,36 @@
+
+import std.sync.{Receiver, Sender, TaskFailed, TaskGroup};
+import std.time.{Duration, timeout, TimedOut};
+
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn slow(ms: i64) -> i64 {
+    let n = Noisy { name: f"slow {ms}" };
+    sleep_ms(ms);
+    ms
+}
+
+fn main() {
+    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);
+    let group = TaskGroup.new().with_deadline(Duration.ms(30));
+    let a = group.spawn(|| match rx.recv() { Some(v) => v, None => -1 });
+    let b = group.spawn(|| slow(5));
+    match b.try_join() {
+        Ok(v) => println(f"b {v}"),
+        Err(_) => println("b cancelled"),
+    }
+    match a.try_join() {
+        Ok(v) => println(f"a {v}"),
+        Err(TaskFailed.Cancelled) => println("a cancelled"),
+        Err(_) => println("a failed"),
+    }
+    let _ = tx;
+}

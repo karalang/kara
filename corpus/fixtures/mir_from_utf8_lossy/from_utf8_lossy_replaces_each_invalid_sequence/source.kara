@@ -1,0 +1,15 @@
+fn main() {
+    let v: Vec[u8] = [104u8, 105u8, 255u8, 226u8, 130u8].to_vec();
+    let s = String.from_utf8_lossy(v);
+    println(s);
+    println(s.len());
+    println(v.len());
+    println(String.from_utf8_lossy([226u8, 65u8].to_vec()));
+    let ok = [240u8, 159u8, 152u8, 128u8, 33u8];
+    println(String.from_utf8_lossy(ok));
+    let t = "héllo".to_string();
+    println(String.from_utf8_lossy(t.bytes()));
+    let e: Vec[u8] = Vec.new();
+    println(String.from_utf8_lossy(e).len());
+    println(String.from_utf8_lossy(v) == s);
+}

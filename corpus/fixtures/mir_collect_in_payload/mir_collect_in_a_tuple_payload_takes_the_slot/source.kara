@@ -1,0 +1,21 @@
+fn labels(qs: Vec[f64]) -> Result[(i64, Vec[String]), String] {
+    Ok((qs.len(), qs.iter().map(|q| q.to_string()).collect()))
+}
+fn both(n: i64) -> Option[(Vec[i64], (i64, Vec[i64]))] {
+    Some(((0..n).collect(), (n, (0..n).map(|i| i * i).collect())))
+}
+fn fail(n: i64) -> Result[i64, (String, Vec[i64])] {
+    Err(("no", (0..n).collect()))
+}
+fn main() {
+    match labels([0.25, 0.5].to_vec()) {
+        Ok((n, l)) => println(f"{n} {l}"),
+        Err(e) => println(e),
+    }
+    let (a, (n, b)) = both(3).unwrap();
+    println(f"{a} {n} {b}");
+    match fail(2) {
+        Ok(v) => println(f"{v}"),
+        Err((m, v)) => println(f"{m} {v}"),
+    }
+}

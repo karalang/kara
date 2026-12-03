@@ -1,0 +1,18 @@
+fn shortest(dist: mut ref Vec[i32], toll: i32) -> i32 {
+    let mut heap = PriorityQueue.new();
+    heap.push((0, 0));
+    while let Some((d, u)) = heap.pop() {
+        if u >= 3 {
+            return d;
+        }
+        let nd = d + toll;
+        dist[u + 1] = nd;
+        heap.push((nd, u + 1));
+    }
+    -1
+}
+
+fn main() {
+    let mut dist = Vec.filled(4, 0i32);
+    println(shortest(mut dist, 5));
+}

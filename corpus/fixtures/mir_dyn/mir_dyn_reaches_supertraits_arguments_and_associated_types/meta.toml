@@ -1,0 +1,11 @@
+source = "tests/mir_dyn.rs::mir_dyn_reaches_supertraits_arguments_and_associated_types"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:dyn"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "66b8a32d"

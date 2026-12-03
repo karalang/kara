@@ -1,0 +1,15 @@
+fn total(v: Vec[Str]) -> i64 {
+    let mut n = 0;
+    for s in v.iter() {
+        n += s.len();
+    }
+    n
+}
+
+fn main() {
+    let v: Vec[Str] = ["a", "bc"].to_vec();
+    println(f"{v.len()} {v[0]}{v[1]} {total(v)}");
+    let s = "x y".to_string();
+    let w: Vec[Str] = [s.as_str(), "z"].to_vec();
+    println(f"{w[0]}{w[1]}");
+}

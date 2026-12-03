@@ -1,0 +1,16 @@
+
+import std.sync.{Receiver, Sender, TaskFailed, TaskGroup};
+import std.time.{Duration};
+
+fn main() {
+    let (tx2, rx2): (Sender[i64], Receiver[i64]) = channel(1);
+    let c = TaskGroup.new().with_deadline(Duration.ms(20));
+    let k = c.spawn(|| match rx2.recv() { Some(v) => v, None => -1 });
+    match k.try_join() {
+        Err(TaskFailed.Cancelled) => println("k cancelled"),
+        Err(TaskFailed.Panicked { .. }) => println("k panicked"),
+        Ok(v) => println(f"k {v}"),
+    }
+    let _ = tx2.send(1);
+    println("done");
+}

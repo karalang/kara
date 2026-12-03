@@ -1,0 +1,8 @@
+trait Tk { fn tk(self, x: mut ref i64) -> i64; }
+struct S { k: i64 }
+impl Tk for S { fn tk(self, x: i64) -> i64 { x + self.k } }
+fn main() {
+    let e: dyn Tk = S { k: 7 };
+    let mut n = 1;
+    println(e.tk(mut n));
+}

@@ -1,0 +1,13 @@
+shared struct Cell { v: i64 }
+fn main() {
+    let c = Cell { v: 5 };
+    let names = vec!["a".to_string(), "bc".to_string()];
+    let make = |n: i64| {
+        if n > 100 {
+            return |x: i64| x;
+        }
+        |x: i64| x + n + c.v + names.len()
+    };
+    let f = make(1);
+    println(f"{f(0)} {c.v}");
+}

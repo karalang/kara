@@ -1,0 +1,5 @@
+fn main() {
+    let s: Array[String, 2] = ["x".to_string(), "y".to_string()];
+    let t: Array[(i64, i64), 2] = [(1, 2), (0, 1)];
+    println(f"{s.is_sorted()} {t.is_sorted()} {t.first().unwrap().0} {t.get(1).unwrap().1} {t.last().unwrap().0} {t.contains((0, 1))}");
+}

@@ -1,0 +1,17 @@
+import std.sync.{TaskGroup};
+fn fib(n: i64) -> i64 {
+    if n < 2 {
+        return n;
+    }
+    if n < 14 {
+        return fib(n - 1) + fib(n - 2);
+    }
+    let g = TaskGroup.new();
+    let a = g.spawn(|| fib(n - 1));
+    let b = g.spawn(|| fib(n - 2));
+    a.join() + b.join()
+}
+
+fn main() {
+    println(fib(22));
+}

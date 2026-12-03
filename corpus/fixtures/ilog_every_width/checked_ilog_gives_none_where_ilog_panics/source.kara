@@ -1,0 +1,15 @@
+fn main() {
+    let zero: i64 = "".len();
+    let neg: i32 = -8;
+    let u: u16 = 0;
+    println(f"{zero.checked_ilog10()} {zero.checked_ilog2()} {zero.checked_ilog(3)}");
+    println(f"{neg.checked_ilog2()} {neg.checked_ilog10()} {neg.checked_ilog(2)} {u.checked_ilog2()}");
+    let n: i64 = 1000;
+    println(f"{n.checked_ilog10()} {n.checked_ilog2()} {n.checked_ilog(1)} {n.checked_ilog(0)} {n.checked_ilog(-2)}");
+    let m: u128 = 340282366920938463463374607431768211455;
+    println(f"{m.checked_ilog10()} {m.checked_ilog(1)}");
+    match (500i16).checked_ilog(5) {
+        Some(k) => println(k + 1),
+        None => println("none"),
+    }
+}

@@ -1,0 +1,21 @@
+
+fn main() {
+    let mut out = String.new();
+    for round in 0..2 {
+        let mut s = "lit";
+        s.push_str("");
+        s.push_str("eral");
+        out.push_str(f"{s}{round} ");
+    }
+    let letters = "abcdefghijklmnopqrstuvwxyz";
+    let mut t = String.new();
+    for i in 0..100 {
+        t.push_str(letters[i % 26..i % 26 + 1]);
+    }
+    let mut w = "ab";
+    w.push_str(t);
+    let mut u = String.new();
+    u.push_str("");
+    u.push_str("é→");
+    println(f"{out}{t.len()} {t[24..30]} {w.len()} {w[0..5]} {u} {u.len()}");
+}

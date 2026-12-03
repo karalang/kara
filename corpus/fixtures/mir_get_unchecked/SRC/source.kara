@@ -1,0 +1,24 @@
+fn total_unchecked(xs: ref Vec[i64]) -> i64 {
+    let mut s = 0;
+    let mut i = 0;
+    let n = xs.len();
+    while i < n {
+        s = s + unsafe { xs.get_unchecked(i) };
+        i = i + 2;
+    }
+    s
+}
+fn total_checked(xs: ref Vec[i64], step: i64) -> i64 {
+    let mut s = 0;
+    let mut i = 0;
+    while i < 6 {
+        s = s + xs[i];
+        i = i + step;
+    }
+    s
+}
+fn main() {
+    let xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 7].to_vec();
+    println(f"{total_unchecked(xs)}");
+    println(f"{total_checked(xs, 2)}");
+}

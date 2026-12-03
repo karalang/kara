@@ -1,0 +1,35 @@
+import std.cmp.Reverse;
+
+#[derive(PartialEq, Eq, Clone)]
+struct Down { v: i64 }
+impl PartialOrd for Down {
+    fn partial_cmp(ref self, other: ref Down) -> Option[Ordering] { other.v.partial_cmp(self.v) }
+}
+impl Ord for Down {
+    fn cmp(ref self, other: ref Down) -> Ordering { other.v.cmp(self.v) }
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Debug)]
+struct Row { r: Reverse[i64], n: i64 }
+
+fn main() {
+    let mut b = [2, 3, 1].to_vec();
+    b.sort_by_key(|x| (Down { v: x }, 0));
+    let mut s: SortedSet[(Down, i64)] = SortedSet.new();
+    s.insert((Down { v: 1 }, 0));
+    s.insert((Down { v: 3 }, 0));
+    s.insert((Down { v: 2 }, 0));
+    print(f"{b} ");
+    for (d, _) in s.iter() { print(f"{d.v} "); }
+    println(f"{s.contains((Down { v: 2 }, 0))}");
+    let mut o = [Some(Reverse { value: 1 }), None, Some(Reverse { value: 3 })].to_vec();
+    o.sort();
+    for x in o.iter() { match x { Some(r) => print(f"{r.value} "), None => print("none ") } }
+    let mut a = [[Reverse { value: 1 }, Reverse { value: 0 }], [Reverse { value: 2 }, Reverse { value: 0 }]].to_vec();
+    a.sort();
+    let mut rows = [Row { r: Reverse { value: 1 }, n: 0 }, Row { r: Reverse { value: 2 }, n: 0 }].to_vec();
+    rows.sort();
+    let mut vs = [[Reverse { value: 1 }].to_vec(), [Reverse { value: 2 }].to_vec()].to_vec();
+    vs.sort();
+    println(f"{a[0][0].value} {rows[0].r.value} {vs[0][0].value}");
+}

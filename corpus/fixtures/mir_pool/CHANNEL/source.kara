@@ -1,0 +1,24 @@
+import std.sync.{Channel, Sender, TaskGroup};
+fn produce(tx: Sender[i64], n: i64) {
+    let mut i = 1;
+    while i <= n {
+        tx.send(i).unwrap();
+        i += 1;
+    }
+}
+
+fn main() {
+    let (tx, rx) = Channel.new();
+    let g = TaskGroup.new();
+    for _ in 0..4 {
+        let t = tx.clone();
+        g.spawn(|| produce(t, 500));
+    }
+    let mut s = 0;
+    let mut k = 0;
+    while k < 2000 {
+        s += rx.recv().unwrap();
+        k += 1;
+    }
+    println(s);
+}

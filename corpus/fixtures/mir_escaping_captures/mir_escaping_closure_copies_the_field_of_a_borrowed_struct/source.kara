@@ -1,0 +1,24 @@
+struct P {
+    s: String,
+    n: i64,
+}
+
+struct Op {
+    run: Fn(i64) -> i64,
+}
+
+fn new_op(run: escaping Fn(i64) -> i64) -> Op {
+    Op { run: run }
+}
+
+fn adder(p: P) -> Op {
+    new_op(|x| x + p.n)
+}
+
+fn main() {
+    let op = adder(P { s: "a", n: 5 });
+    let junk = Vec[P { s: "b", n: 100 }, P { s: "c", n: 200 }];
+    let a = (op.run)(1);
+    let b = (op.run)(2);
+    println(f"{a} {b} {junk.len()}");
+}

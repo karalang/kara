@@ -1,0 +1,21 @@
+
+import std.sync.{TaskGroup};
+fn send(to: String) {
+    sleep_ms(50);
+    let s = UdpSocket.bind("127.0.0.1:0").unwrap();
+    println("sending");
+    match s.send_to("ping".to_string().bytes(), to) { Ok(n) => println(f"sent {n}"), Err(_) => println("send failed") }
+}
+fn main() {
+    let r = UdpSocket.bind("127.0.0.1:0").unwrap();
+    let at = r.local_addr().unwrap();
+    let group = TaskGroup.new();
+    let s = group.spawn(|| send(at));
+    let mut buf: Array[u8, 8] = [0u8; 8];
+    let got = match r.recv(mut buf) {
+        Ok(n) => f"got {n}",
+        Err(_) => "recv failed".to_string(),
+    };
+    s.join();
+    println(got);
+}

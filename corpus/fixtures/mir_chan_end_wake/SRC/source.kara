@@ -1,0 +1,10 @@
+import std.sync.{TaskGroup};
+fn run(k: i64) -> i64 {
+    let group = TaskGroup.new();
+    let (tx, rx) = channel(1);
+    group.spawn(|| { while let Some(x) = rx.recv() { let _ = x; } });
+    tx.send(k).unwrap();
+    drop(tx);
+    k
+}
+fn main() { let mut t = 0; for k in 0..10000 { t += run(k); } println(t); }

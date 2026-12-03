@@ -1,0 +1,10 @@
+
+fn sum_strided(xs: Slice[i64], stride: i64, n: i64) -> i64 {
+    let mut total: i64 = 0;
+    for k in 0..n {
+        // Safety: the caller guarantees k * stride < xs.len() for every k in 0..n
+        unsafe { total += *xs.get_unchecked(k * stride); }
+    }
+    total
+}
+fn main() { let v: Vec[i64] = [1, 2, 3, 4, 5].to_vec(); println(sum_strided(v.as_slice(), 2, 3)); }

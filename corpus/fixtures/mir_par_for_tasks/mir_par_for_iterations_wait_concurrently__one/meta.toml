@@ -1,0 +1,11 @@
+source = "tests/mir_par_for_tasks.rs::mir_par_for_iterations_wait_concurrently__one"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "44eed9ce"

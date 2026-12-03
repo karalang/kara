@@ -1,0 +1,56 @@
+
+enum S {
+    B(Vec[u8]),
+    N,
+}
+struct C {
+    s: S,
+    o: Option[Vec[u8]],
+    t: (i64, Vec[u8]),
+}
+struct W {
+    c: C,
+}
+fn add(out: mut ref Vec[u8], x: u8) { out.push(x); }
+fn put(c: mut ref C) {
+    match c.s {
+        S.B(mut ref buf) => add(mut buf, 7),
+        S.N => {}
+    }
+    match c.o {
+        Some(buf) => add(mut buf, 8),
+        None => {}
+    }
+    match c.t {
+        (_, v) => add(mut v, 9),
+    }
+}
+fn deep(w: mut ref W) {
+    match w.c.s {
+        S.B(buf) => add(mut buf, 1),
+        S.N => {}
+    }
+}
+impl C {
+    fn fill(mut ref self) {
+        match self.s {
+            S.B(buf) => add(mut buf, 2),
+            S.N => {}
+        }
+    }
+}
+fn main() {
+    let mut w = W { c: C { s: S.B(Vec.new()), o: Some(Vec.new()), t: (0, Vec.new()) } };
+    put(mut w.c);
+    deep(mut w);
+    w.c.fill();
+    match w.c.s {
+        S.B(buf) => println(f"{buf.len()} {buf[0]} {buf[2]}"),
+        S.N => println("none"),
+    }
+    match w.c.o {
+        Some(v) => println(f"{v.len()} {v[0]}"),
+        None => println("none"),
+    }
+    println(w.c.t.1.len());
+}

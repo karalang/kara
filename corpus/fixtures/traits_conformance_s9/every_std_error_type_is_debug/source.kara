@@ -1,0 +1,15 @@
+import std.json.{Json, JsonError};
+
+#[derive(Deserialize, Debug)]
+struct N { title: String, n: i64 }
+
+fn main() {
+    let r: Result[i64, ParseError] = i64.parse("x");
+    match r { Ok(_) => {}, Err(e) => { dbg(e); } }
+    match Json.parse("{") { Ok(_) => {}, Err(e) => { dbg(e); } }
+    let d: Result[N, DeserializeError] = Json.deserialize("{\"title\": 3}");
+    match d { Ok(_) => {}, Err(e) => { dbg(e); } }
+    let bad: Vec[u8] = [255, 0];
+    match String.from_utf8(bad.as_slice()) { Ok(_) => {}, Err(e) => { dbg(e); } }
+    println("done");
+}

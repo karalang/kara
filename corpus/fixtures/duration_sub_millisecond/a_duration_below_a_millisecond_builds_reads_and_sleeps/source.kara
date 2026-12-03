@@ -1,0 +1,16 @@
+import std.time.{Duration, Instant, sleep};
+
+fn main() {
+    let d = Duration.us(1500);
+    println(f"{d.as_secs()} {d.as_ms()} {d.as_us()} {d.as_ns()}");
+    println(Duration.ns(999).as_us());
+    println(Duration.secs(3).as_us());
+    println(Duration.us(1000) == Duration.ms(1));
+    println(Duration.ns(1) < Duration.us(1));
+    let start = Instant.now();
+    sleep(Duration.us(50));
+    let took = start.elapsed();
+    println(took.as_us() >= 50);
+    sleep(Duration.ns(0));
+    println(start.elapsed().as_ns() >= took.as_ns());
+}

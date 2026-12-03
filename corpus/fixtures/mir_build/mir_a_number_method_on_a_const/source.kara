@@ -1,0 +1,11 @@
+const TOL0: f64 = 2.220446049250313e-16;
+const NUM: i64 = -7;
+const SMALL: f32 = 4.0;
+const CH: char = 'a';
+fn main() {
+    let x = TOL0.sqrt();
+    println(f"{x}");
+    println(f"{NUM.abs()} {NUM.max(2)} {NUM.pow(2)}");
+    println(f"{TOL0.abs()} {SMALL.sqrt()} {CH.is_alphabetic()}");
+    println(f"{TOL0.max(1.0)} {NUM.to_string()}");
+}

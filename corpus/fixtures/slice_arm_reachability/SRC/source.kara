@@ -1,0 +1,57 @@
+fn f(v: Vec[i64]) -> i64 {
+    match v {
+        [x, ..] => x,
+        [_, _] => 2,
+        _ => 0,
+    }
+}
+fn g(v: Vec[i64]) -> i64 {
+    match v {
+        [.., _] => 1,
+        [0] => 2,
+        _ => 0,
+    }
+}
+fn h(v: Vec[i64]) -> i64 {
+    match v {
+        [0, ..] => 1,
+        [.., 0] => 2,
+        _ => 0,
+    }
+}
+fn k(v: Vec[i64]) -> i64 {
+    match v {
+        [a, ..] => a,
+        [.., b] => b,
+        [] => 0,
+    }
+}
+fn m(v: Vec[i64]) -> i64 {
+    match v {
+        [0, ..] => 1,
+        [.., 0] => 2,
+        [1, 0] => 3,
+        [_, _, ..] => 4,
+        [0, _, 0] => 5,
+        _ => 0,
+    }
+}
+fn w(v: Vec[i64]) -> i64 {
+    match v {
+        [] => 0,
+        [b, ..] => b,
+        _ => 9,
+    }
+}
+fn o(v: Option[Vec[bool]]) -> i64 {
+    match v {
+        Some([]) => 0,
+        Some([true, ..]) => 1,
+        Some([false, ..]) => 2,
+        None => 3,
+    }
+}
+fn main() {
+    println(f"{f([1, 2].to_vec())} {g([0].to_vec())} {h([1, 0].to_vec())} {k([5].to_vec())}");
+    println(f"{m([2, 0].to_vec())} {m([2, 3].to_vec())} {w([4].to_vec())} {o(Some([false].to_vec()))}");
+}

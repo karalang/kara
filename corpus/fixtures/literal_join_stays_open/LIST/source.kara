@@ -1,0 +1,7 @@
+fn main() {
+    let leap = true;
+    let table = [31, if leap { 29 } else { 28 }, 31];
+    let t: i32 = table[1];
+    println(t);
+    println(table);
+}

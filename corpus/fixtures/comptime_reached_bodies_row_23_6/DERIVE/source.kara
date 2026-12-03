@@ -1,0 +1,6 @@
+import std.json.{Json};
+#[derive(Serialize)]
+struct Tag { name: String, weight: i64 }
+fn main() {
+    println(Json.serialize(Tag { name: "a", weight: 3 }));
+}

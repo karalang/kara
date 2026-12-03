@@ -1,0 +1,23 @@
+import std.sync.{Atomic, TaskGroup};
+import std.hash.Identity;
+
+sync struct Counter {
+    hits: Atomic[i64],
+}
+
+fn main() {
+    let a = Counter { hits: Atomic.new(0) };
+    let b = Counter { hits: Atomic.new(0) };
+    let mut seen: Set[Identity[Counter]] = Set.new();
+    seen.insert(Identity.of(a));
+    seen.insert(a.identity());
+    let k = Identity.of(b);
+    let g = TaskGroup.new();
+    let t = g.spawn(|| {
+        let c = k.get();
+        c.hits.fetch_add(5);
+        c.hits.load()
+    });
+    let got = t.join();
+    println(f"{seen.len()} {seen.contains(Identity.of(a))} {seen.contains(Identity.of(b))} {got} {b.hits.load()}");
+}

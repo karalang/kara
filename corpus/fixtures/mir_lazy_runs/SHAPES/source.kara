@@ -1,0 +1,22 @@
+
+fn drops(v: ref Vec[i64]) -> i64 {
+    v.windows(2).into_iter().filter(|w| w[0] > w[1]).count()
+}
+fn kept(v: ref Vec[i64]) -> i64 {
+    let w = v.windows(2);
+    w.len()
+}
+fn looped(v: ref Vec[i64]) -> i64 {
+    let mut n = 0;
+    for c in v.chunks(2) { n += c.len(); }
+    n
+}
+fn sliced(s: Slice[i64]) -> i64 {
+    let mut n = 0;
+    for w in s.windows(3).into_iter() { n += w[2]; }
+    n
+}
+fn main() {
+    let v: Vec[i64] = [3, 1, 2, 5];
+    println(f"{drops(v)} {kept(v)} {looped(v)} {sliced(v.as_slice())}");
+}

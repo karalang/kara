@@ -1,0 +1,23 @@
+import std.net.{TcpListener, TcpStream};
+fn first_byte(c: ref TcpStream, path: Str) -> Result[i64, IoError] {
+    let text = fs.read_to_string(path)?;
+    let mut b = [0u8; 1];
+    c.read_exact(mut b)?;
+    Ok(b[0] as i64 + text.len())
+}
+
+fn main() {
+    fs.write("n.txt", "ab").unwrap();
+    let l = TcpListener.bind("127.0.0.1:0").unwrap();
+    let c = TcpStream.connect(l.local_addr().unwrap()).unwrap();
+    let s = l.accept().unwrap();
+    s.write_all("A".bytes()).unwrap();
+    println(f"{first_byte(c, "n.txt").unwrap()}");
+    s.shutdown_write().unwrap();
+    match first_byte(c, "n.txt") {
+        Err(IoError.UnexpectedEof) => println("eof"),
+        _ => println("other"),
+    }
+    println(f"{IoError.from(NetError.TimedOut)} / {IoError.from(NetError.Interrupted)}");
+    println(f"{IoError.from(NetError.Other(104))}");
+}

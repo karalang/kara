@@ -1,0 +1,78 @@
+import std.net.{TcpStream};
+struct Fake { n: i64, data: Vec[u8] }
+
+impl NetworkProvider for Fake {
+    fn connect(mut ref self, addr: Str) -> Result[i64, NetError] {
+        if addr == "refuse" {
+            return Err(NetError.ConnectionRefused);
+        }
+        self.n = self.n + 1;
+        Ok(self.n)
+    }
+
+    fn read_stream(mut ref self, h: i64, buf: mut Slice[u8]) -> Result[i64, NetError] {
+        let mut k = 0;
+        while k < buf.len() and k < self.data.len() {
+            buf[k] = self.data[k];
+            k = k + 1;
+        }
+        Ok(k)
+    }
+
+    fn write_stream(mut ref self, h: i64, buf: Slice[u8]) -> Result[i64, NetError] {
+        for b in buf {
+            self.data.push(*b);
+        }
+        Ok(buf.len())
+    }
+
+    fn shutdown(mut ref self, h: i64) -> Result[(), NetError] {
+        println(f"shutdown {h}");
+        Ok(())
+    }
+
+    fn close(mut ref self, h: i64) {
+        println(f"close {h}");
+    }
+}
+
+fn why(e: NetError) -> String {
+    match e {
+        NetError.ConnectionRefused => "refused".to_string(),
+        NetError.ProviderUnavailable => "provider unavailable".to_string(),
+        NetError.Other(c) => f"other {c}",
+        NetError.Unsupported => "unsupported".to_string(),
+        _ => "else".to_string(),
+    }
+}
+
+fn talk() -> Result[i64, NetError] {
+    let s = TcpStream.connect("10.0.0.1:80")?;
+    let _ = s.write_all("ping".bytes())?;
+    let mut buf = [0u8; 8];
+    let n = s.read(mut buf)?;
+    let _ = s.shutdown_write()?;
+    Ok(n)
+}
+
+fn main() {
+    let mut kept: Vec[TcpStream] = Vec.new();
+    with_provider[Network](Fake { n: 0, data: Vec.new() }, || {
+        match talk() {
+            Ok(n) => println(f"read {n}"),
+            Err(e) => println(f"err {why(e)}"),
+        }
+        match TcpStream.connect("refuse") {
+            Ok(_) => println("?"),
+            Err(e) => println(f"err {why(e)}"),
+        }
+        kept.push(TcpStream.connect("later").unwrap());
+    });
+    let s = kept.pop().unwrap();
+    let mut buf = [0u8; 4];
+    match s.read(mut buf) {
+        Ok(n) => println(f"late {n}"),
+        Err(e) => println(f"late err {why(e)}"),
+    }
+    println("end");
+}

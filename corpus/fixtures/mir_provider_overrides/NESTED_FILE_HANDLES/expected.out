@@ -1,0 +1,13 @@
+err outer refuses bad
+err outer is read-only
+outer reads 1
+peek outer file 0
+inner reads 11
+peek inner file 0
+vec built
+inner closes 12
+inner closes 13
+inner closes 11
+inner done
+outer closes 1
+end

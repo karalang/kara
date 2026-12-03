@@ -1,0 +1,11 @@
+source = "tests/tcp_read_to_end.rs::tcp_read_to_end_appends_everything_up_to_the_close"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:net"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "4999777c"

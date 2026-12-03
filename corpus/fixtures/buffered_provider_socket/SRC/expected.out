@@ -1,0 +1,15 @@
+line one
+line two
+line three
+close 1
+quiet err timed out
+close 2
+other err unsupported
+close 3
+buffered
+write 4 7
+flushed true
+write 4 2
+close 4
+late err provider unavailable
+end

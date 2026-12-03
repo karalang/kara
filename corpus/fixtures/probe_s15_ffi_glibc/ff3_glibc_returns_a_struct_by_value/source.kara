@@ -1,0 +1,16 @@
+#[repr(C)]
+struct DivT { quot: i32, rem: i32 }
+#[repr(C)]
+struct LDivT { quot: i64, rem: i64 }
+/// # Safety
+/// glibc stdlib div/ldiv return structs by value.
+unsafe extern "C" {
+    pure fn div(a: i32, b: i32) -> DivT;
+    pure fn ldiv(a: i64, b: i64) -> LDivT;
+}
+fn main() {
+    let d = div(10, 3);
+    println(f"{d.quot} {d.rem}");
+    let l = ldiv(-22, -3);
+    println(f"{l.quot} {l.rem}");
+}

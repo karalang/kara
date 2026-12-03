@@ -1,0 +1,22 @@
+struct Bag[T] {
+    items: Vec[T],
+}
+impl[T] Bag[T] {
+    fn of[I: Iterator[Item = T]](it: own I) -> Bag[T] {
+        let mut items: Vec[T] = Vec.new();
+        for x in it {
+            items.push(x);
+        }
+        Bag { items: items }
+    }
+}
+fn main() {
+    let lab = [1, 2, 3].to_vec();
+    let v = Vec[String].from_iter(lab.iter().map(|x| x.to_string()));
+    println(v.join("-"));
+    let s = Set[i64].from_iter(lab.iter().map(|x| x * 2));
+    println(s.len());
+    let b = Bag[i64].of(lab.iter().map(|x| x + 10));
+    println(b.items.len());
+    println(b.items[2]);
+}

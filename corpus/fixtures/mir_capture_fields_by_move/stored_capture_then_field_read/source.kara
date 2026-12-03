@@ -1,0 +1,11 @@
+struct T { n: i64 }
+impl Drop for T { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+struct S { a: T, b: T, c: T }
+fn main() {
+  let s = S { a: T { n: 1 }, b: T { n: 2 }, c: T { n: 3 } };
+  let mut v: Vec[Fn() -> i64] = Vec.new();
+  v.push(|| s.a.n);
+  println(s.b.n);
+  println((v[0])());
+  println("end");
+}

@@ -1,0 +1,46 @@
+import std.sync.{TaskFailed, TaskGroup}; fn show(name: String, r: Result[i64, TaskFailed]) {
+    match r {
+        Ok(v) => println(f"{name} ok {v}"),
+        Err(TaskFailed.Panicked { message, .. }) => println(f"{name} panicked: {message}"),
+        Err(TaskFailed.Cancelled) => println(f"{name} cancelled"),
+    }
+}
+
+fn div(a: i64, b: i64) -> i64 {
+    a / b
+}
+
+fn main() {
+    let g = TaskGroup.isolating();
+    let a = g.spawn(|| div(1, 0));
+    let b = g.spawn(|| {
+        let s = "héllo".to_string();
+        let t = s.slice(0, 2);
+        t.len() as i64
+    });
+    let c = g.spawn(|| {
+        let m: Map[String, i64] = Map.new();
+        m["missing"]
+    });
+    let d = g.spawn(|| {
+        let mut v: Vec[i64] = [1, 2, 3];
+        let w = v.split_off(9);
+        w.len() as i64
+    });
+    let e = g.spawn(|| {
+        let x: i64 = 9223372036854775807;
+        x * 2
+    });
+    let f = g.spawn(|| {
+        let s = "abc".to_string();
+        let ch = s.char_at(10);
+        1
+    });
+    show("a".to_string(), a.join());
+    show("b".to_string(), b.join());
+    show("c".to_string(), c.join());
+    show("d".to_string(), d.join());
+    show("e".to_string(), e.join());
+    show("f".to_string(), f.join());
+    println("done");
+}

@@ -1,0 +1,11 @@
+fn main() {
+    let a: Option[(Vec[i64], i32)] = Some(([], 0i32));
+    println(a.unwrap().0.len());
+    let b: Option[Result[Vec[i64], String]] = Some(Ok([]));
+    println(b.unwrap().unwrap().len());
+    let c: ((i8, Vec[i64]), u8) = ((1i8, []), 2u8);
+    println(f"{c.0.0} {c.0.1.len()} {c.1}");
+    let mut d: Result[(Vec[String], i64), String] = Ok(([], 4));
+    match d { Ok(mut ref t) => t.0.push("x".to_string()), Err(_) => {} }
+    println(d.unwrap().0.len());
+}

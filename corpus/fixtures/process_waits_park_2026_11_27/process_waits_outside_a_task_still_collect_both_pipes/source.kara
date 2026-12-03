@@ -1,0 +1,12 @@
+
+import std.process.{Command, Stdio};
+fn main() {
+    let out = Command.new("sh").arg("-c").arg("head -c 200000 /dev/zero >&2; echo hi").output().unwrap();
+    println(f"{out.stdout.len()} {out.stderr.len()} {out.status.success()}");
+    let child = Command.new("sh").arg("-c").arg("head -c 200000 /dev/zero; echo e >&2").stdout(Stdio.piped()).stderr(Stdio.piped()).spawn().unwrap();
+    let w = child.wait_with_output().unwrap();
+    println(f"{w.stdout.len()} {w.stderr.len()}");
+    let c = Command.new("cat").stdin(Stdio.piped()).stdout(Stdio.null()).spawn().unwrap();
+    c.stdin().unwrap().write_all([1u8, 2u8].as_slice()).unwrap();
+    println(f"{c.wait().unwrap().success()}");
+}

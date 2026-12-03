@@ -1,0 +1,9 @@
+drop r
+q err not a number
+r ok 7
+u panicked: called unwrap() on None
+o panicked: integer overflow
+i panicked: index out of bounds
+m panicked: no twos
+t 5
+done

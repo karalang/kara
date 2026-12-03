@@ -1,0 +1,31 @@
+import std.cmp.Reverse;
+
+fn main() {
+    let mut pq: PriorityQueue[(Reverse[i64], String)] = PriorityQueue.max_first();
+    pq.push((Reverse { value: 3 }, "c".to_string()));
+    pq.push((Reverse { value: 1 }, "a".to_string()));
+    pq.push((Reverse { value: 1 }, "b".to_string()));
+    pq.push((Reverse { value: 2 }, "z".to_string()));
+    while not pq.is_empty() {
+        let (Reverse { value: s }, n) = pq.pop().unwrap();
+        print(f"{s}{n} ");
+    }
+    println("");
+    let mut w: PriorityQueue[(i64, Reverse[String])] = PriorityQueue.max_first();
+    w.push((5, Reverse { value: "b".to_string() }));
+    w.push((5, Reverse { value: "a".to_string() }));
+    w.push((7, Reverse { value: "x".to_string() }));
+    while let Some((s, r)) = w.pop() {
+        print(f"{s}{r.value} ");
+    }
+    println("");
+    let mut v = [2, 3, 1].to_vec();
+    v.sort_by_key(|x| Reverse { value: x });
+    let mut names = ["b", "a", "c"].to_vec();
+    names.sort_by_key(|n| (Reverse { value: n.len() }, n.to_string()));
+    let r = Reverse { value: 4 };
+    let c = r;
+    let xs = [3, 1, 2];
+    let best = xs.iter().max_by_key(|x| Reverse { value: *x });
+    println(f"{v} {names} {r} {c.value} {Reverse { value: 1 } < Reverse { value: 0 }} {r == Reverse { value: 4 }} {best.unwrap()}");
+}

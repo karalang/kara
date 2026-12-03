@@ -1,0 +1,7 @@
+trait Tk { fn tk(self, x: own String) -> i64; }
+struct S { k: i64 }
+impl Tk for S { fn tk(self, x: String) -> i64 { x.len() + self.k } }
+fn main() {
+    let e: dyn Tk = S { k: 1 };
+    println(e.tk("abc".to_string()));
+}

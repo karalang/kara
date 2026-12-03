@@ -1,0 +1,25 @@
+truncate0
+drop 1
+drop 2
+drop 3
+drop 4
+len 0
+truncate1
+drop 2
+drop 3
+drop 4
+kept 1 len 1
+truncate-1
+drop 1
+drop 2
+drop 3
+drop 4
+len 0
+truncate9
+len 4
+end
+drop 1
+drop 2
+drop 3
+drop 4
+drop 1

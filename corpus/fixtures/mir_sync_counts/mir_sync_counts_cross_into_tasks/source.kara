@@ -1,0 +1,26 @@
+import std.sync.{Atomic, TaskGroup};
+sync struct Config {
+    name: String,
+    hits: Atomic[i64],
+}
+
+impl Drop for Config {
+    fn drop(mut ref self) {
+        println(f"drop {self.name} {self.hits.load()}");
+    }
+}
+
+fn work(c: Config, n: i64) -> i64 {
+    sleep_ms(10);
+    c.hits.fetch_add(n);
+    n
+}
+
+fn main() {
+    let c = Config { name: "cfg", hits: Atomic.new(0) };
+    let group = TaskGroup.new();
+    let a = { let c1 = c.clone(); group.spawn(|| work(c1, 1)) };
+    let b = { let c2 = c.clone(); group.spawn(|| work(c2, 2)) };
+    println(f"joined {a.join() + b.join()}");
+    println(f"hits {c.hits.load()}");
+}

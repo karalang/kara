@@ -1,0 +1,22 @@
+fn main() {
+    let mut s: SortedSet[i64] = SortedSet.new();
+    for x in [5, 1, 9, 3, 7] {
+        s.insert(x);
+    }
+    let a: Vec[i64] = s.range(3, 8).map(|x| *x).collect();
+    println(f"{a}");
+    let b: Vec[i64] = s.range_inclusive(3, 9).map(|x| *x).collect();
+    println(f"{b}");
+    println(f"{*s.range(0, 6).next_back().unwrap()} {*s.range(6, 100).next().unwrap()}");
+    println(f"{s.range(8, 3).count()} {s.range(10, 20).count()} {s.range_inclusive(9, 9).count()}");
+    let mut m: SortedMap[String, i64] = SortedMap.new();
+    for (k, v) in [("b", 2), ("d", 4), ("a", 1), ("c", 3)] {
+        m.insert(k.to_string(), v);
+    }
+    for (k, v) in m.range("b".to_string(), "d".to_string()) {
+        println(f"{k}={v}");
+    }
+    for (k, v) in m.range_inclusive("b".to_string(), "d".to_string()) {
+        println(f"{k}:{v}");
+    }
+}

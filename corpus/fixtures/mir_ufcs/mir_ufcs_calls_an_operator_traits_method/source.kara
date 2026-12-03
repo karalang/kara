@@ -1,0 +1,16 @@
+struct Q { v: Vec[i64] }
+impl Add for Q {
+    type Output = Q;
+    fn add(own self, rhs: own Q) -> Q { let mut v = self.v; v.extend(rhs.v); Q { v } }
+}
+fn sum[T: Add[Output = T]](a: own T, b: own T) -> T { Add.add(a, b) }
+fn main() {
+    let a = Q { v: vec![1] };
+    let b = Q { v: vec![2, 3] };
+    let c = Add.add(a, b);
+    let d = Q.add(c, Q { v: vec![4] });
+    let e = sum(d, Q { v: vec![5] });
+    println(f"{e.v.len()} {Add.add(2, 3)} {Mul.mul(2.5, 2.0)} {Neg.neg(4)}");
+    let small: u8 = 200;
+    println(f"{sum(3, 4)} {sum(1.5, 2.0)} {sum(small, 50)}");
+}

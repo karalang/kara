@@ -1,0 +1,39 @@
+fn count_points(rings: Str) -> i32 {
+    let bytes = rings.bytes();
+    let mut rods = [0u8; 10];
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        let bit = match bytes[i] {
+            b'R' => 1,
+            b'G' => 2,
+            _ => 4,
+        };
+        let r = (bytes[i + 1] - b'0') as usize;
+        rods[r] |= bit;
+        i += 2;
+    }
+    let mut n = 0;
+    for r in rods {
+        if r == 7 {
+            n += 1;
+        }
+    }
+    n
+}
+
+fn main() {
+    let b = 4;
+    let mut x: u8 = 1;
+    x |= b;
+    let f = 0.5;
+    let mut y: f32 = 1.0;
+    y += f;
+    let k = 3;
+    let mut s: i16 = 10;
+    s -= k;
+    println(x);
+    println(y);
+    println(s);
+    println(count_points("B0B6G0R6R0R6G9"));
+    println(count_points("B0R0G0R9R0B0G0"));
+}

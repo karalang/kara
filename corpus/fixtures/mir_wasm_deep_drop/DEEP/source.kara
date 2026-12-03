@@ -1,0 +1,12 @@
+shared struct T { mut v: i64, mut left: Option[T], mut right: Option[T] }
+
+fn main() {
+    let head = T { v: 0, left: None, right: None };
+    let mut cur = head;
+    for i in 1..200000 {
+        let c = T { v: i, left: None, right: None };
+        cur.left = Some(c);
+        cur = c;
+    }
+    println(f"built {head.v}");
+}

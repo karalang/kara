@@ -1,0 +1,40 @@
+fn main() {
+    let s = "a".to_string();
+    let u = "bc".to_string();
+    let r = ref s;
+    let q = ref u;
+    let mut hs: Set[ref String] = Set.new();
+    hs.insert(r);
+    for x in hs {
+        println(x);
+    }
+    println(hs.contains(r));
+    let mut m: Map[i64, ref String] = Map.new();
+    m.insert(1, r);
+    m.insert(2, q);
+    println(m[2]);
+    match m.get(1) {
+        Some(v) => println(v),
+        None => println("none"),
+    }
+    let mut sm: SortedMap[i64, ref String] = SortedMap.new();
+    sm.insert(5, q);
+    sm.insert(3, r);
+    for (k, v) in sm {
+        println(f"{k} {v}");
+    }
+    let mut ks: SortedMap[ref String, i64] = SortedMap.new();
+    ks.insert(q, 7);
+    ks.insert(r, 9);
+    for (k, v) in ks {
+        println(f"{k} {v}");
+    }
+    let mut d: VecDeque[ref String] = VecDeque.new();
+    d.push_back(q);
+    d.push_front(r);
+    for x in d {
+        println(x);
+    }
+    let v: Vec[ref String] = Vec.filled(2, q);
+    println(f"{v[1]} {v.len()}");
+}

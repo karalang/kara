@@ -1,0 +1,9 @@
+
+fn main() {
+    let digits: Vec[i64] = successors(Some(4096), |x| if x >= 10 { Some(x / 10) } else { None }).collect();
+    println(f"{digits}");
+    let words: Vec[String] = successors(Some("a".to_string()), |w| if w.len() < 3 { Some(w.clone() + "b") } else { None }).collect();
+    println(f"{words}");
+    let none: Vec[i64] = successors(None, |x: ref i64| Some(x + 1)).collect();
+    println(f"{none.len()}");
+}

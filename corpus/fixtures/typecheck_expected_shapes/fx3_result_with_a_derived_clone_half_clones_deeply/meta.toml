@@ -1,0 +1,11 @@
+source = "tests/typecheck_expected_shapes.rs::fx3_result_with_a_derived_clone_half_clones_deeply"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "ec55affa"

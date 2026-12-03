@@ -1,0 +1,10 @@
+import std.process.{Command, Stdio};
+
+fn main() {
+    let child = Command.new("sh").arg("-c").arg("printf ok")
+        .stdout(Stdio.piped()).spawn().unwrap();
+    let mut s = String.new();
+    match child.stdout() { Some(r) => { let _ = r.read_to_string(mut s); }, None => {} }
+    let _ = child.wait();
+    println(s);
+}

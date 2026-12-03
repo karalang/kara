@@ -1,0 +1,11 @@
+source = "tests/mir_carry_store.rs::mir_carry_store_down_prefix_and_two_stores"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "545d3d35"

@@ -1,0 +1,12 @@
+import std.net.{Request};
+
+fn h(r: ref Request, n: Str) -> Option[String] { r.header(n) }
+fn h2(r: ref Request, n: String) -> Option[String] { r.header(n) }
+fn main() {
+    let r = Request.new("GET", "/x").with_header("Accept", "text/plain");
+    let n = "accept".to_string();
+    println(h(r, "ACCEPT") ?? "none");
+    println(h2(r, n) ?? "none");
+    println(n);
+    println(r.header("missing") ?? "none");
+}

@@ -1,0 +1,3 @@
+{"level":"info","msg":"got","body":{"a":7,"b":"x y"},"n":3,"task_id":null}
+INFO  got body={"a":7,"b":"x y"} s=plain
+{"a":7,"b":"x y"}

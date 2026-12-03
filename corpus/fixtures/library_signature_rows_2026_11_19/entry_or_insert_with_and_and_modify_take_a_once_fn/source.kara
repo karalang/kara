@@ -1,0 +1,16 @@
+fn main() {
+    let mut m: Map[String, Vec[String]] = Map.new();
+    let v = Vec.new();
+    m.entry("a".to_string()).or_insert_with(|| v).push("x".to_string());
+    let w = vec_of("y");
+    m.entry("a".to_string()).and_modify(|e| { let w2 = w; e.push(w2[0].clone()); });
+    m.entry("b".to_string()).or_insert_with(Vec.new).push("z".to_string());
+    let mut c: Map[String, i64] = Map.new();
+    c.entry("k".to_string()).and_modify(|n| { *n += 1; }).or_insert(1);
+    c.entry("k".to_string()).and_modify(|n| { *n += 1; }).or_insert(1);
+    println(m["a"].len());
+    println(m["a"][1]);
+    println(m["b"][0]);
+    println(c["k"]);
+}
+fn vec_of(s: Str) -> Vec[String] { let mut v = Vec.new(); v.push(s.to_string()); v }

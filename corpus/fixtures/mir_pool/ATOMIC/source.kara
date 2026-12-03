@@ -1,0 +1,32 @@
+import std.sync.{TaskGroup};
+import std.sync.{Atomic};
+
+sync struct Counter {
+    n: Atomic[i64],
+}
+
+fn work(c: Counter, k: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < 20000 {
+        c.n.fetch_add(1);
+        s += i % k;
+        i += 1;
+    }
+    s
+}
+
+fn main() {
+    let c = Counter { n: Atomic.new(0) };
+    let g = TaskGroup.new();
+    let mut hs = Vec.new();
+    for k in 1..9 {
+        let d = c.clone();
+        hs.push(g.spawn(|| work(d, k)));
+    }
+    let mut t = 0;
+    for h in hs.into_iter() {
+        t += h.join();
+    }
+    println(f"{c.n.load()} {t}");
+}

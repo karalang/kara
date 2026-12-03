@@ -1,0 +1,5 @@
+fn main() {
+    let cs = "abc".to_string().to_cstring().unwrap();
+    match cs.to_str() { Ok(t) => println(f"[{t}] {t.len()}"), Err(_) => println("err") }
+    println(cs.to_string().unwrap());
+}

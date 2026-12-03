@@ -1,0 +1,11 @@
+source = "tests/mir_hasher_library_methods.rs::default_and_fx_tables_reach_the_same_library_methods"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["lib:map", "lib:set"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "28947ecd"

@@ -1,0 +1,11 @@
+import std.cmp.{F32, F64}; fn main() {
+    let a: Vec[f64] = [3.0, 1.0, 2.0];
+    let w: Vec[F64] = a.iter().map(F64.from).collect();
+    let hi: F64 = w.iter().max().unwrap();
+    println(f"{w[1].value} {hi.value}");
+    let g = F64.from;
+    println(g(4.5).value);
+    let b: Vec[f32] = [1.5, 0.5];
+    let v: Vec[F32] = b.iter().map(F32.from).collect();
+    println(v[1].value);
+}

@@ -1,0 +1,18 @@
+import std.io.{File};
+import std.net.{TcpListener, TcpStream};
+fn main() {
+    let f = File.create("x.bin").unwrap();
+    println(f.write(b"hello").unwrap());
+    println(f.write_all([33u8; 2]).is_ok());
+    println(fs.write_bytes("y.bin", [104u8, 105]).is_ok());
+    println(fs.read_to_string("x.bin").unwrap());
+    println(fs.read_to_string("y.bin").unwrap());
+    println(String.from_utf8([111u8, 107]).unwrap());
+    let l = TcpListener.bind("127.0.0.1:0").unwrap();
+    let c = TcpStream.connect(l.local_addr().unwrap()).unwrap();
+    let s = l.accept().unwrap();
+    c.write_all(b"ping").unwrap();
+    let mut got = [0u8; 4];
+    s.read_exact(mut got).unwrap();
+    println(String.from_utf8(got).unwrap());
+}

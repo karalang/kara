@@ -1,0 +1,10 @@
+fn main() {
+    let runs: Vec[(i64, i64)] = [(1, 2), (3, 1), (3, 4)].to_vec();
+    let mut best = (0, 0);
+    for r in runs.iter() {
+        if r.0 > best.0 or (r.0 == best.0 and r.1 > best.1) {
+            best = r;
+        }
+    }
+    println(f"{best.0} {best.1}");
+}

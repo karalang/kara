@@ -1,0 +1,28 @@
+fn main() {
+    let s = "a".to_string();
+    let u = "bc".to_string();
+    let r = ref s;
+    let q = ref u;
+    let mut m: Map[i64, ref String] = Map.new();
+    m.insert(1, r);
+    m.insert(2, q);
+    let mut total = 0;
+    for v in m.values() {
+        total = total + v.len();
+    }
+    println(total);
+    let mut ks: Vec[i64] = Vec.new();
+    for k in m.keys() {
+        ks.push(k);
+    }
+    ks.sort();
+    println(f"{ks[0]} {ks[1]}");
+    m.entry(3).or_insert(q);
+    println(m[3]);
+    let mut sm: SortedMap[i64, ref String] = SortedMap.new();
+    sm.insert(4, r);
+    println(sm[4]);
+    for v in sm.values() {
+        println(v);
+    }
+}

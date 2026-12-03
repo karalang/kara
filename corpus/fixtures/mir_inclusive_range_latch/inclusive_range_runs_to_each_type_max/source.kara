@@ -1,0 +1,47 @@
+
+fn main() {
+    let mut c = 0;
+    for x in 250u8..=255u8 {
+        c += 1;
+        if x == 255u8 {
+            println(f"u8 {c}");
+        }
+    }
+    c = 0;
+    for x in 120i8..=127i8 {
+        c += 1;
+        if x == 127i8 {
+            println(f"i8 {c}");
+        }
+    }
+    let top: i64 = 9223372036854775807;
+    c = 0;
+    for x in top - 2..=top {
+        c += 1;
+        if x == top {
+            println(f"i64 {c}");
+        }
+    }
+    let utop: u64 = 18446744073709551615;
+    c = 0;
+    for _ in utop - 3..=utop {
+        c += 1;
+    }
+    println(f"u64 {c}");
+    c = 0;
+    for _ in 5..=4 {
+        c += 1;
+    }
+    for _ in 4..=4 {
+        c += 10;
+    }
+    println(f"short {c}");
+    let mut v: Vec[i64] = Vec.new();
+    for i in -2..=2 {
+        if i == 1 {
+            continue;
+        }
+        v.push(i);
+    }
+    println(f"{v}");
+}

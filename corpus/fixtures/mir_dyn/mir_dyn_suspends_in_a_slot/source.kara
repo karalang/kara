@@ -1,0 +1,51 @@
+import std.sync.{Receiver, TaskGroup};
+trait Handler {
+    fn handle(ref self, req: i64) -> i64;
+}
+struct Echo {}
+impl Handler for Echo {
+    fn handle(ref self, req: i64) -> i64 { req }
+}
+struct Upstream {
+    rx: Receiver[i64],
+}
+impl Handler for Upstream {
+    fn handle(ref self, req: i64) -> i64 {
+        let answer = self.rx.recv().unwrap();
+        req + answer
+    }
+}
+struct Router {
+    routes: Vec[dyn Handler + CrossTask],
+}
+impl Router {
+    fn dispatch(ref self, route: i64, req: i64) -> i64 {
+        self.routes[route].handle(req)
+    }
+}
+fn serve(r: ref Router, reqs: ref Vec[(i64, i64)]) -> i64 {
+    let mut served = 0;
+    for (route, req) in reqs.iter() {
+        let resp = r.dispatch(route, req);
+        println(f"route {route}: {req} -> {resp}");
+        served += 1;
+    }
+    served
+}
+fn main() {
+    let (tx, rx) = channel(4);
+    let mut routes: Vec[dyn Handler + CrossTask] = Vec.new();
+    routes.push(Echo {});
+    routes.push(Upstream { rx: rx });
+    let router = Router { routes: routes };
+    let reqs: Vec[(i64, i64)] = [(0, 5), (1, 7), (0, 9), (1, 1)].to_vec();
+    let group = TaskGroup.new();
+    let server = group.spawn(|| serve(router, reqs));
+    let upstream = group.spawn(|| {
+        tx.send(100).unwrap();
+        tx.send(200).unwrap();
+        2
+    });
+    println(f"served {server.join()}");
+    println(f"answered {upstream.join()}");
+}

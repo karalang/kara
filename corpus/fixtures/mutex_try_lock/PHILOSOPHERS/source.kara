@@ -1,0 +1,35 @@
+import std.sync.{Mutex, TaskGroup};
+import std.time.{sleep, Duration};
+pub fn peek(m: ref Mutex[i64]) -> bool {
+    m.try_lock().is_some()
+}
+fn dine(forks: ref Vec[Mutex[i64]], i: i64) {
+    let left = i;
+    let right = (i + 1) % 5;
+    loop {
+        let l = forks[left].lock();
+        if let Some(r) = forks[right].try_lock() {
+            *l.value += 1;
+            *r.value += 1;
+            return;
+        }
+        drop(l);
+        sleep(Duration.ms(0));
+    }
+}
+fn main() {
+    let forks: Vec[Mutex[i64]] = [Mutex.new(0), Mutex.new(0), Mutex.new(0), Mutex.new(0), Mutex.new(0)];
+    {
+        let g = TaskGroup.new();
+        for i in 0..5 {
+            g.spawn(|| dine(forks, i));
+        }
+    }
+    let mut total = 0;
+    for f in forks.iter() {
+        let g = f.lock();
+        total += g.value;
+    }
+    println(f"uses {total}");
+    println(peek(forks[0]));
+}

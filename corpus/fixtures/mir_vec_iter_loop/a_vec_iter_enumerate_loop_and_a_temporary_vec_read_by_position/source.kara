@@ -1,0 +1,18 @@
+
+struct Item { name: String, n: i64 }
+
+fn make() -> Vec[String] {
+    vec!["a".to_string(), "bb".to_string(), "ccc".to_string()]
+}
+
+fn main() {
+    let items: Vec[Item] = vec![Item { name: "x".to_string(), n: 3 }, Item { name: "y".to_string(), n: 4 }];
+    let mut out = String.new();
+    for (i, it) in items.iter().enumerate() {
+        out = out + f"{i}{it.name}{it.n} ";
+    }
+    for s in make().iter() {
+        out = out + f"{s.len()}";
+    }
+    println(out);
+}

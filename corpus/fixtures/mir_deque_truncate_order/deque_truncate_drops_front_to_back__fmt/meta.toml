@@ -1,0 +1,11 @@
+source = "tests/mir_deque_truncate_order.rs::deque_truncate_drops_front_to_back__fmt"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["format-filled", "lib:vecdeque"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "7178d0ed"

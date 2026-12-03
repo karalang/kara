@@ -1,0 +1,46 @@
+
+struct Stack[T] { items: Vec[T] }
+impl[T] Iterable for Stack[T] {
+    type Item = ref T;
+    fn iter(self) -> impl Iterator[Item = ref T] { self.items.iter() }
+}
+struct Countdown { n: i64 }
+struct Down { k: i64 }
+impl Iterator for Down {
+    type Item = i64;
+    fn next(mut ref self) -> Option[i64] {
+        if self.k == 0 { return None; }
+        self.k -= 1;
+        Some(self.k + 1)
+    }
+}
+impl Iterable for Countdown {
+    type Item = i64;
+    fn iter(self) -> impl Iterator[Item = i64] { Down { k: self.n } }
+}
+fn longest(s: Stack[String]) -> i64 {
+    let mut best = 0;
+    for w in s {
+        if w.len() == 0 { continue; }
+        if w.len() > best { best = w.len(); }
+    }
+    best
+}
+fn total[C: Iterable[Item = i64]](c: C) -> i64 {
+    let mut t = 0;
+    for x in c { t += x; }
+    t
+}
+fn main() {
+    let s = Stack { items: vec!["a".to_string(), "".to_string(), "abc".to_string()] };
+    println(longest(s));
+    for w in s { if w == "abc" { break; } println(w); }
+    let c = Countdown { n: 4 };
+    for k in c { print(f"{k} "); }
+    println("");
+    println(total(c));
+    let mut n = 0;
+    for x in s.iter() { n += x.len(); }
+    println(n);
+    println(s.items.len());
+}

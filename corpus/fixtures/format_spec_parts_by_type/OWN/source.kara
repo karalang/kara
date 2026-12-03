@@ -1,0 +1,11 @@
+struct P { x: i64 }
+impl Display for P {
+    fn to_string(ref self) -> String { f"P{self.x}" }
+}
+fn show[T: Display](t: T) -> String { f"[{t:>5}]" }
+fn main() {
+    let p = P { x: 7 };
+    println(f"[{p:>6}][{p:*<5}]");
+    println(show(3.5));
+    println(show(true));
+}

@@ -1,0 +1,6 @@
+fn main() {
+    let v: Vec[i64] = [1, 2, 3];
+    let t = v.iter().fold((0, 0), |(a, b), x| (a + 1, b + x));
+    let big: i64 = 5000000000;
+    println(f"{t.0 + big} {t.1}");
+}

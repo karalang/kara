@@ -1,0 +1,7 @@
+work ok 7
+boom panicked: index out of bounds
+start ok 5
+closure ok 5
+param work ok 7
+param boom panicked: index out of bounds
+param closure ok 42

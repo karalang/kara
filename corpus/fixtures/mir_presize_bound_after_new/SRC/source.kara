@@ -1,0 +1,45 @@
+
+fn zeros(row: Vec[i64]) -> Vec[i64] {
+    let mut seat_of: Vec[i64] = Vec.new();
+    for _ in 0..row.len() {
+        seat_of.push(0);
+    }
+    seat_of
+}
+
+fn seeded(row: Vec[i64]) -> Vec[i64] {
+    let mut out: Vec[i64] = Vec.new();
+    out.push(9);
+    let n = row.len();
+    for i in 0..n {
+        out.push(row[i]);
+    }
+    out
+}
+
+fn moved(row: own Vec[i64]) -> i64 {
+    let mut row = row;
+    let mut seat_of: Vec[i64] = Vec.new();
+    for _ in 0..row.len() {
+        seat_of.push(0);
+    }
+    for i in 0..row.len() {
+        seat_of[row[i]] = i;
+    }
+    row[0] = seat_of[9];
+    row[0] * 100 + seat_of.capacity()
+}
+
+fn show(v: Vec[i64]) -> String {
+    let mut sum = 0;
+    for x in v {
+        sum += x;
+    }
+    f"{sum} {v.len()} {v.capacity()}"
+}
+
+fn main() {
+    let row: Vec[i64] = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    let none: Vec[i64] = Vec.new();
+    println(f"{show(zeros(row))}|{show(seeded(row))}|{moved(row)}|{show(zeros(none))}");
+}

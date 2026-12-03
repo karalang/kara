@@ -1,0 +1,10 @@
+fn main() {
+    let s = "a".to_string();
+    let mut t: SortedSet[ref String] = SortedSet.new();
+    let r = ref s;
+    t.insert(r);
+    println(t.len());
+    for x in t {
+        println(x);
+    }
+}

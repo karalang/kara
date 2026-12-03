@@ -1,0 +1,21 @@
+
+struct Bag { items: Vec[i64] }
+impl IntoIterator for Bag {
+    type Item = i64;
+    fn into_iter(own self) -> impl Iterator[Item = i64] { self.items.into_iter() }
+}
+fn total[C: IntoIterator[Item = i64]](c: own C) -> i64 {
+    let mut s = 0;
+    for x in c.into_iter() { s += x; }
+    s
+}
+fn main() {
+    println(total(Bag { items: vec![3, 4] }));
+    println(Bag { items: vec![1, 2, 5] }.into_iter().count());
+    let mut v: Vec[i64] = Vec.new();
+    v.extend(Bag { items: vec![3, 4] });
+    println(v.len());
+    let mut d: VecDeque[i64] = VecDeque.new();
+    d.extend(Bag { items: vec![9] });
+    println(d.len());
+}

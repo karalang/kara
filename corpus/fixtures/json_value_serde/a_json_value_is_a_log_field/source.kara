@@ -1,0 +1,10 @@
+import std.log;
+import std.json.{Json};
+fn main() {
+    log.init(log.json_backend(log.Stream.Stdout));
+    let j = Json.parse("{\"a\":[1,2.5,null],\"b\":\"x y\",\"a\":7}").unwrap();
+    log.info("got", body: j, n: 3);
+    log.init(log.text_backend(log.Stream.Stdout));
+    log.info("got", body: j, s: Json.String("plain"));
+    println(j.stringify());
+}

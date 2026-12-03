@@ -1,0 +1,34 @@
+struct P { x: i64, y: i64 }
+enum Shape { Dot(i64), Pair(i64, i64), Empty }
+fn main() {
+    let v: Vec[i64] = [5, 1, 9, 3, 7];
+    let lo = 3;
+    println(v.iter().filter(|x| *x >= lo).count());
+    println(v.iter().map(|x| *x * 2).max().unwrap());
+    println(v.iter().map(|x| *x - 10).min().unwrap());
+    let s: i64 = v.iter().filter(|x| *x % 3 == 0).map(|x| *x + lo).sum();
+    println(s);
+    match v.get(9) { Some(x) => println(*x), None => println("none") }
+    match v.get(2) { Some(x) => println(*x), None => println("none") }
+    let mut ps: Vec[P] = Vec.new();
+    for i in 0..4 { ps.push(P { x: i, y: i * i }); }
+    println(ps.iter().map(|p| p.x + p.y).max().unwrap());
+    let names: Vec[String] = ["b".to_string(), "abc".to_string(), "zz".to_string()];
+    println(names.iter().filter(|n| n.len() > 1).count());
+    let longest = names.iter().map(|n| n.len()).max();
+    let again = longest;
+    println(f"{longest.unwrap()} {again.unwrap()}");
+    let shapes = [Shape.Dot(4), Shape.Pair(1, 2), Shape.Empty];
+    let mut t = 0;
+    for sh in shapes.iter() {
+        t += match sh { Shape.Dot(a) => a, Shape.Pair(a, b) => a * 10 + b, Shape.Empty => 100 };
+    }
+    println(t);
+    let mut it = v.iter();
+    let first = it.next();
+    let copy = first;
+    println(f"{*first.unwrap()} {*copy.unwrap()}");
+    let mut hits = 0;
+    let found = v.iter().any(|x| { hits += 1; *x == 9 });
+    println(f"{found} {hits}");
+}

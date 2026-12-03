@@ -1,0 +1,16 @@
+fn half(i: i64, k: i64) -> i64 {
+    let mut s = 0;
+    let mut j = 0;
+    while j < 300 {
+        s = s + (j % 3) - (j % 3);
+        j = j + 1;
+    }
+    if i % 2 == 0 { k + s } else { 0 - k + s }
+}
+fn main() {
+    let mut acc: i64 = -6000000000000000000;
+    for i in 0..64 {
+        acc = acc + half(i, 6000000000000000000) + half(i, 6000000000000000000);
+    }
+    println(f"{acc}");
+}

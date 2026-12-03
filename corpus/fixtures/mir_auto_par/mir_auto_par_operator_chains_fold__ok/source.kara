@@ -1,0 +1,33 @@
+fn main() {
+    let mut s = 0;
+    for i in 0..1000 {
+        s = s + i + 1;
+    }
+    let mut t = 5;
+    for i in 0..1000 {
+        t = i + t + 1 + i * 2;
+    }
+    let mut m: u32 = 0;
+    for i in 0..30 {
+        m = m | (i as u32) | ((i as u32) * 4);
+    }
+    let mut r = 0;
+    for i in 0..100 {
+        r = i + (r + 1);
+    }
+    let mut u: u64 = 0;
+    for i in 0..300 {
+        u = u + (i as u64) + 3;
+    }
+    println(f"{s} {t} {m} {r} {u}");
+    let mut v: Vec[i64] = Vec.new();
+    v.push(9223372036854775807);
+    for _ in 0..500 {
+        v.push(-1);
+    }
+    let mut acc = -10;
+    for i in 0..v.len() {
+        acc = v[i] + acc + 0;
+    }
+    println(acc);
+}

@@ -1,0 +1,22 @@
+import std.net.{TcpListener, TcpStream}; pub fn peek(s: ref TcpStream) -> i64 with sends(Network) receives(Network) blocks suspends {
+    let mut b = [0u8; 2];
+    match s.read(b[..]) {
+        Ok(n) => n,
+        Err(_) => -1,
+    }
+}
+
+fn main() {
+    let l = TcpListener.bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap();
+    let a = TcpStream.connect(at).unwrap();
+    let b = TcpStream.connect(at).unwrap();
+    let (x, y) = {
+        let c = l.accept().unwrap();
+        let d = l.accept().unwrap();
+        let _ = c.write_all("hi".bytes());
+        let _ = d.write_all("yo".bytes());
+        par { peek(a), peek(b) }
+    };
+    println(f"{x} {y}");
+}

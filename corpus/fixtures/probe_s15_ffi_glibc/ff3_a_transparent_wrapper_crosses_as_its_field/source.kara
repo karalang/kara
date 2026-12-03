@@ -1,0 +1,15 @@
+#[repr(transparent)]
+struct Fd { raw: i64 }
+#[repr(transparent)]
+distinct type Len = i64;
+/// # Safety
+/// labs from libc, called with the wrappers.
+unsafe extern "C" {
+    pure fn labs(x: Fd) -> Fd;
+    pure fn llabs(x: Len) -> Len;
+}
+fn main() {
+    println(f"{Fd.size_of()} {Fd.align_of()}");
+    println(labs(Fd { raw: -42 }).raw);
+    println(llabs(Len(-7)).raw());
+}

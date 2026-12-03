@@ -1,0 +1,6 @@
+drop inner
+deferred
+drop inner
+deferred
+drop outer
+cancelled

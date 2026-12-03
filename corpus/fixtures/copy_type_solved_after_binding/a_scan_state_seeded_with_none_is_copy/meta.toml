@@ -1,0 +1,11 @@
+source = "tests/copy_type_solved_after_binding.rs::a_scan_state_seeded_with_none_is_copy"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "7442e650"

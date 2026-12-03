@@ -1,0 +1,22 @@
+
+struct Entry { attrs: Vec[(String, Vec[String])] }
+
+impl Entry {
+    fn get(self, name: Str) -> Option[ref Vec[String]] {
+        for (t, vs) in ref self.attrs {
+            if t == name {
+                return Some(vs);
+            }
+        }
+        None
+    }
+}
+
+fn main() {
+    let e = Entry { attrs: [("a".to_string(), ["x".to_string(), "y".to_string()].to_vec())].to_vec() };
+    match e.get("a") {
+        Some(vs) => println(vs.len()),
+        None => println("none"),
+    }
+    println(e.get("b").is_none());
+}

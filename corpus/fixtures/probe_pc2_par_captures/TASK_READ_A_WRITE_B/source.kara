@@ -1,0 +1,12 @@
+import std.sync.{TaskGroup};
+struct P { a: i64, b: i64 }
+fn main() {
+    let mut p = P { a: 1, b: 2 };
+    {
+        let g = TaskGroup.new();
+        let h1 = g.spawn(|| p.a);
+        let h2 = g.spawn(|| { let t = p.a; p.b = 5; t });
+        println(f"{h1.join()} {h2.join()}");
+    }
+    println(f"{p.a} {p.b}");
+}

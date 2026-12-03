@@ -1,0 +1,27 @@
+/// # Safety
+/// glibc stdio with FILE handles.
+unsafe extern "C" {
+    #[kara_name("CFile")]
+    type FILE;
+    fn fopen(path: *const u8, mode: *const u8) -> *mut CFile with reads(FileSystem) writes(FileSystem);
+    fn fputs(s: *const u8, f: *mut CFile) -> i32 with writes(FileSystem);
+    fn fgets(buf: *mut u8, n: i32, f: *mut CFile) -> *mut u8 with reads(FileSystem);
+    fn fclose(f: *mut CFile) -> i32 with writes(FileSystem);
+    fn ftell(f: *mut CFile) -> i64 with reads(FileSystem);
+}
+fn main() {
+    let f = fopen(c"@PATH@".as_ptr(), c"w".as_ptr());
+    println(ptr.is_null(f));
+    fputs(c"hello\n".as_ptr(), f);
+    println(f"wrote {ftell(f)}");
+    fclose(f);
+    let g = fopen(c"@PATH@".as_ptr(), c"r".as_ptr());
+    let mut buf: Array[u8, 16] = [0u8; 16];
+    fgets(ptr.mut(buf[0]), 16, g);
+    fclose(g);
+    let mut s = String.new();
+    for b in buf.iter() { if b == 10u8 or b == 0u8 { break; } s.push(b as char); }
+    println(f"read {s}");
+    let none = fopen(c"/nonexistent/kara".as_ptr(), c"r".as_ptr());
+    println(none.is_null());
+}

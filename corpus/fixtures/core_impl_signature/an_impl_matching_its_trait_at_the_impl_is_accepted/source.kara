@@ -1,0 +1,25 @@
+
+trait Mk2 { type A; fn mk2(self) -> Option[Self.A]; fn put(mut ref self, a: Self.A); fn gen[U](self, u: own U) -> U; fn me(self) -> Self; }
+struct S { v: bool }
+impl Mk2 for S {
+    type A = bool;
+    fn mk2(self) -> Option[Self.A] { Some(self.v) }
+    fn put(mut ref self, a: bool) { self.v = a; }
+    fn gen[V](self, u: own V) -> V { u }
+    fn me(self) -> Self { S { v: self.v } }
+}
+trait Conv[T] { fn conv(self) -> T; }
+impl Conv[i64] for S { fn conv(self) -> i64 { 1 } }
+struct W[T] { x: T }
+impl[T: Copy] Conv[T] for W[T] { fn conv(self) -> T { self.x } }
+trait R { fn fold[A](ref self, init: own A, f: own Fn(A, i64) -> A) -> A; }
+impl R for S { fn fold[A](ref self, init: own A, f: own Fn(A, i64) -> A) -> A { f(init, 2) } }
+fn main() {
+    let mut s = S { v: true };
+    s.put(false);
+    println(s.mk2().unwrap());
+    println(s.gen(3));
+    println(s.conv());
+    println(W { x: 5 }.conv());
+    println(s.fold(1, |a, b| a + b));
+}

@@ -1,0 +1,13 @@
+source = "tests/mir_tsan_unicode.rs::mir_tsan_normalizing_tasks_link_the_tsan_unicode_archive"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par"]
+class = "b"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "b->e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "be994ce5"
+fixed_by_classify = true
+fixed_src = "ac440ea0"

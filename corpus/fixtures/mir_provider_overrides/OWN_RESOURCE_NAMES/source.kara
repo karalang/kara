@@ -1,0 +1,18 @@
+
+import std.env.{EnvProvider};
+struct Stdout { n: i64 }
+
+struct FileSystem { m: i64 }
+
+struct FakeEnv { }
+
+impl EnvProvider for FakeEnv {
+    fn var(ref self, name: Str) -> Result[String, VarError] { Ok("faked") }
+}
+
+fn main() {
+    let s = Stdout { n: 4 };
+    let f = FileSystem { m: 5 };
+    let v = with_provider[Env](FakeEnv { }, || Env.var("A"));
+    println(f"{s.n} {f.m} {v.is_ok()}");
+}

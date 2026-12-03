@@ -1,0 +1,37 @@
+
+import std.sync.{TaskGroup};
+struct Handler {
+    f: Fn(i64) -> i64 + CrossTask with suspends,
+}
+
+fn slow(n: i64) -> i64 {
+    sleep_ms(200);
+    n * 2
+}
+
+fn fast(n: i64) -> i64 {
+    n + 1
+}
+
+fn ticker() -> i64 {
+    for i in 0..3 {
+        println(f"tick {i}");
+        sleep_ms(10);
+    }
+    0
+}
+
+fn call(h: ref Handler, n: i64) -> i64 {
+    (h.f)(n)
+}
+
+fn main() {
+    let h = Handler { f: slow };
+    let quick = Handler { f: fast };
+    println(f"quick {call(quick, 1)}");
+    let group = TaskGroup.new();
+    let a = group.spawn(|| call(h, 5));
+    let b = group.spawn(|| ticker());
+    println(f"a {a.join()}");
+    let _ = b.join();
+}

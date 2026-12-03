@@ -1,0 +1,40 @@
+
+import std.sync.{Sender, TaskGroup};
+import std.time.{Duration};
+fn worker(tx: own Sender[i64]) {
+    sleep_ms(30);
+    let _ = tx.send(42);
+}
+fn main() {
+    let (tx, rx) = channel(1);
+    let (dtx, drx) = channel(1);
+    let a = select {
+        v = rx.recv() => f"got {v.unwrap()}",
+        default => "idle".to_string(),
+    };
+    println(a);
+    let b = select {
+        r = dtx.send("hello".to_string()) => f"sent {r.is_ok()}",
+        _ = after(Duration.ms(1000)) => "timeout".to_string(),
+    };
+    println(b);
+    let c = select {
+        v = rx.recv() => f"got {v.unwrap()}",
+        _ = after(Duration.ms(20)) => "timeout".to_string(),
+    };
+    println(c);
+    let group = TaskGroup.new();
+    let h = group.spawn(|| worker(tx));
+    let d = select {
+        v = rx.recv() => f"got {v.unwrap()}",
+        _ = after(Duration.ms(5000)) => "timeout".to_string(),
+    };
+    println(d);
+    h.join();
+    let e = select {
+        v = rx.recv() => f"closed {v.is_none()}",
+        _ = after(Duration.ms(5000)) => "timeout".to_string(),
+    };
+    println(e);
+    match drx.recv() { Some(s) => println(s), None => println("none") }
+}

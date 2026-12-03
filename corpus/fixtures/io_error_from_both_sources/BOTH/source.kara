@@ -1,0 +1,7 @@
+fn main() {
+    let n: IoError = NetError.TimedOut.into();
+    let e: IoError = VarError.NotPresent.into();
+    let f = IoError.from(VarError.NotUnicode);
+    let g = IoError.from(NetError.TimedOut);
+    println(f"{n} | {e} | {f} | {g}");
+}

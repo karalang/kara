@@ -1,0 +1,11 @@
+source = "tests/mir_deadline.rs::mir_deadline_read_timeout_bounds_a_suspended_read"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:par", "post-m1:net"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "332232fb"

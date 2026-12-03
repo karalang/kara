@@ -1,0 +1,21 @@
+import std.sync.{Mutex};
+fn main() {
+    let m = Mutex.new(5);
+    {
+        let g = m.lock();
+        match m.try_lock() {
+            Some(_) => println("got while held"),
+            None => println("held"),
+        }
+        *g.value += 1;
+    }
+    match m.try_lock() {
+        Some(g) => {
+            *g.value += 10;
+            println(f"free {g.value}");
+        }
+        None => println("held"),
+    }
+    let g = m.lock();
+    println(g.value);
+}

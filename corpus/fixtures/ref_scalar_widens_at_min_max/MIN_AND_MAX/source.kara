@@ -1,0 +1,15 @@
+fn main() {
+    let v: Vec[i32] = [3, -7, 2];
+    let mut hi: i64 = 0;
+    let mut lo: i64 = 0;
+    for x in v.iter() {
+        hi = hi.max(x);
+        lo = lo.min(x);
+    }
+    let w: Vec[u8] = [200, 9];
+    let mut top: u32 = 0;
+    for b in w.iter() {
+        top = top.max(b);
+    }
+    println(f"{hi} {lo} {top}");
+}

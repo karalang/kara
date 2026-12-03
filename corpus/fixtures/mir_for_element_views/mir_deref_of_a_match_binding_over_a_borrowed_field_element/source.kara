@@ -1,0 +1,21 @@
+enum Seg {
+    Text(String),
+    Code(i64),
+}
+struct Payload {
+    segs: Vec[Seg],
+}
+fn total(p: ref Payload) -> i64 {
+    let mut n: i64 = 0;
+    for s in p.segs {
+        match s {
+            Seg.Code(v) => n += v,
+            Seg.Text(t) => n += t.len() as i64,
+        }
+    }
+    n
+}
+fn main() {
+    let p = Payload { segs: vec![Seg.Code(5), Seg.Text("abc".to_string())] };
+    println(f"{total(p)}");
+}

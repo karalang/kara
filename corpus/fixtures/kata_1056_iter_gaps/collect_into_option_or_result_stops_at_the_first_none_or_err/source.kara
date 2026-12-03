@@ -1,0 +1,26 @@
+
+fn lengths(words: ref Vec[String]) -> Result[Vec[i64], String] {
+    words.iter().map(|w| if w.len() < 3 { Ok(w.len()) } else { Err(f"too long: {w}") }).collect()
+}
+
+fn main() {
+    let turned: Option[String] = "6089".chars().rev().map(|c| match c {
+        '0' => Some('0'),
+        '6' => Some('9'),
+        '8' => Some('8'),
+        '9' => Some('6'),
+        _ => None,
+    }).collect();
+    println(f"{turned}");
+    let mut pulled = 0;
+    let some: Option[Vec[i64]] = (0..10).map(|x| { pulled += 1; if x < 3 { Some(x) } else { None } }).collect();
+    println(f"{some} after {pulled}");
+    let set: Option[Set[i64]] = [3, 1, 3].iter().map(|x| Some(*x)).collect();
+    println(f"{set.unwrap().len()}");
+    let map: Option[SortedMap[i64, i64]] = [3, 1, 3].iter().map(|x| Some((*x, *x * 2))).collect();
+    println(f"{map}");
+    println(f"{lengths(["ab".to_string(), "c".to_string()])}");
+    println(f"{lengths(["ab".to_string(), "cdef".to_string()])}");
+    let numbers: Result[Vec[i64], ParseError] = ["12", "x7"].iter().map(|w| i64.parse(w)).collect();
+    println(f"{numbers.is_err()}");
+}

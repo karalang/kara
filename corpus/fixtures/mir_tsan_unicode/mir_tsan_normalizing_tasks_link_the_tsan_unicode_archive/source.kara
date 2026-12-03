@@ -1,0 +1,22 @@
+import std.sync.{TaskGroup};
+fn nfc_len(k: i64) -> i64 {
+    let mut n = 0;
+    for _ in 0..50 {
+        let s = f"cafe\u{301}-{k}";
+        n = n + s.normalize(NormalizationForm.Nfc).len();
+    }
+    n
+}
+
+fn main() {
+    let g = TaskGroup.new();
+    let mut hs = Vec.new();
+    for k in 0..8 {
+        hs.push(g.spawn(|| nfc_len(k)));
+    }
+    let mut t = 0;
+    for h in hs.into_iter() {
+        t = t + h.join();
+    }
+    println(t);
+}

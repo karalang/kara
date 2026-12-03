@@ -1,0 +1,12 @@
+fn main() {
+    let mut all: Vec[Option[String]] = Vec.new();
+    all.push(Some("a".to_string()));
+    all.push(None);
+    let t = "a".to_string();
+    for g in all {
+        if let Some(f) = g {
+            if t == *f { println("eq"); }
+        }
+    }
+    println(f"{all.len()}");
+}

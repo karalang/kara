@@ -1,0 +1,9 @@
+fn main() {
+    let mut rv: Vec[Result[i64, i64]] = [Err(1), Ok(5), Err(0), Ok(2)].to_vec();
+    rv.sort();
+    let a = [Ok(5), Err(0), Err(1)];
+    let b: Result[i64, i64] = a[2];
+    let mut o = "";
+    for x in rv.iter() { match x { Ok(v) => o = o + f"Ok({v}) ", Err(e) => o = o + f"Err({e}) " } }
+    println(f"{o}{a.len()} {b.is_err()}");
+}

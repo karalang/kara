@@ -1,0 +1,8 @@
+fn main() {
+    let b = true;
+    let v: Vec[i32] = [1, if b { 2 } else { 3 }];
+    let w: Vec[i32] = [if b { 2 } else { 3 }];
+    let x: Vec[i32] = [match b { true => 2, false => 3 }];
+    let t: (i32, i32) = (1, if b { 2 } else { 3 });
+    println(f"{v} {w} {x} {t.1}");
+}

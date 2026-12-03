@@ -1,0 +1,19 @@
+
+fn total(v: ref Vec[i64]) -> i64 {
+    let mut s = 0;
+    for w in v.iter() {
+        if w % 2 == 0 {
+            continue;
+        }
+        if w > 7 {
+            break;
+        }
+        s += w;
+    }
+    s
+}
+
+fn main() {
+    let v: Vec[i64] = vec![1, 2, 3, 4, 5, 9, 7];
+    println(total(v));
+}

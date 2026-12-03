@@ -1,0 +1,48 @@
+
+import std.sync.{TaskFailed, TaskGroup};
+struct Noisy {
+    name: String,
+}
+
+impl Drop for Noisy {
+    fn drop(mut ref self) {
+        println(f"drop {self.name}");
+    }
+}
+
+fn boom() -> i64 {
+    let _g = Noisy { name: "boom".to_string() };
+    panic("bad value");
+}
+
+fn fine() -> i64 {
+    7
+}
+
+fn pick(n: i64) -> Fn() -> i64 + CrossTask {
+    if n == 1 {
+        boom
+    } else {
+        fine
+    }
+}
+
+fn main() {
+    let f = pick(1);
+    let k = pick(2);
+    let g = TaskGroup.isolating();
+    let a = g.spawn(|| {
+        let _h = Noisy { name: "task".to_string() };
+        f()
+    });
+    let b = g.spawn(|| k());
+    match a.join() {
+        Ok(v) => println(f"a {v}"),
+        Err(TaskFailed.Panicked { message, .. }) => println(f"a panicked: {message}"),
+        Err(TaskFailed.Cancelled) => println("a cancelled"),
+    }
+    match b.join() {
+        Ok(v) => println(f"b {v}"),
+        Err(_) => println("b failed"),
+    }
+}

@@ -1,0 +1,41 @@
+
+fn steps(x: i64) -> i64 {
+    let mut s = 0;
+    for step in [1, 9] {
+        s += (x + step) % 10;
+    }
+    s
+}
+
+fn picks(i: i64) -> String {
+    let flags = [true, false, true];
+    let marks = ['a', 'é', 'z'];
+    let scales = [0.5, 2.0, -1.25];
+    let small: Vec[i8] = [-3, 7, 127];
+    let names = ["one", "two", "three"];
+    let k = i % 3;
+    f"{flags[k]} {marks[k]} {scales[k]} {small[k]} {names[k]} {flags.len()}"
+}
+
+fn copied() -> i64 {
+    let table = [4, 5, 6];
+    let mut mine = table.clone();
+    mine.push(7);
+    let mut sum = 0;
+    for x in table.iter() {
+        sum += *x;
+    }
+    sum * 100 + mine.len() + mine[3]
+}
+
+fn main() {
+    let mut total = 0;
+    for x in 0..10 {
+        total += steps(x);
+    }
+    println(f"{total}");
+    for i in 0..4 {
+        println(picks(i));
+    }
+    println(f"{copied()}");
+}

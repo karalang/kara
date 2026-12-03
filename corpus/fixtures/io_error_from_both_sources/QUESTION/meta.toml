@@ -1,0 +1,13 @@
+source = "tests/io_error_from_both_sources.rs::QUESTION"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:net"]
+class = "b"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "b->e-spec"
+classified_with = "29c94b5a4"
+extracted_src = "3d728af0"
+fixed_by_classify = true
+fixed_src = "400d3465"

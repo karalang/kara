@@ -1,0 +1,26 @@
+struct Solution {}
+
+impl Solution {
+    pub fn num_of_subarrays(arr: Vec[i32]) -> i32 {
+        const MOD: i64 = 1_000_000_007;
+        let mut odd = 0;
+        let mut even = 1;
+        let mut sum = 0;
+        let mut ans: i64 = 0;
+        for x in arr {
+            sum += x;
+            if sum % 2 == 1 {
+                ans += even;
+                odd += 1;
+            } else {
+                ans += odd;
+                even += 1;
+            }
+        }
+        (ans % MOD) as i32
+    }
+}
+
+fn main() {
+    println(f"{Solution.num_of_subarrays([1, 3, 5])}");
+}

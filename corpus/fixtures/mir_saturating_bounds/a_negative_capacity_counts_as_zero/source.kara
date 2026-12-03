@@ -1,0 +1,25 @@
+fn main() {
+    let mut s = String.with_capacity(-3);
+    s.push_str("ab");
+    println(f"{s} {s.len()}");
+    let mut v: Vec[i64] = Vec.with_capacity(-3);
+    v.push(4);
+    v.push(5);
+    println(f"{v} {v.len()}");
+    let w: Vec[i64] = Vec.with_capacity(0);
+    println(w.len());
+    let r: Result[Vec[i64], AllocError] = Vec.try_with_capacity(-2);
+    match r {
+        Ok(x) => {
+            let mut x = x;
+            x.push(7);
+            println(f"ok {x}");
+        }
+        Err(_) => println("err"),
+    }
+    let t: Result[String, AllocError] = String.try_with_capacity(-1);
+    match t {
+        Ok(x) => println(f"ok [{x}] {x.len()}"),
+        Err(_) => println("err"),
+    }
+}

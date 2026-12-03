@@ -1,0 +1,12 @@
+
+#[repr(u8)]
+enum UsbClass { Audio = 0x01, Hid = 0x03, MassStorage = 0x08 }
+enum Plain { A, B }
+fn nm(c: UsbClass) -> String { match c { UsbClass.Audio => "Audio".to_string(), UsbClass.Hid => "Hid".to_string(), UsbClass.MassStorage => "MassStorage".to_string() } }
+fn all() -> Slice[UsbClass] { UsbClass.values() }
+fn main() {
+    let mut o: Vec[String] = Vec.new();
+    for c in UsbClass.values() { o.push(f"{c.discriminant()}:{nm(c)}"); }
+    println(o.join(" "));
+    println(f"{all().len()} {Plain.values().len()} {UsbClass.values()[2].discriminant()}");
+}

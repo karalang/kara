@@ -1,0 +1,11 @@
+/// # Safety
+/// libm, pure.
+unsafe extern "C" {
+    pure fn cbrt(x: f64) -> f64;
+    pure fn cbrtf(x: f32) -> f32;
+}
+fn main() {
+    println(cbrt(27.0));
+    println(cbrt(27.0) == 27.0.cbrt());
+    println(cbrtf(8.0f32));
+}

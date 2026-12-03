@@ -1,0 +1,7 @@
+import std.io.{StderrProvider, StdoutProvider};
+struct Cap { n: i64 }
+impl StdoutProvider for Cap { fn write(mut ref self, s: Str) { eprintln("c"); } fn flush(mut ref self) {} }
+struct ErrCap {}
+impl StderrProvider for ErrCap { fn write(mut ref self, s: Str) { print("E"); } fn flush(mut ref self) {} }
+fn helper() { print("a"); }
+fn main() { with_provider[Stdout](Cap { n: 0 }, || { helper(); }); with_provider[Stderr](ErrCap {}, || { eprintln("warn"); }); }

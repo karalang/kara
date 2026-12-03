@@ -1,0 +1,53 @@
+
+import std.sync.{Receiver, Sender, TaskGroup};
+import std.time.{Duration};
+struct Noisy { n: i64 }
+impl Drop for Noisy {
+    fn drop(mut ref self) { println(f"drop {self.n}"); }
+}
+fn producer(tx: own Sender[i64], stop: own Sender[()]) {
+    let mut i = 0;
+    while i < 3 {
+        let _ = tx.send(i);
+        sleep_ms(10);
+        i += 1;
+    }
+    let _ = stop.send(());
+}
+fn pick(rx: ref Receiver[i64]) -> ref Receiver[i64] {
+    println("picked");
+    rx
+}
+fn main() {
+    let (tx, rx) = channel(4);
+    let (stx, srx) = channel(1);
+    let group = TaskGroup.new();
+    let h = group.spawn(|| producer(tx, stx));
+    let mut total = 0;
+    let mut rounds = 0;
+    loop {
+        rounds += 1;
+        select {
+            _ = srx.recv() => { println("stop"); break }
+            m = pick(rx).recv() => match m { Some(v) => total += v, None => break },
+            _ = after(Duration.ms(5000)) => { println("tick"); continue }
+        }
+    }
+    println(f"total {total} rounds {rounds}");
+    h.join();
+    let (ntx, nrx) = channel(1);
+    let _ = ntx.send(Noisy { n: 0 });
+    let r = select {
+        r = ntx.send(Noisy { n: 1 }) => f"sent {r.is_ok()}",
+        default => "full".to_string(),
+    };
+    println(r);
+    let inner = select {
+        v = nrx.recv() => select {
+            w = nrx.recv() => f"two {w.is_some()}",
+            default => f"one {v.unwrap().n}",
+        },
+        default => "none".to_string(),
+    };
+    println(inner);
+}

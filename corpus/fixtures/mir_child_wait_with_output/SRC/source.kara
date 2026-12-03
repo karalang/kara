@@ -1,0 +1,6 @@
+import std.process.{Command, Stdio};
+fn main() {
+    let b = Command.new("printf").arg("x").stdout(Stdio.piped()).spawn().unwrap();
+    let out = b.wait_with_output().unwrap();
+    println(f"[{String.from_utf8(out.stdout).unwrap()}] {out.status.code().unwrap()}");
+}

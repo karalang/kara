@@ -1,0 +1,22 @@
+fn parts(s: Str) -> Vec[String] {
+    let mut v: Vec[String] = Vec.new();
+    v.push(s.to_string());
+    if s.len() > 1 { v.push(f"{s[0..1]}.{s[1..s.len()]}"); }
+    v
+}
+fn pairs(digits: Str) -> Vec[String] {
+    (1..digits.len())
+        .flat_map(|cut| {
+            parts(digits[0..cut]).into_iter().flat_map(|x| parts(digits[cut..digits.len()]).into_iter().map(|y| f"({x}, {y})"))
+        })
+        .collect()
+}
+fn adder(i: i64) -> impl Iterator[Item = i64] { (i + 1..4).map(|j| i * 10 + j) }
+fn adder2(i: i64) -> impl Iterator[Item = i64] { let b = i * 100; (i + 1..4).map(|j| b + j) }
+fn main() {
+    println(f"{pairs("123")}");
+    let v: Vec[i64] = adder(1).collect();
+    println(f"{v}");
+    let w: Vec[i64] = adder2(1).collect();
+    println(f"{w}");
+}

@@ -1,0 +1,9 @@
+import std.time.{Duration, sleep, timeout};
+struct N { s: String }
+impl Drop for N { fn drop(mut ref self) { println(f"drop {self.s}"); } }
+fn w() -> i64 {
+    let n = N { s: "held".to_string() };
+    println(n.s);
+    loop { sleep(Duration.ms(1)); }
+}
+fn main() { let r = timeout(Duration.ms(20), || w()); println(r.is_err()); println("end"); }

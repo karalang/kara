@@ -1,0 +1,16 @@
+trait Put { fn put[T: Display](ref self, n: T) -> String; }
+struct W { v: i64 }
+impl W {
+    fn put(text: String) -> String { f"inherent put {text}" }
+}
+impl Put for W { fn put[T: Display](ref self, n: T) -> String { f"trait put {self.v} {n}" } }
+struct Box2 { w: W }
+fn via[P: Put](p: ref P) -> String { p.put(5) }
+fn main() {
+    let w = W { v: 1 };
+    println(w.put(2));
+    let b = Box2 { w: W { v: 3 } };
+    println(b.w.put(4));
+    println(via(w));
+    println(W.put("x".to_string()));
+}

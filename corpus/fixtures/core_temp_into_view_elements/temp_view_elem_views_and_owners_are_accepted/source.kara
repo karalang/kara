@@ -1,0 +1,8 @@
+fn main() {
+    let words: Vec[String] = ["alpha".to_string(), "beta".to_string()];
+    let mut refs: Vec[ref String] = Vec.new();
+    let w = ref words[0];
+    refs.push(w);
+    for s in words.iter() { refs.push(s); }
+    println(f"{refs[0]} {refs.len()}");
+}

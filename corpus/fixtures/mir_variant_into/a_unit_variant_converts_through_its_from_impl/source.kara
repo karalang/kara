@@ -1,0 +1,18 @@
+
+enum A { X, Y }
+enum B { P, Q }
+struct N { v: i64 }
+impl From[A] for B {
+    fn from(a: own A) -> B { match a { A.X => B.P, A.Y => B.Q } }
+}
+impl From[A] for N {
+    fn from(a: A) -> N { match a { A.X => N { v: 1 }, A.Y => N { v: 2 } } }
+}
+fn main() {
+    let b: B = A.Y.into();
+    match b { B.P => println("P"), B.Q => println("Q") }
+    let c: B = (A.X).into();
+    match c { B.P => println("P"), B.Q => println("Q") }
+    let n: N = A.Y.into();
+    println(n.v);
+}
