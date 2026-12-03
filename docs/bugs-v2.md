@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 844 |
 | false-positive | 434 |
 | missing-feature | 288 |
-| perf | 212 |
+| perf | 213 |
 | other | 173 |
 | soundness | 154 |
 | miscompile | 117 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1040 |
 | mir | 370 |
-| mir-llvm | 354 |
+| mir-llvm | 355 |
 | cli | 341 |
 | parser | 184 |
 | ownership | 148 |
@@ -139,6 +139,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-1 | 2026-12-03 | typecheck | low | A `-> Str` function returning `table.iter().filter(..).map(|(name, _, _)| name).next()...` over its own `let table: Vec[(Str, bool, bool)]` of string literals is refused (E0509, the result borrows `table`); it checked before f0fdf31fa9 (B-2026-11-18-94) | — |
 | B-2026-12-03-3 | 2026-12-03 | mir-llvm | medium | `TlsStream.connect` holds its worker inside a task: its effect is `suspends` (io.md, B-2026-12-03-2), but the runtime connects and handshakes on a blocking socket, so the task's worker waits on the peer and the program's other tasks on it do not run | — |
 | B-2026-12-03-4 | 2026-12-03 | cli | medium | `karac fmt` writes an empty effect clause on a `dyn` type, `s: dyn Sh with ()`, as `dyn Sh with ,`, which does not parse (E0001); the formatted file no longer compiles | — |
+| B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
 
 ### Relocated
 
