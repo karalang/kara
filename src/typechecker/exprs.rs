@@ -259,9 +259,11 @@ fn loop_break_waits_for_sibling(body: &Block) -> bool {
 /// element type of its own and takes a sibling's, or the slot's
 /// (B-2026-11-21-49).
 pub(super) fn holds_empty_list(e: &Expr) -> bool {
-    let part = |e: &Expr| {
-        matches!(&e.kind, ExprKind::ArrayLiteral(es) if es.is_empty()) || holds_empty_list(e)
-    };
+    // A bare `collect()` waits for its type as an empty `[]` does: `[(7,
+    // v), (15, (1..16).collect())]` is a list of `(i64, Vec[i64])`, the
+    // tuple's `collect()` taking the first tuple's `Vec[i64]` (kata 2673, B-2026-12-03-28),
+    // as do `[Some(v), Some(it.collect())]` and the open element first.
+    let part = |e: &Expr| tail_waits_for_sibling(e) || holds_empty_list(e);
     match &e.kind {
         ExprKind::Tuple(items) => items.iter().any(part),
         ExprKind::Call { callee, args } if args.len() == 1 => {
