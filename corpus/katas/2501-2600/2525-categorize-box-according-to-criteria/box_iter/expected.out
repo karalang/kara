@@ -1,0 +1,12 @@
+1000 35 700 300 -> Heavy
+200 50 800 50 -> Neither
+10000 1 1 1 -> Bulky
+9999 1 1 100 -> Heavy
+1000 1000 1000 100 -> Both
+999 1000 1000 99 -> Neither
+100000 100000 100000 1000 -> Both
+1 1 1 1 -> Neither
+1 9999 9999 99 -> Neither
+2 9999 9999 100 -> Heavy
+10^5 random to 100000: Both 90100, Bulky 9895, Heavy 3, Neither 2
+10^5 random to 2000: Both 31043, Bulky 3451, Heavy 58997, Neither 6509

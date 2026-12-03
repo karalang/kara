@@ -1,7 +1,11 @@
 source = "kara-katas/leetcode/2501-2600/2525-categorize-box-according-to-criteria/box_iter.kara"
 dedup_of = []
+expect = "stdout"
+exit = 0
 tags = []
 class = "e"
+expected_from = "mirror"
+note = "expected.out is the kata's Python mirror (leetcode/2501-2600/2525-categorize-box-according-to-criteria/box.py), which the arm matches on mir-interp and mir-llvm once B-2026-12-03-1 is fixed"
 bucket = "b-fix-incomplete:E0509"
 classified_with = "17be2e80e"
 extracted_src = "da38c4c3"

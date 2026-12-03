@@ -1,7 +1,11 @@
 source = "kara-katas/leetcode/2501-2600/2525-categorize-box-according-to-criteria/differential.kara"
 dedup_of = []
+expect = "stdout"
+exit = 0
 tags = ["differential"]
 class = "e"
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures (B-2026-12-03-1)"
 bucket = "b-fix-incomplete:E0509"
 classified_with = "17be2e80e"
 extracted_src = "84f12ca9"

@@ -51,7 +51,7 @@ use std::collections::BTreeMap;
 use super::place_ty::{place_ty, PlaceTy};
 use super::pretty::place as show_place;
 use super::syntax::*;
-use super::ty::{IntrinsicTy, Ty, TyInterner, TyKind};
+use super::ty::{IntTy, IntrinsicTy, Ty, TyInterner, TyKind};
 use crate::ids::DefId;
 use crate::ty::TyKind as SharedKind;
 
@@ -2633,8 +2633,150 @@ impl Cx<'_> {
             val.remove_all(&self.pred_captures);
         }
         self.drop_unreachable_scalar_loans(dest, &mut val);
+        self.view_copies_hold_what_was_viewed(o, dest, &mut val);
         self.assign(o, dest, val);
     }
+
+    /// A result whose only views are `Str`s cannot point into a value
+    /// that keeps no text of its own: from a `Vec[(Str, bool)]` a call can
+    /// hand back a copy of a `Str` the `Vec` holds, never a view of the
+    /// `Vec`. Such a loan stands for what the borrowed place holds, as a
+    /// `Str` read out by index does (core semantics §5.4): `table.iter()
+    /// .map(|(name, _)| name).next()` over a local list of literals
+    /// borrows nothing from `table` (kata 2525, B-2026-12-03-1). A place
+    /// behind a reference keeps its loan, which stands for what it holds.
+    fn view_copies_hold_what_was_viewed(&self, o: &Origins, dest: &Place, val: &mut LoanSet) {
+        if val.is_empty() {
+            return;
+        }
+        let Ok(dt) = place_ty(self.body, self.tys, dest) else {
+            return;
+        };
+        if !views_only_str(self.tys, dt.ty) {
+            return;
+        }
+        let mut replaced = LoanSet::default();
+        let mut held = LoanSet::default();
+        for li in val.iter() {
+            let place = &self.loans[li].place;
+            if place.projection.contains(&ProjElem::Deref) {
+                continue;
+            }
+            let Ok(lt) = place_ty(self.body, self.tys, place) else {
+                continue;
+            };
+            if keeps_text(self.tys, lt.ty) {
+                continue;
+            }
+            replaced.insert(li);
+            self.place_origins(o, place, &mut held);
+        }
+        val.remove_all(&replaced);
+        val.union(&held);
+    }
+}
+
+/// Whether every part of a value of type `ty` that can hold a borrow is a
+/// `Str`: no reference, slice, function value or type MIR cannot see into.
+fn views_only_str(tys: &TyInterner, ty: Ty) -> bool {
+    fn go(tys: &TyInterner, ty: Ty, seen: &mut Vec<Ty>) -> bool {
+        if seen.contains(&ty) {
+            return true;
+        }
+        seen.push(ty);
+        match tys.kind(ty) {
+            TyKind::Str
+            | TyKind::Bool
+            | TyKind::Char
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Intrinsic(IntrinsicTy::String) => true,
+            TyKind::Tuple(ts) => ts.iter().all(|t| go(tys, *t, seen)),
+            TyKind::Array(t, _) => go(tys, t, seen),
+            TyKind::Intrinsic(
+                IntrinsicTy::Vec(e)
+                | IntrinsicTy::Set(e)
+                | IntrinsicTy::VecDeque(e)
+                | IntrinsicTy::SortedSet(e),
+            ) => go(tys, e, seen),
+            TyKind::Intrinsic(IntrinsicTy::Map(k, v) | IntrinsicTy::SortedMap(k, v)) => {
+                go(tys, k, seen) && go(tys, v, seen)
+            }
+            TyKind::Adt(a) => {
+                if is_task_group(tys, ty) {
+                    return false;
+                }
+                let adt = tys.adt(a);
+                if adt.name == "TaskHandle" {
+                    return false;
+                }
+                let is_enum = adt.is_enum;
+                adt.variants.iter().enumerate().all(|(v, var)| {
+                    (0..var.fields.len() as u32).all(|f| {
+                        tys.field_ty(ty, is_enum.then_some(v as u32), f)
+                            .is_some_and(|t| go(tys, t, seen))
+                    })
+                })
+            }
+            _ => false,
+        }
+    }
+    go(tys, ty, &mut Vec::new())
+}
+
+/// Whether a value of type `ty` may keep text a `Str` can view: a
+/// `String`, bytes, or a part MIR cannot see into. A `Str` or a reference
+/// it holds keeps no text of its own: what it views belongs elsewhere, and
+/// its own origin says where.
+fn keeps_text(tys: &TyInterner, ty: Ty) -> bool {
+    fn go(tys: &TyInterner, ty: Ty, seen: &mut Vec<Ty>) -> bool {
+        if seen.contains(&ty) {
+            return false;
+        }
+        seen.push(ty);
+        match tys.kind(ty) {
+            TyKind::Bool
+            | TyKind::Char
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Ref(_)
+            | TyKind::MutRef(_)
+            | TyKind::Slice(_) => false,
+            // Bytes a `Str` might be made to view.
+            TyKind::Int(i) => i == IntTy::U8,
+            TyKind::Intrinsic(IntrinsicTy::String) => true,
+            TyKind::Tuple(ts) => ts.iter().any(|t| go(tys, *t, seen)),
+            TyKind::Array(t, _) => go(tys, t, seen),
+            TyKind::Intrinsic(
+                IntrinsicTy::Vec(e)
+                | IntrinsicTy::Set(e)
+                | IntrinsicTy::VecDeque(e)
+                | IntrinsicTy::SortedSet(e),
+            ) => go(tys, e, seen),
+            TyKind::Intrinsic(IntrinsicTy::Map(k, v) | IntrinsicTy::SortedMap(k, v)) => {
+                go(tys, k, seen) || go(tys, v, seen)
+            }
+            TyKind::Adt(a) => {
+                if is_task_group(tys, ty) {
+                    return true;
+                }
+                let adt = tys.adt(a);
+                let is_enum = adt.is_enum;
+                adt.variants.iter().enumerate().any(|(v, var)| {
+                    (0..var.fields.len() as u32).any(|f| {
+                        tys.field_ty(ty, is_enum.then_some(v as u32), f)
+                            .is_none_or(|t| go(tys, t, seen))
+                    })
+                })
+            }
+            _ => true,
+        }
+    }
+    go(tys, ty, &mut Vec::new())
 }
 
 /// A local moved out whole holds nothing afterwards, so it holds no borrow
