@@ -503,12 +503,11 @@ impl TyInterner {
         let SharedKind::Intrinsic { kind, args } = self.tcx.kind(t) else {
             return None;
         };
-        match (kind, self.tcx.list(args).as_slice()) {
-            (IntrinsicKind::Map, [_, _, h]) | (IntrinsicKind::Set, [_, h]) => {
-                Some(*h).filter(|&h| self.display(h) != "SipHash13BuildHasher")
-            }
+        let h = self.tcx.with_list(args, |a| match (kind, a) {
+            (IntrinsicKind::Map, [_, _, h]) | (IntrinsicKind::Set, [_, h]) => Some(*h),
             _ => None,
-        }
+        })?;
+        Some(h).filter(|&h| self.display(h) != "SipHash13BuildHasher")
     }
 
     /// MIR's view of `t`.
@@ -549,9 +548,11 @@ impl TyInterner {
             SharedKind::Ref(t) => TyKind::Ref(t),
             SharedKind::MutRef(t) => TyKind::MutRef(t),
             SharedKind::RawPtr { pointee, mutable } => TyKind::RawPtr { pointee, mutable },
-            SharedKind::Intrinsic { kind, args } => {
-                let a = tcx.list(args);
-                match (kind, a.as_slice()) {
+            // The commonest kind the interpreter asks about: read in place,
+            // as an allocation per question was most of its cost
+            // (B-2026-12-03-70).
+            SharedKind::Intrinsic { kind, args } => tcx.with_list(args, |a| {
+                match (kind, a) {
                     (IntrinsicKind::Vec, [e]) => TyKind::Intrinsic(IntrinsicTy::Vec(*e)),
                     // A third (second) argument is the table's hasher
                     // ([`Self::hasher`]), which MIR's view leaves out.
@@ -568,7 +569,7 @@ impl TyInterner {
                     }
                     _ => TyKind::Other,
                 }
-            }
+            }),
             SharedKind::FnDef { def, .. } => TyKind::FnDef(def),
             SharedKind::Closure { def, captures } => TyKind::Closure(def, tcx.list(captures)),
             SharedKind::Fn {

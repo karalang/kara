@@ -1005,6 +1005,10 @@ fn run_with(
         stream,
         needs_drop: Default::default(),
         is_copy: Default::default(),
+        has_user_cmp: Default::default(),
+        table_hashed: Default::default(),
+        key_buf: Vec::new(),
+        field_tys: Default::default(),
         boxed_fields: Vec::new(),
         holds_str: Vec::new(),
         output: String::new(),
@@ -1473,6 +1477,32 @@ struct Flag {
     at: Option<String>,
 }
 
+/// A field of a type, as [`Interp::field_ty`] is asked about it: the
+/// type, the variant it is seen as, and the field's index.
+type FieldKey = (Ty, Option<u32>, u32);
+
+/// A yes-or-no answer about each type, remembered once asked: by type
+/// index, 0 not yet asked, 1 no, 2 yes.
+#[derive(Default)]
+struct TyFlags(std::cell::RefCell<Vec<u8>>);
+
+impl TyFlags {
+    fn get(&self, ty: Ty, ask: impl FnOnce() -> bool) -> bool {
+        match self.0.borrow().get(ty.index()) {
+            Some(1) => return false,
+            Some(2) => return true,
+            _ => {}
+        }
+        let yes = ask();
+        let mut table = self.0.borrow_mut();
+        if table.len() <= ty.index() {
+            table.resize(ty.index() + 1, 0);
+        }
+        table[ty.index()] = if yes { 2 } else { 1 };
+        yes
+    }
+}
+
 #[derive(Clone)]
 struct HeapObj {
     count: u32,
@@ -1776,8 +1806,16 @@ struct Interp<'a> {
     /// walks the type each time.
     /// By type index: 0 unknown, 1 no, 2 yes.
     needs_drop: std::cell::RefCell<Vec<u8>>,
-    /// `is_copy` per type, the same way: every clone asks it.
-    is_copy: std::cell::RefCell<Vec<u8>>,
+    /// `is_copy` per type: every clone asks it.
+    is_copy: TyFlags,
+    /// `has_user_cmp` per type: every lookup in a table asks it.
+    has_user_cmp: TyFlags,
+    /// Whether a table type's keys hash through program code.
+    table_hashed: TyFlags,
+    /// A key's bytes ([`Interp::key_bytes`]) while a lookup reads them.
+    key_buf: Vec<u8>,
+    /// [`Interp::field_ty`]'s answers.
+    field_tys: std::cell::RefCell<rustc_hash::FxHashMap<FieldKey, Ty>>,
     /// The boxed fields ([`crate::mir::layout::boxed_field`]) of each
     /// plain ADT type and variant (0 for a struct), asked when one is
     /// built: by type index, an empty entry for a type with none.
@@ -2756,7 +2794,7 @@ impl<'a> Interp<'a> {
                     .tcx()
                     .adt_of(ret)
                     .and_then(|(adt, _)| adt.variants.iter().position(|v| v.name == "Some"))
-                    .and_then(|k| self.tys.field_ty(ret, Some(k as u32), 0))
+                    .and_then(|k| self.field_ty(ret, Some(k as u32), 0))
                     .ok_or_else(|| Stop::Error(format!("{name} returns no `Option`")))?;
                 let mut s = String::new();
                 let item = match std::io::stdin().read_line(&mut s) {
@@ -7907,7 +7945,7 @@ impl<'a> Interp<'a> {
             .tcx()
             .adt_of(ret)
             .and_then(|(adt, _)| adt.variants.iter().position(|v| v.name == "Some"))
-            .and_then(|k| self.tys.field_ty(ret, Some(k as u32), 0))
+            .and_then(|k| self.field_ty(ret, Some(k as u32), 0))
             .ok_or_else(|| Stop::Error(format!("{name} returns no `Option`")))
     }
 
@@ -8410,7 +8448,7 @@ impl<'a> Interp<'a> {
                     .tcx()
                     .adt_of(ret)
                     .and_then(|(adt, _)| adt.variants.iter().position(|v| v.name == "Some"))
-                    .and_then(|k| self.tys.field_ty(ret, Some(k as u32), 0))
+                    .and_then(|k| self.field_ty(ret, Some(k as u32), 0))
                     .ok_or_else(|| Stop::Error(format!("{name} returns no `Option`")))?;
                 let item = match r.read_line(&mut s) {
                     Ok(0) => return self.option(ret, None),
@@ -8845,7 +8883,7 @@ impl<'a> Interp<'a> {
                     .iter()
                     .position(|(f, _)| f == "status")
             })
-            .and_then(|k| self.tys.field_ty(ty, None, k as u32))
+            .and_then(|k| self.field_ty(ty, None, k as u32))
             .ok_or_else(|| Stop::Error(format!("{name}: an Output without `status`")))?;
         let status = self.exit_value(st, out.status, name)?;
         let bytes = |me: &mut Self, b: Vec<u8>| {
@@ -9581,7 +9619,7 @@ impl<'a> Interp<'a> {
         let TyKind::MutRef(frame_ty) = self.tys.kind(body.locals[1].ty) else {
             return err(format!("{resume} does not take its frame"));
         };
-        let Some(held) = self.tys.field_ty(body.return_ty(), Some(0), 0) else {
+        let Some(held) = self.field_ty(body.return_ty(), Some(0), 0) else {
             return err(format!("{resume} returns a Poll without a payload"));
         };
         let mut frame = self.fresh_frame(frame_ty);
@@ -10342,7 +10380,7 @@ impl<'a> Interp<'a> {
                             .iter()
                             .position(|v| v.name == "Some");
                         match some
-                            .and_then(|k| self.tys.field_ty(ret, Some(k as u32), 0))
+                            .and_then(|k| self.field_ty(ret, Some(k as u32), 0))
                             .map(|t| self.tys.kind(t))
                         {
                             Some(TyKind::Array(_, n)) => n,
@@ -12183,12 +12221,21 @@ impl<'a> Interp<'a> {
             return Ok(None);
         }
         if user_eq.is_none() {
-            if let Some(r) = self.key_repr(key)? {
+            // The key's bytes go in one buffer kept across lookups
+            // (B-2026-12-03-70).
+            let mut bytes = std::mem::take(&mut self.key_buf);
+            bytes.clear();
+            let mut float = false;
+            self.key_bytes(key, &mut bytes, &mut float)?;
+            if !float {
                 self.build_key_index(id, is_map)?;
                 if let Some(Some(ix)) = self.key_index.get(&id) {
-                    return Ok(ix.get(&r).copied());
+                    let at = ix.get(bytes.as_slice()).copied();
+                    self.key_buf = bytes;
+                    return Ok(at);
                 }
             }
+            self.key_buf = bytes;
         }
         let want = match user_eq {
             Some(_) => Value::Unit,
@@ -12683,8 +12730,25 @@ impl<'a> Interp<'a> {
     /// Whether `ty` orders through a user `cmp`: it has one, or a part of
     /// it does (a tuple, array, `Vec` or slice element, or a field of a
     /// type whose `cmp` is derived).
+    /// The key type of `table` (behind any references) and the hashing
+    /// the program gives its keys, when it gives any.
+    fn table_hash_of(&self, table: Ty) -> Option<(Ty, TableHash)> {
+        let mut t = table;
+        while let TyKind::Ref(i) | TyKind::MutRef(i) = self.tys.kind(t) {
+            t = i;
+        }
+        let k = match self.tys.kind(t) {
+            TyKind::Intrinsic(IntrinsicTy::Map(k, _) | IntrinsicTy::Set(k)) => k,
+            _ => return None,
+        };
+        let h = self.tys.hasher(t);
+        let th = self.program.table_hashes.get(&(k, h))?;
+        Some((k, th.clone()))
+    }
+
     fn has_user_cmp(&self, ty: Ty) -> bool {
-        self.user_cmp_within(ty, &mut Vec::new())
+        self.has_user_cmp
+            .get(ty, || self.user_cmp_within(ty, &mut Vec::new()))
     }
 
     fn user_cmp_within(&self, ty: Ty, seen: &mut Vec<Ty>) -> bool {
@@ -12785,7 +12849,7 @@ impl<'a> Interp<'a> {
             }
             (TyKind::Adt(_), Value::Agg(x), Value::Agg(y)) => (0..x.len().min(y.len()))
                 .filter_map(|i| {
-                    let t = self.tys.field_ty(ty, None, i as u32)?;
+                    let t = self.field_ty(ty, None, i as u32)?;
                     Some((t, x[i].clone(), y[i].clone()))
                 })
                 .collect(),
@@ -12800,7 +12864,7 @@ impl<'a> Interp<'a> {
                 }
                 (0..x.len().min(y.len()))
                     .filter_map(|i| {
-                        let t = self.tys.field_ty(ty, Some(*j), i as u32)?;
+                        let t = self.field_ty(ty, Some(*j), i as u32)?;
                         Some((t, x[i].clone(), y[i].clone()))
                     })
                     .collect()
@@ -12889,16 +12953,15 @@ impl<'a> Interp<'a> {
     /// finds keys by their values, so the digest itself goes unused; the
     /// hasher's own code runs, as it does on the compiled backend.
     fn run_table_hasher(&mut self, table: Ty, key: &Value) -> R<()> {
-        let mut t = table;
-        while let TyKind::Ref(i) | TyKind::MutRef(i) = self.tys.kind(t) {
-            t = i;
+        // Most tables hash with no program code: asked once per type
+        // (B-2026-12-03-70).
+        if !self
+            .table_hashed
+            .get(table, || self.table_hash_of(table).is_some())
+        {
+            return Ok(());
         }
-        let k = match self.tys.kind(t) {
-            TyKind::Intrinsic(IntrinsicTy::Map(k, _) | IntrinsicTy::Set(k)) => k,
-            _ => return Ok(()),
-        };
-        let h = self.tys.hasher(t);
-        let Some(th) = self.program.table_hashes.get(&(k, h)).cloned() else {
+        let Some((k, th)) = self.table_hash_of(table) else {
             return Ok(());
         };
         let builder = match th.native {
@@ -13075,7 +13138,7 @@ impl<'a> Interp<'a> {
             }
             (TyKind::Adt(_) | TyKind::Shared(_), Value::Agg(fs)) => {
                 for (i, f) in fs.clone().iter().enumerate() {
-                    if let Some(ft) = self.tys.field_ty(t, None, i as u32) {
+                    if let Some(ft) = self.field_ty(t, None, i as u32) {
                         self.feed_key(th, sref, f, ft)?;
                     }
                 }
@@ -13084,7 +13147,7 @@ impl<'a> Interp<'a> {
             (TyKind::Adt(_) | TyKind::Shared(_), Value::Variant(k, fs)) => {
                 self.feed_int(th, sref, IntTy::U32, i128::from(*k))?;
                 for (i, f) in fs.clone().iter().enumerate() {
-                    if let Some(ft) = self.tys.field_ty(t, Some(*k), i as u32) {
+                    if let Some(ft) = self.field_ty(t, Some(*k), i as u32) {
                         self.feed_key(th, sref, f, ft)?;
                     }
                 }
@@ -13288,10 +13351,10 @@ impl<'a> Interp<'a> {
                 Value::Agg(vec![Value::Int(total_order_key(x))])
             }
             (TyKind::Adt(_) | TyKind::Shared(_), Value::Agg(fs)) => {
-                Value::Agg(each(self, fs, &|i| self.tys.field_ty(ty, None, i)))
+                Value::Agg(each(self, fs, &|i| self.field_ty(ty, None, i)))
             }
             (TyKind::Adt(_) | TyKind::Shared(_), Value::Variant(k, fs)) => {
-                let fs = each(self, fs, &|i| self.tys.field_ty(ty, Some(k), i));
+                let fs = each(self, fs, &|i| self.field_ty(ty, Some(k), i));
                 // `Option` is declared `Some(T), None` and orders `None`
                 // first (docs/library/core-types.md § Ordering,
                 // B-2026-11-08-24): its two variants' ranks swap, as the
@@ -13465,7 +13528,7 @@ impl<'a> Interp<'a> {
                 };
                 let mut out = Vec::with_capacity(fs.len());
                 for (i, f) in fs.iter().enumerate() {
-                    let Some(t) = self.tys.field_ty(ty, variant, i as u32) else {
+                    let Some(t) = self.field_ty(ty, variant, i as u32) else {
                         return err(format!("{} has no field {i}", self.tys.display(ty)));
                     };
                     out.push(self.clone_value(f, t)?);
@@ -14780,7 +14843,7 @@ impl<'a> Interp<'a> {
                     .variants
                     .iter()
                     .position(|v| v.name == "Some");
-                some.and_then(|k| self.tys.field_ty(ret, Some(k as u32), 0))
+                some.and_then(|k| self.field_ty(ret, Some(k as u32), 0))
             }
             _ => None,
         };
@@ -14835,7 +14898,7 @@ impl<'a> Interp<'a> {
                 .iter()
                 .position(|v| v.name == outer);
             ty = k
-                .and_then(|k| self.tys.field_ty(ty, Some(k as u32), 0))
+                .and_then(|k| self.field_ty(ty, Some(k as u32), 0))
                 .ok_or_else(|| {
                     Stop::Error(format!("{} has no {outer} payload", self.tys.display(ty)))
                 })?;
@@ -14856,7 +14919,7 @@ impl<'a> Interp<'a> {
             return err(format!("expected an enum, found {}", self.tys.display(ty)));
         };
         let k = self.tys.adt(a).variants.iter().position(|v| v.name == want);
-        k.and_then(|k| self.tys.field_ty(ty, Some(k as u32), 0))
+        k.and_then(|k| self.field_ty(ty, Some(k as u32), 0))
             .ok_or_else(|| Stop::Error(format!("{} has no {want} payload", self.tys.display(ty))))
     }
 
@@ -15244,7 +15307,7 @@ impl<'a> Interp<'a> {
                 } else {
                     let mut tys = Vec::with_capacity(fs.len());
                     for i in 0..fs.len() {
-                        let Some(t) = self.tys.field_ty(ty, Some(*k), i as u32) else {
+                        let Some(t) = self.field_ty(ty, Some(*k), i as u32) else {
                             return err(format!("{}.{vname} has no field {i}", adt.name));
                         };
                         tys.push(t);
@@ -15315,14 +15378,14 @@ impl<'a> Interp<'a> {
         if k.is_none() && matches!(name.as_str(), "F64" | "F32" | "F16" | "Bf16") && fs.len() == 1 {
             // The total-order float wrappers show as the float they hold
             // (B-2026-10-22-32 for the 16-bit ones).
-            if let Some(t) = self.tys.field_ty(ty, None, 0) {
+            if let Some(t) = self.field_ty(ty, None, 0) {
                 return self.display_typed(&fs[0], t);
             }
         }
         let var = &adt.variants[k.unwrap_or(0) as usize];
         let mut parts = Vec::with_capacity(fs.len());
         for (i, f) in fs.iter().enumerate() {
-            let Some(t) = self.tys.field_ty(ty, k, i as u32) else {
+            let Some(t) = self.field_ty(ty, k, i as u32) else {
                 return err(format!("{name} has no field {i}"));
             };
             let shown = self.display_typed(f, t)?;
@@ -15462,7 +15525,7 @@ impl<'a> Interp<'a> {
                     .iter()
                     .enumerate()
                     .filter_map(|(k, f)| {
-                        let t = self.tys.field_ty(decl.ty, None, k as u32)?;
+                        let t = self.field_ty(decl.ty, None, k as u32)?;
                         (f.fully_init() && self.observable_drop(t, &mut Vec::new()))
                             .then(|| (Some(k as u32), f.clone(), t))
                     })
@@ -15695,7 +15758,7 @@ impl<'a> Interp<'a> {
                 let var = adt.variants.get(k.unwrap_or(0) as usize)?;
                 let mut parts = Vec::with_capacity(fs.len());
                 for (i, f) in fs.iter().enumerate() {
-                    let t = self.tys.field_ty(ty, k, i as u32)?;
+                    let t = self.field_ty(ty, k, i as u32)?;
                     parts.push(self.source_of(f, t)?);
                 }
                 let named = var.fields.iter().any(|(n, _)| n.parse::<u32>().is_err());
@@ -18374,20 +18437,22 @@ impl<'a> Interp<'a> {
     /// A fieldless variant, or one whose payload was moved out, owns
     /// nothing, so leaving it in place at a return or overwriting it is
     /// not a missing drop.
+    /// The type of field `f` of `t` (seen as `variant`), remembered: the
+    /// type context substitutes and interns it on each question, and a
+    /// run asks once per field it reads (B-2026-12-03-70). The program's types
+    /// are all registered before it runs; a miss is not kept all the same.
+    fn field_ty(&self, t: Ty, variant: Option<u32>, f: u32) -> Option<Ty> {
+        if let Some(&ft) = self.field_tys.borrow().get(&(t, variant, f)) {
+            return Some(ft);
+        }
+        let ft = self.tys.field_ty(t, variant, f)?;
+        self.field_tys.borrow_mut().insert((t, variant, f), ft);
+        Some(ft)
+    }
+
     /// Whether `ty` is `Copy` (core semantics §1.1), remembered per type.
     fn is_copy(&self, ty: Ty) -> bool {
-        match self.is_copy.borrow().get(ty.index()) {
-            Some(1) => return false,
-            Some(2) => return true,
-            _ => {}
-        }
-        let c = self.tys.is_copy(ty);
-        let mut table = self.is_copy.borrow_mut();
-        if table.len() <= ty.index() {
-            table.resize(ty.index() + 1, 0);
-        }
-        table[ty.index()] = if c { 2 } else { 1 };
-        c
+        self.is_copy.get(ty, || self.tys.is_copy(ty))
     }
 
     fn needs_drop(&self, ty: Ty) -> bool {
@@ -18445,7 +18510,7 @@ impl<'a> Interp<'a> {
         parts.iter().enumerate().any(|(i, part)| {
             let pty = match kind {
                 TyKind::Array(e, _) => Some(e),
-                _ => self.tys.field_ty(ty, variant, i as u32),
+                _ => self.field_ty(ty, variant, i as u32),
             };
             pty.is_some_and(|t| self.owns_drop(part, t))
         })
@@ -18686,7 +18751,7 @@ impl<'a> Interp<'a> {
             other => return err(format!("ADT place holds {other:?}")),
         };
         for i in (0..n).rev() {
-            let Some(fty) = self.tys.field_ty(ty, variant, i as u32) else {
+            let Some(fty) = self.field_ty(ty, variant, i as u32) else {
                 return err("ADT value has more fields than its type");
             };
             self.drop_at(&addr.child(i as u64), fty)?;
@@ -18781,7 +18846,7 @@ impl<'a> Interp<'a> {
             (TyKind::Adt(_), Value::Variant(k, fs)) => {
                 let mut out = Vec::with_capacity(fs.len());
                 for (i, f) in fs.into_iter().enumerate() {
-                    out.push(match self.tys.field_ty(ty, Some(k), i as u32) {
+                    out.push(match self.field_ty(ty, Some(k), i as u32) {
                         Some(t) => self.inline_str(f, t)?,
                         None => f,
                     });
@@ -18907,7 +18972,7 @@ impl<'a> Interp<'a> {
         // The field dropped last that needs a drop: the lowest such index.
         let mut last = None;
         for i in 0..n {
-            let Some(fty) = self.tys.field_ty(ty, variant, i as u32) else {
+            let Some(fty) = self.field_ty(ty, variant, i as u32) else {
                 return Ok(None);
             };
             if self.needs_drop(fty) {
@@ -18929,7 +18994,7 @@ impl<'a> Interp<'a> {
                 if oadt.has_drop_impl || oadt.library_name().is_some() {
                     return Ok(None);
                 }
-                let Some(pty) = self.tys.field_ty(fty, Some(k), 0) else {
+                let Some(pty) = self.field_ty(fty, Some(k), 0) else {
                     return Ok(None);
                 };
                 match (self.tys.kind(pty).clone(), &ps[0]) {
@@ -18992,7 +19057,7 @@ impl<'a> Interp<'a> {
             None if entry == "main" => {
                 // A coroutine `main`: the `T` of its resume's `Poll[T]`.
                 match self.program.bodies.get(&coroutine::resume_name(entry)) {
-                    Some(b) => match self.tys.field_ty(b.locals[0].ty, Some(0), 0) {
+                    Some(b) => match self.field_ty(b.locals[0].ty, Some(0), 0) {
                         Some(t) => t,
                         None => return Ok(Outcome::Returned(v)),
                     },
@@ -19023,7 +19088,7 @@ impl<'a> Interp<'a> {
                 .get(*k as usize)
                 .is_some_and(|var| var.name == "Err")
             {
-                let Some(et) = self.tys.field_ty(ret, Some(*k), 0) else {
+                let Some(et) = self.field_ty(ret, Some(*k), 0) else {
                     return err("Result.Err has no payload");
                 };
                 let text = self.display_typed(&fs[0], et)?;
@@ -19110,7 +19175,7 @@ impl<'a> Interp<'a> {
                     _ => None,
                 };
                 fs.iter().enumerate().any(|(i, f)| {
-                    match self.tys.field_ty(ty, variant, i as u32) {
+                    match self.field_ty(ty, variant, i as u32) {
                         Some(t) => self.owns(f, t),
                         // An array element: no field type to ask.
                         None => self.owns(f, self.tys.unit()),
@@ -20599,7 +20664,7 @@ impl<'a> Interp<'a> {
                 .variants
                 .iter()
                 .position(|v| v.name == "Ok")
-                .and_then(|k| self.tys.field_ty(ret, Some(k as u32), 0)),
+                .and_then(|k| self.field_ty(ret, Some(k as u32), 0)),
             _ => None,
         };
         // A program's own `Response` whose `body` is a `Vec[u8]` gets the
@@ -20653,7 +20718,7 @@ impl<'a> Interp<'a> {
         let Some(k) = self.response_fields(t).iter().position(|n| n == "body") else {
             return false;
         };
-        let Some(bt) = self.tys.field_ty(t, None, k as u32) else {
+        let Some(bt) = self.field_ty(t, None, k as u32) else {
             return false;
         };
         match self.tys.kind(bt) {
@@ -21099,7 +21164,7 @@ impl<'a> Interp<'a> {
                 let mut at = t;
                 while at != s {
                     depth += 1;
-                    at = match self.tys.field_ty(at, None, 0) {
+                    at = match self.field_ty(at, None, 0) {
                         Some(f) => f,
                         None => return (t, 0),
                     };
@@ -21216,7 +21281,7 @@ impl<'a> Interp<'a> {
             (TyKind::Adt(_), Value::Agg(xs)) => {
                 for (i, x) in xs.iter().enumerate() {
                     let (Some(ft), Some(at)) = (
-                        self.tys.field_ty(t, None, i as u32),
+                        self.field_ty(t, None, i as u32),
                         super::layout::field_offset(self.tys, t, None, i as u32),
                     ) else {
                         return err(format!("`{name}`: a field of `{}`", self.tys.display(t)));
@@ -21287,7 +21352,7 @@ impl<'a> Interp<'a> {
                 let mut xs = Vec::with_capacity(n as usize);
                 for i in 0..n {
                     let (Some(ft), Some(at)) = (
-                        self.tys.field_ty(t, None, i),
+                        self.field_ty(t, None, i),
                         super::layout::field_offset(self.tys, t, None, i),
                     ) else {
                         return err(format!("`{name}`: a field of `{}`", self.tys.display(t)));

@@ -1252,7 +1252,7 @@ impl<'a> Interp<'a> {
         let adt = self.tys.adt(a);
         let at = |n: &str| adt.variants.iter().position(|v| v.name == n);
         let (some, none) = (at("Some")? as u32, at("None")? as u32);
-        self.tys.pointee(self.tys.field_ty(ty, Some(some), 0)?)?;
+        self.tys.pointee(self.field_ty(ty, Some(some), 0)?)?;
         Some((some, none))
     }
 
@@ -1526,9 +1526,9 @@ impl<'a> Interp<'a> {
         if def.user || def.is_enum || def.name != "Range" {
             return None;
         }
-        let int = self.tys.int_ty(self.tys.field_ty(range, None, 0)?)?;
+        let int = self.tys.int_ty(self.field_ty(range, None, 0)?)?;
         if int == IntTy::U128
-            || self.tys.int_ty(self.tys.field_ty(range, None, 1)?) != Some(int)
+            || self.tys.int_ty(self.field_ty(range, None, 1)?) != Some(int)
             || name != format!("Range[{}].next", int.name())
             || !self.program.bodies.contains_key(name)
         {
@@ -1542,7 +1542,7 @@ impl<'a> Interp<'a> {
         let (some, none) = (at("Some")? as u32, at("None")? as u32);
         if opt.user
             || opt.name != "Option"
-            || self.tys.int_ty(self.tys.field_ty(ret, Some(some), 0)?) != Some(int)
+            || self.tys.int_ty(self.field_ty(ret, Some(some), 0)?) != Some(int)
         {
             return None;
         }

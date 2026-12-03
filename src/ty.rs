@@ -466,6 +466,12 @@ impl TyCtxt {
         self.tables.borrow().lists[list.0 as usize].to_vec()
     }
 
+    /// [`Self::list`] without the copy: `f` reads the interned list in
+    /// place, and must not intern anything while it does.
+    pub fn with_list<R>(&self, list: TyList, f: impl FnOnce(&[Ty]) -> R) -> R {
+        f(&self.tables.borrow().lists[list.0 as usize])
+    }
+
     pub fn empty_list(&self) -> TyList {
         self.intern_list(&[])
     }
