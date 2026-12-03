@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 845 |
+| diagnostics | 846 |
 | false-positive | 434 |
 | missing-feature | 288 |
 | perf | 213 |
@@ -81,7 +81,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | mir-llvm | 356 |
 | cli | 341 |
 | parser | 184 |
-| ownership | 148 |
+| ownership | 149 |
 | interp | 125 |
 | runtime | 125 |
 | effect | 80 |
@@ -133,6 +133,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
+| B-2026-12-03-16 | 2026-12-03 | ownership | low | A tuple, `Option` or `Result` whose parts all clone, moved and used again (E0500), was told it "has no `.clone()` — that exists only on `String`, RC types and the built-in heap collections" with no fix, though `.clone()` on it checks and runs on every backend; a `Drop` type that clones, moved in a loop (E0514), got no `.clone()` fix either | — |
 
 ### Relocated
 

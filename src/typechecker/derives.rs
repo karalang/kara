@@ -666,6 +666,35 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// Whether `.clone()` on a value of `ty` resolves: a type with its own
+    /// `impl Clone`, one `clone_receiver_self_type` answers for, and a tuple,
+    /// `Option` or `Result` whose parts all do, which the library's
+    /// `clone` covers on every backend. The ownership pass's `.clone()` fix
+    /// at a move site reads this, through `clonable_expr_spans`: a
+    /// `(Vec[i64], i64)` moved and used again was told it has no `.clone()`
+    /// (B-2026-12-03-16).
+    pub(super) fn clone_resolves_on(&self, ty: &Type) -> bool {
+        match ty {
+            Type::Tuple(elems) if !elems.is_empty() => {
+                elems.iter().all(|e| self.clone_resolves_on(e))
+            }
+            Type::Named { name, args }
+                if (name == "Option" && args.len() == 1)
+                    || (name == "Result" && args.len() == 2) =>
+            {
+                args.iter().all(|a| self.clone_resolves_on(a))
+            }
+            Type::Named { name, args } if self.env.has_applicable_impl("Clone", name, args) => true,
+            Type::Int(_)
+            | Type::UInt(_)
+            | Type::Float(_)
+            | Type::Bool
+            | Type::Char
+            | Type::Unit => true,
+            _ => self.clone_receiver_self_type(ty).is_some(),
+        }
+    }
+
     /// Which tuple COMPONENTS `emit_tuple_clone_fn` provably clones correctly.
     ///
     /// A strict subset, because the tuple emitter was measured against each

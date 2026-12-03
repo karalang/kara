@@ -714,6 +714,34 @@ impl<'a> super::OwnershipChecker<'a> {
                     entry.other_use_span.column,
                 )
             };
+            // A type that clones takes its copy at the move site, the
+            // E0500 fix: each owner then runs its own `Drop` body
+            // (B-2026-12-03-16).
+            let clones = self.moved_type_supports_clone(&entry.consume_span);
+            let (suggestion, replacement) = if clones {
+                (
+                    format!(
+                        "clone '{}' at the move site (`{}.clone()`), so each owner has its \
+                         own copy and its own `Drop`; or move it on one path only",
+                        entry.binding, entry.binding
+                    ),
+                    Some(Box::new(crate::resolver::TextEdit {
+                        offset: entry.consume_span.offset + entry.consume_span.length,
+                        length: 0,
+                        replacement: ".clone()".to_string(),
+                    })),
+                )
+            } else {
+                (
+                    format!(
+                        "restructure so '{}' is moved on one path only: move it out of the \
+                         loop, pass it by `ref` where the callee only reads it, or reassign \
+                         it before the next use",
+                        entry.binding
+                    ),
+                    None,
+                )
+            };
             errors.push(OwnershipError {
                 message: format!(
                     "{reuse}; a moved `{ty_text}` cannot be used again: a `Drop` body runs \
@@ -722,13 +750,8 @@ impl<'a> super::OwnershipChecker<'a> {
                 ),
                 span: entry.other_use_span,
                 kind: OwnershipErrorKind::RcFallbackOfDropType,
-                suggestion: Some(format!(
-                    "restructure so '{}' is moved on one path only: move it out of the loop, \
-                     pass it by `ref` where the callee only reads it, or reassign it before \
-                     the next use",
-                    entry.binding
-                )),
-                replacement: None,
+                suggestion: Some(suggestion),
+                replacement,
                 consume_span: Some(entry.consume_span),
             });
             rejected.push((fn_key.clone(), binding.clone()));

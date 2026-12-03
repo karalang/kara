@@ -4941,9 +4941,8 @@ impl<'a> OwnershipChecker<'a> {
                 } else {
                     format!(
                         "drop `own` from the callee parameter if it only reads, or \
-                         restructure to avoid reuse ('{}' has no `.clone()` — that \
-                         exists only on `String`, RC types and the built-in heap \
-                         collections whose elements have one)",
+                         restructure to avoid reuse ('{}' has no `.clone()`: its type, \
+                         or a part of it, does not implement `Clone`)",
                         binding
                     )
                 }),

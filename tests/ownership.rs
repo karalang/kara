@@ -14066,8 +14066,8 @@ fn uam_hint_withholds_clone_for_vec_of_non_clone_element() {
         "Vec[Q]: `q.clone()` does not check, hint must not offer it — {hint:?}"
     );
     assert!(
-        hint.contains("collections whose elements have one"),
-        "Vec[Q]: hint should say why a Vec has no clone here — {hint:?}"
+        hint.contains("its type, or a part of it, does not implement `Clone`"),
+        "Vec[Q]: hint should say why a Vec has no clone here (B-2026-12-03-16) — {hint:?}"
     );
     assert!(
         !has_edit,

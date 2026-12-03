@@ -5935,12 +5935,9 @@ impl<'a> TypeChecker<'a> {
                 // library hasher's, or a program's) resolves through impl
                 // dispatch, so `clone_receiver_self_type` answers None for
                 // it; the impl still makes `.clone()` the fix to suggest.
-                _ => {
-                    let own_impl = matches!(ty, Type::Named { name, args }
-                        if self.env.has_applicable_impl("Clone", name, args));
-                    (own_impl || self.clone_receiver_self_type(ty).is_some())
-                        && self.type_supports_clone(ty)
-                }
+                // A tuple, `Option` or `Result` whose parts clone resolves
+                // too (B-2026-12-03-16).
+                _ => self.clone_resolves_on(ty) && self.type_supports_clone(ty),
             })
             .map(|(key, _)| *key)
             .collect();
