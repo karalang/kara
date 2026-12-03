@@ -193,6 +193,20 @@ fn is_pub(text: &str, range: Range) -> bool {
     text[line_start..at].split_whitespace().any(|w| w == "pub")
 }
 
+/// Whether the name at `range` of `text` is a method of a trait, or of an
+/// impl of one: another module calls it through the trait whatever its
+/// visibility.
+fn in_trait_or_trait_impl(text: &str, range: Range) -> bool {
+    let at = LineIndex::new(text).offset(range.start);
+    karac::document_symbols(text).iter().any(|s| {
+        let trait_like = s.kind == "interface" || (s.kind == "impl" && s.name.contains(" for "));
+        trait_like
+            && s.children
+                .iter()
+                .any(|c| c.kind == "method" && c.name_offset == at)
+    })
+}
+
 /// `(definition file, definition range, (file, start, end) of every site)`.
 type Sites = (usize, Range, Vec<(usize, usize, usize)>);
 
@@ -212,7 +226,7 @@ fn sites(snap: &Snapshot, i: usize, pos: Position) -> Option<Sites> {
         }
     };
     let def_text = &snap.files[def_file].text;
-    if !is_pub(def_text, def_range) {
+    if !is_pub(def_text, def_range) && !in_trait_or_trait_impl(def_text, def_range) {
         return None;
     }
     let def_at = LineIndex::new(def_text).offset(def_range.start);
@@ -220,12 +234,16 @@ fn sites(snap: &Snapshot, i: usize, pos: Position) -> Option<Sites> {
     let name = &def_text[a..b];
     let module = snap.module_name(def_file);
     let mut out = vec![(def_file, a, b)];
-    // In the declaring module, the one-document references.
+    // In the declaring module, the one-document references. A trait
+    // method's are its declaration and every impl's: a call in another
+    // module that goes to any of them is a site (B-2026-12-03-65).
     let def_index = LineIndex::new(def_text);
+    let mut def_ranges = vec![def_range];
     for r in analysis::references(def_text, def_range.start, true) {
         let (ra, rb) = (def_index.offset(r.start), def_index.offset(r.end));
         if ra != a && def_text.get(ra..rb) == Some(name) {
             out.push((def_file, ra, rb));
+            def_ranges.push(r);
         }
     }
     for (j, f) in snap.files.iter().enumerate() {
@@ -244,7 +262,10 @@ fn sites(snap: &Snapshot, i: usize, pos: Position) -> Option<Sites> {
                 l.starts_with("import ")
                     && (l.contains(&format!("{m}.{{")) || l.contains(&format!("{m}.{name}")))
             });
-            if imports || snap.definition(j, index.position(at)) == Some((def_file, def_range)) {
+            let goes_to_item = snap
+                .definition(j, index.position(at))
+                .is_some_and(|(k, r)| k == def_file && def_ranges.contains(&r));
+            if imports || goes_to_item {
                 out.push((j, at, at + name.len()));
             }
         }
@@ -367,10 +388,14 @@ pub fn rename(
 }
 
 /// A one-document rename's edits, refused when they add an error to the
-/// document (a new name that another in scope already has).
+/// document (a new name that another in scope already has), or, for a
+/// document of a package, to any module of the package: a name another
+/// module also uses (an impl's method its callers call) would otherwise be
+/// renamed here and left on the old name there (B-2026-12-03-66).
 pub fn checked_single_file(
     text: &str,
     path: Option<&Path>,
+    docs: &HashMap<String, String>,
     edits: &[TextEdit],
     new_name: &str,
 ) -> Result<(), String> {
@@ -403,6 +428,27 @@ pub fn checked_single_file(
             .map(|d| d.message)
             .collect()
     };
+    if let Some(mut snap) = path.and_then(|p| Snapshot::of(p, docs)) {
+        if let Some(i) = path.and_then(|p| snap.index_of_real(p)) {
+            snap.files[i].text = text.to_string();
+            let _ = std::fs::write(&snap.files[i].scratch, text);
+            let before = snap.errors();
+            snap.files[i].text = new;
+            let f = &snap.files[i];
+            let _ = std::fs::write(&f.scratch, &f.text);
+            let after = snap.errors();
+            if after.len() > before.len() {
+                let e = after
+                    .iter()
+                    .find(|e| !before.contains(e))
+                    .unwrap_or(&after[0]);
+                return Err(format!(
+                    "renaming to `{new_name}` would leave the package failing `karac check`: {e}"
+                ));
+            }
+            return Ok(());
+        }
+    }
     let before = errors(text);
     let after = errors(&new);
     if after.len() > before.len() {

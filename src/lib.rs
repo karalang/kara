@@ -2127,6 +2127,9 @@ pub fn goto_definition_site_in(
             let found = nav
                 .member_at(byte_offset)
                 .and_then(|m| m.def)
+                // Before the resolver's answer, which for any name inside a
+                // struct literal is the struct.
+                .or_else(|| nav.literal_field_def(byte_offset))
                 .or_else(|| nav.resolved_def(byte_offset))
                 .map(def_site_of);
             library_type_fallback(source, byte_offset, found)

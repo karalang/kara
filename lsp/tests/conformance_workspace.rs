@@ -144,7 +144,8 @@ fn conformance_rename_that_would_break_is_refused() {
     let edits = kara_lsp::analysis::rename(text, pos(text, "a = 1"), "b")
         .unwrap()
         .unwrap();
-    let why = workspace::checked_single_file(text, None, &edits, "b").expect_err("refused");
+    let why = workspace::checked_single_file(text, None, &HashMap::new(), &edits, "b")
+        .expect_err("refused");
     assert!(why.contains("failing `karac check`"), "{why}");
     let _ = std::fs::remove_dir_all(&dir);
 }

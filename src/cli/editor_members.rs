@@ -261,6 +261,22 @@ impl Nav {
                         let name_at =
                             member_name_offset(self.text, expr_end(self.text, object), method);
                         let Some(callee) = typed.node_method_callees.get(&e.id) else {
+                            // A generic receiver (`t.area()` with `T: Sh`,
+                            // `impl Sh`, a `where` bound) has no recorded
+                            // callee: key it by its parameter, which
+                            // `method_key` sends to the one trait of the
+                            // buffer's that declares the method
+                            // (B-2026-12-03-65).
+                            use crate::typechecker::Type;
+                            let mut recv = typed.node_types.get(&object.id).map(|t| &t.0);
+                            while let Some(Type::Ref(t) | Type::MutRef(t)) = recv {
+                                recv = Some(t);
+                            }
+                            if let (Some(Type::TypeParam(t)), Some(at)) = (recv, name_at) {
+                                let key = self.decls.method_key(t, method);
+                                self.site(key, at, method.len());
+                                return;
+                            }
                             // `Enum.Variant(x)` read as a call on the enum's
                             // name.
                             if let (ExprKind::Identifier(owner), Some(at)) = (&object.kind, name_at)

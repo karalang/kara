@@ -526,6 +526,7 @@ fn handle_request(
                                     workspace::checked_single_file(
                                         text,
                                         path.as_deref(),
+                                        docs,
                                         &edits,
                                         &p.new_name,
                                     )?;

@@ -5,7 +5,7 @@
 //! builds for the buffer, with the Kāra library appended, so a library
 //! method's definition is found in the library source it was checked from.
 
-use crate::ast::{Expr, ExprKind, ImplItem, Item, Pattern, PatternKind, TypeKind};
+use crate::ast::{Expr, ExprKind, ImplItem, Item, Pattern, PatternKind, TraitItem, TypeKind};
 use crate::ids::NodeId;
 use crate::resolver::SpanKey;
 use crate::span_visitor::{walk_item_mut_with, MutVisitor};
@@ -391,7 +391,37 @@ impl Nav {
         let (is_method, name, id, object, name_offset) = find.hit?;
         let typed = self.typed();
         if is_method {
-            let key = typed.node_method_callees.get(&id).cloned();
+            // A generic receiver (`t.area()` with `T: Sh`, `impl Sh`, a
+            // `where` bound) has no recorded callee: the one trait of the
+            // buffer's that declares the method (B-2026-12-03-65).
+            let key = typed.node_method_callees.get(&id).cloned().or_else(|| {
+                let mut recv = typed.node_types.get(&object.id).map(|(t, _)| t);
+                while let Some(Type::Ref(t) | Type::MutRef(t)) = recv {
+                    recv = Some(t);
+                }
+                let Some(Type::TypeParam(_)) = recv else {
+                    return None;
+                };
+                let owners: Vec<&String> =
+                    self.program
+                        .items
+                        .iter()
+                        .filter_map(|item| match item {
+                            Item::TraitDef(td)
+                                if td.items.iter().any(
+                                    |ti| matches!(ti, TraitItem::Method(m) if m.name == name),
+                                ) =>
+                            {
+                                Some(&td.name)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                match owners.as_slice() {
+                    [t] => Some(format!("{t}.{name}")),
+                    _ => None,
+                }
+            });
             let found = key.as_deref().and_then(|k| {
                 let (ty, method) = k.rsplit_once('.')?;
                 self.method_def(ty, method, typed.node_method_impls.get(&id))
@@ -677,10 +707,56 @@ impl Nav {
                 found.get_or_insert(hit);
             }
         }
-        found
+        if found.is_some() {
+            return found;
+        }
+        // A trait's method, called through `dyn Trait` or a bound: its
+        // declaration in the trait (B-2026-12-03-65).
+        self.program.items.iter().find_map(|item| {
+            let Item::TraitDef(td) = item else {
+                return None;
+            };
+            if td.name != ty {
+                return None;
+            }
+            td.items.iter().find_map(|ti| {
+                let TraitItem::Method(m) = ti else {
+                    return None;
+                };
+                if m.name != method {
+                    return None;
+                }
+                let (fn_kw, name_off) = fn_name_offset(&self.text, &m.span, &m.name)?;
+                let end = (m.span.offset + m.span.length).min(self.text.len());
+                let sig = &self.text[fn_kw..end.max(fn_kw)];
+                let sig = &sig[..sig.find(['{', ';']).unwrap_or(sig.len())];
+                let header = sig.split_whitespace().collect::<Vec<_>>().join(" ");
+                Some((self.site(name_off, m.name.len())?, header))
+            })
+        })
     }
 
     /// The definition of field `field` of struct `ty`.
+    /// The declaration of the field named at `at` in a struct literal or
+    /// pattern (`P { x: 5 }`), its struct wherever it is declared: in a
+    /// module of a package it is usually another module's
+    /// (B-2026-12-03-67). `None` on a shorthand, which names a local too.
+    pub(crate) fn literal_field_def(&self, at: usize) -> Option<NavSite> {
+        let hit = self
+            .field_sites()
+            .into_iter()
+            .find(|s| s.length > 0 && s.offset <= at && at <= s.offset + s.length)?;
+        if hit.shorthand {
+            return None;
+        }
+        let def = self.field_def(&hit.ty, &hit.field)?;
+        (def != (NavSite::Buffer {
+            offset: hit.offset,
+            length: hit.length,
+        }))
+        .then_some(def)
+    }
+
     fn field_def(&self, ty: &str, field: &str) -> Option<NavSite> {
         self.program
             .items
