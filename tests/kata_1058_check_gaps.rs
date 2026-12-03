@@ -120,12 +120,15 @@ fn kata_1058_usize_cast_let_that_mixes_is_dropped() {
     assert_eq!(out.trim_end(), "25", "{text}");
 }
 
+/// Pinned silence before B-2026-12-03-75: a `usize` cast that mixes
+/// with nothing is now the `usize_outside_ffi` warning, and the fix makes
+/// it the `i64` it already was.
 #[test]
-fn kata_1058_usize_cast_let_alone_draws_nothing() {
+fn kata_1058_usize_cast_let_alone_draws_the_usize_lint() {
     let src = "fn main() {\n    let n = 3;\n    let k = n as usize;\n    println(k);\n}";
     let (first, text, clean, out) = mend(&scratch("let-alone"), src);
-    assert!(!first.contains("as usize"), "{first}");
-    assert!(clean && text.contains("let k = n as usize;"), "{text}");
+    assert!(first.contains("usize_outside_ffi"), "{first}");
+    assert!(clean && !text.contains("usize"), "{text}");
     assert_eq!(out.trim_end(), "3");
 }
 

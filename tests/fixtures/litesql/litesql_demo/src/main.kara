@@ -109,9 +109,9 @@ fn main() -> Result[(), Error] {
             println(f"insert {shown} -> rowid {id}");
         }
 
-        for (name, balance) in [(Value.from("bob"), 10), (Value.Null, 10), (Value.from("eve"), -5)] {
+        for (name, balance) in [(Value.from("bob"), 10), (Value.Null, 10), (Value.from("eve"), -5)].into_iter() {
             let shown = name.to_string();
-            match insert_account(db, name.clone(), balance, Value.Null, Value.Null) {
+            match insert_account(db, name, balance, Value.Null, Value.Null) {
                 Ok(id) => println(f"insert {shown} -> rowid {id}"),
                 Err(e) => println(f"insert {shown} -> {e} (constraint: {e.is_constraint()})"),
             }

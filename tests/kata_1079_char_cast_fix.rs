@@ -46,10 +46,9 @@ fn kata_1079_char_as_u8_is_fixed_to_go_through_u32() {
         "{first}"
     );
     assert!(clean, "still refused after one fix:\n{text}");
-    assert!(
-        text.contains("count[(c as u32 as u8 - b'A') as usize]"),
-        "{text}"
-    );
+    // The index's `as usize` goes in the same round, as the
+    // `usize_outside_ffi` warning's fix (B-2026-12-03-75).
+    assert!(text.contains("count[c as u32 as u8 - b'A']"), "{text}");
     assert!(text.contains("cs[0] as u32 as u8"), "{text}");
     assert!(
         text.contains("tiles.chars().last().unwrap() as u32 as u8"),

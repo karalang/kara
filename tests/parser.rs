@@ -16885,10 +16885,19 @@ fn rust_array_type_is_rewritten_to_array_and_reported_once() {
     let reparsed = karac::parse(&repaired);
     assert!(reparsed.errors.is_empty(), "{:?}", reparsed.errors);
 
-    let slice = karac::parse("fn f(xs: ref [i64]) -> i64 { 0 }");
+    // `ref [i64]` is a borrowed run of elements, `Slice[i64]`: one error,
+    // with the edit `&[i64]` has (B-2026-12-03-74; it had none before).
+    let src = "fn f(xs: ref [i64]) -> i64 { 0 }";
+    let slice = karac::parse(src);
     assert_eq!(slice.errors.len(), 1, "{:?}", slice.errors);
     assert!(slice.errors[0].message.contains("`Slice[T]`"));
-    assert!(slice.fix_diffs.is_empty());
+    let mut edits: Vec<_> = slice.fix_diffs.values().flatten().cloned().collect();
+    edits.sort_by_key(|e| std::cmp::Reverse(e.offset));
+    let mut repaired = src.to_string();
+    for e in edits {
+        repaired.replace_range(e.offset..e.offset + e.length, &e.replacement);
+    }
+    assert_eq!(repaired, "fn f(xs: Slice[i64]) -> i64 { 0 }");
 }
 
 /// B-2026-10-21-47: in a `for` / `while` / `if` header, a `{` after `..`
