@@ -4939,7 +4939,7 @@ impl<'a> super::TypeChecker<'a> {
     /// (design.md § `*` and `ref` in expressions; core-semantics §5.3;
     /// B-2026-11-07-54). An owned `String` slot is what the literal already
     /// types as, so it fits too, but at least one literal must not.
-    fn text_literal_takes(e: &Expr, want: &Type) -> bool {
+    fn text_literal_takes(&self, e: &Expr, want: &Type) -> bool {
         /// An unsuffixed number literal (or its negation) into a number
         /// type, a `char` literal into `char`, a `bool` into `bool`.
         fn scalar_literal_fits(e: &Expr, want: &Type) -> bool {
@@ -4958,7 +4958,27 @@ impl<'a> super::TypeChecker<'a> {
                 _ => false,
             }
         }
-        fn fits(e: &Expr, want: &Type, retyped: &mut bool) -> bool {
+        /// A unit variant of the enum `want` names: `None` of an `Option`,
+        /// `E.V` of a user enum `E` (B-2026-12-02-237).
+        fn unit_variant_of(tc: &super::TypeChecker<'_>, e: &Expr, want: &Type) -> bool {
+            let Type::Named { name, .. } = want else {
+                return false;
+            };
+            match &e.kind {
+                ExprKind::Identifier(n) => n == "None" && name == "Option",
+                ExprKind::Path { segments, .. } => match segments.as_slice() {
+                    [en, v] if en == "Option" => v == "None" && name == "Option",
+                    [en, v] if en == name => tc.env.enums.get(en).is_some_and(|info| {
+                        info.variants.iter().any(|(n, vi)| {
+                            n == v && matches!(vi, super::types::VariantTypeInfo::Unit)
+                        })
+                    }),
+                    _ => false,
+                },
+                _ => false,
+            }
+        }
+        fn fits(tc: &super::TypeChecker<'_>, e: &Expr, want: &Type, retyped: &mut bool) -> bool {
             match (&e.kind, want) {
                 (ExprKind::StringLit(_), Type::Str) => true,
                 (ExprKind::StringLit(_), w) if is_str_view(w) => {
@@ -4977,6 +4997,24 @@ impl<'a> super::TypeChecker<'a> {
                     *retyped = true;
                     true
                 }
+                // A unit variant takes the type the other side views or
+                // names, as a literal does: `items.last() == Some(None)`
+                // over a `Vec[Option[i32]]` (B-2026-12-02-237).
+                (_, Type::Ref(inner)) if unit_variant_of(tc, e, inner) => {
+                    *retyped = true;
+                    true
+                }
+                (_, w) if unit_variant_of(tc, e, w) => true,
+                // A constructor of literals and unit variants where the
+                // other side views a value: `Some(Some(None))` against an
+                // `Option[ref Option[Option[i32]]]` (B-2026-12-02-237).
+                (ExprKind::Call { .. }, Type::Ref(inner)) => {
+                    let ok = fits(tc, e, inner, retyped);
+                    if ok {
+                        *retyped = true;
+                    }
+                    ok
+                }
                 (_, w) if scalar_literal_fits(e, w) => {
                     if !matches!(
                         w,
@@ -4992,7 +5030,7 @@ impl<'a> super::TypeChecker<'a> {
                 (ExprKind::Tuple(es), Type::Tuple(ws))
                     if es.len() == ws.len() && !es.is_empty() =>
                 {
-                    es.iter().zip(ws).all(|(e, w)| fits(e, w, retyped))
+                    es.iter().zip(ws).all(|(e, w)| fits(tc, e, w, retyped))
                 }
                 (ExprKind::Call { callee, args }, Type::Named { name, args: wa }) => {
                     let ctor = match &callee.kind {
@@ -5008,7 +5046,7 @@ impl<'a> super::TypeChecker<'a> {
                         ("Err", "Result", [_, t]) => t,
                         _ => return false,
                     };
-                    matches!(args.as_slice(), [a] if fits(&a.value, slot, retyped))
+                    matches!(args.as_slice(), [a] if fits(tc, &a.value, slot, retyped))
                 }
                 _ => false,
             }
@@ -5021,7 +5059,7 @@ impl<'a> super::TypeChecker<'a> {
             return false;
         }
         let mut retyped = false;
-        fits(e, want, &mut retyped) && retyped
+        fits(self, e, want, &mut retyped) && retyped
     }
 
     /// Whether comparison operand `side`, a constructor or tuple literal of
@@ -5595,7 +5633,7 @@ impl<'a> super::TypeChecker<'a> {
                 (left, right_ty.clone(), false),
             ] {
                 let want = strip_refs_for_compare(&other_ty).clone();
-                if Self::text_literal_takes(lit, &want) {
+                if self.text_literal_takes(lit, &want) {
                     let t = self.check_expr(lit, &want);
                     if t != Type::Error {
                         self.record_expr_type(&lit.span, &want);
