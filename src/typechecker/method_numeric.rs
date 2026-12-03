@@ -967,6 +967,21 @@ impl<'a> super::TypeChecker<'a> {
                             .map(|a| (a, receiver_for_lookup.clone()))
                     });
                 if annotation.is_none() {
+                    if let Some(edits) = self.abs_diff_distances(arg, receiver_for_lookup) {
+                        let t = type_display(receiver_for_lookup);
+                        self.error_fix_diffs
+                            .insert(crate::resolver::SpanKey::from_span(&arg.span), edits);
+                        self.type_error(
+                            format!(
+                                "{message}: `abs_diff` gives the distance in the unsigned \
+                                 type (Rust's on `usize` gave a `usize`); `(a - b).abs()` is \
+                                 the same distance as an `{t}`"
+                            ),
+                            arg.span,
+                            TypeErrorKind::TypeMismatch,
+                        );
+                        return Some(Type::Error);
+                    }
                     if let Some(edits) = self.bit_count_casts(arg, receiver_for_lookup) {
                         let t = type_display(receiver_for_lookup);
                         self.error_fix_diffs

@@ -17487,6 +17487,114 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// The fix of an unsigned distance meeting the signed type it was
+    /// taken on: `i.abs_diff(x) + 1 + j.abs_diff(y)` where an `i64` is
+    /// wanted, after a Rust template's `as usize` became `as i64` (kata
+    /// 3015, B-2026-12-03-73). `abs_diff` on `i64` is a `u64`, where Rust's
+    /// on `usize` was a `usize`, now `i64`; `(i - x).abs()` is the same
+    /// distance as an `i64`, exactly whenever it fits one, and panics on
+    /// overflow where `as i64` would wrap. Each `abs_diff` in a sum or
+    /// product of them and literals is rewritten; `None` when any other
+    /// operand is unsigned.
+    pub(super) fn abs_diff_distances(
+        &self,
+        expr: &Expr,
+        target: &Type,
+    ) -> Option<Vec<crate::resolver::TextEdit>> {
+        if !matches!(target, Type::Int(_)) {
+            return None;
+        }
+        fn simple_place(e: &Expr) -> bool {
+            match &e.kind {
+                ExprKind::Identifier(_) => true,
+                ExprKind::FieldAccess { object, .. } | ExprKind::TupleIndex { object, .. } => {
+                    simple_place(object)
+                }
+                _ => false,
+            }
+        }
+        fn walk(
+            tc: &super::TypeChecker<'_>,
+            e: &Expr,
+            target: &Type,
+            out: &mut Vec<crate::resolver::TextEdit>,
+        ) -> bool {
+            match &e.kind {
+                ExprKind::MethodCall {
+                    object,
+                    method,
+                    args,
+                    args_close_span,
+                    ..
+                } if method == "abs_diff" && args.len() == 1 && args_close_span.length > 0 => {
+                    let recv = tc
+                        .expr_types
+                        .get(&SpanKey::from_span(&object.span))
+                        .map(|t| {
+                            let mut t = tc.resolved_now(t);
+                            while let Type::Ref(inner) | Type::MutRef(inner) = t {
+                                t = *inner;
+                            }
+                            t
+                        });
+                    if recv.as_ref() != Some(target) || !simple_place(object) {
+                        return false;
+                    }
+                    let arg = &args[0].value;
+                    let wrap = !matches!(
+                        arg.kind,
+                        ExprKind::Identifier(_)
+                            | ExprKind::Integer(..)
+                            | ExprKind::Path { .. }
+                            | ExprKind::Call { .. }
+                            | ExprKind::MethodCall { .. }
+                            | ExprKind::FieldAccess { .. }
+                            | ExprKind::Index { .. }
+                            | ExprKind::TupleIndex { .. }
+                    );
+                    let recv_end = object.span.offset + object.span.length;
+                    let arg_start = tc.written_start(arg);
+                    if arg_start < recv_end || args_close_span.offset < arg_start {
+                        return false;
+                    }
+                    out.push(crate::resolver::TextEdit {
+                        offset: tc.written_start(object),
+                        length: 0,
+                        replacement: "(".to_string(),
+                    });
+                    out.push(crate::resolver::TextEdit {
+                        offset: recv_end,
+                        length: arg_start - recv_end,
+                        replacement: if wrap { " - (" } else { " - " }.to_string(),
+                    });
+                    out.push(crate::resolver::TextEdit {
+                        offset: args_close_span.offset,
+                        length: args_close_span.length,
+                        replacement: if wrap { ")).abs()" } else { ").abs()" }.to_string(),
+                    });
+                    true
+                }
+                ExprKind::Binary {
+                    left,
+                    op: BinOp::Add | BinOp::Sub | BinOp::Mul,
+                    right,
+                } => {
+                    let lit =
+                        |x: &Expr| super::TypeChecker::unsuffixed_int_literal_value(x).is_some();
+                    let l = lit(left) || walk(tc, left, target, out);
+                    let r = lit(right) || walk(tc, right, target, out);
+                    l && r
+                }
+                _ => false,
+            }
+        }
+        let mut out = Vec::new();
+        (walk(self, expr, target, &mut out) && !out.is_empty()).then(|| {
+            out.sort_by_key(|e| e.offset);
+            out
+        })
+    }
+
     pub(super) fn bit_count_casts(
         &self,
         expr: &Expr,
@@ -17832,6 +17940,22 @@ impl<'a> super::TypeChecker<'a> {
                 );
                 return;
             }
+        }
+        if let Some(edits) = self.abs_diff_distances(expr, &target) {
+            let t = type_display(&target);
+            self.error_fix_diffs
+                .insert(SpanKey::from_span(&expr.span), edits);
+            self.type_error(
+                format!(
+                    "implicit coercion from '{}' to '{t}' would change sign: `abs_diff` gives \
+                     the distance in the unsigned type (Rust's on `usize` gave a `usize`); \
+                     `(a - b).abs()` is the same distance as an '{t}'",
+                    type_display(&source),
+                ),
+                expr.span,
+                TypeErrorKind::TypeMismatch,
+            );
+            return;
         }
         if let Some(edits) = self.bit_count_casts(expr, &target) {
             let t = type_display(&target);
