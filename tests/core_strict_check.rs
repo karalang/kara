@@ -10011,7 +10011,7 @@ fn check_refuses_the_par_conflicts_the_mir_effect_pass_refuses() {
     rejected(
         "par-two-printing-branches",
         "fn main() {\n    let (a, b) = par { println(\"a\"), println(\"b\") };\n}\n",
-        "branches 1 and 2 of the `par` conflict: `writes(Stdout)` and `writes(Stdout)`",
+        "both branches have `writes(Stdout)`",
     );
     rejected(
         "par-two-sends",
@@ -10020,14 +10020,14 @@ fn check_refuses_the_par_conflicts_the_mir_effect_pass_refuses() {
          let tx2 = tx.clone();\n    \
          let (a, b) = par { send_one(tx, 1), send_one(tx2, 2) };\n    \
          println(f\"{a + b}\");\n}\n",
-        "`sends(Channel",
+        "branch 1 has `sends(tx)`, and branch 2 has `sends(tx2)`",
     );
     rejected(
         "par-for-iterations-push",
         "fn main() {\n    let xs: Vec[i64] = [1, 2];\n    let mut out: Vec[i64] = Vec.new();\n    \
          let v = par for x in xs {\n        out.push(x);\n        0\n    };\n    \
          println(f\"{out.len()} {v.len()}\");\n}\n",
-        "two iterations of the `par for` conflict: `mutable borrow of out`",
+        "one iteration of the `par for` mutably borrows `out`, and another mutably borrows it",
     );
     accepted_and_runs(
         "par-reads-and-own-vecs",
@@ -10062,7 +10062,7 @@ fn check_follows_the_core_effect_defaults() {
             "{apply}fn main() {{\n    let (a, b) = par {{\n        apply(|x| {{ println(\"a\"); x }}, 1),\n        \
              apply(|x| {{ println(\"b\"); x }}, 2),\n    }};\n    println(f\"{{a + b}}\");\n}}\n"
         ),
-        "branches 1 and 2 of the `par` conflict: `writes(Stdout)`",
+        "both branches have `writes(Stdout)`",
     );
     rejected(
         "fn-param-effects-charged-to-a-pub-caller",
@@ -11393,7 +11393,7 @@ fn a_par_branch_may_write_a_local_no_other_branch_uses() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "check must reject: {err}");
     assert!(
-        err.contains("branches 1 and 2 of the `par` conflict"),
+        err.contains("branch 1 mutably borrows `v`, and branch 2 mutably borrows it"),
         "{err}"
     );
     assert!(

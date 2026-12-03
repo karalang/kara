@@ -74,21 +74,21 @@ fn par_branches_whose_adaptor_closures_print_are_refused() {
         "fn h(k: i64) -> i64 { let v = [k, 2, 3]; v.iter().map(|x| { println(x); x * 2 }).sum() }
 fn main() { let (a, b) = par { h(1), h(2) }; println(a + b); }
 ",
-        "`writes(Stdout)` and `writes(Stdout)`",
+        "have `writes(Stdout)`",
     );
     refused(
         "filter-print",
         "fn g(k: i64) -> i64 { let v = [k, 2, 3]; v.iter().filter(|x| { println(x); *x > 1 }).count() }
 fn main() { let (a, b) = par { g(1), g(2) }; println(a + b); }
 ",
-        "`writes(Stdout)` and `writes(Stdout)`",
+        "have `writes(Stdout)`",
     );
     refused(
         "param-print",
         "fn run(f: Fn(i64) -> i64) -> i64 { let v = [1, 2, 3]; v.iter().map(|x| f(x)).sum() }
 fn main() { let (a, b) = par { run(|x| { println(x); x }), run(|x| { println(x); x }) }; println(a + b); }
 ",
-        "`writes(Stdout)` and `writes(Stdout)`",
+        "have `writes(Stdout)`",
     );
 }
 
@@ -103,6 +103,6 @@ fn a_par_branch_whose_adaptor_closure_writes_a_place_another_reads_is_refused() 
     println(a + b);
 }
 ",
-        "`mutable borrow of n` and `read of n`",
+        "branch 1 mutably borrows `n`, and branch 2 reads it",
     );
 }

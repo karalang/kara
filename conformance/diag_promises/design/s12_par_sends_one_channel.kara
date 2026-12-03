@@ -1,5 +1,4 @@
 // promise: design.md §12 Resources: two `par` branches that both send on one channel conflict: `error[E0418]: both branches have `sends(tx)``
-// broken: B-2026-12-02-261
 // message: both branches have `sends(tx)`
 import std.sync.{Receiver, SendError, Sender};
 

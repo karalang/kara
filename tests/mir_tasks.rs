@@ -745,14 +745,14 @@ fn main() {
             "fn main() {\n    let mut v: Vec[i64] = Vec.new();\n    \
              let (a, b) = par { v.push(1), v.push(2) };\n    println(f\"{v}\");\n}\n"
                 .to_string(),
-            "at line 3, branches 1 and 2 of the `par` conflict: `mutable borrow of v` and `mutable borrow of v`",
+            "at line 3, branch 1 mutably borrows `v`, and branch 2 mutably borrows it",
         ),
         (
             "par_push_and_read",
             "fn main() {\n    let mut v: Vec[i64] = Vec.new();\n    \
              let (a, b) = par { v.push(1), v.len() };\n    println(f\"{v} {b}\");\n}\n"
                 .to_string(),
-            "at line 3, branches 1 and 2 of the `par` conflict: `mutable borrow of v` and `read of v`",
+            "at line 3, branch 1 mutably borrows `v`, and branch 2 reads it",
         ),
         (
             "par_mut_ref_and_read",
@@ -760,7 +760,7 @@ fn main() {
                 "{bump}fn main() {{\n    let mut n = 1;\n    \
                  let (a, b) = par {{ bump(mut n), n + 1 }};\n    println(f\"{{a}} {{b}}\");\n}}\n"
             ),
-            "at line 4, branches 1 and 2 of the `par` conflict: `mutable borrow of n` and `read of n`",
+            "at line 4, branch 1 mutably borrows `n`, and branch 2 reads it",
         ),
     ];
     for (name, src, want) in racy {

@@ -94,10 +94,7 @@ fn runs(tag: &str, src: &str, want: &str) {
 fn refused(tag: &str, src: &str) {
     let (ok, out) = run(tag, src);
     assert!(!ok, "{tag}: must be refused: {out}");
-    assert!(
-        out.contains("the `par` conflict: `writes(Stdout)` and `writes(Stdout)`"),
-        "{tag}: {out}"
-    );
+    assert!(out.contains("have `writes(Stdout)`"), "{tag}: {out}");
 }
 
 #[test]

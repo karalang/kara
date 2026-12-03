@@ -60,7 +60,7 @@ fn main() { println(q()); }
     );
     let err = String::from_utf8_lossy(&refused.stderr);
     assert!(
-        err.contains(":4:30: branches 1 and 2 of the `par` conflict: `writes(Stdout)`"),
+        err.contains(":4:30: both branches have `writes(Stdout)`"),
         "{err}"
     );
 }

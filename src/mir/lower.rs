@@ -33442,25 +33442,20 @@ pub fn no_provider_text(resource: &str, instance: &str) -> String {
 /// What conflicts in `c`, for a message: "branches 1 and 2 of the `par`
 /// conflict: `x` and `y`".
 fn par_conflict_text(c: &crate::mir::effects::ParConflict) -> String {
-    let which = if c.branches.0 == c.branches.1 {
-        "two iterations of the `par for`".to_string()
-    } else {
-        format!(
-            "branches {} and {} of the `par`",
-            c.branches.0 + 1,
-            c.branches.1 + 1
-        )
-    };
     // A `dyn` parameter's method is checked with each caller's value
     // (design.md § `dyn Trait`): say which caller's conflicts.
     let via = match &c.via {
         Some((_, caller, line)) => format!(", with the value `{caller}` passes at line {line}"),
         None => String::new(),
     };
-    format!(
-        "{which} conflict: `{}` and `{}`{via}",
-        c.first.1, c.second.1
-    )
+    let sentence = crate::mir::effects::par_conflict_sentence(
+        c.branches.0 + 1,
+        c.branches.1 + 1,
+        c.branch_count,
+        &c.said.0,
+        &c.said.1,
+    );
+    format!("{sentence}{via}")
 }
 
 /// Which rule a [`source_effect_errors`] finding breaks.

@@ -3130,6 +3130,14 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
   (a parameter, a method parameter, a `let` annotation) names the slot
   `MutFn()`; it said `Fn()`, because the resolved function type carries no
   kind (B-2026-11-27-69).
+- E0418, two `par` branches that conflict, says what each branch does the
+  way design.md §13 words it: `branch 1 mutably borrows `log`, and branch 2
+  reads it`, `both branches have `writes(Stdout)``, and for a `par for`
+  `one iteration of the `par for` mutably borrows `out`, and another
+  mutably borrows it`. An effect on a value names the program's binding and
+  field, `both branches have `sends(tx)`` or `sends(a.tx)`. It said
+  `branches 1 and 2 of the `par` conflict: `sends(Channel @ l2)` and
+  `sends(Channel @ l2)`` (B-2026-12-02-261).
 - E0509 for a generic instance that stores a view where a view may not go
   (core semantics §5.8) is reported at the call that makes the instance, with
   a help line naming the generic body's line (`file:line` in a package). It

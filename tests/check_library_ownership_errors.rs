@@ -23,7 +23,7 @@ fn library_ownership_error_keeps_par_conflict_reported() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "check must refuse:\n{err}");
     assert!(
-        err.contains("main.kara:5:5: branches 1 and 2 of the `par` conflict"),
+        err.contains("main.kara:5:5: both branches have `writes(Stdout)`"),
         "expected the par conflict in:\n{err}"
     );
 }

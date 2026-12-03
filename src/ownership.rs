@@ -1836,6 +1836,22 @@ fn par_branches_of(body: &Block, a: &Span, b: &Span) -> Option<(Span, ParBranch,
     found
 }
 
+/// How many branches the `par` at `at` has.
+fn par_branch_count(body: &Block, at: &Span) -> usize {
+    let mut n = 2;
+    crate::span_visitor::for_each_expr_in_block(body, &mut |e| {
+        if e.span.offset != at.offset || e.span.length != at.length {
+            return;
+        }
+        if let ExprKind::Par(blk) = &e.kind {
+            if let Some(ExprKind::Tuple(branches)) = blk.final_expr.as_deref().map(|t| &t.kind) {
+                n = branches.len();
+            }
+        }
+    });
+    n
+}
+
 fn once_closure_of(body: &Block, name: &str, before: &Span) -> Option<SpanKey> {
     fn block(b: &Block, name: &str, before: &Span, out: &mut Option<SpanKey>) {
         for st in &b.stmts {
@@ -4750,19 +4766,26 @@ impl<'a> OwnershipChecker<'a> {
             {
                 let use_moves = moves.contains(&(w.other_use_span.offset, w.other_use_span.length));
                 let access = |consume: bool| {
-                    if consume || use_moves {
-                        format!("move of {binding}")
+                    let verb = if consume || use_moves {
+                        "moves"
                     } else {
-                        format!("read of {binding}")
-                    }
+                        "reads"
+                    };
+                    crate::mir::effects::Said::Place(verb, binding.to_string())
                 };
+                let count = par_branch_count(&f.body, &at);
                 self.errors.push(OwnershipError {
                     message: format!(
-                        "branches {i} and {j} of the `par` conflict: `{}` and `{}` (core semantics \
-                         §11.2: branches may run at once, so none may write, move, mutably borrow \
-                         or drop a place another uses, or write a resource another uses)",
-                        access(first),
-                        access(second)
+                        "{} (core semantics §11.2: branches may run at once, so none may write, \
+                         move, mutably borrow or drop a place another uses, or write a resource \
+                         another uses)",
+                        crate::mir::effects::par_conflict_sentence(
+                            i,
+                            j,
+                            count,
+                            &access(first),
+                            &access(second)
+                        )
                     ),
                     span: at,
                     kind: OwnershipErrorKind::ParBranchConflict,

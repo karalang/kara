@@ -75,7 +75,7 @@ fn refused(tag: &str, main: &str, want: &str) {
     assert!(out.contains(want), "{tag}: want `{want}` in: {out}");
 }
 
-const STDOUT: &str = "the `par` conflict: `writes(Stdout)` and `writes(Stdout)`";
+const STDOUT: &str = "have `writes(Stdout)`";
 
 #[test]
 fn dyn_param_calls_have_the_passed_values_effects() {

@@ -76,7 +76,7 @@ fn par_for_through_a_dyn_param_a_caller_passes_a_writer_is_refused() {
     assert!(!out.status.success(), "a writer was accepted");
     assert!(
         stderr.contains(
-            "two iterations of the `par for` conflict: `writes(Log)` and `writes(Log)`, \
+            "two iterations of the `par for` both have `writes(Log)`, \
              with the value `main` passes at line 14"
         ),
         "{stderr}"
@@ -96,7 +96,7 @@ fn par_for_through_a_dyn_param_of_a_function_value_is_still_refused() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "a function value was accepted");
     assert!(
-        stderr.contains("`calls(p2.g)` and `calls(p2.g)`"),
+        stderr.contains("two iterations of the `par for` both have `calls(p2.g)`"),
         "{stderr}"
     );
 }

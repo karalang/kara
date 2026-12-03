@@ -48,10 +48,7 @@ fn a_generic_call_given_a_printing_fn_value_conflicts_by_name() {
         let _ = std::fs::remove_file(&path);
         let err = String::from_utf8_lossy(&check.stderr);
         assert!(
-            !check.status.success()
-                && err.contains(
-                    "branches 1 and 2 of the `par` conflict: `writes(Stdout)` and `writes(Stdout)`"
-                ),
+            !check.status.success() && err.contains("both branches have `writes(Stdout)`"),
             "{tag}: {err}"
         );
     }

@@ -76,7 +76,7 @@ fn par_branches_calling_a_generic_fn_param_a_caller_passes_a_printer_is_refused(
     assert!(!out.status.success(), "a printer was accepted");
     assert!(
         stderr.contains(
-            "branches 1 and 2 of the `par` conflict: `writes(Stdout)` and `writes(Stdout)`, \
+            "both branches have `writes(Stdout)`, \
              with the value `main` passes at line 12"
         ),
         "{stderr}"

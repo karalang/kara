@@ -142,8 +142,5 @@ fn channel_effect_clause_keeps_two_receives_apart() {
         "    let (a, b) = par { (j.run)(rx), (j.run)(rx) };\n    println(a + b);\n",
     );
     let err = refused(&src);
-    assert!(
-        err.contains("branches 1 and 2 of the `par` conflict"),
-        "{err}"
-    );
+    assert!(err.contains("both branches have `"), "{err}");
 }

@@ -203,7 +203,7 @@ pub enum Refusal {
     /// reason names it and what it reaches.
     Crossing(String),
     /// Two branches, or two iterations, must keep their order.
-    Conflict(ParConflict),
+    Conflict(Box<ParConflict>),
     /// Statement `second` uses `local`, which statement `first` binds.
     Dependence {
         first: usize,
@@ -942,6 +942,8 @@ pub(super) fn verdict(
             second: (b, fb.to_string()),
             via: None,
             definite: false,
+            said: (Said::Other(fa.to_string()), Said::Other(fb.to_string())),
+            branch_count: 2,
         })
     };
     let panic: Vec<Option<String>> = sets
@@ -1062,10 +1064,12 @@ pub(super) fn verdict(
                 region: 0,
                 line: r.span.line,
                 branches: (i, j),
+                said: (Said::Other(first.1.clone()), Said::Other(second.1.clone())),
                 first,
                 second,
                 via: None,
                 definite: false,
+                branch_count: 2,
             })
     };
     match r.kind {
@@ -1085,7 +1089,7 @@ pub(super) fn verdict(
                     .cloned()
                     .collect()];
                 match conflict(&rest, 0, 0).or_else(|| in_order(0, 0)) {
-                    Some(c) => Err(Refusal::Conflict(c)),
+                    Some(c) => Err(Refusal::Conflict(Box::new(c))),
                     None => match stopped(0, 0) {
                         Some(why) => Err(why),
                         None => match cost.loop_refusal(name, body, &r.branches[0]) {
@@ -1140,7 +1144,7 @@ pub(super) fn verdict(
                 }
                 conflict(&touched, i, j)
                     .or_else(|| in_order(first, second))
-                    .map(Refusal::Conflict)
+                    .map(|c| Refusal::Conflict(Box::new(c)))
                     .or_else(|| stopped(i, j))
                     .or_else(|| stopped(j, i))
             };
@@ -1163,7 +1167,7 @@ pub(super) fn verdict(
                     first_refusal.get_or_insert(Refusal::Crossing(c.clone()));
                 } else if let Some(c) = in_order(k, k) {
                     // Its records would pass its own console lines.
-                    first_refusal.get_or_insert(Refusal::Conflict(c));
+                    first_refusal.get_or_insert(Refusal::Conflict(Box::new(c)));
                 } else {
                     cur.push(k);
                 }

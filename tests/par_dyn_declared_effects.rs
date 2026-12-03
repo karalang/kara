@@ -91,8 +91,7 @@ fn main() { println(f\"{dw([1, 2], S {})}\"); }
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "writes was accepted");
     assert!(
-        stderr.contains("two iterations of the `par for` conflict")
-            && stderr.contains("writes(Log)"),
+        stderr.contains("two iterations of the `par for` both have `writes(Log)`"),
         "{stderr}"
     );
 }

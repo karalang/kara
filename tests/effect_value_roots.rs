@@ -105,7 +105,7 @@ fn par_branches_sending_through_one_receiver_conflict() {
              par {{\n        a.put(1),\n        a.put(2),\n    }};\n    \
              println(rx.recv().unwrap() + rx.recv().unwrap());\n}}\n"
         ),
-        "branches 1 and 2 of the `par` conflict",
+        "both branches have `sends(a.tx)`",
     );
 }
 

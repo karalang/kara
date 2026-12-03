@@ -78,11 +78,11 @@ runner counts it known-broken and fails once it holds, so the fix flips it.
 | 5206 | §11 Typestate | `E0500` | "once `connect` consumes the `Connection[Disconnected]`, using the old value is E0500" | `design/s11_typestate_fork` |
 | 5292 | §11 `#[deprecated]` | `E_DEPRECATED_ON_IMPL` | "On an `impl` block (`error[E_DEPRECATED_ON_IMPL]` ...)" | `design/s11_deprecated_on_impl` |
 | 5303 | §12 Effects | `E0401` | "`E0401`, which once refused that, is retired" | retired |
-| 5407 | §12 Resources | `E0418` | "`// error[E0418]: both branches have `sends(tx)``" | `design/s12_par_sends_one_channel`; broken: names `Channel @ l2`, B-2026-12-02-261 |
+| 5407 | §12 Resources | `E0418` | "`// error[E0418]: both branches have `sends(tx)``" | `design/s12_par_sends_one_channel` |
 | 5639 | §12 `#[no_effect]` | `E_NO_EFFECT_VIOLATED` | "A violation is `error[E_NO_EFFECT_VIOLATED]`" (transitive; a declared set too) | `design/s12_no_effect_violated` |
 | 5641 | §12 `#[no_effect]` | `E_NO_EFFECT_INVALID_TARGET` | "anywhere else it is `error[E_NO_EFFECT_INVALID_TARGET]`" | `design/s12_no_effect_invalid_target` |
 | 5874 | §13 `par` blocks | `E0418` | "two branches that both print conflict ... The error, E0418, names both accesses" | `design/s13_par_both_print` |
-| 5919 | §13 `par` blocks | `E0418` | "`// error[E0418]: branch 1 mutably borrows `log`, and branch 2 reads it`" | `design/s13_par_mut_and_read`; broken: the compiler's wording changes to the quote, B-2026-12-02-261 |
+| 5919 | §13 `par` blocks | `E0418` | "`// error[E0418]: branch 1 mutably borrows `log`, and branch 2 reads it`" | `design/s13_par_mut_and_read` |
 | 6029 | §13 Crossing tasks | `E_NOT_CROSS_TASK` | "One code, `E_NOT_CROSS_TASK`, covers every value that may not enter a task ... the diagnostic names the path" (and the example at 6032) | `design/s13_not_cross_task_field_path`; the quote took the compiler's text, B-2026-12-02-256 |
 | 6236 | §13 Automatic parallelism | `E_UNKNOWN_ATTRIBUTE` | "On a `fn` or any other item the attribute is `E_UNKNOWN_ATTRIBUTE`" | `design/s13_par_order_free_on_fn` |
 | 6279 | §14 Test blocks | `E_TEST_BLOCK_NOT_TOP_LEVEL` | "a `test \"...\" { }` inside a function body is `E_TEST_BLOCK_NOT_TOP_LEVEL`" | `design/s14_test_block_not_top_level` |

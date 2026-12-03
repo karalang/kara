@@ -39,32 +39,32 @@ const REFUSED: &[(&str, &str, &str)] = &[
     (
         "whole_read_and_the_written_field",
         "fn main() { let mut t = mk(); let (a, b) = par { { t.a.x += 1; peek(t) }, t.a.x }; println(f\"{a} {b}\"); }\n",
-        "mutable borrow of t.0.0",
+        "branch 1 mutably borrows `t.a.x`, and branch 2 reads it",
     ),
     (
         "field_write_and_a_whole_read",
         "fn main() { let mut t = mk(); let (a, b) = par { { t.a.x = 1; 0 }, peek(t) }; println(f\"{a} {b}\"); }\n",
-        "read of t",
+        "branch 1 mutably borrows `t.a.x`, and branch 2 reads `t`",
     ),
     (
         "tuple_item_written_and_read",
         "fn main() { let mut p = (1, 2); let (a, b) = par { { p.0 = 5; 0 }, p.0 }; println(f\"{a} {b}\"); }\n",
-        "read of p.0",
+        "branch 1 mutably borrows `p.0`, and branch 2 reads it",
     ),
     (
         "push_and_len_of_one_field",
         "fn main() { let mut t = mk(); let (a, b) = par { { t.v.push(1); 0 }, t.v.len() }; println(f\"{a} {b}\"); }\n",
-        "mutable borrow of t.2",
+        "branch 1 mutably borrows `t.v`, and branch 2 reads it",
     ),
     (
         "mut_closure_called_in_two_branches",
         "fn main() { let mut n = 0; let mut f = || { n += 1; }; let (a, b) = par { { f(); 0 }, { f(); 0 } }; println(f\"{a} {b} {n}\"); }\n",
-        "mutable borrow of f",
+        "branch 1 mutably borrows `f`, and branch 2 mutably borrows it",
     ),
     (
         "whole_mut_argument_beside_a_field_read",
         "fn bump(p: mut ref Top) { p.k += 1; }\nfn main() { let mut t = mk(); let (a, b) = par { { t.a.x += 1; bump(mut t); 0 }, t.k }; println(f\"{a} {b}\"); }\n",
-        "mutable borrow of t",
+        "branch 1 mutably borrows `t`, and branch 2 reads `t.k`",
     ),
 ];
 

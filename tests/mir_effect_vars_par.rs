@@ -63,7 +63,7 @@ fn refused(tag: &str, body: &str, want: &str) {
     assert!(out.contains(want), "{tag}: want `{want}` in: {out}");
 }
 
-const STDOUT: &str = "the `par` conflict: `writes(Stdout)` and `writes(Stdout)`";
+const STDOUT: &str = "have `writes(Stdout)`";
 
 #[test]
 fn par_over_buses_whose_handlers_do_not_conflict_runs() {
@@ -172,6 +172,6 @@ fn main() {
     let logs = EventBus { handlers: vec![quiet] };
     both(bus, logs);
 }",
-        "`calls(in p1)` and `calls(in p2)`",
+        "branch 1 has `calls(in p1)`, and branch 2 has `calls(in p2)`",
     );
 }

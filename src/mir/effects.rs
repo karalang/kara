@@ -62,7 +62,7 @@ use std::rc::Rc;
 use super::interp::Program;
 use super::place_ty::place_ty;
 use super::syntax::*;
-use super::ty::{AdtId, Ty, TyCtxt, TyInterner};
+use super::ty::{AdtId, Ty, TyCtxt, TyInterner, TyKind};
 use crate::ids::DefId;
 use crate::ty::TyKind as SK;
 
@@ -452,6 +452,76 @@ pub struct ParConflict {
     /// a parameter's function value) is not (B-2026-11-22-24, review
     /// ruling 2026-11-23).
     pub definite: bool,
+    /// Each side as the error says it, with the program's own names
+    /// (design.md §13: "branch 1 mutably borrows `log`, and branch 2 reads
+    /// it"; §12: "both branches have `sends(tx)`").
+    pub said: (Said, Said),
+    /// How many branches the region has.
+    pub branch_count: usize,
+}
+
+/// One side of a `par` conflict, as the error says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    /// A use of a place: the verb (`mutably borrows`) and the place.
+    Place(&'static str, String),
+    /// An effect, its value named as the program names it (`sends(tx)`).
+    Effect(String),
+    /// What the analysis could not see through (`unknown (..)`).
+    Other(String),
+}
+
+impl Said {
+    fn text(&self) -> &str {
+        match self {
+            Said::Place(_, s) | Said::Effect(s) | Said::Other(s) => s,
+        }
+    }
+
+    /// `branch 1 mutably borrows `log``, or `branch 1 has `writes(Stdout)``.
+    fn clause(&self, who: &str, same_place: bool) -> String {
+        match self {
+            Said::Place(verb, _) if same_place => format!("{who} {verb} it"),
+            Said::Place(verb, name) => format!("{who} {verb} `{name}`"),
+            Said::Effect(e) | Said::Other(e) => format!("{who} has `{e}`"),
+        }
+    }
+}
+
+/// The E0418 sentence for branches `i` and `j` (1-based) of a `par` with
+/// `count` branches, or two iterations of a `par for` when `i == j`
+/// (design.md §12, §13; review-thread ruling 2026-12-02, B-2026-12-02-256,
+/// -261).
+pub fn par_conflict_sentence(i: usize, j: usize, count: usize, a: &Said, b: &Said) -> String {
+    let par_for = i == j;
+    let same_effect = matches!(
+        (a, b),
+        (Said::Effect(x), Said::Effect(y)) | (Said::Other(x), Said::Other(y)) if x == y
+    );
+    if same_effect {
+        let who = if par_for {
+            "two iterations of the `par for` both have".to_string()
+        } else if count == 2 {
+            "both branches have".to_string()
+        } else {
+            format!("branches {i} and {j} both have")
+        };
+        return format!("{who} `{}`", a.text());
+    }
+    let (first, second) = if par_for {
+        (
+            "one iteration of the `par for`".to_string(),
+            "another".to_string(),
+        )
+    } else {
+        (format!("branch {i}"), format!("branch {j}"))
+    };
+    let same_place = matches!((a, b), (Said::Place(_, x), Said::Place(_, y)) if x == y);
+    format!(
+        "{}, and {}",
+        a.clause(&first, false),
+        b.clause(&second, same_place)
+    )
 }
 
 /// Compute every body's effects.
@@ -545,7 +615,7 @@ pub(crate) fn analyze_with(program: &Program, tys: &TyInterner, size_gate: bool)
         if body.par_regions.is_empty() {
             continue;
         }
-        let found = par_conflicts(body, &report.sites[*name], &origins[i]);
+        let found = par_conflicts(body, a.tys, &report.sites[*name], &origins[i]);
         let found = a.through_callers(name, body, found, &report, &origins, &index, &made);
         if !found.is_empty() {
             report.par_conflicts.insert((*name).clone(), found);
@@ -658,7 +728,12 @@ pub(crate) fn analyze_with(program: &Program, tys: &TyInterner, size_gate: bool)
 
 /// The conflicting branch pairs of `body`'s `par` regions, at most one per
 /// pair, given its sites.
-fn par_conflicts(body: &Body, sites: &[Site], origins: &Origins) -> Vec<ParConflict> {
+fn par_conflicts(
+    body: &Body,
+    tys: &TyInterner,
+    sites: &[Site],
+    origins: &Origins,
+) -> Vec<ParConflict> {
     let at: BTreeMap<BasicBlock, &EffectSet> =
         sites.iter().map(|s| (s.block, &s.effects)).collect();
     let alias = |a: &Key, b: &Key| origins.may_alias(a, b);
@@ -713,6 +788,11 @@ fn par_conflicts(body: &Body, sites: &[Site], origins: &Origins) -> Vec<ParConfl
             if let Some((first, second)) = found {
                 let definite = place_conflict(body, &touched, i, j, origins).is_some()
                     || definite_effect_conflict(&sides, i, j);
+                let said = effect_conflict_said(body, tys, &sides, i, j, &alias)
+                    .or_else(|| place_conflict_said(body, tys, &touched, i, j, origins))
+                    .unwrap_or_else(|| {
+                        (Said::Other(first.1.clone()), Said::Other(second.1.clone()))
+                    });
                 out.push(ParConflict {
                     region: ri,
                     line: r.span.line,
@@ -721,6 +801,8 @@ fn par_conflicts(body: &Body, sites: &[Site], origins: &Origins) -> Vec<ParConfl
                     second,
                     via: None,
                     definite,
+                    said,
+                    branch_count: r.branches.len(),
                 });
             }
         }
@@ -834,6 +916,192 @@ fn effect_conflict(
     None
 }
 
+/// [`effect_conflict`]'s pair, as the error says it.
+fn effect_conflict_said(
+    body: &Body,
+    tys: &TyInterner,
+    sides: &[Vec<(BasicBlock, EffectSet)>],
+    i: usize,
+    j: usize,
+    alias: &dyn Fn(&Key, &Key) -> bool,
+) -> Option<(Said, Said)> {
+    for (k, (_, x)) in sides[i].iter().enumerate() {
+        let from = if i == j { k } else { 0 };
+        for (_, y) in &sides[j][from..] {
+            if let Some(pair) = conflict_said(body, tys, x, y, alias) {
+                return Some(pair);
+            }
+        }
+    }
+    None
+}
+
+/// [`conflict_witness`], with each effect's value named as the program
+/// names it.
+fn conflict_said(
+    body: &Body,
+    tys: &TyInterner,
+    a: &EffectSet,
+    b: &EffectSet,
+    may_alias: &dyn Fn(&Key, &Key) -> bool,
+) -> Option<(Said, Said)> {
+    let (a, b) = (&*bounded(a), &*bounded(b));
+    let ordered = |s: &EffectSet| {
+        use Verb::*;
+        top(s).map(Said::Other).or_else(|| {
+            s.effects
+                .iter()
+                .find(|e| {
+                    matches!(e.verb, Reads | Writes | Sends | Receives) && e.key != Key::Fresh
+                })
+                .map(|e| Said::Effect(effect_said(body, tys, e)))
+        })
+    };
+    if let (Some(x), Some(y)) = (top(a), ordered(b)) {
+        return Some((Said::Other(x), y));
+    }
+    if let (Some(x), Some(y)) = (ordered(a), top(b)) {
+        return Some((x, Said::Other(y)));
+    }
+    a.effects.iter().find_map(|x| {
+        b.effects
+            .iter()
+            .find(|y| conflicts(x, y, may_alias))
+            .map(|y| {
+                (
+                    Said::Effect(effect_said(body, tys, x)),
+                    Said::Effect(effect_said(body, tys, y)),
+                )
+            })
+    })
+}
+
+/// `e` as the error says it: keyed on a value the program names, by that
+/// name (`sends(tx)`, design.md §12); otherwise by its class
+/// (`writes(Stdout)`). B-2026-12-02-261: it said `sends(Channel @ l2)`.
+fn effect_said(body: &Body, tys: &TyInterner, e: &Effect) -> String {
+    if e.class.is_empty() {
+        return e.verb.name().to_string();
+    }
+    let named = match &e.key {
+        Key::Param(l, path) | Key::Local(l, path) => match body.locals.get(*l as usize) {
+            Some(
+                d @ LocalDecl {
+                    kind: LocalKind::User { name, .. } | LocalKind::Arg { name, .. },
+                    ..
+                },
+            ) => {
+                let mut s = name.clone();
+                let mut t = Some(d.ty);
+                for f in path {
+                    s.push('.');
+                    s.push_str(&field_said(tys, &mut t, None, *f));
+                }
+                Some(s)
+            }
+            _ => None,
+        },
+        Key::Any | Key::Fresh => None,
+    };
+    format!(
+        "{}({})",
+        e.verb.name(),
+        named.unwrap_or_else(|| e.class.clone())
+    )
+}
+
+/// Field `f` of a value of type `*t` (through references; seen as
+/// `variant` when it is an enum), as the source names it: a struct's field
+/// by its name (`a.tx`, not `a.0`), a tuple's by its number. Moves `*t` to
+/// the field's type, or to `None` once the type is not known.
+fn field_said(tys: &TyInterner, t: &mut Option<Ty>, variant: Option<u32>, f: u32) -> String {
+    let mut base = *t;
+    while let Some(p) = base.and_then(|b| tys.pointee(b)) {
+        base = Some(p);
+    }
+    let name = base.and_then(|b| match tys.kind(b) {
+        TyKind::Adt(a) | TyKind::Shared(a) => {
+            let adt = tys.adt(a);
+            let v = if adt.is_enum { variant? } else { 0 };
+            adt.variants
+                .get(v as usize)?
+                .fields
+                .get(f as usize)
+                .map(|(n, _)| n.clone())
+        }
+        _ => None,
+    });
+    *t = base.and_then(|b| tys.field_ty(b, variant, f));
+    name.unwrap_or_else(|| f.to_string())
+}
+
+/// The place, as the source names it, its fields by their names
+/// ([`place_name`] keeps their numbers, for the MIR witness).
+fn place_said(body: &Body, tys: &TyInterner, p: &Place) -> String {
+    let mut s = match body.locals.get(p.local.index()).map(|d| &d.kind) {
+        Some(LocalKind::User { name, .. } | LocalKind::Arg { name, .. }) => name.clone(),
+        _ => format!("_{}", p.local.0),
+    };
+    let mut env = p.local.index() == 1 && !body.capture_names.is_empty();
+    let mut t = body.locals.get(p.local.index()).map(|d| d.ty);
+    let mut variant = None;
+    for e in &p.projection {
+        match e {
+            ProjElem::Field(f, _) if env => {
+                env = false;
+                match body.capture_names.get(f.0 as usize) {
+                    Some(n) => s = n.clone(),
+                    None => s.push_str(&format!(".{}", f.0)),
+                }
+                t = t.and_then(|b| tys.field_ty(tys.pointee(b).unwrap_or(b), None, f.0));
+            }
+            ProjElem::Field(f, _) => {
+                s.push('.');
+                s.push_str(&field_said(tys, &mut t, variant.take(), f.0));
+            }
+            ProjElem::ConstIndex(n) => {
+                s.push_str(&format!("[{n}]"));
+                t = None;
+            }
+            ProjElem::Subarray { from, len } => {
+                s.push_str(&format!("[{from}..{}]", from + len));
+                t = None;
+            }
+            ProjElem::Index(_) => {
+                s.push_str("[_]");
+                t = None;
+            }
+            ProjElem::Downcast(v) => variant = Some(v.0),
+            ProjElem::Deref => {}
+        }
+    }
+    s
+}
+
+/// [`place_conflict`]'s pair, as the error says it.
+fn place_conflict_said(
+    body: &Body,
+    tys: &TyInterner,
+    touched: &[Vec<PlaceAccess>],
+    i: usize,
+    j: usize,
+    origins: &Origins,
+) -> Option<(Said, Said)> {
+    for (k, x) in touched[i].iter().enumerate() {
+        let from = if i == j { k } else { 0 };
+        for y in &touched[j][from..] {
+            if (x.how != Use::Read || y.how != Use::Read)
+                && places_overlap(&x.place, &y.place, origins)
+            {
+                let w =
+                    |a: &PlaceAccess| Said::Place(a.how.verb(), place_said(body, tys, &a.place));
+                return Some((w(x), w(y)));
+            }
+        }
+    }
+    None
+}
+
 /// Do branches `i` and `j` have two effects that keep their order whatever
 /// the body's callers pass ([`ParConflict::definite`]): on one program-wide
 /// resource (`Any` on both sides), or on one value reached through the same
@@ -875,6 +1143,17 @@ enum Use {
 }
 
 impl Use {
+    /// What the error says a branch does with the place.
+    fn verb(self) -> &'static str {
+        match self {
+            Use::Read => "reads",
+            Use::Write => "writes",
+            Use::Move => "moves",
+            Use::MutBorrow => "mutably borrows",
+            Use::Drop => "drops",
+        }
+    }
+
     fn noun(self) -> &'static str {
         match self {
             Use::Read => "read",
@@ -3574,7 +3853,7 @@ impl<'p> Analysis<'p> {
             return found;
         }
         let here = &origins[index[name]];
-        let plain = par_conflicts(body, &without_open(sites, &fns), here);
+        let plain = par_conflicts(body, self.tys, &without_open(sites, &fns), here);
         let same =
             |a: &ParConflict, b: &ParConflict| a.region == b.region && a.branches == b.branches;
         let mut out = Vec::new();
@@ -3612,7 +3891,7 @@ impl<'p> Analysis<'p> {
         depth: usize,
     ) -> Option<ParConflict> {
         let region = |sites: &[Site]| {
-            par_conflicts(at.body, sites, at.origins)
+            par_conflicts(at.body, self.tys, sites, at.origins)
                 .into_iter()
                 .find(|p| p.region == c.region && p.branches == c.branches)
         };
@@ -5741,7 +6020,7 @@ fn main() {
             panic!("two printing branches must be refused");
         };
         assert!(
-            e.starts_with("effects: in `main` at line 2, branches 1 and 2 of the `par` conflict"),
+            e.starts_with("effects: in `main` at line 2, both branches have `writes(Stdout)`"),
             "{e}"
         );
         let atomic = "sync struct Counter { count: Atomic[i64] }

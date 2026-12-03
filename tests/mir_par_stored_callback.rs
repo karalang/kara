@@ -43,9 +43,7 @@ fn main() {
 fn mir_par_stored_callback_without_a_clause_names_the_call() {
     let err = check("bare", SRC);
     assert!(
-        err.contains(
-            "branches 1 and 2 of the `par` conflict: `unknown (a call through a value)` and `unknown (a call through a value)`"
-        ),
+        err.contains("both branches have `unknown (a call through a value)`"),
         "{err}"
     );
 }
@@ -66,10 +64,7 @@ fn mir_par_stored_callback_with_a_clause_has_its_effects() {
         "Fn(i64) -> i64 + CrossTask with writes(Stdout) }",
     );
     let err = check("writes", &src);
-    assert!(
-        err.contains("conflict: `writes(Stdout)` and `writes(Stdout)`"),
-        "{err}"
-    );
+    assert!(err.contains("have `writes(Stdout)`"), "{err}");
 }
 
 #[test]
@@ -94,8 +89,5 @@ fn main() {
     assert_eq!(r.output, "25\n", "stderr: {}", r.stderr);
     let writes = src.replace("reads(Clock)", "writes(Stdout)");
     let err = check("let-writes", &writes);
-    assert!(
-        err.contains("conflict: `writes(Stdout)` and `writes(Stdout)`"),
-        "{err}"
-    );
+    assert!(err.contains("have `writes(Stdout)`"), "{err}");
 }

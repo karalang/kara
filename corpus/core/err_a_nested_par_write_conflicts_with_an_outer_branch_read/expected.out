@@ -1,1 +1,1 @@
-ERROR at line 8: branches 1 and 2 of the `par` conflict: `mutable borrow of t.k` and `read of t.k`
+ERROR at line 8: branch 1 mutably borrows `t.k`, and branch 2 reads it

@@ -17220,7 +17220,8 @@ fn test_json_par_plain_struct_moved_into_two_branches_is_a_move_error() {
     // The branches run at once, so this is the `par` conflict E0418, not a
     // use after a move (B-2026-11-15-128).
     assert!(
-        stdout.contains("\"code\":\"E0418\"") && stdout.contains("`move of s` and `move of s`"),
+        stdout.contains("\"code\":\"E0418\"")
+            && stdout.contains("branch 1 moves `s`, and branch 2 moves it"),
         "expected a par branch conflict in JSON; got: {stdout}",
     );
     assert!(

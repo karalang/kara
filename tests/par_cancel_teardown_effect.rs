@@ -85,8 +85,7 @@ fn par_branches_that_print_or_drop_their_own_printing_local_still_conflict() {
         let _ = std::fs::remove_file(&path);
         let err = String::from_utf8_lossy(&check.stderr);
         assert!(
-            !check.status.success()
-                && err.contains("branches 1 and 2 of the `par` conflict: `writes(Stdout)`"),
+            !check.status.success() && err.contains("both branches have `writes(Stdout)`"),
             "{tag}: {err}"
         );
     }

@@ -101,12 +101,16 @@ fn probe_pc1_receives_on_two_channels_are_no_conflict() {
 
 #[test]
 fn probe_pc1_one_channel_sent_on_in_both_branches_still_conflicts() {
-    for (name, src) in [("pc1-same", SAME_CHANNEL), ("pc1-clone", CLONED_SENDER)] {
+    for (name, src, want) in [
+        ("pc1-same", SAME_CHANNEL, "both branches have `sends(txa)`"),
+        (
+            "pc1-clone",
+            CLONED_SENDER,
+            "branch 1 has `sends(txa)`, and branch 2 has `sends(t2)`",
+        ),
+    ] {
         let (ok, stderr) = check(name, src);
         assert!(!ok, "{name} checked");
-        assert!(
-            stderr.contains("branches 1 and 2 of the `par` conflict: `sends(Channel"),
-            "{name}: {stderr}"
-        );
+        assert!(stderr.contains(want), "{name}: {stderr}");
     }
 }

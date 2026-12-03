@@ -179,8 +179,16 @@ fn check_json(name: &str, src: &str) -> String {
 #[test]
 fn probe_pc3_a_move_and_a_read_in_two_branches_conflict_in_either_order() {
     for (name, src, text) in [
-        ("pc3-mv1", MOVE_THEN_READ, "`move of s1` and `read of s1`"),
-        ("pc3-mv2", READ_THEN_MOVE, "`read of s1` and `move of s1`"),
+        (
+            "pc3-mv1",
+            MOVE_THEN_READ,
+            "branch 1 moves `s1`, and branch 2 reads it",
+        ),
+        (
+            "pc3-mv2",
+            READ_THEN_MOVE,
+            "branch 1 reads `s1`, and branch 2 moves it",
+        ),
     ] {
         let (ok, stderr) = check(name, src);
         assert!(!ok, "{name} was accepted");
