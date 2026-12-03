@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 857 |
 | false-positive | 446 |
 | missing-feature | 298 |
-| perf | 215 |
+| perf | 216 |
 | other | 176 |
 | soundness | 157 |
 | miscompile | 120 |
@@ -77,7 +77,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | surface | total |
 |---|---|
 | typecheck | 1063 |
-| mir | 376 |
+| mir | 377 |
 | mir-llvm | 363 |
 | cli | 348 |
 | parser | 190 |
@@ -133,7 +133,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
-| B-2026-12-03-27 | 2026-12-03 | mir+mir-llvm | medium | `f64.max` / `f64.min` (and f32) on `0.0` and `-0.0` give three answers: `__mir-run` returns the second argument, `__mir-llvm-run` and `build` -O0 the first, `build` -O1..-O3 `0.0` for every order, and a literal pair folds differently from the same values at runtime | — |
 | B-2026-12-03-46 | 2026-12-03 | typecheck+mir | low | `Regex.split` returns `Vec[String]`, not regex.md's `impl Iterator[Item = Str]` of views into the text; the doc marks it **Not yet implemented** | — |
 | B-2026-12-03-47 | 2026-12-03 | typecheck+mir | medium | 71 documented std methods are not function values (design.md § Function values: `Type.m` is a value whose first parameter is the receiver): `Slice.len`, `Sender.send`, `Atomic.load`, `Option.take`, `Str.rfind`, `CStr.len` and others are E0236 "no associated function", and some that check, `String.add` and `fs.read_to_string`, stop at lowering (E0516 "a type that failed to check is not lowered yet") | — |
 | B-2026-12-03-48 | 2026-12-03 | typecheck | medium | 69 documented std methods are values whose type disagrees with their call: the receiver is dropped (`File.read` is `Fn(mut Slice[u8]) -> ...`, as are `OpenOptions.*`, `BufReader.*`, `BufWriter.*`, `Semaphore.*`, `TaskHandle.join`, `Request.with_header`), `Slice` methods take `ref Slice` and an unsolved element, `Option.as_deref` keeps the projection `T.View`, and `SortedSet.min` returns `Option[T]` for the call's `Option[ref T]` | — |
@@ -142,6 +141,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
 | B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
+| B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 
 ### Relocated
 
@@ -2582,6 +2582,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-23 | other | medium | `split_first` and `split_last` were missing on `Slice`, `Vec` and `Array`: Rust's recursive `match tokens.split_first() { Some((t, rest)) => . | d25c111a76 |
 | B-2026-12-03-24 | typecheck | medium | `s.parse()` into a `Result<usize, _>` mended to `usize.parse(s)` while the pointer-width pass turned the signature's `usize` into `i64`, leaving `exp… | d25c111a76 |
 | B-2026-12-03-25 | typecheck+mir+ownership | medium | A `const` of `Slice` type had no form when its rows differ in length: Rust's `const QUERIES: &[&[&str]] = &[..]` was told "the table cannot be a cons… | d25c111a76 |
+| B-2026-12-03-27 | mir+mir-llvm | medium | `f64.max` / `f64.min` (and f32) on `0.0` and `-0.0` give three answers: `__mir-run` returns the second argument, `__mir-llvm-run` and `build` -O0 the… | 887436bd0c |
 | B-2026-12-03-28 | typecheck | medium | A list literal whose tuple or `Some(..)` element holds a bare `collect()` took no type from its sibling: `[(1, v), (2, (1..4).collect())]` stopped at… | 0e8fa6761f |
 | B-2026-12-03-29 | mir-llvm | high | The remainder of B-2026-12-02-262: `karac build` at -O2/-O3 still segfaults on a walk whose counter is tested as `j <= n`, inside a three-arm `and`,… | a48b4a22be |
 | B-2026-12-03-40 | typecheck | low | The client `Response.header(name)` and `HttpError.header(name)` checked the name against `String`, so a `Str` parameter was refused (E0200 "expected… | 7d4d8c97b0 |
