@@ -7759,6 +7759,8 @@ Under `karac run` with `--output=json` or `--output=jsonl`, and under `karac tes
 
 `a + b` and `b + a` stay as written: the formatter normalizes structure and layout, not expressions. The syntax tree is designed to be normalizable.
 
+**Literals keep their spelling.** An integer literal keeps its radix, digits, `_` separators and suffix, so `0xFF00`, `0b1010` and `1_000_000` stay as written. A float keeps its digits and exponent. A string or char literal keeps its escapes, raw form and quoting. Only a radix prefix's case is normalized (`0X1F` prints `0x1F`); the digits after it are left alone. A bitmask written in hex is part of what the author meant, which is why `gofmt` and `rustfmt` keep it too (review-thread ruling 2026-12-03, probe gen12). Redundant parentheses, trailing commas and block layout are structure, and remain the formatter's to normalize.
+
 In a package, `karac fmt` with no path formats every `.kara` file under `src/` in place, and `karac fmt --check` writes nothing, lists the files that would change and exits 1 if any would, for CI. A directory argument is formatted in place the same way. A single file is printed to stdout unless `--write` is given.
 
 ### Lint levels
