@@ -144,7 +144,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-261 | 2026-12-02 | effect | low | E0418 for two `par` branches that send on one channel names an internal location (`sends(Channel @ l2)`), not the channel binding `tx` the spec's message shows | — |
 | B-2026-12-02-262 | 2026-12-02 | mir-llvm | high | `karac build` at -O2/-O3 segfaults on an own Vec param rebound by `let mut v = v;` and walked by a two-pointer `while j < n and k < m` (uninitialised loop bound reads off the Vec); -O0/-O1, `karac run`, `__mir-run` and `__mir-llvm-run` print the right answer | — |
 | B-2026-12-02-263 | 2026-12-02 | interp | medium | MIR interpreter: `s[a..b]` on a String costs O(len(s)) per call, so a loop of one-byte slices is quadratic (300k chars 2.4 s, 600k 9.5 s under `__mir-run`; 0.2 s under `__mir-llvm-run`) | — |
-| B-2026-12-02-16 | 2026-12-02 | typecheck | medium | A raw pointer to a function value or closure (`ptr.const(f)`, `ptr.mut(f)`) and a private bodied `extern "C" fn` are accepted, though v1 has no C-callable Kāra entry point: the pointer holds Kāra's closure, not a C function, so a C caller of it is undefined behaviour, and the private export emits no C symbol | — |
 | B-2026-12-03-1 | 2026-12-03 | typecheck | low | A `-> Str` function returning `table.iter().filter(..).map(|(name, _, _)| name).next()...` over its own `let table: Vec[(Str, bool, bool)]` of string literals is refused (E0509, the result borrows `table`); it checked before f0fdf31fa9 (B-2026-11-18-94) | — |
 
 ### Relocated
@@ -2547,6 +2546,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-253 | mir-llvm | medium | `s.to_cstring()` on a `Str` view did not compile: "native `str.to_cstring` is not lowered yet" (it ran on the interpreter) | f2a9c66daf |
 | B-2026-12-02-254 | cli+mir-llvm | high | A dependency's `[link]` table was ignored: a program using litesql (whose kara.toml names `sqlite3`) failed on every backend with `sqlite3_open_v2` i… | f2a9c66daf |
 | B-2026-12-02-255 | interp | medium | The interpreter could not run an SQLite binding: `CStr.from_ptr` of an address C returned (`sqlite3_errmsg`), an out-pointer to a pointer (`*mut *mut… | f2a9c66daf |
+| B-2026-12-02-16 | typecheck | medium | A raw pointer to a function value or closure (`ptr.const(f)`, `ptr.mut(f)`) and a private bodied `extern "C" fn` are accepted, though v1 has no C-cal… | 53efe55454 |
 
 </details>
 
