@@ -25,7 +25,11 @@
 //! that reaches the increment passed `i < bound <= MAX`, so there are at
 //! most `MAX` such trips and `acc <= MAX` throughout: the increment's
 //! overflow branch is dead, and becomes a `goto` to its no-overflow side.
-//! `i`'s own check stays, so an out-of-range step still traps.
+//! `i`'s own check stays when its step is above one, so an out-of-range
+//! step still traps; a step of one from below `bound <= MAX` cannot pass
+//! `MAX`, and that check goes too. The guard may also be one arm of a
+//! short-circuit `and` (`while i < n and k < m`), whose false side leaves
+//! through the condition's flag (B-2026-12-02-262).
 
 use super::syntax::*;
 use super::ty::{TyInterner, TyKind};
@@ -705,13 +709,17 @@ fn counter_branches(
             }
         })
     };
-    for (g, gb) in body.blocks.iter().enumerate() {
+    for (gi, gb) in body.blocks.iter().enumerate() {
+        // `g`: the block a trip passes only with `i < bound` true.
+        let Some((i, it, g)) = guard(body, tys, lp, gb)
+            .map(|(i, it)| (i, it, gi))
+            .or_else(|| and_guard(body, tys, lp, preds, gi))
+        else {
+            continue;
+        };
         if !once_per_trip(g) || !dominates_latches(g) {
             continue;
         }
-        let Some((i, it)) = guard(body, tys, lp, gb) else {
-            continue;
-        };
         let (bits, signed) = it;
         let nonneg = |v: u128| {
             let v = mask(v, bits);
@@ -736,6 +744,17 @@ fn counter_branches(
         });
         if !grows || !dominates_latches(sb) {
             continue;
+        }
+        // `i`'s own `+ 1`: `i < bound <= MAX` held when the trip passed
+        // `g`, and nothing writes `i` between, so `i + 1 <= MAX`. The
+        // check is also what LLVM 22's IndVarSimplify miscounts: its
+        // exit, taken at `MAX`, made `optimizeLoopExits` fold a
+        // `j < n and k < m` loop's `j < n` exit to "never" (llvm-project
+        // #181171, fixed in LLVM 23; B-2026-12-02-262).
+        if let Some((cb, ok, c)) = increment(body, writes, i) {
+            if mask(c, bits) == 1 && once_per_trip(cb) && g != cb && dominates(idom, g, cb) {
+                out.push((cb, ok));
+            }
         }
         // Each `acc` of `i`'s type that counts from zero by one.
         for acc in 0..body.locals.len() {
@@ -768,6 +787,138 @@ fn guard(
     gb: &BasicBlockData,
 ) -> Option<(Local, (u32, bool))> {
     guard_by(body, tys, lp, gb, false)
+}
+
+/// The `i < bound` test of a loop whose condition is a short-circuit
+/// `and` (`while i < n and k < m`, or `while k < m and i < n`), which
+/// [`guard`] does not see because the test's false side sets the
+/// condition's flag `d` rather than leaving. Block `gi` is one of:
+///
+/// - the first arm: it switches on `t = i < bound`, its `0` side a block
+///   `d = false; goto J`;
+/// - the second arm: `t = i < bound; d = copy t; goto J`, where `J`'s
+///   other predecessor is that `d = false` block;
+///
+/// and `J` switches on `d`, leaving the loop on `0`. The first arm's
+/// block is the one a trip passes only with `i < bound` true; for the
+/// second it is `J`'s in-loop side, which a trip reaches only through
+/// `gi` with `d`, so `i < bound`, true (B-2026-12-02-262).
+fn and_guard(
+    body: &Body,
+    tys: &TyInterner,
+    lp: &Loop,
+    preds: &[Vec<usize>],
+    gi: usize,
+) -> Option<(Local, (u32, bool), usize)> {
+    let gb = &body.blocks[gi];
+    if !lp.blocks[gi] {
+        return None;
+    }
+    let quiet = |s: &Statement| {
+        matches!(
+            s.kind,
+            StatementKind::StorageLive(_) | StatementKind::StorageDead(_) | StatementKind::Nop
+        )
+    };
+    // `J`: switches on `d` alone and leaves the loop on `0`; its in-loop side.
+    let leaves_on_false = |j: BasicBlock, d: &Place| -> Option<usize> {
+        let jb = &body.blocks[j.index()];
+        let TerminatorKind::SwitchInt {
+            discr: Operand::Copy(c),
+            targets,
+        } = &jb.terminator.kind
+        else {
+            return None;
+        };
+        let [(0, exit)] = targets.values.as_slice() else {
+            return None;
+        };
+        let stays = targets.otherwise.index();
+        (c == d
+            && d.projection.is_empty()
+            && jb.statements.iter().all(quiet)
+            && lp.blocks[j.index()]
+            && !lp.blocks[exit.index()]
+            && lp.blocks[stays])
+            .then_some(stays)
+    };
+    // `f`: in the loop, `d = false; goto J`; returns `d` and `J`.
+    let sets_false = |f: usize| -> Option<(&Place, BasicBlock)> {
+        let fb = &body.blocks[f];
+        let TerminatorKind::Goto { target: j } = fb.terminator.kind else {
+            return None;
+        };
+        let mut sets = fb.statements.iter().filter(|s| !quiet(s));
+        let (Some(only), None) = (sets.next(), sets.next()) else {
+            return None;
+        };
+        let StatementKind::Assign(
+            d,
+            Rvalue::Use(Operand::Const(Const {
+                kind: ConstKind::Scalar(0),
+                ..
+            })),
+        ) = &only.kind
+        else {
+            return None;
+        };
+        lp.blocks[f].then_some((d, j))
+    };
+    let lt = |t: &Place| {
+        gb.statements.iter().rev().find_map(|s| match &s.kind {
+            StatementKind::Assign(d, Rvalue::BinaryOp(BinOp::Lt, Operand::Copy(ip), _))
+                if d == t && ip.projection.is_empty() =>
+            {
+                Some(ip.local)
+            }
+            _ => None,
+        })
+    };
+    let (i, g) = match &gb.terminator.kind {
+        TerminatorKind::SwitchInt {
+            discr: Operand::Copy(t),
+            targets,
+        } if t.projection.is_empty() => {
+            let [(0, f)] = targets.values.as_slice() else {
+                return None;
+            };
+            let (d, j) = sets_false(f.index())?;
+            leaves_on_false(j, d)?;
+            (lt(t)?, gi)
+        }
+        TerminatorKind::Goto { target: j } => {
+            // The last statement is `d = copy t`.
+            let StatementKind::Assign(d, Rvalue::Use(Operand::Copy(t))) =
+                &gb.statements.last()?.kind
+            else {
+                return None;
+            };
+            if !t.projection.is_empty() {
+                return None;
+            }
+            let stays = leaves_on_false(*j, d)?;
+            // `J` is reached from `gi` and from a block that sets `d` false.
+            let [a, b] = preds[j.index()].as_slice() else {
+                return None;
+            };
+            let other = if *a == gi {
+                *b
+            } else if *b == gi {
+                *a
+            } else {
+                return None;
+            };
+            if sets_false(other).is_none_or(|(od, oj)| od != d || oj != *j) {
+                return None;
+            }
+            (lt(t)?, stays)
+        }
+        _ => return None,
+    };
+    match tys.kind(body.local(i).ty) {
+        TyKind::Int(it) => Some((i, (it.bits(), it.signed()), g)),
+        _ => None,
+    }
 }
 
 /// [`guard`], also admitting `i <= bound` when `le` is set. Only a hint may
@@ -1080,6 +1231,11 @@ mod tests {
     /// (`range_bounds::elide_proven_overflow` takes `i + 1`'s, under
     /// `i < v.len()`, by another argument).
     fn elided(src: &str, f: &str) -> usize {
+        elided_of(src, f, "cnt")
+    }
+
+    /// [`elided`] for the local named `name`.
+    fn elided_of(src: &str, f: &str, name: &str) -> usize {
         let l = build_source(src).unwrap_or_else(|e| panic!("{e}"));
         let body = l
             .program
@@ -1096,7 +1252,7 @@ mod tests {
                             &s.kind,
                             StatementKind::Assign(_, Rvalue::CheckedBinaryOp(BinOp::Add, Operand::Copy(x), _))
                                 if matches!(&body.locals[x.local.index()].kind,
-                                    LocalKind::User { name, .. } if name == "cnt")
+                                    LocalKind::User { name: n, .. } if n == name)
                         )
                     })
             })
@@ -1143,6 +1299,45 @@ fn main() {{\n    let mut v: Vec[i64] = Vec.new();\n    v.push(1);\n    v.push(2
         ];
         for body in cases {
             assert_eq!(elided(&count_fn(body), "count"), 0, "{body}");
+        }
+    }
+
+    /// A `while j < n and k < m` walk (B-2026-12-02-262): `j < n` is the
+    /// condition's first arm, so `j`'s own `+ 1` and the counts it bounds
+    /// (`k`, `cnt`) drop their checks; the same holds with `j < n` second.
+    #[test]
+    fn mir_counters_and_guard_drops_the_walks_checks() {
+        let walk = |cond: &str| {
+            count_fn(&format!(
+                "    let n = v.len();\n    let m = 2;\n    let mut j = 0;\n    let mut k = 0;\n    let mut cnt = 0;\n    while {cond} {{\n        if v[j] == 9 {{\n            k = k + 1;\n        }} else {{\n            cnt = cnt + 1;\n        }}\n        j = j + 1;\n    }}\n    j * 100 + k * 10 + cnt"
+            ))
+        };
+        for cond in ["j < n and k < m", "k < m and j < n"] {
+            let src = walk(cond);
+            for name in ["j", "k", "cnt"] {
+                assert_eq!(elided_of(&src, "count", name), 1, "{cond}: {name}");
+            }
+            assert_eq!(
+                run_source(&src).unwrap(),
+                ("303\n".into(), Some(0)),
+                "{cond}"
+            );
+        }
+    }
+
+    /// `j`'s own check stays where `j + 1` may pass the type's maximum.
+    #[test]
+    fn mir_counters_keeps_the_counters_own_check_off_the_shape() {
+        let cases = [
+            // `j <= n` lets `j` reach `n`, which may be the maximum (`n` is
+            // an element, so no length bounds it). `j` starts at one, so
+            // it is no count of `s`'s trips either.
+            "    let n = v[0];\n    let mut j = 1;\n    let mut s = 0;\n    while j <= n and s < 5 {\n        s = s + 1;\n        j = j + 1;\n    }\n    j",
+            // A step of two can pass the maximum from below `n`.
+            "    let n = v[0];\n    let mut j = 0;\n    let mut s = 0;\n    while j < n and s < 5 {\n        s = s + 1;\n        j = j + 2;\n    }\n    j",
+        ];
+        for body in cases {
+            assert_eq!(elided_of(&count_fn(body), "count", "j"), 0, "{body}");
         }
     }
 }

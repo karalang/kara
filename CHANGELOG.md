@@ -1314,6 +1314,14 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
   (it wrote it), a receiver's `into_iter` and `recv_blocking` send nothing,
   `TaskGroup.spawn` suspends the spawner while it waits for a slot, and
   `TlsStream.connect` suspends as `TcpStream.connect` does (B-2026-12-03-2).
+- A loop like `while j < n and k < m { ...; j += 1 }` whose `k` never
+  reaches `m` stops at `j == n` in a `karac build` binary too; at -O2 and
+  -O3 it could run past the end of a Vec and crash. LLVM 22's loop
+  simplification folded the `j < n` test away, misled by the exit of `j`'s
+  overflow check (llvm-project #181171, fixed in LLVM 23). karac now drops
+  that check where it is provably dead, a `+ 1` on a counter just tested
+  below its bound, including when the test is either arm of an `and`
+  (B-2026-12-02-262).
 - `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged `reads(Clock)`,
   as `Clock.now()` is; a public function reading the clock through them
   checked with no clause (B-2026-12-02-225). A receiver iterator's `next`

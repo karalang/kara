@@ -1,0 +1,48 @@
+// B-2026-12-02-262: a two-pointer walk `while j < n and k < m` over a
+// Vec passed by value and rebound (`let a = x;`), where `k` never
+// reaches `m`, so only `j < n` ends the loop. Built at -O2 it ran off the
+// end of the Vec: LLVM 22's IndVarSimplify folded `j < n` to "never",
+// misled by the exit of `j`'s overflow check (llvm-project #181171).
+// `walk_second` tests `j < n` as the condition's second arm.
+fn walk(x: own Vec[i64], y: own Vec[i64]) -> i64 {
+    let a = x;
+    let b = y;
+    let n = a.len();
+    let m = b.len();
+    let mut j = 0;
+    let mut k = 0;
+    while j < n and k < m {
+        if a[j] + 7 == b[k] {
+            k += 1;
+        }
+        j += 1;
+    }
+    j * 1000 + k
+}
+
+fn walk_second(x: own Vec[i64], y: own Vec[i64]) -> i64 {
+    let a = x;
+    let b = y;
+    let n = a.len();
+    let m = b.len();
+    let mut j = 0;
+    let mut k = 0;
+    while k < m and j < n {
+        if a[j] + 7 == b[k] {
+            k += 1;
+        }
+        j += 1;
+    }
+    j * 1000 + k
+}
+
+fn copy_of(v: ref Vec[i64]) -> Vec[i64] {
+    v.iter().map(|e| e).collect()
+}
+
+fn main() {
+    let a: Vec[i64] = (0..200).collect();
+    let b: Vec[i64] = (0..5).map(|v| v * 1000).collect();
+    println(walk(copy_of(a), copy_of(b)));
+    println(walk_second(copy_of(a), copy_of(b)));
+}

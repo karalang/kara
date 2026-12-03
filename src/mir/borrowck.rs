@@ -4640,6 +4640,10 @@ fn main() -> () {
             // `self.slots[i]` indexes for writing through the library's
             // `Vec.index_mut` (B-2026-11-17-152).
             "match_element_through_mut_refs_binds_mut_ref",
+            // `collect` is iter.kara's; the miscompile it pins needs the
+            // collected Vecs (written with loops, the -O2 build no longer
+            // crashed without the fix), B-2026-12-02-262.
+            "ok_a_two_pointer_walk_over_a_rebound_vec_stops_at_its_length",
             // A channel's `recv` gives an `Option` only with the library
             // (B-2026-11-17-35).
             "drop_body_suspends_in_a_cancelled_teardown",
