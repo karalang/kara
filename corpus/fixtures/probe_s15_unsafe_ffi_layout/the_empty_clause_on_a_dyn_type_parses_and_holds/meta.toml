@@ -1,0 +1,11 @@
+source = "tests/probe_s15_unsafe_ffi_layout.rs::the_empty_clause_on_a_dyn_type_parses_and_holds"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["post-m1:dyn"]
+class = "e"
+expected_from = "oracle"
+note = "e-spec: legacy differs from the drop model; v2 matches it"
+bucket = "e-spec"
+classified_with = "e47c04f5f"
+extracted_src = "01bfecfd"

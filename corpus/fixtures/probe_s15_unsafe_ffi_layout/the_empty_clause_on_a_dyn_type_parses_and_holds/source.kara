@@ -1,0 +1,8 @@
+
+trait Sh { fn area(self) -> i64; }
+struct Sq { s: i64 }
+impl Sh for Sq { fn area(self) -> i64 { self.s * self.s } }
+struct Holder { s: dyn Sh with () }
+#[no_effect(writes(Stdout))]
+fn total(h: Holder) -> i64 { h.s.area() }
+fn main() { let h = Holder { s: Sq { s: 3 } }; println(total(h)); }

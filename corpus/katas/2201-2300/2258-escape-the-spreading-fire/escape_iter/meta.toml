@@ -9,3 +9,4 @@ note = "expected.out is the kata's Python mirror (leetcode/2201-2300/2258-escape
 bucket = "timeout"
 classified_with = "622c53448"
 extracted_src = "3ae0ef36"
+interp_skip = "timeout >60s on mir-interp at e47c04f5fb (probe after-timing 2026-12-03; passed under 60 s at extraction, so near the line)"

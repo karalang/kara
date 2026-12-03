@@ -6,10 +6,10 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 
 - **Gate (the M1 slice): 18454 / 18716 = 98.6%** passing (a, b, c, auto-resolved e-spec); bar 95%.
 - Slice without `lib:`/`io:` programs: 14180 / 14343 = 98.9%.
-- Every classified non-deferred program (context): 26117 / 27813 = 93.9%.
+- Every classified non-deferred program (context): 26118 / 27814 = 93.9%.
 - Bench variants (outside the gate): 995 / 2267 = 43.9%; timeouts 1256.
 - Legacy test programs (`src:legacy-tests`, M3 item 9, outside the gate): 5414 / 5431 = 99.7%; failing mir-gap 16, a:refused 1.
-- Deferred (class d): 740; outside the slice (`post-m1:*`): 1399.
+- Deferred (class d): 740; outside the slice (`post-m1:*`): 1400.
 - mir-llvm (`karac __mir-llvm-run`), measured at d42264fd85: 9036 / 9218 = 98.0% of the slice; 8995 pass on both backends. Every executed program: 10168 / 10808.
 
 ## Denominator by bucket (slice)
@@ -55,7 +55,7 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 | post-m1:net | 180 |
 | post-m1:provider | 133 |
 | post-m1:contract | 67 |
-| post-m1:dyn | 66 |
+| post-m1:dyn | 67 |
 | post-m1:process | 60 |
 | post-m1:wasm | 55 |
 | post-m1:stats | 40 |
@@ -63,7 +63,7 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 | post-m1:layout | 18 |
 | post-m1:url | 4 |
 
-## Auto-resolved e-spec (13629): MIR matches the spec's model or pin, legacy does not
+## Auto-resolved e-spec (13630): MIR matches the spec's model or pin, legacy does not
 
 - `apps/cli/archive`
 - `apps/cli/btree_kv`
@@ -2790,6 +2790,7 @@ gate rules of 2026-10-08. Each entry is one deduplicated program, run on a relea
 - `fixtures/probe_s15_unsafe_ffi_layout/a_user_values_function_wins`
 - `fixtures/probe_s15_unsafe_ffi_layout/get_unchecked_returns_a_view`
 - `fixtures/probe_s15_unsafe_ffi_layout/ptr_mut_is_a_mutable_use`
+- `fixtures/probe_s15_unsafe_ffi_layout/the_empty_clause_on_a_dyn_type_parses_and_holds`
 - `fixtures/probe_s15_unsafe_ffi_layout/the_v1_repr_forms_pass`
 - `fixtures/probe_s15_unsafe_ffi_layout/the_wrapped_operations_still_pass`
 - `fixtures/probe_s15_unsafe_ffi_layout/vec_as_ptr_runs`
