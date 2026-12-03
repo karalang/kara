@@ -36883,6 +36883,9 @@ fn finish_build(mut lowered: Lowered) -> Result<Lowered, String> {
     // `KARAC_MIR_RANGE_OVERFLOW=0` keeps the overflow tests value ranges
     // prove cannot fail (`range_bounds::elide_proven_overflow`).
     let range_overflow = std::env::var("KARAC_MIR_RANGE_OVERFLOW").as_deref() != Ok("0");
+    // `KARAC_MIR_SWITCH_CHAINS=0` leaves a `match` on variants as one
+    // discriminant test per value (`switch_chains`).
+    let switch_chains = std::env::var("KARAC_MIR_SWITCH_CHAINS").as_deref() != Ok("0");
     // `KARAC_MIR_PRESIZE=0` leaves counting loops' pushes unreserved.
     let presize = std::env::var("KARAC_MIR_PRESIZE").as_deref() != Ok("0");
     // `KARAC_MIR_CONCAT=0` copies every `String.add`'s left side (`concat`).
@@ -37057,6 +37060,9 @@ fn finish_build(mut lowered: Lowered) -> Result<Lowered, String> {
         // Last: the passes above match loops by their overflow tests.
         if range_overflow {
             crate::mir::range_bounds::elide_proven_overflow(body, &lowered.tys);
+        }
+        if switch_chains {
+            crate::mir::switch_chains::fuse_discriminant_switches(body);
         }
         if dump.as_deref() == Some("elaborated") {
             eprintln!("{}", crate::mir::pretty::pretty_body(body, &lowered.tys));

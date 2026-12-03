@@ -2818,6 +2818,14 @@ Fixes only. Threads add entries here; 0.8.1 was tagged at 95de259351.
 
 ### Performance
 
+- A `match` on an enum's variants compiles to one jump table. Each arm,
+  and each alternative of an or-pattern, used to test the discriminant on
+  its own, and LLVM merged that chain only in part: rv32's `execute` tested
+  its first four ops one by one, then two ranges for its or-pattern arms,
+  and only then jumped through a table, and its `alu` stayed out of line.
+  The emulator's 120M-instruction bench ran in 1.28 s rather than 1.46 s
+  (median of 7, plain build), with 15% fewer instructions
+  (B-2026-12-03-13).
 - `karac check` no longer slows with the cube of the number of borrowing
   loops in one function. 800 blocks that each run a
   `for (i, m) in s.match_indices(",")` loop took 36 s and now take 0.7 s
