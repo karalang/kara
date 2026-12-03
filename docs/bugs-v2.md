@@ -140,14 +140,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-1 | 2026-12-03 | typecheck | low | A `-> Str` function returning `table.iter().filter(..).map(|(name, _, _)| name).next()...` over its own `let table: Vec[(Str, bool, bool)]` of string literals is refused (E0509, the result borrows `table`); it checked before f0fdf31fa9 (B-2026-11-18-94) | — |
 | B-2026-12-03-3 | 2026-12-03 | mir-llvm | medium | `TlsStream.connect` holds its worker inside a task: its effect is `suspends` (io.md, B-2026-12-03-2), but the runtime connects and handshakes on a blocking socket, so the task's worker waits on the peer and the program's other tasks on it do not run | — |
 | B-2026-12-03-4 | 2026-12-03 | cli | medium | `karac fmt` writes an empty effect clause on a `dyn` type, `s: dyn Sh with ()`, as `dyn Sh with ,`, which does not parse (E0001); the formatted file no longer compiles | — |
-| B-2026-12-03-5 | 2026-12-03 | cli | high | A `//!` module doc in any file of a package but the first lost the library's types for the whole package: `Range[i64]` in a return type was E0104 "undefined type 'Range'" under `karac check`, `karac build` and a lone-file check | — |
-| B-2026-12-03-6 | 2026-12-03 | parser | medium | Rust's `mod guests;` was deleted by `karac fix` even where the file then names `guests::X`, leaving E0100 "undefined name 'guests'" at every use with no fix | — |
-| B-2026-12-03-7 | 2026-12-03 | typecheck | medium | `self.bytes[r].iter_mut()` and `self.bytes[r].clone_from_slice(d)` in a `mut ref self` method were refused ("requires a mutable slice; this one is a read-only view") when `r` is a bound `Range[i64]`; only a literal `a..b` index gave the mutable view | — |
-| B-2026-12-03-8 | 2026-12-03 | typecheck | medium | `a & ~1` with `a: u32` was an `i64`: the complemented literal was settled at `i64` and the `&` widened `a` to meet it, so `let mut next = pc; next = a & ~1` was E0200 and the mend wrote a wrong `next: i64` annotation | — |
-| B-2026-12-03-9 | 2026-12-03 | parser | low | `unreachable!("{} is not zero", n)` and `todo!("..{}", x)` had only the delete-the-`!` fix, which left an arity error ("unreachable() takes 0 or 1 argument(s), found 2") with no fix | — |
-| B-2026-12-03-10 | 2026-12-03 | parser | medium | Rust's `{:?}` hole had no fix: `unreachable!("{:?} is not arithmetic", op)` with `op: Op` (derived Debug, no Display) could not be mended by `karac fix` | — |
-| B-2026-12-03-11 | 2026-12-03 | typecheck+mir | medium | `assert_eq(m.read_bytes(4, 4).unwrap(), [0x44, 0x33, 0x22, 0x11])` with a `Slice[u8]` left side was E0516 "`assert_eq` of two types is not lowered yet": the list was built as a `Vec[i64]` | — |
-| B-2026-12-03-12 | 2026-12-03 | parser | low | `matches!(\n    op,\n    Op::B | Op::C\n)` over several lines mended to `match \n op {\n Op.B | Op.C\n => true, _ => false }`, its line breaks kept at the parentheses and the comma | — |
 
 ### Relocated
 
@@ -2560,6 +2552,14 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-264 | typecheck | medium | A `break` value got no expected type from its `loop`'s context, so `let v: Vec[i64] = loop { break xs.iter().map(f).collect(); }` and a `match` arm t… | 5f0494c011 |
 | B-2026-12-02-265 | effect | medium | The effect checker charged a function the effects on its own channels and child pipes, so a public function that makes a channel or spawns a child an… | 862fb2431a |
 | B-2026-12-03-2 | effect | medium | Library effects disagree with the docs and the MIR table: socket drops, `File.seek`, a receiver's `into_iter`/`recv_blocking`, `TaskGroup.spawn`, `Tl… | 1530494b87 |
+| B-2026-12-03-5 | cli | high | A `//!` module doc in any file of a package but the first lost the library's types for the whole package: `Range[i64]` in a return type was E0104 "un… | dd609ce4a7 |
+| B-2026-12-03-6 | parser | medium | Rust's `mod guests;` was deleted by `karac fix` even where the file then names `guests::X`, leaving E0100 "undefined name 'guests'" at every use with… | dd609ce4a7 |
+| B-2026-12-03-7 | typecheck | medium | `self.bytes[r].iter_mut()` and `self.bytes[r].clone_from_slice(d)` in a `mut ref self` method were refused ("requires a mutable slice; this one is a… | dd609ce4a7 |
+| B-2026-12-03-8 | typecheck | medium | `a & ~1` with `a: u32` was an `i64`: the complemented literal was settled at `i64` and the `&` widened `a` to meet it, so `let mut next = pc; next =… | dd609ce4a7 |
+| B-2026-12-03-9 | parser | low | `unreachable!("{} is not zero", n)` and `todo!("..{}", x)` had only the delete-the-`!` fix, which left an arity error ("unreachable() takes 0 or 1 ar… | dd609ce4a7 |
+| B-2026-12-03-10 | parser | medium | Rust's `{:?}` hole had no fix: `unreachable!("{:?} is not arithmetic", op)` with `op: Op` (derived Debug, no Display) could not be mended by `karac f… | dd609ce4a7 |
+| B-2026-12-03-11 | typecheck+mir | medium | `assert_eq(m.read_bytes(4, 4).unwrap(), [0x44, 0x33, 0x22, 0x11])` with a `Slice[u8]` left side was E0516 "`assert_eq` of two types is not lowered ye… | dd609ce4a7 |
+| B-2026-12-03-12 | parser | low | `matches!(\n op,\n Op::B \| Op::C\n)` over several lines mended to `match \n op {\n Op.B \| Op.C\n => true, _ => false }`, its line breaks kept at the… | dd609ce4a7 |
 
 </details>
 
