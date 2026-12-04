@@ -139,6 +139,16 @@ impl<'ctx> Cx<'ctx, '_> {
                 let f = self.extern_fn("karac_mir_cmp_i64", ft);
                 return [null, null, ptr(f)];
             }
+            // So is a tuple of two or three `i64`s laid out one after
+            // another, compared in place lexicographically, as its derived
+            // order is; through its glue every step of a search was a call
+            // (B-2026-12-02-214).
+            if let Some(name) = self.i64s_cmp(t.key) {
+                let p = self.ptr_ty();
+                let ft = self.llcx.i32_type().fn_type(&[p.into(), p.into()], false);
+                let f = self.extern_fn(name, ft);
+                return [null, null, ptr(f)];
+            }
             [null, null, ptr(self.key_fn(self.own_order(t.key), t.key))]
         } else {
             let hash = match t.hasher {
@@ -151,6 +161,25 @@ impl<'ctx> Cx<'ctx, '_> {
                 null,
             ]
         }
+    }
+
+    /// The runtime's in-place order for a key of two or three `i64`s at
+    /// offsets 0, 8 and 16 (`karac_mir_cmp_i64x2` / `x3`), if `key` is one.
+    fn i64s_cmp(&self, key: Ty) -> Option<&'static str> {
+        let TyKind::Tuple(ts) = self.tys.kind(key) else {
+            return None;
+        };
+        let name = match ts.len() {
+            2 => "karac_mir_cmp_i64x2",
+            3 => "karac_mir_cmp_i64x3",
+            _ => return None,
+        };
+        let laid = ts.iter().enumerate().all(|(i, &t)| {
+            matches!(self.tys.kind(t), TyKind::Int(IntTy::I64))
+                && crate::mir::layout::field_offset(self.tys, key, None, i as u32)
+                    == Some(8 * i as u64)
+        });
+        (laid && self.own_order(key) == KeyOp::Cmp).then_some(name)
     }
 
     /// Word `k` of the table header at `h` (`runtime/src/mir_map.rs`'s

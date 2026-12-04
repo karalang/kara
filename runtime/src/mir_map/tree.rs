@@ -125,6 +125,9 @@ struct Inner {
     /// first key without that, and only the first child's on every level,
     /// which no search reads.
     keys: Row<i64>,
+    /// For keys of two or three `i64`s, the second `i64` of each child's
+    /// first key, kept beside `keys` wherever it is (B-2026-12-02-214).
+    lows: Row<i64>,
 }
 
 /// A node's children, indexed and moved with bounds checks that abort
@@ -203,6 +206,7 @@ impl Inner {
         self.counts.shift(from, to, n);
         self.firsts.shift(from, to, n);
         self.keys.shift(from, to, n);
+        self.lows.shift(from, to, n);
     }
 
     /// Copies `n` children of `src` from `from` to `to` in this node.
@@ -211,6 +215,29 @@ impl Inner {
         self.counts.take(to, &src.counts, from, n);
         self.firsts.take(to, &src.firsts, from, n);
         self.keys.take(to, &src.keys, from, n);
+        self.lows.take(to, &src.lows, from, n);
+    }
+}
+
+/// Two `i64`s as one `i128` of the same lexicographic order: the first
+/// signed above, the second's sign bit flipped below.
+#[inline(always)]
+fn pair(hi: i64, lo: i64) -> i128 {
+    ((hi as i128) << 64) | ((lo as u64 ^ (1 << 63)) as i128)
+}
+
+/// The first two `i64`s at `k` as a [`pair`].
+///
+/// # Safety
+/// `k` points at two `i64`s.
+#[inline(always)]
+unsafe fn pair_key(k: *const u8) -> i128 {
+    // SAFETY: the caller's contract.
+    unsafe {
+        pair(
+            k.cast::<i64>().read_unaligned(),
+            k.add(8).cast::<i64>().read_unaligned(),
+        )
     }
 }
 
@@ -231,6 +258,10 @@ pub(super) struct Tree {
     /// `cmp` is [`super::karac_mir_cmp_i64`]: keys are compared here,
     /// with no call through `cmp` (B-2026-11-24-41).
     i64_keys: bool,
+    /// The number of `i64`s a key holds when `cmp` is
+    /// [`super::karac_mir_cmp_i64x2`] or `x3` and keys are compared here
+    /// lexicographically, else 0 (B-2026-12-02-214).
+    i64s: usize,
     /// Every live leaf, by its `id`; a freed leaf's place is null and
     /// waits in `free_ids`.
     leaves: LeanVec<*mut Leaf>,
@@ -270,6 +301,7 @@ impl Tree {
                 es,
                 cmp,
                 i64_keys: super::is_cmp_i64(cmp),
+                i64s: super::cmp_i64s(cmp),
                 leaves: LeanVec::new(),
                 free_ids: LeanVec::new(),
                 cursor: AtomicU64::new(NO_CURSOR),
@@ -319,7 +351,9 @@ impl Tree {
                         (&mut *p).kids[c] = kid;
                         (&mut *p).counts[c] = count;
                         (&mut *p).firsts[c] = first;
-                        (&mut *p).keys[c] = tr.key_of(first);
+                        let (k, lo) = tr.key_of(first);
+                        (&mut *p).keys[c] = k;
+                        (&mut *p).lows[c] = lo;
                         total += count;
                     }
                     (&mut *p).len = take;
@@ -400,19 +434,28 @@ impl Tree {
         }
     }
 
-    /// The first key of the leaf `l` for `i64` keys, else 0: what
-    /// [`Inner::keys`] holds for a child whose leftmost leaf is `l`.
+    /// The first key of the leaf `l` for `i64` keys, else 0, and 0; for
+    /// a key of two or three `i64`s, its first two: what [`Inner::keys`]
+    /// and [`Inner::lows`] hold for a child whose leftmost leaf is `l`.
     ///
     /// # Safety
     /// `l` is a live leaf.
-    unsafe fn key_of(&self, l: *mut Leaf) -> i64 {
+    unsafe fn key_of(&self, l: *mut Leaf) -> (i64, i64) {
         // SAFETY: the caller's contract; an `i64` key is at offset 0 of
-        // an entry, and the leaf holds one.
+        // an entry, a tuple's `i64`s at 0 and 8, and the leaf holds one.
         unsafe {
-            if self.i64_keys && (*l).len > 0 {
-                entry(l, self.es, 0).cast::<i64>().read_unaligned()
+            if (*l).len == 0 {
+                (0, 0)
+            } else if self.i64s > 0 {
+                let e = entry(l, self.es, 0);
+                (
+                    e.cast::<i64>().read_unaligned(),
+                    e.add(8).cast::<i64>().read_unaligned(),
+                )
+            } else if self.i64_keys {
+                (entry(l, self.es, 0).cast::<i64>().read_unaligned(), 0)
             } else {
-                0
+                (0, 0)
             }
         }
     }
@@ -426,11 +469,13 @@ impl Tree {
         // SAFETY: the caller's contract.
         unsafe {
             (&mut *p).firsts[j] = first;
-            (&mut *p).keys[j] = self.key_of(first);
+            let (k, lo) = self.key_of(first);
+            (&mut *p).keys[j] = k;
+            (&mut *p).lows[j] = lo;
         }
     }
 
-    /// `cmp(a, b)`, read in place for `i64` keys.
+    /// `cmp(a, b)`, read in place for `i64` keys and tuples of them.
     ///
     /// # Safety
     /// `a` and `b` are keys of the table's type.
@@ -445,6 +490,9 @@ impl Tree {
                 )
             };
             (x > y) as i32 - (x < y) as i32
+        } else if self.i64s > 0 {
+            // SAFETY: the caller's contract: each is `i64s` `i64`s.
+            unsafe { super::order_i64s(a, b, self.i64s) }
         } else {
             // SAFETY: as above.
             unsafe { (self.cmp)(a, b) }
@@ -484,6 +532,48 @@ impl Tree {
                     // (B-2026-11-25-31).
                     let mid = base + half;
                     base = std::hint::select_unpredictable(*keys.add(mid) <= k, mid, base);
+                    n -= half;
+                }
+                return base;
+            }
+        }
+        if self.i64s > 0 {
+            // SAFETY: the caller's contract, as below. `keys` and `lows`
+            // hold the first two `i64`s of each child's first key, which
+            // settle a step as one `i128` without reading the child's leaf;
+            // only a three-`i64` key equal in both reads it
+            // (B-2026-12-02-214: every step read a leaf, so a search missed
+            // the cache once a step).
+            unsafe {
+                let k = pair_key(key);
+                let p = &*p;
+                let (keys, lows) = (p.keys.0.as_ptr(), p.lows.0.as_ptr());
+                // Every index read is below `n <= FAN`, as in the `i64`
+                // halving below; no bounds check, which would link std's
+                // panic hook into the table natives.
+                let at = |j: usize| pair(*keys.add(j), *lows.add(j));
+                let (mut base, mut n) = (0, p.len.min(FAN));
+                if self.i64s == 2 {
+                    // As the `i64` halving below, on the pair.
+                    while n > 1 {
+                        let half = n / 2;
+                        let mid = base + half;
+                        base = std::hint::select_unpredictable(at(mid) <= k, mid, base);
+                        n -= half;
+                    }
+                    return base;
+                }
+                while n > 1 {
+                    let half = n / 2;
+                    let mid = base + half;
+                    let km = at(mid);
+                    let le = km < k
+                        || (km == k
+                            && super::order_i64s(entry(p.firsts[mid], self.es, 0), key, self.i64s)
+                                <= 0);
+                    if le {
+                        base = mid;
+                    }
                     n -= half;
                 }
                 return base;
@@ -533,6 +623,37 @@ impl Tree {
                 while m > 1 {
                     let half = m / 2;
                     // A select, as in `kid_for`.
+                    let mid = base + half;
+                    base = std::hint::select_unpredictable(at(mid) < k, mid, base);
+                    m -= half;
+                }
+                let pos = base + usize::from(at(base) < k);
+                return if pos < n && at(pos) == k {
+                    Ok(pos)
+                } else {
+                    Err(pos)
+                };
+            }
+        }
+        if self.i64s == 2 {
+            // SAFETY: the caller's contract; each entry's key is two `i64`s
+            // at offset 0, read as one `i128` as in `kid_for`, and every
+            // index read is below the leaf's length.
+            unsafe {
+                let (k, n, es) = (pair_key(key), (*l).len, self.es);
+                if n == 0 {
+                    return Err(0);
+                }
+                let at = |i: usize| pair_key(entry(l, es, i));
+                if at(n - 1) < k {
+                    return Err(n);
+                }
+                if k < at(0) {
+                    return Err(0);
+                }
+                let (mut base, mut m) = (0, n);
+                while m > 1 {
+                    let half = m / 2;
                     let mid = base + half;
                     base = std::hint::select_unpredictable(at(mid) < k, mid, base);
                     m -= half;
@@ -1119,7 +1240,8 @@ impl Tree {
             unsafe {
                 let p = &*node.cast::<Inner>();
                 (0..p.len).all(|j| {
-                    (j == 0 || p.keys[j] == t.key_of(p.firsts[j])) && walk(t, p.kids[j], level - 1)
+                    (j == 0 || (p.keys[j], p.lows[j]) == t.key_of(p.firsts[j]))
+                        && walk(t, p.kids[j], level - 1)
                 })
             }
         }
@@ -1155,6 +1277,7 @@ fn new_inner() -> *mut Inner {
             counts: Row([0; FAN]),
             firsts: Row([std::ptr::null_mut(); FAN]),
             keys: Row([0; FAN]),
+            lows: Row([0; FAN]),
         })
     };
     p
@@ -1170,7 +1293,7 @@ unsafe fn put_kid(
     kid: *mut u8,
     count: usize,
     first: *mut Leaf,
-    key: i64,
+    (key, low): (i64, i64),
 ) {
     // SAFETY: the caller's contract.
     unsafe {
@@ -1181,6 +1304,7 @@ unsafe fn put_kid(
         p.counts[at] = count;
         p.firsts[at] = first;
         p.keys[at] = key;
+        p.lows[at] = low;
         p.len = n + 1;
     }
 }
@@ -1257,6 +1381,110 @@ mod tests {
         fn in_tree(&self) -> bool {
             // SAFETY: as above.
             !self.h.is_null() && unsafe { !(*self.h).tree.is_null() }
+        }
+    }
+
+    /// Keys of two or three `i64`s compared in place (B-2026-12-02-214):
+    /// most keys share their first word with others, of either sign, so
+    /// the inner nodes' first-word cache settles some steps and the leaves
+    /// settle the rest, and later words differ in sign with the earlier
+    /// ones equal. The table is read back in order, searched and emptied
+    /// in part against a `BTreeSet` model, under the runtime's in-place
+    /// compare and under a compare of the same order called through a
+    /// pointer, so the two agree on every key.
+    #[test]
+    fn tuple_keys_compared_in_place_match_a_model() {
+        unsafe fn lex(a: *const u8, b: *const u8, n: usize) -> i32 {
+            for i in 0..n {
+                // SAFETY: each points at `n` `i64`s.
+                let (x, y) = unsafe {
+                    (
+                        a.add(8 * i).cast::<i64>().read_unaligned(),
+                        b.add(8 * i).cast::<i64>().read_unaligned(),
+                    )
+                };
+                match x.cmp(&y) {
+                    std::cmp::Ordering::Equal => {}
+                    o => return o as i32,
+                }
+            }
+            0
+        }
+        unsafe extern "C" fn lex2(a: *const u8, b: *const u8) -> i32 {
+            // SAFETY: two `i64`s each.
+            unsafe { lex(a, b, 2) }
+        }
+        unsafe extern "C" fn lex3(a: *const u8, b: *const u8) -> i32 {
+            // SAFETY: three `i64`s each.
+            unsafe { lex(a, b, 3) }
+        }
+        let arms: [(usize, CmpFn); 4] = [
+            (2, karac_mir_cmp_i64x2),
+            (2, lex2),
+            (3, karac_mir_cmp_i64x3),
+            (3, lex3),
+        ];
+        for (words, kc) in arms {
+            let es = 8 * words + 8;
+            let mut h: *mut MirMap = std::ptr::null_mut();
+            let mut model = std::collections::BTreeSet::<Vec<i64>>::new();
+            let mut rng = 0x2545_F491_4F6C_DD1Du64 ^ words as u64;
+            let mut next = || {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                rng
+            };
+            let word = |r: u64, i: usize| -> i64 {
+                match (i, r % 16) {
+                    (0, _) => ((r >> 8) % 7) as i64 - 3,
+                    (_, 0) => i64::MIN,
+                    (_, 1) => i64::MAX,
+                    _ => ((r >> 8) % 2001) as i64 - 1000,
+                }
+            };
+            let bytes = |k: &[i64]| -> Vec<u8> {
+                let mut e: Vec<u8> = k.iter().flat_map(|w| w.to_le_bytes()).collect();
+                e.extend((0..8).map(|j| (k[0] as u8).wrapping_add(j)));
+                e
+            };
+            for round in 0..6000 {
+                let k: Vec<i64> = (0..words).map(|i| word(next(), i)).collect();
+                let e = bytes(&k);
+                if round % 3 == 2 {
+                    // SAFETY: a live (or null) table of `es`-byte entries
+                    // keyed by `words` `i64`s.
+                    let at = unsafe { karac_mir_map_find(h, e.as_ptr(), None, None, Some(kc)) };
+                    let want = model.range(..k.clone()).count() as i64;
+                    if model.remove(&k) {
+                        assert_eq!(at, want, "{words} {k:?}");
+                        let mut out = vec![0u8; es];
+                        // SAFETY: as above; `at` is an entry's index.
+                        unsafe { karac_mir_map_remove(h, at, out.as_mut_ptr()) };
+                        assert_eq!(out, e);
+                    } else {
+                        assert_eq!(at, -1, "{words} {k:?}");
+                    }
+                } else if model.insert(k.clone()) {
+                    // SAFETY: as above; the key is not in the table.
+                    unsafe { karac_mir_map_insert(&mut h, es as u64, e.as_ptr(), None, Some(kc)) };
+                }
+            }
+            // SAFETY: a live table.
+            assert_eq!(unsafe { karac_mir_map_len(h) } as usize, model.len());
+            // SAFETY: a live table, in a tree.
+            assert!(unsafe { !(*h).tree.is_null() && (*(*h).tree).keys_hold() });
+            for (i, k) in model.iter().enumerate() {
+                // SAFETY: a live table of more than `i` entries.
+                let got = unsafe { std::slice::from_raw_parts(karac_mir_map_at(h, i as i64), es) };
+                assert_eq!(got, bytes(k).as_slice(), "{words} at {i}");
+                let e = bytes(k);
+                // SAFETY: as above.
+                let at = unsafe { karac_mir_map_find(h, e.as_ptr(), None, None, Some(kc)) };
+                assert_eq!(at, i as i64);
+            }
+            // SAFETY: a live table, freed once.
+            unsafe { karac_mir_map_free(h) };
         }
     }
 

@@ -887,6 +887,64 @@ fn is_cmp_i64(cmp: CmpFn) -> bool {
     std::ptr::eq(cmp as *const (), karac_mir_cmp_i64 as *const ())
 }
 
+/// The order of two keys that are `n` `i64`s at offsets 0, 8, ..:
+/// lexicographic, as a tuple's derived order is.
+///
+/// # Safety
+/// `a` and `b` each point at `n` `i64`s.
+#[inline(always)]
+unsafe fn order_i64s(a: *const u8, b: *const u8, n: usize) -> i32 {
+    for i in 0..n {
+        // SAFETY: the caller's contract.
+        let (x, y) = unsafe {
+            (
+                a.add(8 * i).cast::<i64>().read_unaligned(),
+                b.add(8 * i).cast::<i64>().read_unaligned(),
+            )
+        };
+        if x != y {
+            return if x < y { -1 } else { 1 };
+        }
+    }
+    0
+}
+
+/// The order of two `(i64, i64)` keys: the glue compiled code passes for
+/// a sorted table keyed by one (`src/backend/mir/table.rs`), which the
+/// table recognizes by its address and compares in place, as it does
+/// `i64` keys (B-2026-12-02-214).
+///
+/// # Safety
+/// `a` and `b` each point at two `i64`s.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_cmp_i64x2(a: *const u8, b: *const u8) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { order_i64s(a, b, 2) }
+}
+
+/// [`karac_mir_cmp_i64x2`] for `(i64, i64, i64)` keys.
+///
+/// # Safety
+/// `a` and `b` each point at three `i64`s.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_cmp_i64x3(a: *const u8, b: *const u8) -> i32 {
+    // SAFETY: the caller's contract.
+    unsafe { order_i64s(a, b, 3) }
+}
+
+/// The number of `i64`s a key compared in place by `cmp` holds: 2 or 3
+/// for [`karac_mir_cmp_i64x2`] and [`karac_mir_cmp_i64x3`], else 0 (an
+/// `i64` key has [`is_cmp_i64`] and its own paths).
+fn cmp_i64s(cmp: CmpFn) -> usize {
+    if std::ptr::eq(cmp as *const (), karac_mir_cmp_i64x2 as *const ()) {
+        2
+    } else if std::ptr::eq(cmp as *const (), karac_mir_cmp_i64x3 as *const ()) {
+        3
+    } else {
+        0
+    }
+}
+
 /// # Safety
 /// `m` is live; `key` a key of its type; `cmp` its order.
 unsafe fn search(m: &MirMap, key: *const u8, cmp: CmpFn) -> Result<usize, usize> {
@@ -895,6 +953,7 @@ unsafe fn search(m: &MirMap, key: *const u8, cmp: CmpFn) -> Result<usize, usize>
         return unsafe { t.find(key) }.0;
     }
     let i64_keys = is_cmp_i64(cmp);
+    let words = cmp_i64s(cmp);
     let (mut lo, mut hi) = (0, m.len());
     while lo < hi {
         let mid = (lo + hi) / 2;
@@ -903,6 +962,9 @@ unsafe fn search(m: &MirMap, key: *const u8, cmp: CmpFn) -> Result<usize, usize>
         let o = if i64_keys {
             // SAFETY: as above; both are `i64` keys.
             unsafe { karac_mir_cmp_i64(m.slot_ptr(mid), key) }
+        } else if words > 0 {
+            // SAFETY: as above; both are keys of `words` `i64`s.
+            unsafe { order_i64s(m.slot_ptr(mid), key, words) }
         } else {
             // SAFETY: as above.
             unsafe { cmp(m.slot_ptr(mid), key) }
