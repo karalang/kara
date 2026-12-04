@@ -319,6 +319,49 @@ impl<'a> super::EffectChecker<'a> {
 
     // ── Phase B: Inference ──────────────────────────────────────
 
+    /// What the body of each function with an explicit clause performs,
+    /// apart from the clause its set was seeded from: one more pass of the
+    /// body from an empty set, every callee's set being final. The set
+    /// callers read is left as the fixed point made it (B-2026-12-04-5).
+    pub(crate) fn compute_body_effects(&mut self) {
+        let mut seeded: Vec<Symbol> = self
+            .declared_effects
+            .iter()
+            .filter(|(_, d)| matches!(d, DeclaredEffects::Explicit(_)))
+            .map(|(&k, _)| k)
+            .filter(|k| self.function_bodies.contains_key(k) || self.method_bodies.contains_key(k))
+            .collect();
+        seeded.sort_by_key(|k| self.interner.resolve(*k).to_string());
+        for sym in seeded {
+            let Some(f) = self
+                .function_bodies
+                .get(&sym)
+                .cloned()
+                .or_else(|| self.method_bodies.get(&sym).cloned())
+            else {
+                continue;
+            };
+            let saved = self.inferred_effects.remove(&sym);
+            let saved_roots = self.inferred_value_roots.remove(&sym);
+            let was_poly = self.calls_polymorphic.contains(&sym);
+            self.infer_function_effects(sym, &f.body);
+            if let Some(body) = self.inferred_effects.remove(&sym) {
+                self.body_effects.insert(sym, body);
+            }
+            match saved {
+                Some(set) => self.inferred_effects.insert(sym, set),
+                None => self.inferred_effects.remove(&sym),
+            };
+            match saved_roots {
+                Some(r) => self.inferred_value_roots.insert(sym, r),
+                None => self.inferred_value_roots.remove(&sym),
+            };
+            if !was_poly {
+                self.calls_polymorphic.remove(&sym);
+            }
+        }
+    }
+
     pub(crate) fn infer_effects(&mut self) {
         // Initialize all functions with empty effect sets (except externs, already done)
         for name in self.function_bodies.keys().copied().collect::<Vec<_>>() {

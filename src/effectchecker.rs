@@ -1254,6 +1254,11 @@ pub struct EffectCheckResult {
     /// For each function in a recursive group (or calling itself), how its
     /// set grew in the fixed point: the chain `karac explain` shows.
     pub fixpoint_chains: HashMap<String, FixpointChain>,
+    /// What the body of each function with an explicit clause performs,
+    /// by name: `inferred_effects` there starts from the clause, which
+    /// callers and diagnostics read, so a clause wider than its body is
+    /// visible only here (`karac query effects`, B-2026-12-04-5).
+    pub body_effects: HashMap<String, EffectSet>,
     /// The parameters a clause named for each effect it counts as a class
     /// (`writes(f)` on a `File`, `sends(tx)` on a `Sender`), keyed by the
     /// verb's offset and the effect: what `karac query effects` shows as
@@ -1542,6 +1547,8 @@ pub struct EffectChecker<'a> {
     pub(crate) declared_effects: FxHashMap<Symbol, DeclaredEffects>,
     /// Inferred effects per function name.
     pub(crate) inferred_effects: FxHashMap<Symbol, EffectSet>,
+    /// [`EffectCheckResult::body_effects`], filled after inference.
+    pub(crate) body_effects: FxHashMap<Symbol, EffectSet>,
     /// For each function in a recursive group, the group and what each
     /// pass of the fixed point added to its set (B-2026-11-24-46).
     pub(crate) fixpoint_chains: FxHashMap<Symbol, (Vec<Symbol>, Vec<Vec<TracedEffect>>)>,
@@ -1988,6 +1995,7 @@ impl<'a> EffectChecker<'a> {
             transparent_effects: FxHashSet::default(),
             declared_effects: FxHashMap::default(),
             inferred_effects: FxHashMap::default(),
+            body_effects: FxHashMap::default(),
             fixpoint_chains: FxHashMap::default(),
             function_visibility: FxHashMap::default(),
             observability: FxHashSet::default(),
@@ -3366,6 +3374,7 @@ impl<'a> EffectChecker<'a> {
 
         // Phase B: Infer and verify
         self.infer_effects();
+        self.compute_body_effects();
         self.infer_private_trait_ceilings();
         // Before any diagnostic lists a function's effects.
         self.inferred_effects.values_mut().for_each(EffectSet::sort);
@@ -3432,6 +3441,7 @@ impl<'a> EffectChecker<'a> {
         let EffectChecker {
             interner,
             inferred_effects,
+            body_effects,
             fixpoint_chains,
             declared_roots,
             declared_effects,
@@ -3447,6 +3457,13 @@ impl<'a> EffectChecker<'a> {
             inferred_effects: inferred_effects
                 .into_iter()
                 .map(|(k, v)| (interner.resolve(k).to_string(), v))
+                .collect(),
+            body_effects: body_effects
+                .into_iter()
+                .map(|(k, mut v)| {
+                    v.sort();
+                    (interner.resolve(k).to_string(), v)
+                })
                 .collect(),
             declared_roots: declared_roots.into_iter().collect(),
             fixpoint_chains: fixpoint_chains

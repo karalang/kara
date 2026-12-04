@@ -179,6 +179,7 @@ fn program_with(items: Vec<Item>) -> Program {
 fn empty_effects() -> EffectCheckResult {
     EffectCheckResult {
         inferred_effects: HashMap::new(),
+        body_effects: HashMap::new(),
         declared_effects: HashMap::new(),
         expanded_groups: HashMap::new(),
         transparent_effects: std::collections::HashSet::new(),

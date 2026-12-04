@@ -198,9 +198,12 @@ pub(crate) fn function_effects_json(
             .cloned()
             .unwrap_or_default()
     };
+    // The body's own set where a clause seeded the inferred one, so a
+    // clause wider than the body shows (B-2026-12-04-5).
     let inferred = effects
-        .inferred_effects
+        .body_effects
         .get(function)
+        .or_else(|| effects.inferred_effects.get(function))
         .map(|set| effect_set_json_rooted(set, &inferred_roots_of))
         .unwrap_or_else(|| "[]".to_string());
     let declared_json = match declared {

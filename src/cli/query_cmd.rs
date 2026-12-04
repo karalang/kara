@@ -797,7 +797,10 @@ pub(super) fn query_effects(
     // happens, one chain per effect in inferred order (design.md § Compiler
     // query API: "each answer includes a derivation chain").
     let mut seen = std::collections::HashSet::new();
-    let steps: Vec<crate::effect_graph::DerivationStep> = inferred
+    let steps: Vec<crate::effect_graph::DerivationStep> = effects
+        .body_effects
+        .get(function)
+        .or(inferred)
         .map(|set| {
             set.effects
                 .iter()

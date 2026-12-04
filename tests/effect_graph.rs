@@ -84,10 +84,15 @@ fn effects_propagate_through_call_edges() {
             .find(|f| f["function"] == name)
             .unwrap_or_else(|| panic!("node {name} present"))
     };
+    // `load`'s clause names Db; its body (`1`) performs nothing, so its
+    // inferred set is empty and Db is under `declared_effects` alone
+    // (B-2026-12-04-5).
     let load_inferred = serde_json::to_string(&find("load")["inferred_effects"]).unwrap();
+    assert_eq!(load_inferred, "[]", "load's body performs nothing");
+    let load_declared = serde_json::to_string(&find("load")["declared_effects"]).unwrap();
     assert!(
-        load_inferred.contains("Db"),
-        "load's inferred effects name the Db resource: {load_inferred}"
+        load_declared.contains("Db"),
+        "load's declared effects name the Db resource: {load_declared}"
     );
     let caller_inferred = serde_json::to_string(&find("caller")["inferred_effects"]).unwrap();
     assert!(
