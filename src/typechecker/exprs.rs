@@ -19921,7 +19921,7 @@ impl<'a> super::TypeChecker<'a> {
                 // The index is read, never the target of the write: `v[n.val]
                 // = x` writes `v`, so `n.val` is not checked as an assignment
                 // place (B-2026-10-14-1). The object keeps the flag above.
-                let lhs = std::mem::replace(&mut self.assigning_lhs, false);
+                self.assigning_lhs = false;
                 // A position of a list takes any integer and widens it, so
                 // `graph[r[0] as i64]` with `r: Vec[i32]` casts for nothing,
                 // which `lossless_cast` says as it does for an argument
@@ -19942,7 +19942,12 @@ impl<'a> super::TypeChecker<'a> {
                 {
                     idx_ty = self.settle_literals(&idx_ty);
                 }
-                self.assigning_lhs = lhs;
+                // Restored to what this index found, not what its object
+                // left: a field read in the object (`a.kids` in
+                // `a.kids[0].back = a`) takes the flag as its own, so the
+                // enclosing `.back` would read as a non-place and its `weak`
+                // slot upgrade to `Option[N]` (B-2026-12-03-69).
+                self.assigning_lhs = index_is_lhs;
                 if let Some(t) =
                     self.user_index_impl(&obj_ty, &idx_ty, index, index_is_lhs, &expr.span)
                 {
