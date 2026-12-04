@@ -1993,9 +1993,47 @@ impl<'ctx> Cx<'ctx, '_> {
                 let s = self.float_intrinsic("sqrt", &[fx])?;
                 let b = &self.builder;
                 let r = b.build_float_to_unsigned_int(s, i64t, "").map_err(e)?;
-                let mut r = b.build_int_z_extend(r, i128t, "").map_err(e)?;
+                let r0 = b.build_int_z_extend(r, i128t, "").map_err(e)?;
                 let v = b.build_int_z_extend(w, i128t, "").map_err(e)?;
                 let one = i128t.const_int(1, false);
+                // The root is almost always right already: `r*r <= v <
+                // (r+1)*(r+1)`, two squares independent of each other and
+                // used only by a branch, so the common path does not wait
+                // on them. The steps below run only on a miss, out of line
+                // (B-2026-12-02-217: as a select chain on every call, three
+                // dependent 128-bit squares made `isqrt` 2.3x the
+                // hand-corrected root). Below `u64` the root is at most
+                // 3037000499, so both squares fit 64 bits unsigned; only a
+                // `u64` root can reach 2^32 and takes them at 128.
+                let (fr, fv, fone) = if !it.signed() && it.bits() == 64 {
+                    (r0, v, one)
+                } else {
+                    (r, w, i64t.const_int(1, false))
+                };
+                let r0p = b.build_int_add(fr, fone, "").map_err(e)?;
+                let sq0 = b.build_int_mul(fr, fr, "").map_err(e)?;
+                let sq1 = b.build_int_mul(r0p, r0p, "").map_err(e)?;
+                let lo = b
+                    .build_int_compare(IntPredicate::ULE, sq0, fv, "")
+                    .map_err(e)?;
+                let hi = b
+                    .build_int_compare(IntPredicate::UGT, sq1, fv, "")
+                    .map_err(e)?;
+                let exact = b.build_and(lo, hi, "").map_err(e)?;
+                let f = self.cur_fn()?;
+                let from = self.builder.get_insert_block().ok_or("no block")?;
+                let (fix, done) = (
+                    self.llcx.append_basic_block(f, "isqrt.fix"),
+                    self.llcx.append_basic_block(f, "isqrt.done"),
+                );
+                let br = self
+                    .builder
+                    .build_conditional_branch(exact, done, fix)
+                    .map_err(e)?;
+                self.likely_first(br)?;
+                self.builder.position_at_end(fix);
+                let b = &self.builder;
+                let mut r = r0;
                 for _ in 0..2 {
                     let sq = b.build_int_mul(r, r, "").map_err(e)?;
                     let over = b
@@ -2011,7 +2049,13 @@ impl<'ctx> Cx<'ctx, '_> {
                     .map_err(e)?;
                 let step = b.build_int_z_extend(under, i128t, "").map_err(e)?;
                 let r = b.build_int_add(r, step, "").map_err(e)?;
-                let r = b.build_int_truncate(r, xt, "").map_err(e)?;
+                b.build_unconditional_branch(done).map_err(e)?;
+                let fixed = b.get_insert_block().ok_or("no block")?;
+                b.position_at_end(done);
+                let phi = b.build_phi(i128t, "").map_err(e)?;
+                phi.add_incoming(&[(&r0, from), (&r, fixed)]);
+                let r = phi.as_basic_value().into_int_value();
+                let r = self.builder.build_int_truncate(r, xt, "").map_err(e)?;
                 self.store_int_as(dest, r, it.signed())?;
             }
             ("pow", [y]) if it.bits() > 64 => {
