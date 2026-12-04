@@ -78,11 +78,14 @@ impl<'a> super::TypeChecker<'a> {
     /// library's `method_value_{ty}_{method}`, which the MIR builder lowers
     /// the value to (runtime/stdlib/source/method_values.kara;
     /// B-2026-11-24-7).
-    pub(super) fn builtin_method_value(&mut self, ty: &str, method: &str) -> Option<Type> {
-        let sig = self
-            .env
-            .functions
-            .get(&format!("method_value_{ty}_{method}"))?;
+    pub(super) fn builtin_method_value(
+        &mut self,
+        ty: &str,
+        method: &str,
+        span: Span,
+    ) -> Option<Type> {
+        let wrapper = format!("method_value_{ty}_{method}");
+        let sig = self.env.functions.get(&wrapper)?;
         // A container's (`Vec.len`) is generic over its elements: each use
         // takes fresh parameters, solved from where the value goes, as a
         // generic function named as a value does (B-2026-11-25-40).
@@ -93,6 +96,7 @@ impl<'a> super::TypeChecker<'a> {
             &mut self.env.next_type_var,
             &mut self.env.next_const_var,
         );
+        self.defer_fn_value_bounds(&wrapper, &fresh, span);
         Some(Type::Function {
             cross_task: Default::default(),
             params: fresh.params,
@@ -140,7 +144,7 @@ impl<'a> super::TypeChecker<'a> {
         // (B-2026-11-24-7).
         if let ExprKind::Identifier(name) = &object.kind {
             if self.local_scope.lookup(name).is_none() {
-                if let Some(t) = self.builtin_method_value(name, field) {
+                if let Some(t) = self.builtin_method_value(name, field, *span) {
                     // Environment-free, as a function item is: `let g =
                     // i64.abs;` crosses into a task (B-2026-11-25-43).
                     self.fn_item_spans

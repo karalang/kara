@@ -9994,6 +9994,49 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A generic function named as a value owes its bounds as a call does,
+    /// on what the value's slot solves its parameters to: checked with the
+    /// call's deferred bounds once the body is done (B-2026-12-04-71).
+    pub(super) fn defer_fn_value_bounds(
+        &mut self,
+        fn_name: &str,
+        fresh: &super::inference::InstantiatedSignature,
+        span: Span,
+    ) {
+        if fresh.name_to_id.is_empty() {
+            return;
+        }
+        let Some(wc) = self
+            .env
+            .functions
+            .get(fn_name)
+            .and_then(|sig| sig.where_clause.as_ref())
+        else {
+            return;
+        };
+        let constraints: Vec<WhereConstraint> = wc
+            .constraints
+            .iter()
+            .filter(|c| {
+                matches!(c, WhereConstraint::TypeBound { type_name, .. }
+                    if fresh.name_to_id.contains_key(type_name))
+            })
+            .cloned()
+            .collect();
+        if constraints.is_empty() {
+            return;
+        }
+        self.deferred_call_bounds.push(super::DeferredCallBounds {
+            constraints,
+            name_to_id: fresh.name_to_id.clone(),
+            id_to_name: fresh.id_to_name.clone(),
+            const_id_to_name: fresh.const_id_to_name.clone(),
+            receiver_subs: HashMap::new(),
+            node: None,
+            span,
+        });
+    }
+
     pub(super) fn discharge_deferred_call_bounds(&mut self) {
         for d in std::mem::take(&mut self.deferred_call_bounds) {
             let mut solutions: HashMap<String, Type> = HashMap::new();
@@ -19423,6 +19466,7 @@ impl<'a> super::TypeChecker<'a> {
                             &mut self.env.next_type_var,
                             &mut self.env.next_const_var,
                         );
+                        self.defer_fn_value_bounds(&wrapper, &fresh, expr.span);
                         return Type::Function {
                             params: fresh.params,
                             return_type: Box::new(fresh.return_type),
@@ -19492,6 +19536,7 @@ impl<'a> super::TypeChecker<'a> {
                             &mut self.env.next_type_var,
                             &mut self.env.next_const_var,
                         );
+                        self.defer_fn_value_bounds(name, &fresh, expr.span);
                         Type::Function {
                             params: fresh.params,
                             return_type: Box::new(fresh.return_type),

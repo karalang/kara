@@ -1730,7 +1730,7 @@ impl<'a> super::TypeChecker<'a> {
             // `Str.to_string`, `String.trim`) is the library function that
             // stands for it, ahead of a library impl's method of that name,
             // whose receiver is not the built-in type (B-2026-11-24-7).
-            if let Some(t) = self.builtin_method_value(type_name, member) {
+            if let Some(t) = self.builtin_method_value(type_name, member, *span) {
                 return t;
             }
             if type_name == "String" && member == "from" {
@@ -1809,16 +1809,60 @@ impl<'a> super::TypeChecker<'a> {
                 // (`Wrap.get` is `Fn(Wrap[?T]) -> ?T`), solved by its use
                 // as a call's are; left as the impl's own `T` they could
                 // never match a concrete `Wrap[i64]`.
+                // Named as a value, the method's own parameters are open
+                // too, and the value owes the impl's bounds and the
+                // method's as a call does, on what its use solves them to
+                // (B-2026-12-04-71).
+                let as_value = !self.variant_ctor_in_callee;
                 let mut subs = HashMap::new();
-                if receiver.is_some() {
-                    let names: Vec<String> = self.env.impls[i]
+                let mut name_to_id = HashMap::new();
+                if receiver.is_some() || as_value {
+                    let mut names: Vec<String> = self.env.impls[i]
                         .generic_params
                         .iter()
                         .flat_map(|g| g.params.iter().map(|p| p.name.clone()))
                         .collect();
+                    if as_value {
+                        names.extend(sig.generic_params.iter().cloned());
+                    }
                     for n in names {
                         let var = self.env.fresh_type_var();
+                        if let Type::TypeVar(id) = var {
+                            name_to_id.insert(n.clone(), id);
+                        }
                         subs.insert(n, super::types::SubstValue::Type(var));
+                    }
+                }
+                if as_value && !name_to_id.is_empty() {
+                    let mut constraints: Vec<crate::ast::WhereConstraint> = self.env.impls[i]
+                        .generic_params
+                        .iter()
+                        .flat_map(|g| g.params.iter())
+                        .filter(|p| !p.bounds.is_empty())
+                        .map(|p| crate::ast::WhereConstraint::TypeBound {
+                            type_name: p.name.clone(),
+                            bounds: p.bounds.clone(),
+                            span: *span,
+                        })
+                        .collect();
+                    if let Some(wc) = &sig.where_clause {
+                        constraints.extend(wc.constraints.iter().filter(|c| {
+                            matches!(c, crate::ast::WhereConstraint::TypeBound { type_name, .. }
+                                if name_to_id.contains_key(type_name))
+                        }).cloned());
+                    }
+                    if !constraints.is_empty() {
+                        let id_to_name =
+                            name_to_id.iter().map(|(n, id)| (*id, n.clone())).collect();
+                        self.deferred_call_bounds.push(super::DeferredCallBounds {
+                            constraints,
+                            name_to_id,
+                            id_to_name,
+                            const_id_to_name: HashMap::new(),
+                            receiver_subs: HashMap::new(),
+                            node: None,
+                            span: *span,
+                        });
                     }
                 }
                 let open = |t: Type| {
