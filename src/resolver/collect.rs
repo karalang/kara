@@ -2339,24 +2339,79 @@ impl<'a> super::Resolver<'a> {
                         None => (imp.path.clone(), item.name.clone()),
                     };
                 if let Some(vis) = module_item_visibility(tree, &imp.path, &item.name) {
+                    let importer_pkg = self
+                        .current_module
+                        .and_then(|id| tree.module(id).package.as_deref());
+                    let def_pkg = tree
+                        .graph
+                        .lookup(&def_path)
+                        .and_then(|id| tree.module(id).package.as_deref());
+                    // Through a `pub import`, the error names the re-export
+                    // the importer wrote, the item's definition and both
+                    // files: a re-export never widens visibility (design.md
+                    // § Re-exports, B-2026-12-04-2, B-2026-12-04-45).
+                    let file_of = |path: &[String]| {
+                        tree.graph
+                            .lookup(path)
+                            .map(|id| tree.module(id).file.display().to_string())
+                            .unwrap_or_default()
+                    };
+                    let reexported = def_path != imp.path || def_name != item.name;
                     if !visibility_allows_access(tree, vis, &def_path, &importer_path) {
                         let def_label = if def_path.is_empty() {
                             "(package root)".to_string()
                         } else {
                             def_path.join(".")
                         };
-                        let message = format!(
-                            "`{}` in module `{}` is `private` — visible only to files in the same directory",
-                            def_name, def_label,
-                        );
+                        // Another package's file can never move into the
+                        // item's directory: only `pub` reaches it.
+                        let across = importer_pkg != def_pkg;
+                        let message = match (reexported, across) {
+                            (true, true) => format!(
+                                "`{}.{}` re-exports `{}` from `{}` ({}), which is `private` in package `{}`: \
+                                 a re-export never widens visibility, and only `pub` items can be imported \
+                                 across packages (the `pub import` is in {})",
+                                imp.path.join("."),
+                                item.name,
+                                def_name,
+                                def_label,
+                                file_of(&def_path),
+                                def_pkg.unwrap_or("<root package>"),
+                                file_of(&imp.path),
+                            ),
+                            (true, false) => format!(
+                                "`{}.{}` re-exports `{}` from `{}` ({}), which is `private` — visible only to \
+                                 files in its directory, and a re-export never widens visibility (the `pub \
+                                 import` is in {})",
+                                imp.path.join("."),
+                                item.name,
+                                def_name,
+                                def_label,
+                                file_of(&def_path),
+                                file_of(&imp.path),
+                            ),
+                            (false, _) => format!(
+                                "`{}` in module `{}` is `private` — visible only to files in the same directory",
+                                def_name, def_label,
+                            ),
+                        };
+                        let suggestion = if across {
+                            format!(
+                                "mark `{}` as `pub` in package `{}`",
+                                def_name,
+                                def_pkg.unwrap_or("<root package>"),
+                            )
+                        } else {
+                            format!(
+                                "mark `{}` as `pub` or move the caller into the same directory",
+                                def_name
+                            )
+                        };
                         self.errors.push(ResolveError {
                             message,
                             span: item.span,
                             kind: ResolveErrorKind::PrivateItemAccess,
-                            suggestion: Some(format!(
-                                "mark `{}` as `pub` or move the caller into the same directory",
-                                def_name
-                            )),
+                            suggestion: Some(suggestion),
                             replacement: None,
                             stub_hint: None,
                         });
@@ -2366,26 +2421,8 @@ impl<'a> super::Resolver<'a> {
                         // canonical defining module belongs to a different
                         // package than the importer, only `pub` items are
                         // importable — design.md § Package name in paths.
-                        let importer_pkg = self
-                            .current_module
-                            .and_then(|id| tree.module(id).package.as_deref());
-                        let def_pkg = tree
-                            .graph
-                            .lookup(&def_path)
-                            .and_then(|id| tree.module(id).package.as_deref());
                         if importer_pkg != def_pkg {
                             let def_label = def_pkg.unwrap_or("<root package>");
-                            // Through a `pub import`, name the re-export the
-                            // importer wrote and the item's definition: a
-                            // re-export never widens visibility (design.md
-                            // § Re-exports, B-2026-12-04-2).
-                            let file_of = |path: &[String]| {
-                                tree.graph
-                                    .lookup(path)
-                                    .map(|id| tree.module(id).file.display().to_string())
-                                    .unwrap_or_default()
-                            };
-                            let reexported = def_path != imp.path || def_name != item.name;
                             let message = if reexported {
                                 format!(
                                     "`{}.{}` re-exports `{}` from `{}` ({}), which is not `pub` in package `{}`: \
