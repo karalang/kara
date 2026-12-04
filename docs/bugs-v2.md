@@ -60,10 +60,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 875 |
 | false-positive | 461 |
-| missing-feature | 303 |
+| missing-feature | 304 |
 | perf | 227 |
 | other | 179 |
-| soundness | 160 |
+| soundness | 161 |
 | miscompile | 123 |
 | run-vs-build | 89 |
 | crash | 80 |
@@ -76,8 +76,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1091 |
-| mir | 384 |
+| typecheck | 1093 |
+| mir | 386 |
 | mir-llvm | 377 |
 | cli | 358 |
 | parser | 194 |
@@ -132,7 +132,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-23 | 2026-12-04 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4, 5].to_vec()]; ex.iter().map(|r| verdict(r))` with `verdict(r: Vec[i32])` is refused "expected 'ref Vec[i32]', found 'ref Vec[i64]'", and `let mut q = [0].to_vec(); let x: i32 = q.pop().unwrap();` as a narrowing, though `Vec.filled(1, 0)` and `[0].into_iter()` leave the literal open (design.md §8 Literals) | — |
 | B-2026-12-04-24 | 2026-12-04 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w) } }` with `g(v: i32, w: i32)` is refused "implicit coercion from 'i64' to 'i32'", though an index is none of the uses design.md §8 Literals names as fixing a literal | — |
 | B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
-| B-2026-12-04-40 | 2026-12-04 | typecheck+mir | low | The built-in free functions (`assert`, `assert_eq`, `panic` and the rest) and the `stdin` readers and `stdout`/`stderr` `flush` are not function values: `let f: Fn(bool) with panics = assert;` is refused by the resolver, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 | B-2026-12-04-42 | 2026-12-04 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'s elements: after `dp[i] = nums[i] + if c { dp[0].max(0) } else { 0 }` (or the same `if let`) the E0200 says only "`max` expects an argument of type `i32`, got `i64`", with no fix | — |
 | B-2026-12-04-46 | 2026-12-04 | typecheck+mir | low | A `collect()` in a nested `if` whose other arm is `Vec.new()` keeps its target unsolved even when the outer `if`'s other arm is a `Vec[String]`: `karac check` stops with E0516 (UnsolvedParam("C")) until the `let` is annotated | — |
 | B-2026-12-04-47 | 2026-12-04 | mir-llvm | medium | LLVM 23's early-exit loop vectorizer makes a `while` that almost never iterates about 9x slower: kata 1925's hand-corrected root (`while (c + 1) * (c + 1) <= sum { c += 1; }`) runs 4.7 s at -O2 on 23 against 0.53 s on 22 or with -enable-early-exit-vectorization=false | — |
@@ -146,6 +145,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-64 | 2026-12-04 | mir-llvm+runtime | high | A compiled program's HTTP client keeps every response's headers, and a 4xx/5xx response's body, in runtime side tables nothing frees: about 0.5 KB per 2xx response and 1.1 KB per error response, so any request loop grows without bound (sigv4_store: 1.0 GB live at 50k rounds) | — |
 | B-2026-12-04-65 | 2026-12-04 | mir-llvm+runtime | medium | A `RequestBuilder` never frees its runtime HTTP_BUILDERS entry unless it is sent over the real network: one sent through a `Network` provider (core semantics §14.12) or dropped unsent keeps its method, URL, headers and body until exit, because no v2 code calls karac_runtime_http_builder_free | — |
 | B-2026-12-04-66 | 2026-12-04 | mir-llvm+runtime | low | The Network-provider socket table only grows: every with_provider[Network] override appends an Extent and every socket a provider opens appends a slot, and neither is ever reused or removed, so a program that enters an override per request grows by about 0.5 KB per request (tcp_balancer: 7.4 MB live at 10k rounds) | — |
+| B-2026-12-04-70 | 2026-12-04 | typecheck+mir | low | The `stdin` readers (`stdin.read_line` and the rest) and `stdout.flush`/`stderr.flush` are not function values, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
+| B-2026-12-04-71 | 2026-12-04 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq + Debug](a: T, b: T)` checks clean for a `struct Foo` with neither impl, and the call runs | — |
 
 ### Relocated
 
@@ -2668,6 +2669,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-15 | interp | medium | The MIR interpreter stops with "projection into non-aggregate Int(..)" when a pointer made by a pointee cast (`vs.as_ptr() as *const u8` on a `Vec[i6… | 3b69ea662e |
 | B-2026-12-04-16 | mir-llvm | medium | A program that uses both `std.regex` and `String.normalize` does not build: the driver links one opt-in archive, first hit wins (regex), so `karac bu… | dd10d0369b |
 | B-2026-12-04-25 | typecheck+ownership | medium | A closure whose parameter is `own String` is accepted in a borrowed `Fn(String) -> i64` slot, and the caller keeps using the argument it passed: `let… | bc9055bf3e |
+| B-2026-12-04-40 | typecheck+mir | low | The built-in free functions (`assert`, `assert_eq`, `panic` and the rest) and the `stdin` readers and `stdout`/`stderr` `flush` are not function valu… | 7e87c875b4 |
 | B-2026-12-04-41 | ownership | medium | A local binding named like a std function (`swap`, `replace`, `take`) is checked with that function's parameter modes: `let swap = \|s: mut Slice[i64]… | d416e80394 |
 | B-2026-12-04-43 | other | low | apps/cli/mini_make can miss a rebuild when an edit lands in the same millisecond as the object it should outdate: one mir-build corpus run printed 16… | acf5dd3d1b |
 | B-2026-12-04-44 | typecheck | high | The free `min` / `max` (`own T` parameters) given a borrowed Copy value FIRST binds `T` to `ref i64`: over a `SortedMap`'s `.iter().rev()`, `min(limi… | 050578a218 |
