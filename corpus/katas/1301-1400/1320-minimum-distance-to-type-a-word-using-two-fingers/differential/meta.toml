@@ -9,4 +9,3 @@ note = "expected.out is the differential's own verdict with 0 failures (probe re
 bucket = "e-spec"
 classified_with = "0408ee4d7"
 extracted_src = "803f8771"
-interp_skip = "timeout >60s on mir-interp at 3eb6c575c4 (probe re-extract 2026-12-02)"
