@@ -66,7 +66,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | soundness | 160 |
 | miscompile | 121 |
 | run-vs-build | 88 |
-| crash | 78 |
+| crash | 79 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 6 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1081 |
+| typecheck | 1082 |
 | mir | 381 |
 | mir-llvm | 369 |
 | cli | 357 |
@@ -142,7 +142,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-7 | 2026-12-04 | mir | high | `let m: i64 = v.iter().max().unwrap()` over a `Vec[i32]` checks clean and stores the `ref i32` itself as the number: the compiled program prints the element's address (`140260646895620 true` for `[3, 9, 4]`), and `karac __mir-run` stops at the first comparison ("Gt on Ref(Addr ..) and Int(5)") | — |
 | B-2026-12-04-8 | 2026-12-04 | typecheck | high | A closure that moves a capture inside an f-string hole, `[1, 2].iter().map(|k| f"{f(houses, k)}")` with `f` taking `v: own Vec[i64]`, passes check as callable more than once: `karac __mir-run` stops ("main.c0 takes its environment by value and is called through a reference") and `karac __mir-llvm-run` dies with SIGSEGV (exit 139) | — |
 | B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
-| B-2026-12-04-15 | 2026-12-04 | interp | medium | The MIR interpreter stops with "projection into non-aggregate Int(..)" when a pointer made by a pointee cast (`vs.as_ptr() as *const u8` on a `Vec[i64]`) is passed to an `extern "C"` function; `karac run`, the build and the ASan lane pass | — |
 | B-2026-12-04-16 | 2026-12-04 | mir-llvm | medium | A program that uses both `std.regex` and `String.normalize` does not build: the driver links one opt-in archive, first hit wins (regex), so `karac build` and the ASan lane fail with `undefined reference to karac_unicode_normalize_mir`; `karac run` and the interpreter print the answer | — |
 | B-2026-12-04-23 | 2026-12-04 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4, 5].to_vec()]; ex.iter().map(|r| verdict(r))` with `verdict(r: Vec[i32])` is refused "expected 'ref Vec[i32]', found 'ref Vec[i64]'", and `let mut q = [0].to_vec(); let x: i32 = q.pop().unwrap();` as a narrowing, though `Vec.filled(1, 0)` and `[0].into_iter()` leave the literal open (design.md §8 Literals) | — |
 | B-2026-12-04-24 | 2026-12-04 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w) } }` with `g(v: i32, w: i32)` is refused "implicit coercion from 'i64' to 'i32'", though an index is none of the uses design.md §8 Literals names as fixing a literal | — |
@@ -152,6 +151,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-41 | 2026-12-04 | ownership | medium | A local binding named like a std function (`swap`, `replace`, `take`) is checked with that function's parameter modes: `let swap = |s: mut Slice[i64], i: i64, j: i64| s.swap(i, j); swap(mut m[..], 0, 2);` is E_CROSS_BORROW_CONFLICT, though a local always shadows | — |
 | B-2026-12-04-42 | 2026-12-04 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'s elements: after `dp[i] = nums[i] + if c { dp[0].max(0) } else { 0 }` (or the same `if let`) the E0200 says only "`max` expects an argument of type `i32`, got `i64`", with no fix | — |
 | B-2026-12-04-43 | 2026-12-04 | other | low | apps/cli/mini_make can miss a rebuild when an edit lands in the same millisecond as the object it should outdate: one mir-build corpus run printed 1679 bytes, not 1712, one `tr a-z A-Z < src/b.c > build/b.o` line short (inferred; the app, not the compiler) | — |
+| B-2026-12-04-44 | 2026-12-04 | typecheck | high | The free `min` / `max` (`own T` parameters) given a borrowed Copy value FIRST binds `T` to `ref i64`: over a `SortedMap`'s `.iter().rev()`, `min(limit, ceiling - 1)` passes `karac check` and then every backend stops with "invalid MIR: assigning i64 to _N of type ref i64"; over a `Vec[i64]`'s `.iter()`, `min(x, 4)` is refused E0200 "expected 'ref i64', found 'i64'" with no fix. The swapped order works | — |
 
 ### Relocated
 
@@ -2658,6 +2658,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-11 | typecheck+cli | low | `karac fix` on `(0..n).collect()` into a `Vec[i64]` with `n: i32` writes the widening map inside the parentheses, `(0..n.map(\|x\| x as i64)).collect()… | 5bc0571e91 |
 | B-2026-12-04-12 | typecheck | low | `b + if let Some(j) = o { v[j] } else { 0 }` with `v: Vec[i32]` is refused E0212 "type mismatch in branches: expected 'i32', found 'i64'", though the… | d59bc658d0 |
 | B-2026-12-04-13 | parser | low | `karac fix` deleted the turbofish of a `collect::<T>()` that ends an argument of a method call (`.flat_map(\|n\| ..collect::<Vec<i32>>())`, `i64.parse(… | 9126aa33eb |
+| B-2026-12-04-15 | interp | medium | The MIR interpreter stops with "projection into non-aggregate Int(..)" when a pointer made by a pointee cast (`vs.as_ptr() as *const u8` on a `Vec[i6… | 3b69ea662e |
 
 </details>
 
