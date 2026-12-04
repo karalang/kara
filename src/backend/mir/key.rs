@@ -19,6 +19,7 @@ use inkwell::IntPredicate;
 
 use super::{Cx, R};
 use crate::mir::layout;
+use crate::mir::ty::FloatTy;
 use crate::mir::ty::IntrinsicTy;
 use crate::mir::{Ty, TyKind};
 
@@ -1217,20 +1218,39 @@ impl<'ctx> Cx<'ctx, '_> {
     /// IEEE totalOrder: its bits, with a negative float's bits below the
     /// sign flipped, and every NaN as the canonical one, after `+Infinity`.
     fn total_order_bits(&self, p: PointerValue<'ctx>, ft: Ty) -> R<IntValue<'ctx>> {
-        let f = self.load(p, ft)?.into_float_value();
-        let w = f.get_type().get_bit_width();
-        let it = self.int_ty(w);
         let b = &self.builder;
-        let raw = b.build_bit_cast(f, it, "").map_err(e)?.into_int_value();
-        // Every NaN as the one quiet NaN a wrapper is built with.
-        let nan = b
-            .build_float_compare(inkwell::FloatPredicate::UNO, f, f, "")
-            .map_err(e)?;
-        let canon = match w {
-            32 => it.const_int(u64::from(f32::NAN.to_bits()), false),
-            64 => it.const_int(f64::NAN.to_bits(), false),
-            _ => raw,
+        // `f16` and `bf16` live as their `i16` bits: a NaN is a magnitude
+        // above infinity's, and the canonical one is the format's quiet NaN.
+        let half = match self.tys.kind(ft) {
+            TyKind::Float(FloatTy::F16) => Some((0x7C00, 0x7E00)),
+            TyKind::Float(FloatTy::BF16) => Some((0x7F80, 0x7FC0)),
+            _ => None,
         };
+        let (w, it, raw, nan, canon) = if let Some((inf, quiet)) = half {
+            let raw = self.load(p, ft)?.into_int_value();
+            let it = raw.get_type();
+            let mag = b
+                .build_and(raw, it.const_int(0x7FFF, false), "")
+                .map_err(e)?;
+            let nan = b
+                .build_int_compare(IntPredicate::UGT, mag, it.const_int(inf, false), "")
+                .map_err(e)?;
+            (16, it, raw, nan, it.const_int(quiet, false))
+        } else {
+            let f = self.load(p, ft)?.into_float_value();
+            let w = f.get_type().get_bit_width();
+            let it = self.int_ty(w);
+            let raw = b.build_bit_cast(f, it, "").map_err(e)?.into_int_value();
+            let nan = b
+                .build_float_compare(inkwell::FloatPredicate::UNO, f, f, "")
+                .map_err(e)?;
+            let canon = match w {
+                32 => it.const_int(u64::from(f32::NAN.to_bits()), false),
+                _ => it.const_int(f64::NAN.to_bits(), false),
+            };
+            (w, it, raw, nan, canon)
+        };
+        // Every NaN as the one quiet NaN a wrapper is built with.
         let x = b
             .build_select(nan, canon, raw, "")
             .map_err(e)?
