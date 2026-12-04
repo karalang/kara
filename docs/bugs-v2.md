@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 868 |
+| diagnostics | 869 |
 | false-positive | 456 |
 | missing-feature | 303 |
 | perf | 223 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1080 |
+| typecheck | 1081 |
 | mir | 381 |
 | mir-llvm | 369 |
 | cli | 357 |
@@ -154,6 +154,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
 | B-2026-12-04-40 | 2026-12-04 | typecheck+mir | low | The built-in free functions (`assert`, `assert_eq`, `panic` and the rest) and the `stdin` readers and `stdout`/`stderr` `flush` are not function values: `let f: Fn(bool) with panics = assert;` is refused by the resolver, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 | B-2026-12-04-41 | 2026-12-04 | ownership | medium | A local binding named like a std function (`swap`, `replace`, `take`) is checked with that function's parameter modes: `let swap = |s: mut Slice[i64], i: i64, j: i64| s.swap(i, j); swap(mut m[..], 0, 2);` is E_CROSS_BORROW_CONFLICT, though a local always shadows | — |
+| B-2026-12-04-42 | 2026-12-04 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'s elements: after `dp[i] = nums[i] + if c { dp[0].max(0) } else { 0 }` (or the same `if let`) the E0200 says only "`max` expects an argument of type `i32`, got `i64`", with no fix | — |
 
 ### Relocated
 
