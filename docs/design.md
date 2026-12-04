@@ -624,6 +624,8 @@ import mylib.Connection;   // not mylib.db.connection.Connection
 
 The original must be visible to the re-exporting module, so `pub import` of a `private` item from outside its directory is a compile error.
 
+**A re-export never widens visibility.** The re-exported name is visible where both the `pub import` and the item are: `pub import inner.f as re_f;` of a default (package-internal) `f` gives the package's own files the shorter path `lib.re_f`, and gives dependents nothing. Because the `pub` there promises dependents a name they cannot import, the `pub import` itself gets warning `W0328 reexport_narrower_than_pub`, naming the item and its visibility. A dependent's `import lib.re_f;` is `E0111 PrivateItemAccess`, and the diagnostic names both the re-export and the item's definition. To export the item, make it `pub`, which as a public item declares its effects. Rust's E0364 refuses such a re-export outright. Kāra keeps it because a package-internal alias at a shorter path is useful, and Kāra has no `pub(crate)` to spell it (review-thread ruling 2026-12-04, probe gen14).
+
 **Resolution.** For `import a.b.c.Item;` in module `R`:
 1. Start at the package root (or at the dependency named by the first segment).
 2. Descend one child module per segment except the last. A miss is `E0112 UnknownModule`, with "did you mean" suggestions.
