@@ -1487,7 +1487,7 @@ fn method_value_fs_set_permissions(path: Str, mode: i64) -> Result[(), IoError] 
 // `eprint` and `eprintln`, not the `stdout` and `stderr` resources by
 // name, which a program's own `Stdout` or `Stderr` type hides from library
 // code. The streams' `flush` and `stdin`'s readers are not values yet
-// (B-2026-12-04-40).
+// (B-2026-12-04-70).
 
 fn method_value_stdout_print(s: Str) {
     print(s)
@@ -1503,4 +1503,47 @@ fn method_value_stderr_print(s: Str) {
 
 fn method_value_stderr_println(s: Str) {
     eprintln(s)
+}
+
+// The built-in free functions named as values (B-2026-12-04-40): the
+// resolver takes `assert` in value position to `method_value__assert`.
+
+fn method_value__assert(cond: bool) {
+    assert(cond)
+}
+
+fn method_value__assert_eq[T: PartialEq + Debug](a: T, b: T) {
+    assert_eq(a, b)
+}
+
+fn method_value__assert_ne[T: PartialEq + Debug](a: T, b: T) {
+    assert_ne(a, b)
+}
+
+fn method_value__panic(msg: Str) -> Never {
+    panic(msg)
+}
+
+fn method_value__print(s: Str) {
+    print(s)
+}
+
+fn method_value__println(s: Str) {
+    println(s)
+}
+
+fn method_value__eprint(s: Str) {
+    eprint(s)
+}
+
+fn method_value__eprintln(s: Str) {
+    eprintln(s)
+}
+
+fn method_value__todo() -> Never {
+    todo()
+}
+
+fn method_value__unreachable() -> Never {
+    unreachable()
 }

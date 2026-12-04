@@ -385,12 +385,26 @@ impl<'a> super::Resolver<'a> {
                     // interpreter then hit an `unreachable!` whose own message
                     // blamed the resolver — `karac check` greenlit a program
                     // that cannot run on either backend. Builtins are not
-                    // first-class values today, so every non-call reference is
-                    // an error; keyed on the resolved SYMBOL so a local that
-                    // shadows one (`let println = 5; println;`) stays legal.
+                    // first-class values unless the library stands for one
+                    // with a `method_value__{name}` function (below), so every
+                    // other non-call reference is an error; keyed on the
+                    // resolved SYMBOL so a local that shadows one
+                    // (`let println = 5; println;`) stays legal.
                     if self.call_callee_span != Some((expr.span.offset, expr.span.length))
                         && self.table.prelude_fn_ids.contains(&id)
                     {
+                        // A built-in the library stands for with a function
+                        // of its own (`method_value__assert`) is that
+                        // function as a value (B-2026-12-04-40).
+                        let wrapper = self
+                            .table
+                            .lookup(&format!("method_value__{name}"))
+                            .map(|w| w.id);
+                        if let Some(w) = wrapper {
+                            self.record_resolution(&expr.span, w);
+                            self.record_node_ref(expr.id, w, &[]);
+                            return;
+                        }
                         self.error_builtin_not_a_value(name, expr.span);
                         return;
                     }

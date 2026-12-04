@@ -19360,6 +19360,30 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 let ty = self.resolve_identifier_type(name, &expr.span);
                 let as_callee = std::mem::take(&mut self.fn_item_in_callee);
+                // A built-in named as a value (`assert`) is the library
+                // function that stands for it, as the resolver took it
+                // (B-2026-12-04-40).
+                if !as_callee
+                    && self.local_scope.lookup(name).is_none()
+                    && !self.program_defines_fn(name, &expr.span)
+                    && crate::prelude::PRELUDE_FUNCTIONS.contains(&name.as_str())
+                {
+                    let wrapper = format!("method_value__{name}");
+                    if let Some(sig) = self.env.functions.get(&wrapper) {
+                        let (params, return_type) = (sig.params.clone(), sig.return_type.clone());
+                        let fresh = instantiate_signature_with_fresh_vars(
+                            &params,
+                            &return_type,
+                            &mut self.env.next_type_var,
+                            &mut self.env.next_const_var,
+                        );
+                        return Type::Function {
+                            params: fresh.params,
+                            return_type: Box::new(fresh.return_type),
+                            cross_task: Default::default(),
+                        };
+                    }
+                }
                 // B-2026-11-19-60: a unit struct's bare name, before the
                 // variant checks would read it as some enum's variant. A
                 // callee (`Unit()`) keeps the struct-call path, whose fix
