@@ -150,7 +150,7 @@ done
 
 # macOS: brew's LLVM links its OWN support dylibs from the keg —
 # libunwind at minimum (brew builds LLVM against LLVM's libunwind, and
-# the static-LLVM link still records `/opt/homebrew/opt/llvm@22/lib/
+# the static-LLVM link still records `/opt/homebrew/opt/llvm@23/lib/
 # libunwind.1.dylib`, which no user machine has; the first dry-run's
 # clean-runner smoke died on exactly this dyld abort). Relocate every
 # brew-/usr/local-prefixed dylib into the bundle's lib/ and rewrite the
