@@ -305,6 +305,40 @@ pub(super) enum Term {
         int: IntTy,
         target: BasicBlock,
     },
+    /// `dst = {int}.max(a, b) -> target` and the other scalar natives
+    /// [`ScalarNat`] names, on scalar operands: the native's arithmetic
+    /// without its dispatch by name, which cost several times the
+    /// arithmetic on every call (B-2026-12-04-59). `b` is `None` for the
+    /// one-operand natives; `int` is the receiver's type (`None` for a
+    /// `char`).
+    ScalarNat {
+        dst: u32,
+        op: ScalarNat,
+        a: Src,
+        b: Option<Src>,
+        int: Option<IntTy>,
+        target: BasicBlock,
+    },
+    /// `dst = Vec[T].len(recv) -> target`, where `recv` is a bare local
+    /// reference (`true` when it is moved): the count, without the
+    /// native's dispatch by name (B-2026-12-04-59).
+    VecLen {
+        dst: u32,
+        recv: u32,
+        moved: bool,
+        target: BasicBlock,
+    },
+    /// `dst = String.len(recv)` or `dst = String.char_at_byte(recv, at)`
+    /// (or `ascii_at_byte`, or the same of a `str`), where `recv` is a
+    /// bare local: a `chars()` cursor's step and its bound, read in place
+    /// (B-2026-12-04-59). `at` is `None` for `len`.
+    Text {
+        dst: u32,
+        recv: u32,
+        moved: bool,
+        at: Option<Src>,
+        target: BasicBlock,
+    },
     /// `dst = Range[{int}].next(recv) -> target`, the library body
     /// (`if self.start >= self.end { return None; } ...`) run in place:
     /// with the counting `for` loop's step, it is most of what an
@@ -336,6 +370,21 @@ pub(super) enum Term {
         ret: Ty,
     },
     General,
+}
+
+/// A scalar library native [`Term::ScalarNat`] runs in place.
+#[derive(Clone, Copy)]
+pub(super) enum ScalarNat {
+    /// `{int}.max` / `{int}.min`, of two operands of the receiver's type.
+    Max,
+    Min,
+    /// `{int}.abs` of a signed type up to 64 bits; the overflow of its
+    /// `MIN` is left to the general call, which reports it.
+    Abs,
+    /// `{int}.count_ones`, of the receiver's bits within its width.
+    CountOnes,
+    /// `char.len_utf8`.
+    LenUtf8,
 }
 
 pub(super) struct Block {
@@ -1479,6 +1528,149 @@ impl<'a> Interp<'a> {
                         kind: ConstKind::FnDef(inst),
                         ..
                     }),
+                args,
+                destination,
+                target: Some(target),
+                unwind: UnwindAction::Abort,
+            } if destination.projection.is_empty()
+                && ((inst.name.starts_with("Vec[") && inst.name.ends_with("].len"))
+                    || matches!(
+                        inst.name.as_str(),
+                        "String.len"
+                            | "str.len"
+                            | "String.char_at_byte"
+                            | "str.char_at_byte"
+                            | "String.ascii_at_byte"
+                            | "str.ascii_at_byte"
+                    ))
+                && !self.program.bodies.contains_key(&inst.name)
+                && !self.program.externs.contains_key(&inst.name) =>
+            {
+                let (recv, rest) = args.split_first()?;
+                let (Operand::Copy(r) | Operand::Move(r)) = recv else {
+                    return None;
+                };
+                if !r.projection.is_empty() {
+                    return None;
+                }
+                let moved = matches!(recv, Operand::Move(_));
+                let dst_ty = body.local(destination.local).ty;
+                let (dst, recv) = (destination.local.0, r.local.0);
+                if inst.name.ends_with(".len") {
+                    if !rest.is_empty() || self.tys.int_ty(dst_ty).is_none() {
+                        return None;
+                    }
+                    if inst.name.starts_with("Vec[") {
+                        Term::VecLen {
+                            dst,
+                            recv,
+                            moved,
+                            target: *target,
+                        }
+                    } else {
+                        Term::Text {
+                            dst,
+                            recv,
+                            moved,
+                            at: None,
+                            target: *target,
+                        }
+                    }
+                } else {
+                    let [at] = rest else {
+                        return None;
+                    };
+                    let (at, at_ty) = self.decode_src(body, at)?;
+                    if self.tys.int_ty(at_ty).is_none()
+                        || !matches!(self.tys.kind(dst_ty), TyKind::Char)
+                    {
+                        return None;
+                    }
+                    Term::Text {
+                        dst,
+                        recv,
+                        moved,
+                        at: Some(at),
+                        target: *target,
+                    }
+                }
+            }
+            TerminatorKind::Call {
+                func:
+                    Operand::Const(Const {
+                        kind: ConstKind::FnDef(inst),
+                        ..
+                    }),
+                args,
+                destination,
+                target: Some(target),
+                unwind: UnwindAction::Abort,
+            } if destination.projection.is_empty()
+                && Self::scalar_nat_name(&inst.name).is_some()
+                && !self.program.bodies.contains_key(&inst.name)
+                && !self.program.externs.contains_key(&inst.name) =>
+            {
+                let (recv, op) = Self::scalar_nat_name(&inst.name)?;
+                let dst_ty = body.local(destination.local).ty;
+                let (a, at) = self.decode_src(body, args.first()?)?;
+                let b = match (op, args.as_slice()) {
+                    (ScalarNat::Max | ScalarNat::Min, [_, b]) => {
+                        let (b, bt) = self.decode_src(body, b)?;
+                        if bt != at {
+                            return None;
+                        }
+                        Some(b)
+                    }
+                    (ScalarNat::Abs | ScalarNat::CountOnes | ScalarNat::LenUtf8, [_]) => None,
+                    _ => return None,
+                };
+                let int = match op {
+                    ScalarNat::LenUtf8 => {
+                        if recv != "char"
+                            || !matches!(self.tys.kind(at), TyKind::Char)
+                            || self.tys.int_ty(dst_ty).is_none()
+                        {
+                            return None;
+                        }
+                        None
+                    }
+                    _ => {
+                        let int = self.tys.int_ty(at)?;
+                        // A `u128` is held as its bits, past the reach
+                        // of the `i128` arithmetic here.
+                        if int.name() != recv || int == IntTy::U128 {
+                            return None;
+                        }
+                        match op {
+                            ScalarNat::Max | ScalarNat::Min | ScalarNat::Abs
+                                if self.tys.int_ty(dst_ty) != Some(int) =>
+                            {
+                                return None;
+                            }
+                            ScalarNat::Abs if !int.signed() || int.bits() > 64 => return None,
+                            ScalarNat::CountOnes if self.tys.int_ty(dst_ty).is_none() => {
+                                return None;
+                            }
+                            _ => {}
+                        }
+                        Some(int)
+                    }
+                };
+                Term::ScalarNat {
+                    dst: destination.local.0,
+                    op,
+                    a,
+                    b,
+                    int,
+                    target: *target,
+                }
+            }
+            TerminatorKind::Call {
+                func:
+                    Operand::Const(Const {
+                        kind: ConstKind::FnDef(inst),
+                        ..
+                    }),
                 destination,
                 target: Some(_),
                 unwind: UnwindAction::Abort,
@@ -1512,6 +1704,21 @@ impl<'a> Interp<'a> {
             _ => return None,
         };
         Some((op, int))
+    }
+
+    /// The receiver type's name and the [`ScalarNat`] of a native
+    /// `i64.max`, `char.len_utf8` and the like.
+    fn scalar_nat_name(name: &str) -> Option<(&str, ScalarNat)> {
+        let (ty, method) = name.split_once('.')?;
+        let op = match method {
+            "max" => ScalarNat::Max,
+            "min" => ScalarNat::Min,
+            "abs" => ScalarNat::Abs,
+            "count_ones" => ScalarNat::CountOnes,
+            "len_utf8" => ScalarNat::LenUtf8,
+            _ => return None,
+        };
+        Some((ty, op))
     }
 
     /// The integer type and `Option` variants of a call of the library's
@@ -2262,6 +2469,142 @@ impl<'a> Interp<'a> {
                 self.take(a);
                 self.take(b);
                 Value::overwrite(&mut self.locals()[dst as usize], Value::Int(wrap(r, int)));
+                Some(target)
+            }
+            (
+                &Term::VecLen {
+                    dst,
+                    recv,
+                    moved,
+                    target,
+                },
+                _,
+            ) => {
+                let len = {
+                    let mut v = self.frames.last()?.locals.get(recv as usize)?;
+                    // `box_behind`: through references to the box.
+                    let id = loop {
+                        match v {
+                            Value::Box(a) => break *a,
+                            Value::Ref(addr) => v = self.slot_ref(addr).ok()?,
+                            _ => return None,
+                        }
+                    };
+                    match self.heap.get(id.0 as usize) {
+                        Some(Some(obj)) => match &obj.value {
+                            Value::Agg(fs) => fs.len() as i128,
+                            _ => return None,
+                        },
+                        _ => return None,
+                    }
+                };
+                let locals = self.locals();
+                if !locals[dst as usize].is_plain() {
+                    return None;
+                }
+                if moved {
+                    locals[recv as usize] = Value::Uninit;
+                }
+                Value::overwrite(&mut self.locals()[dst as usize], Value::Int(len));
+                Some(target)
+            }
+            (
+                &Term::Text {
+                    dst,
+                    recv,
+                    moved,
+                    at,
+                    target,
+                },
+                _,
+            ) => {
+                let i = match at {
+                    Some(at) => Some(self.peek_int(at)?),
+                    None => None,
+                };
+                let v = {
+                    let mut v = self.frames.last()?.locals.get(recv as usize)?;
+                    // `str_ref`: the text held in place, behind references
+                    // or in a box.
+                    let s = loop {
+                        match v {
+                            Value::Str(s) => break s,
+                            Value::Box(a) => match self.heap.get(a.0 as usize) {
+                                Some(Some(obj)) => match &obj.value {
+                                    Value::Str(s) => break s,
+                                    _ => return None,
+                                },
+                                _ => return None,
+                            },
+                            Value::Ref(addr) => v = self.slot_ref(addr).ok()?,
+                            _ => return None,
+                        }
+                    };
+                    match i {
+                        None => Value::Int(s.len() as i128),
+                        // Out of range or off a char boundary: the general
+                        // call panics.
+                        Some(i) => Value::Char(s.get(usize::try_from(i).ok()?..)?.chars().next()?),
+                    }
+                };
+                let locals = self.locals();
+                if !locals[dst as usize].is_plain() {
+                    return None;
+                }
+                if moved {
+                    locals[recv as usize] = Value::Uninit;
+                }
+                if let Some(at) = at {
+                    self.take(at);
+                }
+                Value::overwrite(&mut self.locals()[dst as usize], v);
+                Some(target)
+            }
+            (
+                &Term::ScalarNat {
+                    dst,
+                    op,
+                    a,
+                    b,
+                    int,
+                    target,
+                },
+                _,
+            ) => {
+                let x = self.peek(a)?;
+                let r = match (op, x, int) {
+                    (ScalarNat::LenUtf8, Scalar::Char(c), _) => c.len_utf8() as i128,
+                    // A literal operand past `i64::MAX` arrives as an
+                    // `i64` bit pattern, read back at the receiver's width
+                    // as the general call reads it (B-2026-10-15-54).
+                    (ScalarNat::Max | ScalarNat::Min, Scalar::Int(x), Some(int)) => {
+                        let (x, y) = (wrap(x, int), wrap(self.peek_int(b?)?, int));
+                        if matches!(op, ScalarNat::Max) {
+                            x.max(y)
+                        } else {
+                            x.min(y)
+                        }
+                    }
+                    (ScalarNat::Abs, Scalar::Int(x), Some(int)) => {
+                        let v = x.checked_abs()?;
+                        if wrap(v, int) != v {
+                            return None;
+                        }
+                        v
+                    }
+                    (ScalarNat::CountOnes, Scalar::Int(x), Some(int)) => {
+                        i128::from(to_bits(x, int).count_ones())
+                    }
+                    _ => return None,
+                };
+                if !self.locals()[dst as usize].is_plain() {
+                    return None;
+                }
+                self.take(a);
+                if let Some(b) = b {
+                    self.take(b);
+                }
+                Value::overwrite(&mut self.locals()[dst as usize], Value::Int(r));
                 Some(target)
             }
             (
