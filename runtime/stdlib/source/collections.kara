@@ -721,6 +721,41 @@ impl[T] Vec[T] {
     }
 }
 
+impl[T] Vec[T] {
+    /// Drops each element that `same` calls equal to the element kept just
+    /// before it, so the first of each run of such elements stays. `same`
+    /// is given the later element first, as Rust's `dedup_by` is, and the
+    /// dropped elements are dropped in order (kata 2941, B-2026-12-02-212).
+    fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool) {
+        let mut f = same;
+        let old = self.split_off(0);
+        for x in old.into_iter() {
+            let n = self.len();
+            if n > 0 and f(x, self[n - 1]) {
+                drop(x);
+            } else {
+                self.push(x);
+            }
+        }
+    }
+
+    /// Drops each element whose `key` equals the key of the element kept
+    /// just before it, so the first of each run stays (kata 2941,
+    /// B-2026-12-02-212).
+    fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K) {
+        let mut f = key;
+        let old = self.split_off(0);
+        for x in old.into_iter() {
+            let n = self.len();
+            if n > 0 and f(x) == f(self[n - 1]) {
+                drop(x);
+            } else {
+                self.push(x);
+            }
+        }
+    }
+}
+
 impl[T: PartialEq] Vec[T] {
     /// Whether some element equals `x`.
     fn contains(ref self, x: ref T) -> bool {

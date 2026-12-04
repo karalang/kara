@@ -53,6 +53,8 @@ pub(super) const MUTATING_BUILTINS: &[&str] = &[
     "retain",
     "drain",
     "dedup",
+    "dedup_by",
+    "dedup_by_key",
     "push_back",
     "push_front",
     "pop_back",

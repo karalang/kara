@@ -24,186 +24,194 @@ section, or from conformance/sig_promises/owners.toml.
 | 55 | `unsafe fn get_unchecked(self, idx: i64) -> ref T` | Slice[T] | cell |
 | 56 | `fn first(self) -> Option[ref T]` | Slice[T] | cell |
 | 57 | `fn last(self) -> Option[ref T]` | Slice[T] | cell |
-| 58 | `fn contains(self, val: T) -> bool where T: PartialEq` | Slice[T] | cell |
-| 59 | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Slice[T] | cell |
-| 60 | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Slice[T] | cell |
-| 61 | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Slice[T] | cell |
-| 62 | `fn partition_point(self, pred: own MutFn(T) -> bool) -> i64` | Slice[T] | cell |
-| 63 | `fn is_sorted(self) -> bool where T: Ord` | Slice[T] | cell |
-| 64 | `fn split_at(self, mid: i64) -> (Slice[T], Slice[T])` | Slice[T] | cell |
-| 65 | `fn windows(self, size: i64) -> Vec[Slice[T]]` | Slice[T] | cell |
-| 66 | `fn chunks(self, size: i64) -> Vec[Slice[T]]` | Slice[T] | cell |
-| 67 | `fn split(self, pred: own MutFn(T) -> bool) -> Vec[Slice[T]]` | Slice[T] | cell |
-| 68 | `fn chunk_by(self, same: own MutFn(T, T) -> bool) -> Vec[Slice[T]]` | Slice[T] | cell |
-| 69 | `fn to_vec(self) -> Vec[T] where T: Clone` | Slice[T] | cell |
-| 70 | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | Slice[T] | cell |
-| 71 | `fn join(self, sep: Str) -> String where T: Display` | Slice[T] | cell |
-| 72 | `fn concat(self) -> Vec[U]` | Slice[T] | non-cell: two forms the element type chooses (`Vec[U]` or `String`), written in prose around the signature |
-| 79 | `fn sort(mut ref self) where T: Ord` | Slice[T] | cell |
-| 80 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
-| 81 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
-| 82 | `fn reverse(mut ref self)` | Slice[T] | cell |
-| 83 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
-| 84 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
-| 85 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
-| 86 | `fn rotate_right(mut ref self, k: i64)` | Slice[T] | cell |
-| 87 | `fn clone_from_slice(mut ref self, src: Slice[T]) where T: Clone` | Slice[T] | cell |
-| 89 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` | Slice[T] | cell |
-| 101 | `fn new() -> Vec[T]` | Vec[T] | cell |
-| 102 | `fn with_capacity(cap: i64) -> Vec[T]` | Vec[T] | cell |
-| 103 | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | Vec[T] | cell |
-| 104 | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | Vec[T] | cell |
-| 105 | `fn as_slice(self) -> Slice[T]` | Vec[T] | cell |
-| 106 | `fn as_ptr(self) -> *const T` | Vec[T] | cell |
-| 107 | `fn push(mut ref self, val: own T)` | Vec[T] | cell |
-| 108 | `fn pop(mut ref self) -> Option[T]` | Vec[T] | cell |
-| 109 | `fn insert(mut ref self, idx: i64, val: own T)` | Vec[T] | cell |
-| 110 | `fn remove(mut ref self, idx: i64) -> T` | Vec[T] | cell |
-| 111 | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Vec[T] | cell |
-| 112 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Vec[T] | cell |
-| 113 | `fn dedup(mut ref self) where T: PartialEq` | Vec[T] | cell |
-| 114 | `fn truncate(mut ref self, len: i64)` | Vec[T] | cell |
-| 115 | `unsafe fn set_len(mut ref self, n: i64)` | Vec[T] | cell |
-| 116 | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` | Vec[T] | cell |
-| 117 | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Vec[T] | cell |
-| 118 | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Vec[T] | cell |
-| 119 | `fn clear(mut ref self)` | Vec[T] | cell |
-| 120 | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Vec[T] | cell |
-| 121 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Vec[T] | cell |
-| 122 | `fn extend_from_slice(mut ref self, items: Slice[T]) where T: Clone` | Vec[T] | cell |
-| 123 | `fn capacity(self) -> i64` | Vec[T] | cell |
-| 124 | `fn reserve(mut ref self, additional: i64)` | Vec[T] | cell |
-| 125 | `fn reserve_exact(mut ref self, additional: i64)` | Vec[T] | cell |
-| 137 | `fn new() -> Map[K, V, H]` | Map[K, V, H] | cell |
-| 138 | `fn from(pairs: own Vec[(K, V)]) -> Map[K, V, H]` | Map[K, V, H] | cell |
-| 139 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | Map[K, V, H] | cell |
-| 140 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | Map[K, V, H] | cell |
-| 141 | `fn get(self, key: K) -> Option[ref V]` | Map[K, V, H] | cell |
-| 142 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | Map[K, V, H] | cell |
-| 143 | `fn remove(mut ref self, key: K) -> Option[V]` | Map[K, V, H] | cell |
-| 144 | `fn contains_key(self, key: K) -> bool` | Map[K, V, H] | cell |
-| 145 | `fn len(self) -> i64` | Map[K, V, H] | cell |
-| 146 | `fn is_empty(self) -> bool` | Map[K, V, H] | cell |
-| 147 | `fn keys(self) -> impl Iterator[Item = ref K]` | Map[K, V, H] | cell |
-| 148 | `fn values(self) -> impl Iterator[Item = ref V]` | Map[K, V, H] | cell |
-| 149 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | Map[K, V, H] | cell |
-| 150 | `fn into_keys(own self) -> impl Iterator[Item = K]` | Map[K, V, H] | cell |
-| 151 | `fn into_values(own self) -> impl Iterator[Item = V]` | Map[K, V, H] | cell |
-| 152 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | Map[K, V, H] | cell |
-| 153 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | Map[K, V, H] | cell |
-| 154 | `fn clear(mut ref self)` | Map[K, V, H] | cell |
-| 155 | `fn reserve(mut ref self, additional: i64)` | Map[K, V, H] | cell |
-| 168 | `fn or_insert(own self, default: own V) -> mut ref V` | Entry[K, V] | cell |
-| 169 | `fn or_insert_with(own self, f: own OnceFn() -> V) -> mut ref V` | Entry[K, V] | cell |
-| 170 | `fn and_modify(own self, f: own OnceFn(mut ref V)) -> Entry[K, V]` | Entry[K, V] | cell |
-| 192 | `fn new() -> Set[T, H]` | Set[T, H] | cell |
-| 193 | `fn from(items: own Vec[T]) -> Set[T, H]` | Set[T, H] | cell |
-| 194 | `fn insert(mut ref self, val: own T) -> bool` | Set[T, H] | cell |
-| 195 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Set[T, H] | cell |
-| 196 | `fn remove(mut ref self, val: T) -> bool` | Set[T, H] | cell |
-| 197 | `fn contains(self, val: T) -> bool` | Set[T, H] | cell |
-| 198 | `fn len(self) -> i64` | Set[T, H] | cell |
-| 199 | `fn is_empty(self) -> bool` | Set[T, H] | cell |
-| 200 | `fn union(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
-| 201 | `fn intersection(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
-| 202 | `fn difference(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
-| 203 | `fn is_disjoint(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
-| 204 | `fn is_subset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
-| 205 | `fn is_superset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
-| 206 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Set[T, H] | cell |
-| 207 | `fn reserve(mut ref self, additional: i64)` | Set[T, H] | cell |
-| 208 | `fn clear(mut ref self)` | Set[T, H] | cell |
-| 218 | `fn new() -> SortedMap[K, V]` | SortedMap[K, V] | cell |
-| 219 | `fn from(pairs: own Vec[(K, V)]) -> SortedMap[K, V]` | SortedMap[K, V] | cell |
-| 220 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | SortedMap[K, V] | cell |
-| 221 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | SortedMap[K, V] | cell |
-| 222 | `fn get(self, key: K) -> Option[ref V]` | SortedMap[K, V] | cell |
-| 223 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | SortedMap[K, V] | cell |
-| 224 | `fn remove(mut ref self, key: K) -> Option[V]` | SortedMap[K, V] | cell |
-| 225 | `fn contains_key(self, key: K) -> bool` | SortedMap[K, V] | cell |
-| 226 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | SortedMap[K, V] | cell |
-| 227 | `fn len(self) -> i64` | SortedMap[K, V] | cell |
-| 228 | `fn is_empty(self) -> bool` | SortedMap[K, V] | cell |
-| 229 | `fn keys(self) -> impl Iterator[Item = ref K]` | SortedMap[K, V] | cell |
-| 230 | `fn values(self) -> impl Iterator[Item = ref V]` | SortedMap[K, V] | cell |
-| 231 | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
-| 232 | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
-| 233 | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
-| 234 | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 235 | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 236 | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 237 | `fn higher(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 238 | `fn first(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 239 | `fn last(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 240 | `fn pop_first(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
-| 241 | `fn pop_last(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
-| 242 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | SortedMap[K, V] | cell |
-| 243 | `fn into_keys(own self) -> impl Iterator[Item = K]` | SortedMap[K, V] | cell |
-| 244 | `fn into_values(own self) -> impl Iterator[Item = V]` | SortedMap[K, V] | cell |
-| 245 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | SortedMap[K, V] | cell |
-| 246 | `fn clear(mut ref self)` | SortedMap[K, V] | cell |
-| 256 | `fn new() -> SortedSet[T]` | SortedSet[T] | cell |
-| 257 | `fn from(items: own Vec[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 258 | `fn insert(mut ref self, val: own T) -> bool` | SortedSet[T] | cell |
-| 259 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | SortedSet[T] | cell |
-| 260 | `fn remove(mut ref self, val: T) -> bool` | SortedSet[T] | cell |
-| 261 | `fn contains(self, val: T) -> bool` | SortedSet[T] | cell |
-| 262 | `fn min(self) -> Option[ref T]` | SortedSet[T] | cell |
-| 263 | `fn max(self) -> Option[ref T]` | SortedSet[T] | cell |
-| 264 | `fn pop_first(mut ref self) -> Option[T]` | SortedSet[T] | cell |
-| 265 | `fn pop_last(mut ref self) -> Option[T]` | SortedSet[T] | cell |
-| 266 | `fn clear(mut ref self)` | SortedSet[T] | cell |
-| 267 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | SortedSet[T] | cell |
-| 268 | `fn range(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
-| 269 | `fn range_inclusive(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
-| 270 | `fn range_from(self, from: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
-| 271 | `fn len(self) -> i64` | SortedSet[T] | cell |
-| 272 | `fn is_empty(self) -> bool` | SortedSet[T] | cell |
-| 273 | `fn union(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 274 | `fn intersection(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 275 | `fn difference(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 276 | `fn is_disjoint(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
-| 277 | `fn is_subset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
-| 278 | `fn is_superset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
-| 301 | `fn new() -> VecDeque[T]` | VecDeque[T] | cell |
-| 302 | `fn with_capacity(cap: i64) -> VecDeque[T]` | VecDeque[T] | cell |
-| 303 | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | VecDeque[T] | cell |
-| 304 | `fn push_back(mut ref self, val: own T)` | VecDeque[T] | cell |
-| 305 | `fn push_front(mut ref self, val: own T)` | VecDeque[T] | cell |
-| 306 | `fn pop_back(mut ref self) -> Option[T]` | VecDeque[T] | cell |
-| 307 | `fn pop_front(mut ref self) -> Option[T]` | VecDeque[T] | cell |
-| 308 | `fn front(self) -> Option[ref T]` | VecDeque[T] | cell |
-| 309 | `fn back(self) -> Option[ref T]` | VecDeque[T] | cell |
-| 310 | `fn get(self, idx: i64) -> Option[ref T]` | VecDeque[T] | cell |
-| 311 | `fn len(self) -> i64` | VecDeque[T] | cell |
-| 312 | `fn is_empty(self) -> bool` | VecDeque[T] | cell |
-| 313 | `fn clear(mut ref self)` | VecDeque[T] | cell |
-| 314 | `fn contains(self, val: T) -> bool where T: PartialEq` | VecDeque[T] | cell |
-| 315 | `fn insert(mut ref self, idx: i64, val: own T)` | VecDeque[T] | cell |
-| 316 | `fn remove(mut ref self, idx: i64) -> T` | VecDeque[T] | cell |
-| 317 | `fn swap(mut ref self, i: i64, j: i64)` | VecDeque[T] | cell |
-| 318 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | VecDeque[T] | cell |
-| 319 | `fn truncate(mut ref self, len: i64)` | VecDeque[T] | cell |
-| 320 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | VecDeque[T] | cell |
-| 334 | `fn new() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 335 | `fn max_first() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 336 | `fn from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 337 | `fn max_first_from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 338 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
-| 339 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
-| 340 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
-| 341 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
-| 342 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
-| 343 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
-| 344 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 345 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
-| 346 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 375 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
-| 449 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
-| 449 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 461 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
-| 462 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
-| 474 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
+| 58 | `fn split_first(self) -> Option[(ref T, Slice[T])]` | Slice[T] | cell |
+| 59 | `fn split_last(self) -> Option[(ref T, Slice[T])]` | Slice[T] | cell |
+| 60 | `fn contains(self, val: T) -> bool where T: PartialEq` | Slice[T] | cell |
+| 61 | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Slice[T] | cell |
+| 62 | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Slice[T] | cell |
+| 63 | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Slice[T] | cell |
+| 64 | `fn partition_point(self, pred: own MutFn(T) -> bool) -> i64` | Slice[T] | cell |
+| 65 | `fn is_sorted(self) -> bool where T: Ord` | Slice[T] | cell |
+| 66 | `fn split_at(self, mid: i64) -> (Slice[T], Slice[T])` | Slice[T] | cell |
+| 67 | `fn windows(self, size: i64) -> Vec[Slice[T]]` | Slice[T] | cell |
+| 68 | `fn chunks(self, size: i64) -> Vec[Slice[T]]` | Slice[T] | cell |
+| 69 | `fn split(self, pred: own MutFn(T) -> bool) -> Vec[Slice[T]]` | Slice[T] | cell |
+| 70 | `fn chunk_by(self, same: own MutFn(T, T) -> bool) -> Vec[Slice[T]]` | Slice[T] | cell |
+| 71 | `fn to_vec(self) -> Vec[T] where T: Clone` | Slice[T] | cell |
+| 72 | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | Slice[T] | cell |
+| 73 | `fn join(self, sep: Str) -> String where T: Display` | Slice[T] | cell |
+| 74 | `fn concat(self) -> Vec[U]` | Slice[T] | non-cell: two forms the element type chooses (`Vec[U]` or `String`), written in prose around the signature |
+| 81 | `fn sort(mut ref self) where T: Ord` | Slice[T] | cell |
+| 82 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
+| 83 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
+| 84 | `fn reverse(mut ref self)` | Slice[T] | cell |
+| 85 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
+| 86 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
+| 87 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
+| 88 | `fn rotate_right(mut ref self, k: i64)` | Slice[T] | cell |
+| 89 | `fn clone_from_slice(mut ref self, src: Slice[T]) where T: Clone` | Slice[T] | cell |
+| 91 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` | Slice[T] | cell |
+| 103 | `fn new() -> Vec[T]` | Vec[T] | cell |
+| 104 | `fn with_capacity(cap: i64) -> Vec[T]` | Vec[T] | cell |
+| 105 | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | Vec[T] | cell |
+| 106 | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | Vec[T] | cell |
+| 107 | `fn as_slice(self) -> Slice[T]` | Vec[T] | cell |
+| 108 | `fn as_ptr(self) -> *const T` | Vec[T] | cell |
+| 109 | `fn push(mut ref self, val: own T)` | Vec[T] | cell |
+| 110 | `fn pop(mut ref self) -> Option[T]` | Vec[T] | cell |
+| 111 | `fn insert(mut ref self, idx: i64, val: own T)` | Vec[T] | cell |
+| 112 | `fn remove(mut ref self, idx: i64) -> T` | Vec[T] | cell |
+| 113 | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Vec[T] | cell |
+| 114 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Vec[T] | cell |
+| 115 | `fn dedup(mut ref self) where T: PartialEq` | Vec[T] | cell |
+| 116 | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Vec[T] | cell |
+| 117 | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Vec[T] | cell |
+| 118 | `fn truncate(mut ref self, len: i64)` | Vec[T] | cell |
+| 119 | `unsafe fn set_len(mut ref self, n: i64)` | Vec[T] | cell |
+| 120 | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` | Vec[T] | cell |
+| 121 | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Vec[T] | cell |
+| 122 | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Vec[T] | cell |
+| 123 | `fn clear(mut ref self)` | Vec[T] | cell |
+| 124 | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Vec[T] | cell |
+| 125 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Vec[T] | cell |
+| 126 | `fn extend_from_slice(mut ref self, items: Slice[T]) where T: Clone` | Vec[T] | cell |
+| 127 | `fn capacity(self) -> i64` | Vec[T] | cell |
+| 128 | `fn reserve(mut ref self, additional: i64)` | Vec[T] | cell |
+| 129 | `fn reserve_exact(mut ref self, additional: i64)` | Vec[T] | cell |
+| 141 | `fn new() -> Map[K, V, H]` | Map[K, V, H] | cell |
+| 142 | `fn from(pairs: own Vec[(K, V)]) -> Map[K, V, H]` | Map[K, V, H] | cell |
+| 143 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | Map[K, V, H] | cell |
+| 144 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | Map[K, V, H] | cell |
+| 145 | `fn get(self, key: K) -> Option[ref V]` | Map[K, V, H] | cell |
+| 146 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | Map[K, V, H] | cell |
+| 147 | `fn remove(mut ref self, key: K) -> Option[V]` | Map[K, V, H] | cell |
+| 148 | `fn contains_key(self, key: K) -> bool` | Map[K, V, H] | cell |
+| 149 | `fn len(self) -> i64` | Map[K, V, H] | cell |
+| 150 | `fn is_empty(self) -> bool` | Map[K, V, H] | cell |
+| 151 | `fn keys(self) -> impl Iterator[Item = ref K]` | Map[K, V, H] | cell |
+| 152 | `fn values(self) -> impl Iterator[Item = ref V]` | Map[K, V, H] | cell |
+| 153 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | Map[K, V, H] | cell |
+| 154 | `fn into_keys(own self) -> impl Iterator[Item = K]` | Map[K, V, H] | cell |
+| 155 | `fn into_values(own self) -> impl Iterator[Item = V]` | Map[K, V, H] | cell |
+| 156 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | Map[K, V, H] | cell |
+| 157 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | Map[K, V, H] | cell |
+| 158 | `fn clear(mut ref self)` | Map[K, V, H] | cell |
+| 159 | `fn reserve(mut ref self, additional: i64)` | Map[K, V, H] | cell |
+| 172 | `fn or_insert(own self, default: own V) -> mut ref V` | Entry[K, V] | cell |
+| 173 | `fn or_insert_with(own self, f: own OnceFn() -> V) -> mut ref V` | Entry[K, V] | cell |
+| 174 | `fn and_modify(own self, f: own OnceFn(mut ref V)) -> Entry[K, V]` | Entry[K, V] | cell |
+| 196 | `fn new() -> Set[T, H]` | Set[T, H] | cell |
+| 197 | `fn from(items: own Vec[T]) -> Set[T, H]` | Set[T, H] | cell |
+| 198 | `fn insert(mut ref self, val: own T) -> bool` | Set[T, H] | cell |
+| 199 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Set[T, H] | cell |
+| 200 | `fn remove(mut ref self, val: T) -> bool` | Set[T, H] | cell |
+| 201 | `fn contains(self, val: T) -> bool` | Set[T, H] | cell |
+| 202 | `fn len(self) -> i64` | Set[T, H] | cell |
+| 203 | `fn is_empty(self) -> bool` | Set[T, H] | cell |
+| 204 | `fn union(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
+| 205 | `fn intersection(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
+| 206 | `fn difference(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
+| 207 | `fn is_disjoint(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
+| 208 | `fn is_subset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
+| 209 | `fn is_superset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
+| 210 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Set[T, H] | cell |
+| 211 | `fn reserve(mut ref self, additional: i64)` | Set[T, H] | cell |
+| 212 | `fn clear(mut ref self)` | Set[T, H] | cell |
+| 222 | `fn new() -> SortedMap[K, V]` | SortedMap[K, V] | cell |
+| 223 | `fn from(pairs: own Vec[(K, V)]) -> SortedMap[K, V]` | SortedMap[K, V] | cell |
+| 224 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | SortedMap[K, V] | cell |
+| 225 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | SortedMap[K, V] | cell |
+| 226 | `fn get(self, key: K) -> Option[ref V]` | SortedMap[K, V] | cell |
+| 227 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | SortedMap[K, V] | cell |
+| 228 | `fn remove(mut ref self, key: K) -> Option[V]` | SortedMap[K, V] | cell |
+| 229 | `fn contains_key(self, key: K) -> bool` | SortedMap[K, V] | cell |
+| 230 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | SortedMap[K, V] | cell |
+| 231 | `fn len(self) -> i64` | SortedMap[K, V] | cell |
+| 232 | `fn is_empty(self) -> bool` | SortedMap[K, V] | cell |
+| 233 | `fn keys(self) -> impl Iterator[Item = ref K]` | SortedMap[K, V] | cell |
+| 234 | `fn values(self) -> impl Iterator[Item = ref V]` | SortedMap[K, V] | cell |
+| 235 | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
+| 236 | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
+| 237 | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
+| 238 | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 239 | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 240 | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 241 | `fn higher(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 242 | `fn first(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 243 | `fn last(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 244 | `fn pop_first(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
+| 245 | `fn pop_last(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
+| 246 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | SortedMap[K, V] | cell |
+| 247 | `fn into_keys(own self) -> impl Iterator[Item = K]` | SortedMap[K, V] | cell |
+| 248 | `fn into_values(own self) -> impl Iterator[Item = V]` | SortedMap[K, V] | cell |
+| 249 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | SortedMap[K, V] | cell |
+| 250 | `fn clear(mut ref self)` | SortedMap[K, V] | cell |
+| 260 | `fn new() -> SortedSet[T]` | SortedSet[T] | cell |
+| 261 | `fn from(items: own Vec[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 262 | `fn insert(mut ref self, val: own T) -> bool` | SortedSet[T] | cell |
+| 263 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | SortedSet[T] | cell |
+| 264 | `fn remove(mut ref self, val: T) -> bool` | SortedSet[T] | cell |
+| 265 | `fn contains(self, val: T) -> bool` | SortedSet[T] | cell |
+| 266 | `fn min(self) -> Option[ref T]` | SortedSet[T] | cell |
+| 267 | `fn max(self) -> Option[ref T]` | SortedSet[T] | cell |
+| 268 | `fn pop_first(mut ref self) -> Option[T]` | SortedSet[T] | cell |
+| 269 | `fn pop_last(mut ref self) -> Option[T]` | SortedSet[T] | cell |
+| 270 | `fn clear(mut ref self)` | SortedSet[T] | cell |
+| 271 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | SortedSet[T] | cell |
+| 272 | `fn range(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
+| 273 | `fn range_inclusive(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
+| 274 | `fn range_from(self, from: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
+| 275 | `fn floor(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 276 | `fn ceiling(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 277 | `fn lower(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 278 | `fn higher(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 279 | `fn len(self) -> i64` | SortedSet[T] | cell |
+| 280 | `fn is_empty(self) -> bool` | SortedSet[T] | cell |
+| 281 | `fn union(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 282 | `fn intersection(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 283 | `fn difference(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 284 | `fn is_disjoint(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
+| 285 | `fn is_subset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
+| 286 | `fn is_superset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
+| 309 | `fn new() -> VecDeque[T]` | VecDeque[T] | cell |
+| 310 | `fn with_capacity(cap: i64) -> VecDeque[T]` | VecDeque[T] | cell |
+| 311 | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | VecDeque[T] | cell |
+| 312 | `fn push_back(mut ref self, val: own T)` | VecDeque[T] | cell |
+| 313 | `fn push_front(mut ref self, val: own T)` | VecDeque[T] | cell |
+| 314 | `fn pop_back(mut ref self) -> Option[T]` | VecDeque[T] | cell |
+| 315 | `fn pop_front(mut ref self) -> Option[T]` | VecDeque[T] | cell |
+| 316 | `fn front(self) -> Option[ref T]` | VecDeque[T] | cell |
+| 317 | `fn back(self) -> Option[ref T]` | VecDeque[T] | cell |
+| 318 | `fn get(self, idx: i64) -> Option[ref T]` | VecDeque[T] | cell |
+| 319 | `fn len(self) -> i64` | VecDeque[T] | cell |
+| 320 | `fn is_empty(self) -> bool` | VecDeque[T] | cell |
+| 321 | `fn clear(mut ref self)` | VecDeque[T] | cell |
+| 322 | `fn contains(self, val: T) -> bool where T: PartialEq` | VecDeque[T] | cell |
+| 323 | `fn insert(mut ref self, idx: i64, val: own T)` | VecDeque[T] | cell |
+| 324 | `fn remove(mut ref self, idx: i64) -> T` | VecDeque[T] | cell |
+| 325 | `fn swap(mut ref self, i: i64, j: i64)` | VecDeque[T] | cell |
+| 326 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | VecDeque[T] | cell |
+| 327 | `fn truncate(mut ref self, len: i64)` | VecDeque[T] | cell |
+| 328 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | VecDeque[T] | cell |
+| 342 | `fn new() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 343 | `fn max_first() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 344 | `fn from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 345 | `fn max_first_from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 346 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
+| 347 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
+| 348 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
+| 349 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
+| 350 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
+| 351 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
+| 352 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 353 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
+| 354 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 383 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
+| 457 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
+| 457 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 469 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
+| 470 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
+| 482 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
 
 ## concurrency.md
 
@@ -435,164 +443,164 @@ section, or from conformance/sig_promises/owners.toml.
 | 224 | `fn u16(b: ref Vec[u8], i: i64)` |  | non-cell: a prose mention, not a statement of the signature |
 | 283 | `fn or(own self, other: own Option[T]) -> Option[T]` |  | non-cell: a prose mention, not a statement of the signature |
 | 283 | `fn not(own self) -> Self.Output` |  | non-cell: a prose mention, not a statement of the signature |
-| 570 | `fn start()` |  | non-cell: a prose mention, not a statement of the signature |
-| 787 | `fn main() { println("Hello, world!"); }` |  | non-cell: a prose mention, not a statement of the signature |
-| 787 | `pub fn add(a: i64, b: i64) -> i64 { a + b }` |  | non-cell: a prose mention, not a statement of the signature |
-| 861 | `pub fn new(config_path: String) -> Result[AppContext, AnyError]` |  | non-cell: a program's own example code, not a library item |
-| 870 | `pub fn handle_request(self, req: Request) -> Result[Response, AnyError]` |  | non-cell: a program's own example code, not a library item |
-| 878 | `fn main() -> Result[(), AnyError]` |  | non-cell: a program's own example code, not a library item |
-| 1518 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` |  | non-cell: a program's own example code, not a library item |
-| 1610 | `fn f(self) -> Vec[i64] { self.raw() }` |  | non-cell: a prose mention, not a statement of the signature |
-| 1612 | `fn find[T: Eq](items: Slice[T], target: T) -> Option[i64]` |  | non-cell: a prose mention, not a statement of the signature |
-| 2372 | `pub fn name[T: Bound](param: Type, other: own Other) -> Return` |  | non-cell: a program's own example code, not a library item |
-| 2386 | `fn f(i32)` |  | non-cell: a prose mention, not a statement of the signature |
-| 2530 | `fn get(self, key: K; fallback: i64 = 0)` |  | non-cell: a prose mention, not a statement of the signature |
-| 2710 | `fn save(u: User) with writes(UserDB)` |  | non-cell: a prose mention, not a statement of the signature |
-| 2711 | `fn validate(self) -> Result[(), ValidationError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 2763 | `fn make_logger() -> (Fn(Str) with writes(Log)) with allocates(Heap)` |  | non-cell: a prose mention, not a statement of the signature |
-| 2838 | `fn handler(self, i: i64) -> ref Handler` |  | non-cell: a prose mention, not a statement of the signature |
-| 2861 | `fn sort[T: Ord](list: own Vec[T]) -> Vec[T]` |  | non-cell: a prose mention, not a statement of the signature |
-| 2861 | `fn rotated[T, const N: i64](arr: own Array[T, N]) -> Array[T, N]` |  | non-cell: a prose mention, not a statement of the signature |
-| 2867 | `fn who[T: Named]() -> String` |  | non-cell: a prose mention, not a statement of the signature |
-| 2905 | `fn f(i: u64) -> u64 { let k = 2; i - k }` |  | non-cell: a prose mention, not a statement of the signature |
-| 2975 | `fn f[T: Ord + Display](...)` |  | non-cell: a prose mention, not a statement of the signature |
-| 2996 | `fn merge_sorted[T, U](` |  | non-cell: a program's own example code, not a library item |
-| 3056 | `fn add(own self, rhs: own Rhs) -> Self.Output;` |  | non-cell: a program's own example code, not a library item |
-| 3098 | `fn split_half[T, const N: i64](arr: own Array[T, N])` |  | non-cell: a program's own example code, not a library item |
-| 3108 | `fn first[T, const N: i64](arr: own Array[T, N]) -> T` |  | non-cell: a prose mention, not a statement of the signature |
-| 3163 | `fn identity[T](x: own T) -> T` |  | non-cell: a prose mention, not a statement of the signature |
-| 3166 | `fn process[T: Display](xs: Slice[T])` |  | non-cell: a prose mention, not a statement of the signature |
-| 3194 | `fn area(self) -> f64;` |  | non-cell: a program's own example code, not a library item |
-| 3221 | `fn visit(self, i32);` |  | non-cell: a prose mention, not a statement of the signature |
-| 3223 | `fn descibe` |  | non-cell: a prose mention, not a statement of the signature |
-| 3236 | `fn default() -> Self;` |  | non-cell: a program's own example code, not a library item |
-| 3241 | `fn from_str(s: Str) -> Result[Self, Self.Err];` |  | non-cell: a program's own example code, not a library item |
-| 3312 | `fn m(..)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3348 | `fn access(self, key: Key) -> Value with reads(Db);` |  | non-cell: a program's own example code, not a library item |
-| 3352 | `fn access(self, key: Key) -> Value with writes(Db);` |  | non-cell: a program's own example code, not a library item |
-| 3376 | `fn f[T: Reader](x: T) { x.access(key); }` |  | non-cell: a prose mention, not a statement of the signature |
-| 3405 | `fn f[T](p: *const T)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3426 | `fn cmp(self, other: Self) -> Ordering;` |  | non-cell: a program's own example code, not a library item |
-| 3448 | `fn sort[T: Ord]` |  | non-cell: a prose mention, not a statement of the signature |
-| 3448 | `fn sort[T: Ord + PartialOrd + Eq + PartialEq]` |  | non-cell: a prose mention, not a statement of the signature |
-| 3453 | `fn cycle(own self) -> IterCycle[Self] where Self: Clone` |  | non-cell: a prose mention, not a statement of the signature |
-| 3477 | `fn f[T: Pod](x: T)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3492 | `fn next(mut ref self) -> Option[Self.Item];` |  | non-cell: a program's own example code, not a library item |
-| 3514 | `fn sum[I: Iterator](iter: own I) -> I.Item` |  | non-cell: a program's own example code, not a library item |
-| 3521 | `fn f[T: Add[Output = A] + Mul[Output = M], A, M](a: T, b: T) -> (A, M)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3526 | `fn sum_ints[I: Iterator](iter: own I)` |  | non-cell: a program's own example code, not a library item |
-| 3550 | `fn parse(input: String) -> Result[Self.Output, String];` |  | non-cell: a program's own example code, not a library item |
-| 3579 | `fn f(x: impl Trait)` |  | non-cell: a program's own example code, not a library item |
-| 3580 | `fn f() -> impl Trait` |  | non-cell: a program's own example code, not a library item |
-| 3585 | `fn f(x: impl Trait)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3585 | `fn f[T: Trait](x: T)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3585 | `fn pair(x: impl Trait, y: impl Trait)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3649 | `fn area(self) -> f64;` |  | non-cell: a program's own example code, not a library item |
-| 3715 | `fn make() -> (dyn Shape with reads(Clock))` |  | non-cell: a prose mention, not a statement of the signature |
-| 3715 | `fn make() -> dyn Shape with reads(Clock)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3720 | `fn handle(self, req: Request) -> Response;` |  | non-cell: a program's own example code, not a library item |
-| 3743 | `fn forward[T: CrossTask](tx: Sender[T], v: own T)` |  | non-cell: a prose mention, not a statement of the signature |
-| 3852 | `fn partial_cmp(self, other: Rhs) -> Option[Ordering];` |  | non-cell: a program's own example code, not a library item |
-| 3855 | `fn cmp(self, other: Self) -> Ordering;` |  | non-cell: a program's own example code, not a library item |
-| 3871 | `fn total[T: Add[Output = T] + Copy](xs: Slice[T], zero: T) -> T` |  | non-cell: a prose mention, not a statement of the signature |
-| 3873 | `fn add(self, other: String) -> String` |  | non-cell: a prose mention, not a statement of the signature |
-| 3918 | `fn add(self, other: String) -> String` |  | non-cell: a prose mention, not a statement of the signature |
-| 3965 | `fn index(self, idx: Idx) -> ref Self.Output;` |  | non-cell: a program's own example code, not a library item |
-| 3970 | `fn index_mut(mut ref self, idx: Idx) -> mut ref Self.Output;` |  | non-cell: a program's own example code, not a library item |
-| 3975 | `fn index_set(mut ref self, idx: own Idx, value: own Self.Output);` |  | non-cell: a program's own example code, not a library item |
-| 4043 | `fn from(value: own T) -> Self;` |  | non-cell: a program's own example code, not a library item |
-| 4047 | `fn into(own self) -> T;` |  | non-cell: a program's own example code, not a library item |
-| 4085 | `fn try_from(value: own T) -> Result[Self, Self.Error];` |  | non-cell: a program's own example code, not a library item |
-| 4090 | `fn try_into(own self) -> Result[T, Self.Error];` |  | non-cell: a program's own example code, not a library item |
-| 4153 | `fn clone(self) -> Self;` |  | non-cell: a program's own example code, not a library item |
-| 4159 | `fn try_clone(self) -> Result[Self, IoError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 4191 | `fn drop(mut ref self)` |  | non-cell: a prose mention, not a statement of the signature |
-| 4191 | `fn drop(own self)` |  | non-cell: a prose mention, not a statement of the signature |
-| 4191 | `fn close(own self) -> Result[(), IoError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 4259 | `fn write(mut ref self, bytes: Slice[u8]);` |  | non-cell: a program's own example code, not a library item |
-| 4260 | `fn finish(self) -> u64;` |  | non-cell: a program's own example code, not a library item |
-| 4271 | `fn hash[H: Hasher](self, hasher: mut ref H);` |  | non-cell: a program's own example code, not a library item |
-| 4275 | `fn hash(self) -> u64` |  | non-cell: a prose mention, not a statement of the signature |
-| 4292 | `fn to_string(self) -> String;` |  | non-cell: a program's own example code, not a library item |
-| 4296 | `fn fmt_debug(self) -> String;` |  | non-cell: a program's own example code, not a library item |
-| 4343 | `fn iter(self) -> impl Iterator[Item = Self.Item];` |  | non-cell: a program's own example code, not a library item |
-| 4348 | `fn next(mut ref self) -> Option[Self.Item];` |  | non-cell: a program's own example code, not a library item |
-| 4353 | `fn into_iter(own self) -> impl Iterator[Item = Self.Item];` |  | non-cell: a program's own example code, not a library item |
-| 4361 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I);` |  | non-cell: a program's own example code, not a library item |
-| 4457 | `fn default() -> Self` |  | non-cell: a prose mention, not a statement of the signature |
-| 4515 | `fn serialize_bool(mut ref self, v: bool);` |  | non-cell: a program's own example code, not a library item |
-| 4516 | `fn serialize_i64(mut ref self, v: i64);` |  | non-cell: a program's own example code, not a library item |
-| 4517 | `fn serialize_u64(mut ref self, v: u64);` |  | non-cell: a program's own example code, not a library item |
-| 4518 | `fn serialize_f64(mut ref self, v: f64);` |  | non-cell: a program's own example code, not a library item |
-| 4519 | `fn serialize_string(mut ref self, v: String);` |  | non-cell: a program's own example code, not a library item |
-| 4520 | `fn serialize_none(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4521 | `fn serialize_seq_begin(mut ref self, len: i64);` |  | non-cell: a program's own example code, not a library item |
-| 4522 | `fn serialize_element(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4523 | `fn serialize_seq_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4524 | `fn serialize_map_begin(mut ref self, len: i64);` |  | non-cell: a program's own example code, not a library item |
-| 4525 | `fn serialize_key(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4526 | `fn serialize_value(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4527 | `fn serialize_map_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4528 | `fn serialize_struct_begin(mut ref self, name: String, len: i64);` |  | non-cell: a program's own example code, not a library item |
-| 4529 | `fn serialize_field(mut ref self, name: String);` |  | non-cell: a program's own example code, not a library item |
-| 4530 | `fn serialize_struct_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4531 | `fn serialize_unit_variant(mut ref self, name: String, variant: String);` |  | non-cell: a program's own example code, not a library item |
-| 4532 | `fn serialize_variant_begin(mut ref self, name: String, variant: String);` |  | non-cell: a program's own example code, not a library item |
-| 4533 | `fn serialize_variant_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
-| 4537 | `fn serialize[S: Serializer](ref self, s: mut ref S);` |  | non-cell: a program's own example code, not a library item |
-| 4541 | `fn deserialize_bool(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4542 | `fn deserialize_i64(mut ref self) -> Result[i64, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4543 | `fn deserialize_u64(mut ref self) -> Result[u64, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4544 | `fn deserialize_f64(mut ref self) -> Result[f64, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4545 | `fn deserialize_string(mut ref self) -> Result[String, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4546 | `fn deserialize_option(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4547 | `fn deserialize_seq_begin(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4548 | `fn deserialize_element(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4549 | `fn deserialize_map_begin(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4550 | `fn deserialize_key(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4551 | `fn deserialize_value(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4552 | `fn deserialize_struct_begin(mut ref self, name: String) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4553 | `fn deserialize_field(mut ref self) -> Result[Option[String], DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4554 | `fn deserialize_skip(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4555 | `fn deserialize_variant(mut ref self, name: String) -> Result[(String, bool), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4556 | `fn deserialize_variant_end(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4557 | `fn deserialize_mark(mut ref self) -> i64;` |  | non-cell: a program's own example code, not a library item |
-| 4558 | `fn deserialize_reset(mut ref self, mark: i64);` |  | non-cell: a program's own example code, not a library item |
-| 4567 | `fn deserialize[D: Deserializer](d: mut ref D) -> Result[Self, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
-| 4781 | `fn exit(code: i32) -> Never` |  | cell |
-| 4793 | `fn main() -> Result[(), AnyError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 4793 | `fn main() { ... }` |  | non-cell: a prose mention, not a statement of the signature |
-| 4818 | `fn main` |  | non-cell: a prose mention, not a statement of the signature |
-| 4821 | `fn main()` |  | non-cell: a prose mention, not a statement of the signature |
-| 5142 | `fn sum(n: frozen Node)` |  | non-cell: a prose mention, not a statement of the signature |
-| 5333 | `fn f(x: T) -> U with reads(A) writes(B)` |  | non-cell: a prose mention, not a statement of the signature |
-| 5639 | `pub fn f() with panics` |  | non-cell: a prose mention, not a statement of the signature |
-| 5769 | `fn emit(self, e: Event) with E` |  | non-cell: a prose mention, not a statement of the signature |
-| 5772 | `pub fn mk() -> EventBus[with writes(OrderDb)]` |  | non-cell: a prose mention, not a statement of the signature |
-| 5782 | `fn load(self, key: Key) -> Option[Value] with reads(Data);` |  | non-cell: a program's own example code, not a library item |
-| 5783 | `fn save(self, key: Key, value: Value) with writes(Data);` |  | non-cell: a program's own example code, not a library item |
-| 6276 | `fn test_helper()` |  | non-cell: a prose mention, not a statement of the signature |
-| 6276 | `fn make_pair()` |  | non-cell: a prose mention, not a statement of the signature |
-| 6293 | `fn assert(cond: bool) with panics` |  | cell |
-| 6294 | `fn assert_eq[T: PartialEq + Debug](a: T, b: T) with panics` |  | cell |
-| 6295 | `fn assert_ne[T: PartialEq + Debug](a: T, b: T) with panics` |  | cell |
-| 6575 | `pub fn uninit() -> Self` |  | non-cell: a program's own example code, not a library item |
-| 6576 | `pub fn zeroed() -> Self where T: Pod` |  | non-cell: a program's own example code, not a library item |
-| 6578 | `pub unsafe fn assume_init(own self) -> T` |  | non-cell: a program's own example code, not a library item |
-| 6579 | `pub unsafe fn assume_init_ref(self) -> ref T` |  | non-cell: a program's own example code, not a library item |
-| 6580 | `pub unsafe fn assume_init_mut(mut ref self) -> mut ref T` |  | non-cell: a program's own example code, not a library item |
-| 6582 | `pub fn write(mut ref self, val: own T) -> mut ref T` |  | non-cell: a program's own example code, not a library item |
-| 6583 | `pub fn as_ptr(self) -> *const T` |  | non-cell: a program's own example code, not a library item |
-| 6584 | `pub fn as_mut_ptr(mut ref self) -> *mut T` |  | non-cell: a program's own example code, not a library item |
-| 6656 | `fn discriminant(self) -> D` |  | non-cell: a prose mention, not a statement of the signature |
-| 6667 | `fn tag(self) -> u8` |  | non-cell: a prose mention, not a statement of the signature |
-| 6681 | `fn values() -> Slice[Self]` |  | non-cell: a prose mention, not a statement of the signature |
-| 6741 | `fn tag(self) -> intN` |  | non-cell: a prose mention, not a statement of the signature |
-| 6826 | `fn name(...) -> T with E;` |  | non-cell: a prose mention, not a statement of the signature |
-| 6861 | `fn foo() with reads(Network);` |  | non-cell: a prose mention, not a statement of the signature |
-| 6934 | `fn f(x: own CFile)` |  | non-cell: a prose mention, not a statement of the signature |
-| 6934 | `fn f() -> CFile` |  | non-cell: a prose mention, not a statement of the signature |
-| 7102 | `pub fn fetch_and_parse(url: String, cache: PageCache) -> Result[Data, AnyError]` |  | non-cell: a program's own example code, not a library item |
+| 571 | `fn start()` |  | non-cell: a prose mention, not a statement of the signature |
+| 790 | `fn main() { println("Hello, world!"); }` |  | non-cell: a prose mention, not a statement of the signature |
+| 790 | `pub fn add(a: i64, b: i64) -> i64 { a + b }` |  | non-cell: a prose mention, not a statement of the signature |
+| 865 | `pub fn new(config_path: String) -> Result[AppContext, AnyError]` |  | non-cell: a program's own example code, not a library item |
+| 874 | `pub fn handle_request(self, req: Request) -> Result[Response, AnyError]` |  | non-cell: a program's own example code, not a library item |
+| 882 | `fn main() -> Result[(), AnyError]` |  | non-cell: a program's own example code, not a library item |
+| 1522 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` |  | non-cell: a program's own example code, not a library item |
+| 1614 | `fn f(self) -> Vec[i64] { self.raw() }` |  | non-cell: a prose mention, not a statement of the signature |
+| 1616 | `fn find[T: Eq](items: Slice[T], target: T) -> Option[i64]` |  | non-cell: a prose mention, not a statement of the signature |
+| 2378 | `pub fn name[T: Bound](param: Type, other: own Other) -> Return` |  | non-cell: a program's own example code, not a library item |
+| 2392 | `fn f(i32)` |  | non-cell: a prose mention, not a statement of the signature |
+| 2536 | `fn get(self, key: K; fallback: i64 = 0)` |  | non-cell: a prose mention, not a statement of the signature |
+| 2716 | `fn save(u: User) with writes(UserDB)` |  | non-cell: a prose mention, not a statement of the signature |
+| 2717 | `fn validate(self) -> Result[(), ValidationError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 2769 | `fn make_logger() -> (Fn(Str) with writes(Log)) with allocates(Heap)` |  | non-cell: a prose mention, not a statement of the signature |
+| 2844 | `fn handler(self, i: i64) -> ref Handler` |  | non-cell: a prose mention, not a statement of the signature |
+| 2867 | `fn sort[T: Ord](list: own Vec[T]) -> Vec[T]` |  | non-cell: a prose mention, not a statement of the signature |
+| 2867 | `fn rotated[T, const N: i64](arr: own Array[T, N]) -> Array[T, N]` |  | non-cell: a prose mention, not a statement of the signature |
+| 2873 | `fn who[T: Named]() -> String` |  | non-cell: a prose mention, not a statement of the signature |
+| 2911 | `fn f(i: u64) -> u64 { let k = 2; i - k }` |  | non-cell: a prose mention, not a statement of the signature |
+| 2981 | `fn f[T: Ord + Display](...)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3002 | `fn merge_sorted[T, U](` |  | non-cell: a program's own example code, not a library item |
+| 3062 | `fn add(own self, rhs: own Rhs) -> Self.Output;` |  | non-cell: a program's own example code, not a library item |
+| 3104 | `fn split_half[T, const N: i64](arr: own Array[T, N])` |  | non-cell: a program's own example code, not a library item |
+| 3114 | `fn first[T, const N: i64](arr: own Array[T, N]) -> T` |  | non-cell: a prose mention, not a statement of the signature |
+| 3169 | `fn identity[T](x: own T) -> T` |  | non-cell: a prose mention, not a statement of the signature |
+| 3172 | `fn process[T: Display](xs: Slice[T])` |  | non-cell: a prose mention, not a statement of the signature |
+| 3200 | `fn area(self) -> f64;` |  | non-cell: a program's own example code, not a library item |
+| 3227 | `fn visit(self, i32);` |  | non-cell: a prose mention, not a statement of the signature |
+| 3229 | `fn descibe` |  | non-cell: a prose mention, not a statement of the signature |
+| 3242 | `fn default() -> Self;` |  | non-cell: a program's own example code, not a library item |
+| 3247 | `fn from_str(s: Str) -> Result[Self, Self.Err];` |  | non-cell: a program's own example code, not a library item |
+| 3318 | `fn m(..)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3354 | `fn access(self, key: Key) -> Value with reads(Db);` |  | non-cell: a program's own example code, not a library item |
+| 3358 | `fn access(self, key: Key) -> Value with writes(Db);` |  | non-cell: a program's own example code, not a library item |
+| 3382 | `fn f[T: Reader](x: T) { x.access(key); }` |  | non-cell: a prose mention, not a statement of the signature |
+| 3411 | `fn f[T](p: *const T)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3432 | `fn cmp(self, other: Self) -> Ordering;` |  | non-cell: a program's own example code, not a library item |
+| 3454 | `fn sort[T: Ord]` |  | non-cell: a prose mention, not a statement of the signature |
+| 3454 | `fn sort[T: Ord + PartialOrd + Eq + PartialEq]` |  | non-cell: a prose mention, not a statement of the signature |
+| 3459 | `fn cycle(own self) -> IterCycle[Self] where Self: Clone` |  | non-cell: a prose mention, not a statement of the signature |
+| 3483 | `fn f[T: Pod](x: T)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3498 | `fn next(mut ref self) -> Option[Self.Item];` |  | non-cell: a program's own example code, not a library item |
+| 3520 | `fn sum[I: Iterator](iter: own I) -> I.Item` |  | non-cell: a program's own example code, not a library item |
+| 3527 | `fn f[T: Add[Output = A] + Mul[Output = M], A, M](a: T, b: T) -> (A, M)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3532 | `fn sum_ints[I: Iterator](iter: own I)` |  | non-cell: a program's own example code, not a library item |
+| 3556 | `fn parse(input: String) -> Result[Self.Output, String];` |  | non-cell: a program's own example code, not a library item |
+| 3585 | `fn f(x: impl Trait)` |  | non-cell: a program's own example code, not a library item |
+| 3586 | `fn f() -> impl Trait` |  | non-cell: a program's own example code, not a library item |
+| 3591 | `fn f(x: impl Trait)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3591 | `fn f[T: Trait](x: T)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3591 | `fn pair(x: impl Trait, y: impl Trait)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3655 | `fn area(self) -> f64;` |  | non-cell: a program's own example code, not a library item |
+| 3721 | `fn make() -> (dyn Shape with reads(Clock))` |  | non-cell: a prose mention, not a statement of the signature |
+| 3721 | `fn make() -> dyn Shape with reads(Clock)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3726 | `fn handle(self, req: Request) -> Response;` |  | non-cell: a program's own example code, not a library item |
+| 3749 | `fn forward[T: CrossTask](tx: Sender[T], v: own T)` |  | non-cell: a prose mention, not a statement of the signature |
+| 3858 | `fn partial_cmp(self, other: Rhs) -> Option[Ordering];` |  | non-cell: a program's own example code, not a library item |
+| 3861 | `fn cmp(self, other: Self) -> Ordering;` |  | non-cell: a program's own example code, not a library item |
+| 3877 | `fn total[T: Add[Output = T] + Copy](xs: Slice[T], zero: T) -> T` |  | non-cell: a prose mention, not a statement of the signature |
+| 3879 | `fn add(self, other: String) -> String` |  | non-cell: a prose mention, not a statement of the signature |
+| 3924 | `fn add(self, other: String) -> String` |  | non-cell: a prose mention, not a statement of the signature |
+| 3971 | `fn index(self, idx: Idx) -> ref Self.Output;` |  | non-cell: a program's own example code, not a library item |
+| 3976 | `fn index_mut(mut ref self, idx: Idx) -> mut ref Self.Output;` |  | non-cell: a program's own example code, not a library item |
+| 3981 | `fn index_set(mut ref self, idx: own Idx, value: own Self.Output);` |  | non-cell: a program's own example code, not a library item |
+| 4049 | `fn from(value: own T) -> Self;` |  | non-cell: a program's own example code, not a library item |
+| 4053 | `fn into(own self) -> T;` |  | non-cell: a program's own example code, not a library item |
+| 4091 | `fn try_from(value: own T) -> Result[Self, Self.Error];` |  | non-cell: a program's own example code, not a library item |
+| 4096 | `fn try_into(own self) -> Result[T, Self.Error];` |  | non-cell: a program's own example code, not a library item |
+| 4159 | `fn clone(self) -> Self;` |  | non-cell: a program's own example code, not a library item |
+| 4165 | `fn try_clone(self) -> Result[Self, IoError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 4197 | `fn drop(mut ref self)` |  | non-cell: a prose mention, not a statement of the signature |
+| 4197 | `fn drop(own self)` |  | non-cell: a prose mention, not a statement of the signature |
+| 4197 | `fn close(own self) -> Result[(), IoError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 4265 | `fn write(mut ref self, bytes: Slice[u8]);` |  | non-cell: a program's own example code, not a library item |
+| 4266 | `fn finish(self) -> u64;` |  | non-cell: a program's own example code, not a library item |
+| 4277 | `fn hash[H: Hasher](self, hasher: mut ref H);` |  | non-cell: a program's own example code, not a library item |
+| 4281 | `fn hash(self) -> u64` |  | non-cell: a prose mention, not a statement of the signature |
+| 4298 | `fn to_string(self) -> String;` |  | non-cell: a program's own example code, not a library item |
+| 4302 | `fn fmt_debug(self) -> String;` |  | non-cell: a program's own example code, not a library item |
+| 4349 | `fn iter(self) -> impl Iterator[Item = Self.Item];` |  | non-cell: a program's own example code, not a library item |
+| 4354 | `fn next(mut ref self) -> Option[Self.Item];` |  | non-cell: a program's own example code, not a library item |
+| 4359 | `fn into_iter(own self) -> impl Iterator[Item = Self.Item];` |  | non-cell: a program's own example code, not a library item |
+| 4367 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I);` |  | non-cell: a program's own example code, not a library item |
+| 4463 | `fn default() -> Self` |  | non-cell: a prose mention, not a statement of the signature |
+| 4521 | `fn serialize_bool(mut ref self, v: bool);` |  | non-cell: a program's own example code, not a library item |
+| 4522 | `fn serialize_i64(mut ref self, v: i64);` |  | non-cell: a program's own example code, not a library item |
+| 4523 | `fn serialize_u64(mut ref self, v: u64);` |  | non-cell: a program's own example code, not a library item |
+| 4524 | `fn serialize_f64(mut ref self, v: f64);` |  | non-cell: a program's own example code, not a library item |
+| 4525 | `fn serialize_string(mut ref self, v: String);` |  | non-cell: a program's own example code, not a library item |
+| 4526 | `fn serialize_none(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4527 | `fn serialize_seq_begin(mut ref self, len: i64);` |  | non-cell: a program's own example code, not a library item |
+| 4528 | `fn serialize_element(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4529 | `fn serialize_seq_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4530 | `fn serialize_map_begin(mut ref self, len: i64);` |  | non-cell: a program's own example code, not a library item |
+| 4531 | `fn serialize_key(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4532 | `fn serialize_value(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4533 | `fn serialize_map_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4534 | `fn serialize_struct_begin(mut ref self, name: String, len: i64);` |  | non-cell: a program's own example code, not a library item |
+| 4535 | `fn serialize_field(mut ref self, name: String);` |  | non-cell: a program's own example code, not a library item |
+| 4536 | `fn serialize_struct_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4537 | `fn serialize_unit_variant(mut ref self, name: String, variant: String);` |  | non-cell: a program's own example code, not a library item |
+| 4538 | `fn serialize_variant_begin(mut ref self, name: String, variant: String);` |  | non-cell: a program's own example code, not a library item |
+| 4539 | `fn serialize_variant_end(mut ref self);` |  | non-cell: a program's own example code, not a library item |
+| 4543 | `fn serialize[S: Serializer](ref self, s: mut ref S);` |  | non-cell: a program's own example code, not a library item |
+| 4547 | `fn deserialize_bool(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4548 | `fn deserialize_i64(mut ref self) -> Result[i64, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4549 | `fn deserialize_u64(mut ref self) -> Result[u64, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4550 | `fn deserialize_f64(mut ref self) -> Result[f64, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4551 | `fn deserialize_string(mut ref self) -> Result[String, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4552 | `fn deserialize_option(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4553 | `fn deserialize_seq_begin(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4554 | `fn deserialize_element(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4555 | `fn deserialize_map_begin(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4556 | `fn deserialize_key(mut ref self) -> Result[bool, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4557 | `fn deserialize_value(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4558 | `fn deserialize_struct_begin(mut ref self, name: String) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4559 | `fn deserialize_field(mut ref self) -> Result[Option[String], DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4560 | `fn deserialize_skip(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4561 | `fn deserialize_variant(mut ref self, name: String) -> Result[(String, bool), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4562 | `fn deserialize_variant_end(mut ref self) -> Result[(), DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4563 | `fn deserialize_mark(mut ref self) -> i64;` |  | non-cell: a program's own example code, not a library item |
+| 4564 | `fn deserialize_reset(mut ref self, mark: i64);` |  | non-cell: a program's own example code, not a library item |
+| 4573 | `fn deserialize[D: Deserializer](d: mut ref D) -> Result[Self, DeserializeError];` |  | non-cell: a program's own example code, not a library item |
+| 4787 | `fn exit(code: i32) -> Never` |  | cell |
+| 4799 | `fn main() -> Result[(), AnyError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 4799 | `fn main() { ... }` |  | non-cell: a prose mention, not a statement of the signature |
+| 4824 | `fn main` |  | non-cell: a prose mention, not a statement of the signature |
+| 4827 | `fn main()` |  | non-cell: a prose mention, not a statement of the signature |
+| 5148 | `fn sum(n: frozen Node)` |  | non-cell: a prose mention, not a statement of the signature |
+| 5339 | `fn f(x: T) -> U with reads(A) writes(B)` |  | non-cell: a prose mention, not a statement of the signature |
+| 5645 | `pub fn f() with panics` |  | non-cell: a prose mention, not a statement of the signature |
+| 5775 | `fn emit(self, e: Event) with E` |  | non-cell: a prose mention, not a statement of the signature |
+| 5778 | `pub fn mk() -> EventBus[with writes(OrderDb)]` |  | non-cell: a prose mention, not a statement of the signature |
+| 5788 | `fn load(self, key: Key) -> Option[Value] with reads(Data);` |  | non-cell: a program's own example code, not a library item |
+| 5789 | `fn save(self, key: Key, value: Value) with writes(Data);` |  | non-cell: a program's own example code, not a library item |
+| 6282 | `fn test_helper()` |  | non-cell: a prose mention, not a statement of the signature |
+| 6282 | `fn make_pair()` |  | non-cell: a prose mention, not a statement of the signature |
+| 6299 | `fn assert(cond: bool) with panics` |  | cell |
+| 6300 | `fn assert_eq[T: PartialEq + Debug](a: T, b: T) with panics` |  | cell |
+| 6301 | `fn assert_ne[T: PartialEq + Debug](a: T, b: T) with panics` |  | cell |
+| 6581 | `pub fn uninit() -> Self` |  | non-cell: a program's own example code, not a library item |
+| 6582 | `pub fn zeroed() -> Self where T: Pod` |  | non-cell: a program's own example code, not a library item |
+| 6584 | `pub unsafe fn assume_init(own self) -> T` |  | non-cell: a program's own example code, not a library item |
+| 6585 | `pub unsafe fn assume_init_ref(self) -> ref T` |  | non-cell: a program's own example code, not a library item |
+| 6586 | `pub unsafe fn assume_init_mut(mut ref self) -> mut ref T` |  | non-cell: a program's own example code, not a library item |
+| 6588 | `pub fn write(mut ref self, val: own T) -> mut ref T` |  | non-cell: a program's own example code, not a library item |
+| 6589 | `pub fn as_ptr(self) -> *const T` |  | non-cell: a program's own example code, not a library item |
+| 6590 | `pub fn as_mut_ptr(mut ref self) -> *mut T` |  | non-cell: a program's own example code, not a library item |
+| 6662 | `fn discriminant(self) -> D` |  | non-cell: a prose mention, not a statement of the signature |
+| 6673 | `fn tag(self) -> u8` |  | non-cell: a prose mention, not a statement of the signature |
+| 6687 | `fn values() -> Slice[Self]` |  | non-cell: a prose mention, not a statement of the signature |
+| 6747 | `fn tag(self) -> intN` |  | non-cell: a prose mention, not a statement of the signature |
+| 6832 | `fn name(...) -> T with E;` |  | non-cell: a prose mention, not a statement of the signature |
+| 6867 | `fn foo() with reads(Network);` |  | non-cell: a prose mention, not a statement of the signature |
+| 6940 | `fn f(x: own CFile)` |  | non-cell: a prose mention, not a statement of the signature |
+| 6940 | `fn f() -> CFile` |  | non-cell: a prose mention, not a statement of the signature |
+| 7108 | `pub fn fetch_and_parse(url: String, cache: PageCache) -> Result[Data, AnyError]` |  | non-cell: a program's own example code, not a library item |
 
 ## encoding.md
 
@@ -891,11 +899,11 @@ section, or from conformance/sig_promises/owners.toml.
 
 | Line | Signature | Owner | Cell |
 |---|---|---|---|
-| 40 | `fn new(create_fn: escaping Fn() -> Result[T, E] + CrossTask, max_connections: i64, max_waiters: i64) -> Pool[T, E]` | Pool[T, E] | cell |
-| 41 | `fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]]` | Pool[T, E] | cell |
-| 42 | `fn release(ref self, conn: own PooledConnection[T])` | Pool[T, E] | cell |
-| 43 | `fn with_health_check(own self, check: escaping Fn(T) -> bool + CrossTask) -> Pool[T, E]` | Pool[T, E] | cell |
-| 44 | `fn close(ref self)` | Pool[T, E] | cell |
+| 40 | `fn new(create_fn: escaping Fn() -> Result[T, E] + CrossTask with F, max_connections: i64, max_waiters: i64) -> Pool[T, E, with F]` | Pool[T, E, with F] | cell |
+| 41 | `fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]] with F suspends` | Pool[T, E, with F] | cell |
+| 42 | `fn release(ref self, conn: own PooledConnection[T])` | Pool[T, E, with F] | cell |
+| 43 | `fn with_health_check(own self, check: escaping Fn(T) -> bool + CrossTask with F) -> Pool[T, E, with F]` | Pool[T, E, with F] | cell |
+| 44 | `fn close(ref self)` | Pool[T, E, with F] | cell |
 
 ## regex.md
 

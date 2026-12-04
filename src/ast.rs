@@ -1972,6 +1972,8 @@ pub fn is_mutating_collection_method(method: &str) -> bool {
             | "extend"
             | "retain"
             | "dedup"
+            | "dedup_by"
+            | "dedup_by_key"
             | "split_off"
             | "resize"
             | "append"

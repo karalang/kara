@@ -2294,6 +2294,7 @@ impl<'a> super::TypeChecker<'a> {
             self.foreign_method_twin(object, method, args, args_close_span, errors_before);
             self.fix_option_map_err(object, method, args, errors_before);
             self.fix_method_typo(object, method, args, args_close_span, errors_before);
+            self.drop_unknown_method_cascade(method, args, errors_before);
         }
         if self.errors.len() > errors_before && matches!(method, "body" | "with_body") {
             self.fix_body_bytes(object, method, args, errors_before);
@@ -2563,6 +2564,51 @@ impl<'a> super::TypeChecker<'a> {
         let err = &mut self.errors[i];
         err.message = msg;
         err.fix_it = fix;
+    }
+
+    /// A method that does not exist gives its closure arguments no
+    /// parameter types, so an error inside a closure body that names an
+    /// unsolved type (`tuple index on non-tuple type '?T7'`) is a cascade
+    /// of the unknown method, not a second mistake, and goes
+    /// (B-2026-12-02-212).
+    fn drop_unknown_method_cascade(
+        &mut self,
+        method: &str,
+        args: &[CallArg],
+        errors_before: usize,
+    ) {
+        let head = format!("no method '{method}' on type '");
+        if !self.errors[errors_before..]
+            .iter()
+            .any(|e| matches!(e.kind, TypeErrorKind::NoMethodFound) && e.message.starts_with(&head))
+        {
+            return;
+        }
+        let closures: Vec<(usize, usize)> = args
+            .iter()
+            .filter(|a| matches!(a.value.kind, ExprKind::Closure { .. }))
+            .map(|a| {
+                (
+                    a.value.span.offset,
+                    a.value.span.offset + a.value.span.length,
+                )
+            })
+            .collect();
+        if closures.is_empty() {
+            return;
+        }
+        let mut i = errors_before;
+        while i < self.errors.len() {
+            let e = &self.errors[i];
+            let inside = closures
+                .iter()
+                .any(|&(a, b)| e.span.offset >= a && e.span.offset < b);
+            if inside && e.message.contains("'?T") {
+                self.errors.remove(i);
+            } else {
+                i += 1;
+            }
+        }
     }
 
     fn fix_method_typo(

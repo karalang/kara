@@ -57,6 +57,8 @@ const WRITING_METHODS: &[&str] = &[
     "reverse",
     "retain",
     "dedup",
+    "dedup_by",
+    "dedup_by_key",
     "drain",
     "append",
     "iter_mut",
