@@ -96,7 +96,7 @@ impl[T, E, with F] Pool[T, E, with F] {
     /// else, below `max_connections`, one from `create_fn` (whose `Err(e)`
     /// is `CreateFailed(e)`), else `Timeout`. A factory that waits suspends
     /// the calling task while it does.
-    pub fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]] with F {
+    pub fn acquire(ref self, timeout: Duration) -> Result[PooledConnection[T], PoolError[E]] with F suspends {
         match self.__acquire_step(timeout) {
             AcquireStep.Done(r) => r,
             AcquireStep.Mint(slot) => match (self.__factory())() {
