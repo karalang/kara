@@ -3248,6 +3248,11 @@ impl Pipeline {
                 _ => crate::typechecker::TypeErrorKind::BorrowConflict,
             };
             let class = crate::typechecker::class_for_type_error_kind(&kind);
+            let held_arg = if e.code == "E0516" {
+                held_arg_copy_fix(&src, typed, &e)
+            } else {
+                None
+            };
             let fix_it = if e.code == "E0516" && self.renames.is_empty() {
                 ref_binding_fix(&src, &e)
                     .or_else(|| shared_handle_copy_fix(&src, typed, &e))
@@ -3256,6 +3261,7 @@ impl Pipeline {
                     .or_else(|| arg_borrow_clone_fix(&src, typed, &e))
                     .or_else(|| moved_arg_clone_fix(&src, typed, &e))
                     .or_else(|| temporary_arg_hoist_fix(&src, typed, &e))
+                    .or_else(|| held_arg.as_ref().map(|h| h.fix.clone()))
             } else if e.code == "E0509" && self.renames.is_empty() && help.is_some() {
                 view_field_owned_fix(&src, &e)
             } else if e.code == "E0509" && self.renames.is_empty() {
@@ -3295,6 +3301,39 @@ impl Pipeline {
                         ),
                     );
                 }
+            }
+            // The callee's parameter is what lends the value to the result:
+            // name it, and the two ways out (B-2026-12-03-77).
+            if let Some(h) = &held_arg {
+                let holder = e.holder.as_deref().unwrap_or("the result");
+                let own = match &h.param_ty {
+                    Some(t)
+                        if !t.starts_with("own ")
+                            && !t.starts_with("ref ")
+                            && !t.starts_with("mut ") =>
+                    {
+                        format!(
+                            ", or declare `{}: own {t}` so `{}` takes the value",
+                            h.param, h.callee
+                        )
+                    }
+                    _ => String::new(),
+                };
+                message = message.replace(
+                    "Finish using the borrow first, or take a copy of the value (`.clone()`, \
+                     `.cloned()`, `*r` for a `Copy` value) where it is borrowed",
+                    &format!(
+                        "`{}` borrows its parameter `{}` (a bare parameter borrows, \
+                         core-semantics.md §4.1) and what it returns keeps that borrow in \
+                         `{holder}`: pass a copy bound first (`let {} = {}.clone();`, the fix){own}. \
+                         A copy made in the call, `.clone()` there, is a temporary the \
+                         statement drops while `{holder}` still borrows it",
+                        h.callee,
+                        h.param,
+                        h.name,
+                        h.arg,
+                    ),
+                );
             }
             typed.errors.push(crate::typechecker::TypeError {
                 message,
@@ -5131,6 +5170,31 @@ fn temporary_arg_hoist_fix(
     e: &crate::mir::BorrowError,
 ) -> Option<crate::typechecker::FixIt> {
     let at = offset_at(src, e.temporary?)?;
+    arg_hoist(src, typed, at, false).map(|h| h.fix)
+}
+
+/// An argument bound by a `let` just before its statement, as
+/// [`temporary_arg_hoist_fix`] and [`held_arg_copy_fix`] write it, with the
+/// callee and the parameter the binding is named after.
+struct ArgHoist {
+    fix: crate::typechecker::FixIt,
+    callee: String,
+    param: String,
+    param_ty: Option<String>,
+    arg: String,
+    name: String,
+}
+
+/// The argument starting at `at`, bound by a `let` named after the
+/// parameter it is passed for (`.clone()`d when `copy`), and the call
+/// passing the binding: one edit from the statement's start to the
+/// argument's end.
+fn arg_hoist(
+    src: &str,
+    typed: &crate::typechecker::TypeCheckResult,
+    at: usize,
+    copy: bool,
+) -> Option<ArgHoist> {
     // The argument: the widest typed expression starting at the temporary
     // that ends at its `,` or `)`.
     let len = typed
@@ -5183,11 +5247,13 @@ fn temporary_arg_hoist_fix(
         return None;
     };
     let params_end = d.end() + src[d.end()..].find(')')?;
-    let param = src[d.end()..params_end]
+    let (param, param_ty) = src[d.end()..params_end]
         .split(',')
-        .filter_map(|p| p.split(':').next())
-        .map(str::trim)
-        .filter(|p| !p.is_empty() && !p.ends_with("self"))
+        .filter_map(|p| {
+            let mut parts = p.splitn(2, ':');
+            Some((parts.next()?.trim(), parts.next().map(str::trim)))
+        })
+        .filter(|(p, _)| !p.is_empty() && !p.ends_with("self"))
         .nth(index)?;
     if !param.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return None;
@@ -5239,15 +5305,70 @@ fn temporary_arg_hoist_fix(
     let before = &src[..stmt];
     let line = before.matches('\n').count() + 1;
     let column = stmt - line_start + 1;
-    Some(crate::typechecker::FixIt {
-        span: crate::token::Span {
-            offset: stmt,
-            length: at + len - stmt,
-            line,
-            column,
+    let copied = if copy {
+        format!("{arg}.clone()")
+    } else {
+        arg.to_string()
+    };
+    Some(ArgHoist {
+        fix: crate::typechecker::FixIt {
+            span: crate::token::Span {
+                offset: stmt,
+                length: at + len - stmt,
+                line,
+                column,
+            },
+            replacement: format!("let {name} = {copied};{sep}{prefix}{name}"),
         },
-        replacement: format!("let {name} = {arg};{sep}{prefix}{name}"),
+        callee: callee.to_string(),
+        param: param.to_string(),
+        param_ty: param_ty.map(str::to_string),
+        arg: arg.to_string(),
+        name: name.clone(),
     })
+}
+
+/// B-2026-12-03-77: an E0516 whose borrow is a named argument the call's
+/// result keeps (`let f = make(a);` with `make(n: N)` returning a closure
+/// over `n`, then `a.next = None`): a copy bound first takes the borrow,
+/// `let n = a.clone(); let f = make(n);`. Cloning in place, `make(a.clone())`,
+/// only moves the borrow onto a temporary the statement drops.
+fn held_arg_copy_fix(
+    src: &str,
+    typed: &crate::typechecker::TypeCheckResult,
+    e: &crate::mir::BorrowError,
+) -> Option<ArgHoist> {
+    use crate::typechecker::types::Type;
+    e.holder.as_ref()?;
+    if e.temporary.is_some() {
+        return None;
+    }
+    let at = offset_at(src, e.loan_at?)?;
+    // A plain name, typed as a value with a `.clone()`.
+    let (key, ty) = typed
+        .expr_types
+        .iter()
+        .filter(|(k, _)| {
+            k.0 == at
+                && k.1 > 0
+                && src
+                    .get(at + k.1..)
+                    .is_some_and(|r| r.trim_start().starts_with([',', ')']))
+        })
+        .max_by_key(|(k, _)| k.1)?;
+    let arg = src.get(at..at + key.1)?;
+    if !arg.chars().all(|c| c.is_alphanumeric() || c == '_')
+        || matches!(ty, Type::Ref(_) | Type::MutRef(_))
+        || !typed.clonable_expr_spans.contains(key)
+    {
+        return None;
+    }
+    // Only a call bound by `let <holder> = ...`: the holder is the result.
+    let h = arg_hoist(src, typed, at, true)?;
+    let stmt = &src[h.fix.span.offset..at];
+    let holder = e.holder.as_deref()?;
+    let bound = regex::Regex::new(&format!(r"^let\s+(mut\s+)?{}\b", regex::escape(holder))).ok()?;
+    bound.is_match(stmt).then_some(h)
 }
 
 /// B-2026-11-15-40: the machine-applicable repair for an E0516 whose
