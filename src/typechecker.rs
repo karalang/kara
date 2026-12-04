@@ -12150,6 +12150,10 @@ impl<'a> TypeChecker<'a> {
         if !matches!(seed, Type::Ref(_) | Type::MutRef(_)) {
             return;
         }
+        // Refused already as an `own` parameter in a borrowed slot.
+        if self.errors.iter().any(|e| e.span == ty_expr.span) {
+            return;
+        }
         if matches!(
             annotated,
             Type::Ref(_) | Type::MutRef(_) | Type::TypeParam(_) | Type::TypeVar(_)

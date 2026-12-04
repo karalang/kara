@@ -1911,6 +1911,59 @@ impl<'a> super::TypeChecker<'a> {
         wider.next().is_none().then_some(to)
     }
 
+    /// A closure parameter written `own T` checked against a function type
+    /// whose parameter borrows (`Fn(T)`, D5: a bare argument type borrows)
+    /// is a mode mismatch, refused at the annotation (design.md § Function
+    /// types and kinds; B-2026-12-04-25). The parameter was read as the
+    /// slot's borrow, so the written `own` was silently not what it said.
+    fn refuse_own_closure_param_in_borrowed_slot(
+        &mut self,
+        params: &[crate::ast::ClosureParam],
+        expected: &Type,
+    ) {
+        let want = resolve_type_var_top(expected, &self.env.substitutions);
+        let slot = match &want {
+            Type::Ref(inner) | Type::MutRef(inner) => inner.as_ref(),
+            other => other,
+        };
+        let slot_params = match slot {
+            Type::Function { params, .. } | Type::OnceFunction { params, .. } => params,
+            _ => return,
+        };
+        if slot_params.len() != params.len() {
+            return;
+        }
+        for (p, sp) in params.iter().zip(slot_params) {
+            let (true, Some(ty_expr), Type::Ref(inner)) = (p.is_own, p.ty.as_ref(), sp) else {
+                continue;
+            };
+            let name = p
+                .pattern
+                .binding_names()
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| "_".to_string());
+            let slot_text = type_display(&want);
+            let inner_text = type_display(inner);
+            self.errors.push(TypeError {
+                message: format!(
+                    "expected '{slot_text}', found a closure whose parameter `{name}` is \
+                     `own {inner_text}`: the slot borrows its argument (a bare argument \
+                     type borrows) and the closure would own it; write `|{name}: \
+                     {inner_text}|` to borrow, or make the slot `own {inner_text}` to own"
+                ),
+                span: ty_expr.span,
+                kind: TypeErrorKind::TypeMismatch,
+                lint_name: None,
+                fix_it: None,
+                class: class_for_type_error_kind(&TypeErrorKind::TypeMismatch),
+                expected: Some(inner_text.clone()),
+                got: Some(format!("own {inner_text}")),
+                help: None,
+            });
+        }
+    }
+
     pub(super) fn check_expr(&mut self, expr: &Expr, expected: &Type) -> Type {
         // An unsuffixed literal past `i128::MAX` is judged by the integer
         // type its slot gives it, as any unsuffixed literal is; its carrier's
@@ -1929,6 +1982,9 @@ impl<'a> super::TypeChecker<'a> {
                     return Type::Error;
                 }
             }
+        }
+        if let ExprKind::Closure { params, .. } = &expr.kind {
+            self.refuse_own_closure_param_in_borrowed_slot(params, expected);
         }
         // As in `infer_expr`; and a `match`/`if let` over `v.last_mut()` is
         // noted here too, where a checked one never reaches the infer arm
