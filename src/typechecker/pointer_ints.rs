@@ -62,8 +62,9 @@ impl<'a> super::TypeChecker<'a> {
         let mut seen_floor = std::collections::HashSet::new();
         floors.retain(|f| seen_floor.insert(f.2.offset));
         if !self.pointer_int_mixed {
+            let floor_calls: Vec<usize> = floors.iter().map(|f| f.3.offset).collect();
             self.unsigned_floor_errors(floors, false);
-            self.lint_usize_outside_ffi();
+            self.lint_usize_outside_ffi(&floor_calls);
             return;
         }
         let errors_before = self.errors.len();
@@ -229,7 +230,16 @@ impl<'a> super::TypeChecker<'a> {
     /// alone, since its `usize` may be what an `extern` parameter or a
     /// pointer API (`ptr.with_addr`) takes, and so is one that writes a
     /// `usize` type of its own.
-    fn lint_usize_outside_ffi(&mut self) {
+    ///
+    /// A cast a `let` binds is retyped alone, so its function must hold
+    /// nothing that still needs the binding a `usize` (B-2026-12-04-48, the
+    /// W0327 kata sweep): another `as usize` the lint leaves to its context,
+    /// which would then meet the `i64` (`len[x - l as usize]` after `let x =
+    /// x as usize;`, kata 1562), a `usize` suffix (`[0usize; 26]`, kata
+    /// 2182), or a `usize` floor call, whose stop at 0 the `i64` loses
+    /// (`c.saturating_sub(k)`, kata 2370). Such a function's
+    /// let-bound casts are left to a pass that retypes them together.
+    fn lint_usize_outside_ffi(&mut self, floor_calls: &[usize]) {
         let lets = std::mem::take(&mut self.usize_cast_lets);
         if lets.is_empty() || self.compiling_stdlib {
             return;
@@ -255,10 +265,35 @@ impl<'a> super::TypeChecker<'a> {
         if ffi || written {
             return;
         }
+        let judged = |key: &crate::resolver::SpanKey| {
+            self.program.index_casts.contains(key) || self.usize_cast_let_keys.contains(key)
+        };
+        let mut held: std::collections::HashSet<Option<(usize, usize)>> = floor_calls
+            .iter()
+            .map(|&offset| self.function_span_at(offset))
+            .collect();
+        for e in &lets {
+            if library.is_none_or(|start| e.span.offset < start)
+                && !judged(&crate::resolver::SpanKey::from_span(&e.span))
+            {
+                held.insert(self.function_span_at(e.span.offset));
+            }
+        }
+        for s in self.written_pointer_int_suffixes.values() {
+            if library.is_none_or(|start| s.offset < start) {
+                held.insert(self.function_span_at(s.offset));
+            }
+        }
         let mut seen = std::collections::HashSet::new();
         for e in lets {
             if !seen.insert((e.span.offset, e.span.length))
                 || library.is_some_and(|start| e.span.offset >= start)
+            {
+                continue;
+            }
+            let key = crate::resolver::SpanKey::from_span(&e.span);
+            if !self.program.index_casts.contains(&key)
+                && held.contains(&self.function_span_at(e.span.offset))
             {
                 continue;
             }
@@ -293,6 +328,31 @@ impl<'a> super::TypeChecker<'a> {
             self.warn_usize_cast(&e, &word, &lead);
             self.lint_override_stack = outer;
         }
+    }
+
+    /// The function or method holding `offset`, as (offset, length); `None`
+    /// outside any, which then stands for all such code together.
+    fn function_span_at(&self, offset: usize) -> Option<(usize, usize)> {
+        let within = |s: &Span| s.offset <= offset && offset < s.offset + s.length;
+        for item in &self.program.items {
+            match item {
+                Item::Function(f) if within(&f.span) => {
+                    return Some((f.span.offset, f.span.length))
+                }
+                Item::ImplBlock(b) if within(&b.span) => {
+                    for m in &b.items {
+                        if let ImplItem::Method(f) = m {
+                            if within(&f.span) {
+                                return Some((f.span.offset, f.span.length));
+                            }
+                        }
+                    }
+                    return Some((b.span.offset, b.span.length));
+                }
+                _ => {}
+            }
+        }
+        None
     }
 
     /// The lint levels the item holding `offset` sets: a function's, or an
