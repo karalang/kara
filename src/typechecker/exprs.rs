@@ -21142,10 +21142,28 @@ impl<'a> super::TypeChecker<'a> {
                 if self.block_materializes_scrutinee_copy(pattern, then_block) {
                     self.warn_scrutinee_projection_copy(value, &scrut_ty);
                 }
+                // A branch ending in a tuple of literals leaves its numbers
+                // open for the join, as an `if`'s and a `match` arm's do
+                // (B-2026-11-27-17): `if let Some(s) = step { (3, s) } else
+                // { (0, 0) }` joins as `(i64, i32)` (kata 1496,
+                // B-2026-12-04-54).
+                let then_open = then_block
+                    .final_expr
+                    .as_deref()
+                    .and_then(Self::literal_tuple_tail)
+                    .map(|t| self.open_literal_expr.replace(t.id));
                 let then_ty = self.infer_block(then_block);
+                if let Some(saved) = then_open {
+                    self.open_literal_expr = saved;
+                }
                 self.local_scope.pop();
                 if let Some(ref else_expr) = else_branch {
+                    let else_open = Self::literal_tuple_tail(else_expr)
+                        .map(|t| self.open_literal_expr.replace(t.id));
                     let else_ty = self.infer_expr(else_expr);
+                    if let Some(saved) = else_open {
+                        self.open_literal_expr = saved;
+                    }
                     if then_ty == Type::Never {
                         return else_ty;
                     }
