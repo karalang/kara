@@ -984,6 +984,109 @@ fn uses_of(src: &[u8], name: &str, skip: (usize, usize)) -> Vec<usize> {
     out
 }
 
+/// Rust's `Path` / `PathBuf` imported from `std.path`, where a path is its
+/// text (library/path.md): the names leave the import (the whole import,
+/// when nothing else is in it), and every use in the file is respelled,
+/// `ref Path` and `Path` as `Str`, `PathBuf` as `String`, `Path.new(p)` as
+/// `p`, `PathBuf.new()` / `PathBuf.from(p)` as `String.new()` /
+/// `String.from(p)`. Any other use (`Path.some_fn`) gives no fix. Offered
+/// on the first of the two names in the import only, so two diagnostics
+/// do not carry the same edits (B-2026-12-03-26).
+fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
+    const NAMES: [&str; 2] = ["Path", "PathBuf"];
+    // The import statement around `at`: from its line's start through its
+    // `;` and the end of that line.
+    let start = line_start(src, at);
+    let mut end = at + src[at..].iter().position(|b| *b == b';')? + 1;
+    while src.get(end).is_some_and(|b| matches!(b, b' ' | b'\t')) {
+        end += 1;
+    }
+    if src.get(end) == Some(&b'\n') {
+        end += 1;
+    }
+    let stmt = std::str::from_utf8(&src[start..end]).ok()?;
+    let head = stmt.trim_start();
+    if !head.starts_with("import std.path.") {
+        return None;
+    }
+    let after = &head["import std.path.".len()..];
+    let items: Vec<&str> = if let Some(inner) = after.strip_prefix('{') {
+        inner
+            .split('}')
+            .next()?
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .collect()
+    } else {
+        vec![after.trim_end().trim_end_matches(';').trim()]
+    };
+    if items.iter().any(|w| w.contains(" as ")) {
+        return None;
+    }
+    let first = items.iter().position(|w| NAMES.contains(w))?;
+    // Offered once: on the first of the names in the list.
+    let name_here = std::str::from_utf8(&src[at..]).ok()?;
+    if !name_here.starts_with(items[first])
+        || src
+            .get(at + items[first].len())
+            .is_some_and(|b| is_ident(*b))
+    {
+        return None;
+    }
+    let kept: Vec<&str> = items
+        .iter()
+        .copied()
+        .filter(|w| !NAMES.contains(w))
+        .collect();
+    let indent = &stmt[..stmt.len() - head.len()];
+    let mut edits = vec![edit(
+        start,
+        end - start,
+        &if kept.is_empty() {
+            String::new()
+        } else {
+            format!("{indent}import std.path.{{{}}};\n", kept.join(", "))
+        },
+    )];
+    for name in NAMES {
+        for i in uses_of(src, name, (start, end)) {
+            let past = i + name.len();
+            if src.get(past) == Some(&b'.') {
+                let rest = &src[past + 1..];
+                if name == "Path" && rest.starts_with(b"new(") {
+                    let open = past + 4;
+                    let close = matching(src, open)?;
+                    let arg = std::str::from_utf8(&src[open + 1..close]).ok()?;
+                    edits.push(edit(i, close + 1 - i, arg.trim()));
+                } else if name == "PathBuf"
+                    && (rest.starts_with(b"new(") || rest.starts_with(b"from("))
+                {
+                    edits.push(edit(i, name.len(), "String"));
+                } else {
+                    return None;
+                }
+                continue;
+            }
+            // `ref Path` is a view, `Str`; `mut ref PathBuf` keeps its `ref`.
+            let before = trim_back(src, i);
+            let is_ref = word_ending_at(src, before).is_some_and(|(_, w)| w == "ref");
+            let is_mut = is_ref && {
+                let (r, _) = word_ending_at(src, before).unwrap();
+                word_ending_at(src, trim_back(src, r)).is_some_and(|(_, w)| w == "mut")
+            };
+            let to = if name == "Path" { "Str" } else { "String" };
+            if is_ref && !is_mut {
+                let (r, _) = word_ending_at(src, before).unwrap();
+                edits.push(edit(r, past - r, "Str"));
+            } else {
+                edits.push(edit(i, name.len(), to));
+            }
+        }
+    }
+    Some(edits)
+}
+
 /// The trait alias declared at `span` (`trait Numeric = Copy + Clone;`)
 /// deleted, and `bounds` written at each use of its name. Every use must be
 /// a bound (after `:`, `+`, `impl` or `dyn`, and not the trait of an impl
@@ -1656,6 +1759,8 @@ pub(super) fn complete_resolved_at(
             "` to carry `#[derive(Default)]`",
         ) {
             add_derive(src, "enum", name, &["Default"])
+        } else if m.starts_with("unknown item `Path") && m.contains("` in module `std.path`") {
+            rust_path_types(src, local.offset)
         } else if m.contains("accepts no arguments — write it as a bare") {
             bare_attribute(src, local)
         } else if m.contains("is not valid on impl block; codegen hints attach to named functions")

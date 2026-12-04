@@ -4340,6 +4340,112 @@ impl<'a> super::TypeChecker<'a> {
             }
             return Type::Error;
         }
+        // B-2026-12-03-26: Rust's `Path` / `PathBuf` methods on a path held
+        // as text. Kāra's path is its text, and `std.path` holds the
+        // functions (library/path.md): `p.join(x)` is `path.join(p, x)`,
+        // `p.file_name()` `path.file_name(p)`, and `p.display()` the text
+        // itself. `join` with a list argument is Python's, below.
+        if py_stringy
+            && ["String", "StringSlice"]
+                .iter()
+                .all(|ty| self.env.find_methods_with_args(ty, &[], method).is_empty())
+        {
+            // Edits around the receiver, whose text stays as written: a
+            // `std.path.` path inside it is mended by its own fix.
+            let recv_end = object.span.offset + object.span.length;
+            let close_end = args_close_span.offset + args_close_span.length;
+            // (text before the receiver, where the tail starts, its text,
+            // what Kāra calls it)
+            let plan: Option<(String, usize, String, String)> = match (method, args.len()) {
+                ("join", 1) => {
+                    let errors = self.errors.len();
+                    let arg = self.infer_expr(&args[0].value);
+                    self.errors.truncate(errors);
+                    let arg = self.resolved_now(&arg);
+                    let text_like = |t: &Type| {
+                        matches!(t, Type::Str)
+                            || matches!(t, Type::Named { name, args } if (name == "StringSlice" || name == "String") && args.is_empty())
+                    };
+                    let stringy_arg =
+                        text_like(&arg) || matches!(&arg, Type::Ref(inner) if text_like(inner));
+                    stringy_arg.then(|| {
+                        (
+                            "std.path.join(".to_string(),
+                            args[0].value.span.offset,
+                            ", ".to_string(),
+                            "`path.join(p, x)`".to_string(),
+                        )
+                    })
+                }
+                ("file_name" | "extension" | "parent" | "is_absolute" | "components", 0) => Some((
+                    format!("std.path.{method}("),
+                    close_end,
+                    ")".to_string(),
+                    format!("`path.{method}(p)`"),
+                )),
+                ("file_stem", 0) => Some((
+                    "std.path.stem(".to_string(),
+                    close_end,
+                    ")".to_string(),
+                    "`path.stem(p)`".to_string(),
+                )),
+                ("exists", 0) => Some((
+                    "fs.exists(".to_string(),
+                    close_end,
+                    ")".to_string(),
+                    "`fs.exists(p)`".to_string(),
+                )),
+                // Kāra's paths are UTF-8 text, so the text is always there.
+                ("to_str", 0) => Some((
+                    "Some(".to_string(),
+                    close_end,
+                    ")".to_string(),
+                    "`Some(p)`, as the text is UTF-8".to_string(),
+                )),
+                ("display", 0) => Some((
+                    String::new(),
+                    close_end,
+                    String::new(),
+                    "the text itself".to_string(),
+                )),
+                ("to_path_buf" | "to_string_lossy", 0) => Some((
+                    String::new(),
+                    close_end,
+                    ".to_string()".to_string(),
+                    "`p.to_string()`".to_string(),
+                )),
+                _ => None,
+            };
+            if let Some((prefix, tail_end, tail, kara)) = plan.filter(|_| recv_end <= close_end) {
+                let mut edits = Vec::new();
+                if !prefix.is_empty() {
+                    edits.push(crate::resolver::TextEdit {
+                        offset: object.span.offset,
+                        length: 0,
+                        replacement: prefix,
+                    });
+                }
+                edits.push(crate::resolver::TextEdit {
+                    offset: recv_end,
+                    length: tail_end - recv_end,
+                    replacement: tail,
+                });
+                self.type_error(
+                    format!(
+                        "no method '{method}' on type '{}': a path is its text, and Rust's \
+                         `Path::{method}` is {kara} in Kāra (library/path.md)",
+                        type_display(text)
+                    ),
+                    *span,
+                    TypeErrorKind::NoMethodFound,
+                );
+                self.error_fix_diffs.insert(SpanKey::from_span(span), edits);
+                for a in args {
+                    self.infer_expr(&a.value);
+                }
+                return Type::Error;
+            }
+        }
         // Python's `sep.join(v)` is Kāra's `v.join(sep)`.
         if method == "join" && py_stringy && args.len() == 1 {
             let lit = |e: &Expr| match &e.kind {

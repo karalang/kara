@@ -27,6 +27,10 @@ The functions are imported by name, all at once with `import std.path.*;`, or as
 | `is_absolute` | `fn is_absolute(p: Str) -> bool` | Whether the path starts at the root |
 | `components` | `fn components(p: Str) -> Vec[Str]` | The components, each a view: `"/usr//lib/./x"` gives `"/"`, `"usr"`, `"lib"`, `"x"`. Empty components and `.` are dropped, except a `.` that starts a relative path; `..` is kept |
 
+## From Rust's `std::path`
+
+Rust holds a path in a `Path` or `PathBuf`; Kāra holds it as its text, a `Str` or a `String`, and `karac fix` mends the Rust spellings (B-2026-12-03-26). `Path` and `PathBuf` leave a `std.path` import, `&Path` and `Path` become `Str` and `PathBuf` `String`, `Path::new(p)` is `p` and `PathBuf::from(p)` `String.from(p)`. On a path-valued text, `p.join(x)` is `path.join(p, x)`, `file_name`, `extension`, `parent`, `is_absolute` and `components` are the functions of those names, `file_stem` is `stem`, `exists` is `fs.exists(p)`, `to_str()` is `Some(p)` (the text is UTF-8), `display()` is the text itself, and `to_path_buf` and `to_string_lossy` are `p.to_string()`. The in-place edits of a `PathBuf` (`push`, `pop`, `set_file_name`, `set_extension`) and `with_extension` / `strip_prefix` have no function here: build the new text, `p = path.join(p, x)`.
+
 ## Warnings
 
 - **`join` does not confine.** An absolute `b` replaces `a` (`join("data", "/etc/passwd")` is `"/etc/passwd"`), and a `..` in `b` is kept (`join("data", "../../x")` is `"data/../../x"`). To keep a user-supplied name inside a directory, check that it is not absolute and that `components` of it holds no `..` before joining.
