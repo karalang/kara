@@ -58,10 +58,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 875 |
+| diagnostics | 876 |
 | false-positive | 462 |
 | missing-feature | 306 |
-| perf | 227 |
+| perf | 228 |
 | other | 179 |
 | soundness | 161 |
 | miscompile | 123 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1094 |
+| typecheck | 1096 |
 | mir | 386 |
 | mir-llvm | 377 |
 | cli | 360 |
@@ -120,12 +120,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
-| B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 | B-2026-12-03-85 | 2026-12-03 | mir-llvm | medium | `karac build` time grows about as N^4 in the holes of one f-string: `f"{a + 0} {a + 1} ... "` takes 0.55 s at 50 holes, 7.8 s at 100 and 35 s at 150 (plain build and --release alike), all in LLVM's loop strength reduction (IVUsers / ScalarEvolution) | — |
 | B-2026-12-03-86 | 2026-12-03 | typecheck | low | Type checking a chain of `.map(..)` adapters grows about as N^3: `v.iter().map(|x| x + 0)...map(..).collect()` checks in 0.48 s at 100 maps, 2.5 s at 200 and 18.9 s at 400 (build --release 3.8 s and 21.7 s at 100 and 200), in trait-bound solving over the nested IterMap types | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 | B-2026-12-04-3 | 2026-12-04 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = || 3; let r: i32 = f();` is refused E0200 ("implicit coercion from 'i64' to 'i32'") though design.md §8 (Literals) lets any later use in the body fix it | — |
-| B-2026-12-04-6 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) judges only an `as usize` used as an index or bound by a `let`, and skips any program with an FFI surface or a written `usize` type: `x as usize < v.len() as usize`, `g(x as usize)`, `(x as usize).min(4 as usize)`, `let s = x as usize % 3` and `f"{x as usize}"` all check silently | — |
 | B-2026-12-04-8 | 2026-12-04 | typecheck | high | A closure that moves a capture inside an f-string hole, `[1, 2].iter().map(|k| f"{f(houses, k)}")` with `f` taking `v: own Vec[i64]`, passes check as callable more than once: `karac __mir-run` stops ("main.c0 takes its environment by value and is called through a reference") and `karac __mir-llvm-run` dies with SIGSEGV (exit 139) | — |
 | B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
 | B-2026-12-04-23 | 2026-12-04 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4, 5].to_vec()]; ex.iter().map(|r| verdict(r))` with `verdict(r: Vec[i32])` is refused "expected 'ref Vec[i32]', found 'ref Vec[i64]'", and `let mut q = [0].to_vec(); let x: i32 = q.pop().unwrap();` as a narrowing, though `Vec.filled(1, 0)` and `[0].into_iter()` leave the literal open (design.md §8 Literals) | — |
@@ -133,7 +131,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
 | B-2026-12-04-42 | 2026-12-04 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'s elements: after `dp[i] = nums[i] + if c { dp[0].max(0) } else { 0 }` (or the same `if let`) the E0200 says only "`max` expects an argument of type `i32`, got `i64`", with no fix | — |
 | B-2026-12-04-46 | 2026-12-04 | typecheck+mir | low | A `collect()` in a nested `if` whose other arm is `Vec.new()` keeps its target unsolved even when the outer `if`'s other arm is a `Vec[String]`: `karac check` stops with E0516 (UnsolvedParam("C")) until the `let` is annotated | — |
-| B-2026-12-04-58 | 2026-12-04 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = |y| y * K + a;` closures in one function keep N origins live, and the MIR borrow check's `origins_dataflow` clones that whole `Origins` map into every block's entry state (19.1 s at N=3200) | — |
 | B-2026-12-04-60 | 2026-12-04 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.write` or by C, are lost, and C writing an `i32` or `f64` through it faults (SIGSEGV) | — |
 | B-2026-12-04-61 | 2026-12-04 | ownership+mir | medium | A closure that initializes a `ref` field from a bare captured binding (`|| H { log: l }` with `struct H { log: ref Vec[i64] }`) captures `l` by MOVE, so a later use of `l` is E0500 and MIR's move check fails; outside a closure the same literal borrows `l` | — |
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | A compiled `SortedSet[(i64, i64)]` still takes about 2x the same keys packed into one `i64` and about 2.3x Rust's `BTreeSet` after the in-place compare: 16-byte entries fill twice the leaves, so the leaf bisect and the inserts' memmove miss D1 more, and the pair compare costs more instructions per step | — |
@@ -144,6 +141,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-71 | 2026-12-04 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq + Debug](a: T, b: T)` checks clean for a `struct Foo` with neither impl, and the call runs | — |
 | B-2026-12-04-72 | 2026-12-04 | cli | medium | `karac doc --std` lists no methods on 130 of 152 type pages (Vec, Option, Map, Channel, Regex, Json, Duration, File...): only methods written `pub fn` render, and most of std writes its methods without `pub`; the same pages list fields no program can name (Pool.handle_id, PooledConnection.pool_handle_id and conn_id) | — |
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
+| B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
+| B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13's `closures` family still checks in about O(N^1.6) after the borrow check's share went linear: 3200 `let ck = |y| y * K + a;` closures in one function take 8.2 s, now mostly in the typechecker's infer_expr and the ownership checker's classify_capture_body_uses | — |
 
 ### Relocated
 
@@ -2635,6 +2634,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-73 | typecheck | low | After `karac fix` turns a Rust solution's `as usize` into `as i64`, `(j - i).min(i.abs_diff(x) + 1 + j.abs_diff(y))` is refused (`min` expects `i64`,… | 70e0b4b99f |
 | B-2026-12-03-74 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | 5bdb720f96 |
 | B-2026-12-03-75 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `us… | 5bc778a386 |
+| B-2026-12-03-76 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N… | 508b1819c3 |
 | B-2026-12-03-77 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { \|k\| n.id * 10 + k }`, then `let f = make(a); a.ne… | 25be7956c5 |
 | B-2026-12-03-78 | typecheck | low | An `if` whose one branch is an item of a literal array's `.iter()` and whose other an `i64` was refused E0212 ("expected 'ref i64', found 'i64'") whe… | c8066fd153 |
 | B-2026-12-03-79 | parser | high | The parser never returns on an index whose `[` is closed by the wrong bracket or not closed at all (`v[)`, `1[}`, `s[{`, `s[[`, three bytes each): `k… | b1eddb899b |
@@ -2658,6 +2658,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-2 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the origina… | 9445f6eb0e |
 | B-2026-12-04-4 | effect | medium | UNDER-REPORT: `Pool.acquire` is charged only its factory's set, without `suspends`: a pool whose factory performs nothing gives `acquire` no atoms, t… | d3d54583fe |
 | B-2026-12-04-5 | cli | low | `karac query effects` lists a pub fn's declared atoms under `inferred_effects`: `pub fn p() with suspends { }` shows `suspends` as inferred, so a cla… | 317201f890 |
+| B-2026-12-04-6 | typecheck | low | `usize_outside_ffi` (W0327) judges only an `as usize` used as an index or bound by a `let`, and skips any program with an FFI surface or a written `u… | 11255db208 |
 | B-2026-12-04-7 | mir | high | `let m: i64 = v.iter().max().unwrap()` over a `Vec[i32]` checks clean and stores the `ref i32` itself as the number: the compiled program prints the… | ac652e6101 |
 | B-2026-12-04-9 | parser | low | `const INF: i32 = i32.MAX / 2;` inside a function body is refused "the constant `INF` cannot use `i32`" as if `i32` were a local binding, though the… | 2a673876b9 |
 | B-2026-12-04-10 | typecheck | low | `prices[i] - after.last() ?? 0` (`??` binds loosest, so `(prices[i] - after.last()) ?? 0`) fails "expected 'i32', found 'Option[ref i32]'" plus a `??… | 53c2bd058c |
@@ -2683,6 +2684,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-55 | mir-llvm | high | Call-argument and other temporaries are allocated with align 8 whatever their type's alignment (src/backend/mir/drop.rs entry_slot), so a value of a… | 90bdb79b0e |
 | B-2026-12-04-56 | mir-llvm | medium | Backend panics compiling `Vec[F16].sort()` (and Bf16): total_order_bits loads the half float as i16 and calls into_float_value on it | 92a5b6ccab |
 | B-2026-12-04-57 | mir-llvm | medium | A `par` block left early by `?` sometimes drops the later branches' values in source order (drop 4 before drop 5) on the compiled backend; seen only… | 195d18b0d4 |
+| B-2026-12-04-58 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = \|y\| y * K + a;` closures in one func… | 508b1819c3 |
 | B-2026-12-04-59 | interp | medium | The MIR interpreter dispatches every library native by name, so the hottest ones (`i64.max`/`min`/`abs`/`count_ones`, `char.len_utf8`, `Vec[T].len`,… | 3f8e56120b |
 | B-2026-12-04-63 | typecheck | medium | `s.chars().fold((0, None), \|(score, before), c\| { . | 957ea30cf9 |
 | B-2026-12-04-67 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, hold… | 7688360913 |
