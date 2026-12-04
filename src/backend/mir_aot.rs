@@ -526,6 +526,19 @@ fn unroll_threshold() {
             std::ffi::CString::new(format!("-two-entry-phi-node-folding-threshold={fold}"))
                 .unwrap_or_default(),
         );
+        // LLVM 23 vectorizes a loop with an early exit, such as
+        // `while (c + 1) * (c + 1) <= sum { c += 1; }`, which almost always
+        // exits at once, and its vector setup and four-lane body
+        // then run on every entry: kata 1925's corrected root took 4.9 s
+        // against 0.5 s with the pass off. Off, none of the 14 spot-check
+        // benches moves past noise and 1 two-sum runs 0.92x. On again with
+        // `KARAC_MIR_EARLY_EXIT_VEC=1`.
+        if std::env::var("KARAC_MIR_EARLY_EXIT_VEC").as_deref() != Ok("1") {
+            args.push(
+                std::ffi::CString::new("-enable-early-exit-vectorization=false")
+                    .unwrap_or_default(),
+            );
+        }
         let hint = std::env::var("KARAC_MIR_INLINEHINT_THRESHOLD")
             .ok()
             .and_then(|v| v.parse::<u32>().ok())
