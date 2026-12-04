@@ -2255,16 +2255,18 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         Ok(())
     }
 
-    /// An 8-aligned stack slot holding a `t`, at the builder's position.
+    /// A stack slot holding a `t`, at the builder's position, aligned as
+    /// its layout says and at least to 8.
     pub(super) fn c_main_slot(&self, t: Ty, name: &str) -> R<PointerValue<'ctx>> {
-        let size = self.layout(t)?.size.max(1);
+        let l = self.layout(t)?;
+        let size = l.size.max(1);
         let a = self
             .builder
             .build_alloca(self.llcx.i8_type().array_type(size as u32), name)
             .map_err(|e| e.to_string())?;
         a.as_instruction()
             .ok_or("an alloca is not an instruction")?
-            .set_alignment(8)
+            .set_alignment(l.align.max(8) as u32)
             .map_err(|e| e.to_string())?;
         Ok(a)
     }

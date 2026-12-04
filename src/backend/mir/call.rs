@@ -172,10 +172,11 @@ impl<'ctx> Cx<'ctx, '_> {
         self.contain_to.filter(|b| b.get_parent() == here)
     }
 
-    /// A temporary in the entry block that can hold a `ty`.
+    /// A temporary in the entry block that can hold a `ty`, aligned as its
+    /// layout says (B-2026-12-04-55).
     pub(super) fn temp(&self, ty: Ty, name: &str) -> R<PointerValue<'ctx>> {
-        let size = self.layout(ty)?.size;
-        self.entry_slot(size.max(1) as u32, name)
+        let l = self.layout(ty)?;
+        self.entry_slot_aligned(l.size.max(1) as u32, l.align, name)
     }
 
     /// The library's `__rotate_left_elems(mid)` on a `Vec` or slice:

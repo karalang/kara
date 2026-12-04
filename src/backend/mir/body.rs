@@ -512,16 +512,14 @@ impl<'ctx> Cx<'ctx, '_> {
                     return Ok(q);
                 };
                 let ty = self.place_type(p)?;
-                let size = self.layout(ty)?.size;
-                let t = self.entry_slot(size.max(1) as u32, "unboxed")?;
+                let t = self.temp(ty, "unboxed")?;
                 self.copy(t, q, ty)?;
                 self.free_box(slot)?;
                 Ok(t)
             }
             Operand::Copy(p) | Operand::Move(p) => self.place_ptr(p),
             Operand::Const(c) => {
-                let size = self.layout(c.ty)?.size;
-                let t = self.entry_slot(size.max(1) as u32, "const")?;
+                let t = self.temp(c.ty, "const")?;
                 self.store_const(t, c)?;
                 Ok(t)
             }
@@ -2171,7 +2169,9 @@ impl<'ctx> Cx<'ctx, '_> {
         g.set_constant(true);
         g.set_linkage(Linkage::Private);
         g.set_unnamed_addr(true);
-        g.set_alignment(8);
+        // Aligned as the array's layout says: a `ref` to it promises that
+        // alignment (B-2026-12-04-55).
+        g.set_alignment(self.layout(ty)?.align.max(8) as u32);
         Ok(Some(g.as_pointer_value()))
     }
 

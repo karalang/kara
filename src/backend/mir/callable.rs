@@ -1293,6 +1293,12 @@ impl<'ctx> Cx<'ctx, '_> {
         let x = b
             .build_alloca(i8t.array_type(size as u32), "elem")
             .map_err(e)?;
+        // The comparator takes it as a `ref` to an element, which promises
+        // the element's alignment: 16 covers every layout (B-2026-12-04-55).
+        x.as_instruction()
+            .ok_or("an alloca is not an instruction")?
+            .set_alignment(16)
+            .map_err(e)?;
         let (ins, g_head, g_body) = (bb("ins"), bb("ins.four"), bb("ins.four.body"));
         let (r_head, r_body, k_head, k_body, s_head, s_test, s_body, s_done) = (
             bb("ins.run"),
@@ -2095,8 +2101,20 @@ impl<'ctx> Cx<'ctx, '_> {
         let piv = b
             .build_alloca(i8t.array_type(size as u32), "pivot")
             .map_err(e)?;
+        // The comparator takes it as a `ref` to an element, which promises
+        // the element's alignment: 16 covers every layout (B-2026-12-04-55).
+        piv.as_instruction()
+            .ok_or("an alloca is not an instruction")?
+            .set_alignment(16)
+            .map_err(e)?;
         let swp = b
             .build_alloca(i8t.array_type(size as u32), "swap")
+            .map_err(e)?;
+        // The comparator takes it as a `ref` to an element, which promises
+        // the element's alignment: 16 covers every layout (B-2026-12-04-55).
+        swp.as_instruction()
+            .ok_or("an alloca is not an instruction")?
+            .set_alignment(16)
             .map_err(e)?;
         let ld = |v: PointerValue<'ctx>| -> R<IntValue<'ctx>> {
             Ok(b.build_load(i64t, v, "").map_err(e)?.into_int_value())

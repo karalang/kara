@@ -2251,8 +2251,25 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     /// An 8-aligned stack slot of `size` bytes in the current function's
-    /// entry block, so a loop does not grow the stack.
+    /// entry block, so a loop does not grow the stack. A slot that holds a
+    /// value of a MIR type is [`Cx::temp`], aligned as its layout says.
     pub(super) fn entry_slot(&self, size: u32, name: &str) -> R<PointerValue<'ctx>> {
+        self.entry_slot_aligned(size, 8, name)
+    }
+
+    /// A stack slot of `size` bytes aligned to `align` (at least 8) in the
+    /// current function's entry block. A slot whose address reaches a
+    /// function as a `ref T` must be aligned as `T`'s layout says: the
+    /// parameter promises that alignment (`align` and the entry block's
+    /// assume bundles), and once the callee is inlined LLVM copies an
+    /// `i128`-holding value with 16-byte vector moves that fault at 8 mod
+    /// 16 (B-2026-12-04-55).
+    pub(super) fn entry_slot_aligned(
+        &self,
+        size: u32,
+        align: u64,
+        name: &str,
+    ) -> R<PointerValue<'ctx>> {
         let f = self.cur_fn()?;
         let entry = f.get_first_basic_block().ok_or("no entry block")?;
         let b = self.llcx.create_builder();
@@ -2265,7 +2282,7 @@ impl<'ctx> Cx<'ctx, '_> {
             .map_err(|e| e.to_string())?;
         a.as_instruction()
             .ok_or("an alloca is not an instruction")?
-            .set_alignment(8)
+            .set_alignment(align.max(8) as u32)
             .map_err(|e| e.to_string())?;
         Ok(a)
     }
