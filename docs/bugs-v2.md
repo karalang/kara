@@ -58,8 +58,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 871 |
-| false-positive | 457 |
+| diagnostics | 875 |
+| false-positive | 459 |
 | missing-feature | 303 |
 | perf | 224 |
 | other | 179 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1084 |
+| typecheck | 1090 |
 | mir | 382 |
 | mir-llvm | 370 |
 | cli | 358 |
@@ -146,6 +146,12 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-46 | 2026-12-04 | typecheck+mir | low | A `collect()` in a nested `if` whose other arm is `Vec.new()` keeps its target unsolved even when the outer `if`'s other arm is a `Vec[String]`: `karac check` stops with E0516 (UnsolvedParam("C")) until the `let` is annotated | — |
 | B-2026-12-04-47 | 2026-12-04 | mir-llvm | medium | LLVM 23's early-exit loop vectorizer makes a `while` that almost never iterates about 9x slower: kata 1925's hand-corrected root (`while (c + 1) * (c + 1) <= sum { c += 1; }`) runs 4.7 s at -O2 on 23 against 0.53 s on 22 or with -enable-early-exit-vectorization=false | — |
 | B-2026-12-04-48 | 2026-12-04 | typecheck+cli | medium | `usize_outside_ffi` (W0327)'s fix for a `let`-bound `as usize` retypes that binding alone: beside an unlinted `usize` (another cast, a `0usize` suffix) the fixed program is refused, and where the binding feeds a `usize` floor (`c.saturating_sub(k)`) it goes below 0 and the run stops on an index | — |
+| B-2026-12-04-49 | 2026-12-04 | typecheck | low | `let mut stack = [0].to_vec();` with a popped value read where an `i32` is wanted was a bare narrowing refusal with no reason and no edit, where a bare list or a fill names its literal's suffix | — |
+| B-2026-12-04-50 | 2026-12-04 | typecheck | low | An `if` / `if let` / `match` whose branches differ only because a counter's literal kept the default `i64` (`if done { weight } else { i32.MAX }`) was 'type mismatch in branches' with no edit, while the same binding passed to an `i32` parameter is offered `weight: i32` | — |
+| B-2026-12-04-51 | 2026-12-04 | typecheck | low | `let (dx, dy) = match step { 'N' => (0, 1), .. }` then a push of `xs[last] + dx` into a `Vec[i32]` was refused with only 'write an explicit as i32' and no edit, while `let (dx, dy) = (0, 1)` is offered `0i32` | — |
+| B-2026-12-04-52 | 2026-12-04 | typecheck | low | `let add = |(a, b)| a + b; add((1, 2))` was refused 'tuple pattern used but type is `?T0`': a tuple pattern in a closure's parameter binder never made the open parameter type a tuple, as a `match` arm's does | — |
+| B-2026-12-04-53 | 2026-12-04 | typecheck | low | A Rust port's `s.as_ref()` on a `String` (Rust's AsRef<str> borrow) was refused 'no method as_ref on type String' with no fix | — |
+| B-2026-12-04-54 | 2026-12-04 | typecheck | low | `if let Some(s) = step { (3, s) } else { (0, 0) }` with `step: Option[i32]` was E0212 'type mismatch in branches: expected (i64, i32), found (i64, i64)': an `if let` branch ending in a tuple of literals settled them at `i64` before the join, where an `if`'s and a `match` arm's stay open (B-2026-11-27-17) | — |
 
 ### Relocated
 
