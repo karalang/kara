@@ -4348,6 +4348,12 @@ pub struct TypeChecker<'a> {
     /// nothing has typed yet (`|x, n| x + n`, typed by a later `f(1, 2)`),
     /// judged at the end of `check` (`discharge_deferred_operand_vars`).
     pub(super) deferred_operand_vars: Vec<(BinOp, types::TypeVarId, Span)>,
+    /// A cast whose operand is a variable nothing has typed yet
+    /// (`Some(b) => b as i64` on a `fold` seeded with `None`, which the
+    /// closure's own result types later), judged at the end of `check`
+    /// (`discharge_deferred_casts`, B-2026-12-04-63). The flag records
+    /// whether an error was already reported when the cast was set aside.
+    pub(super) deferred_casts: Vec<(types::TypeVarId, Type, Span, bool)>,
     /// A `Secret[T].ct_eq` call's receiver type, judged at the end of
     /// `check` once `T` is settled (`discharge_deferred_ct_eq`): `ct_eq` is
     /// defined only for `Secret[String]` and `Secret[Vec[u8]]`.
@@ -5416,6 +5422,7 @@ impl<'a> TypeChecker<'a> {
             open_receiver_calls: Vec::new(),
             fold_seed_frames: Vec::new(),
             deferred_operand_vars: Vec::new(),
+            deferred_casts: Vec::new(),
             deferred_ct_eq: Vec::new(),
             unsolved_call_consts: Vec::new(),
             unsolved_array_lens: Vec::new(),
@@ -5973,6 +5980,7 @@ impl<'a> TypeChecker<'a> {
         self.report_pending_atomic_inners();
         self.report_pending_buf_sources();
         self.discharge_deferred_operand_vars();
+        self.discharge_deferred_casts();
         self.discharge_deferred_ct_eq();
         self.report_unsolved_call_vars();
         self.report_open_receiver_calls();
@@ -8046,18 +8054,12 @@ impl<'a> TypeChecker<'a> {
         // (B-2026-11-26-81).
         if let Type::TypeVar(id) = self.resolved_now(from_ty) {
             if inference::literal_var_kind(id).is_none() {
-                if !self.errors.is_empty() {
-                    return;
-                }
-                self.type_error(
-                    format!(
-                        "cannot cast a value whose type nothing has fixed yet to '{}': \
-                         annotate the binding or closure parameter it comes from",
-                        type_display(to_ty)
-                    ),
-                    *span,
-                    TypeErrorKind::InvalidCast,
-                );
+                // A later use may still type it, as Rust's deferred cast
+                // check allows: judged once the body is done
+                // (B-2026-12-04-63).
+                let after_error = !self.errors.is_empty();
+                self.deferred_casts
+                    .push((id, to_ty.clone(), *span, after_error));
                 return;
             }
         }
@@ -8071,6 +8073,32 @@ impl<'a> TypeChecker<'a> {
             *span,
             TypeErrorKind::InvalidCast,
         );
+    }
+
+    /// The casts [`Self::check_cast_pair`] set aside on an operand nothing
+    /// had typed yet: one a later use typed is judged as any cast is; one
+    /// still unknown says what to annotate, unless an earlier error left it
+    /// so (B-2026-11-26-81).
+    fn discharge_deferred_casts(&mut self) {
+        for (id, to_ty, span, after_error) in std::mem::take(&mut self.deferred_casts) {
+            match self.resolved_now(&Type::TypeVar(id)) {
+                Type::TypeVar(v) if inference::literal_var_kind(v).is_none() => {
+                    if after_error {
+                        continue;
+                    }
+                    self.type_error(
+                        format!(
+                            "cannot cast a value whose type nothing has fixed yet to '{}': \
+                             annotate the binding or closure parameter it comes from",
+                            type_display(&to_ty)
+                        ),
+                        span,
+                        TypeErrorKind::InvalidCast,
+                    );
+                }
+                from => self.check_cast_pair(&from, &to_ty, &span, None, None),
+            }
+        }
     }
 
     /// Emit `error[E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION]` for an empty

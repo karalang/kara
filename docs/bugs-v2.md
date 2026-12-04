@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 875 |
-| false-positive | 460 |
+| false-positive | 461 |
 | missing-feature | 303 |
 | perf | 227 |
 | other | 179 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1090 |
+| typecheck | 1091 |
 | mir | 384 |
 | mir-llvm | 374 |
 | cli | 358 |
@@ -143,6 +143,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-60 | 2026-12-04 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.write` or by C, are lost, and C writing an `i32` or `f64` through it faults (SIGSEGV) | — |
 | B-2026-12-04-61 | 2026-12-04 | ownership+mir | medium | A closure that initializes a `ref` field from a bare captured binding (`|| H { log: l }` with `struct H { log: ref Vec[i64] }`) captures `l` by MOVE, so a later use of `l` is E0500 and MIR's move check fails; outside a closure the same literal borrows `l` | — |
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | A compiled `SortedSet[(i64, i64)]` still takes about 2x the same keys packed into one `i64` and about 2.3x Rust's `BTreeSet` after the in-place compare: 16-byte entries fill twice the leaves, so the leaf bisect and the inserts' memmove miss D1 more, and the pair compare costs more instructions per step | — |
+| B-2026-12-04-63 | 2026-12-04 | typecheck | medium | `s.chars().fold((0, None), |(score, before), c| { .. Some(b) => (c as i64 - b as i64).abs() .. (score + step, Some(c)) })` was refused E0210 'cannot cast a value whose type nothing has fixed yet', which rustc accepts: the closure's own result types `b` later in the body | — |
 
 ### Relocated
 
