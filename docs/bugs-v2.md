@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 862 |
-| false-positive | 450 |
+| false-positive | 451 |
 | missing-feature | 302 |
 | perf | 222 |
 | other | 178 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1069 |
+| typecheck | 1070 |
 | mir | 379 |
 | mir-llvm | 367 |
 | cli | 355 |
@@ -158,6 +158,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-98 | 2026-12-03 | typecheck+cli | medium | A function type is displayed in the pre-D5 spelling: an `own` parameter bare and a borrowed one `ref T`, so hover shows `Fn(String) -> i64` for `fn take(s: own String)` and E0200 says `expected 'Fn(ref String) -> i64', found 'Fn(String) -> i64'`; copied back, the bare one reads as a borrow | — |
 | B-2026-12-04-1 | 2026-12-04 | resolver | medium | A dependency's entry file (`lib.kara`) cannot import a `private` item of a top-level module in its own `src/`: the package's own `karac check` passes, but a dependent's check refuses the dependency with E0111 "visible only to files in the same directory" | — |
 | B-2026-12-04-2 | 2026-12-04 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the original item, not the re-export and the definition | — |
+| B-2026-12-04-3 | 2026-12-04 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = || 3; let r: i32 = f();` is refused E0200 ("implicit coercion from 'i64' to 'i32'") though design.md §8 (Literals) lets any later use in the body fix it | — |
 
 ### Relocated
 
