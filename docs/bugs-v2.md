@@ -58,8 +58,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 859 |
-| false-positive | 448 |
+| diagnostics | 860 |
+| false-positive | 449 |
 | missing-feature | 298 |
 | perf | 222 |
 | other | 177 |
@@ -85,14 +85,14 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | interp | 129 |
 | runtime | 125 |
 | effect | 85 |
-| resolver | 64 |
+| resolver | 66 |
 | other | 61 |
 | codegen | 22 |
 | autopar | 7 |
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-03). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-04). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -154,6 +154,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-88 | 2026-12-03 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with N overflow-checked operations builds in O(N^2): 1600 `if .. { s = (s * 7 + k) % 1000003; } else { s += 1; }` take 24.6 s to build (6.1 s at 800) though they check in 1 s | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 | B-2026-12-03-90 | 2026-12-03 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]` builds and runs with `karac build` but `karac run` stops with "cannot load the library `m` ...: libm.so.1: cannot open shared object file" | — |
+| B-2026-12-04-1 | 2026-12-04 | resolver | medium | A dependency's entry file (`lib.kara`) cannot import a `private` item of a top-level module in its own `src/`: the package's own `karac check` passes, but a dependent's check refuses the dependency with E0111 "visible only to files in the same directory" | — |
+| B-2026-12-04-2 | 2026-12-04 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the original item, not the re-export and the definition | — |
 
 ### Relocated
 

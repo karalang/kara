@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fourteenth generator: gen14.py <seed>. Packages. Prints one JSON object:
 {"files": {relative path: text}, "expect": {"ok": bool, "code": "E0111" or
-null, "stdout": text or null, "why": text}}. The tree is two packages: `app`
+null, "warn": "W0328" or null, "stdout": text or null, "why": text}}. The tree is two packages: `app`
 (an executable) and `lib` (a library), which app depends on by path. Optional
 extras are a `tools` dependency hidden by a local module of the same name and
 a `[link]` table on lib.
@@ -131,11 +131,14 @@ class Gen:
                 m, (name, vis, val) = r.choice(cand)
                 ok = self.visible(vis, "lib", "lib", "lib", m)
                 if ok and vis != "pub":
-                    # design.md says the original must be visible to the
-                    # re-exporter, and not whether `pub import` widens a
-                    # non-pub item for dependents; karac does not (E0111 at
-                    # the dependent's import). Asked of review; not generated.
-                    pass
+                    # design.md § Re-exports: a re-export never widens
+                    # visibility. The `pub import` warns W0328, and a
+                    # dependent's import of it is E0111.
+                    lib_src_extra.append(f"pub import {dotted(m)}.{name} as re_{name};")
+                    self.warn = "W0328"
+                    if r.random() < 0.7 and self.violate("E0111", f"app imports lib's re-export of {vis or 'default'} {m}.{name}"):
+                        self.imports.append(f"import lib.re_{name};")
+                        self.uses.append((f"re_{name}()", val))
                 elif ok or self.violate("E0111", f"lib re-exports {vis or 'default'} {m}.{name} it cannot see"):
                     lib_src_extra.append(f"pub import {dotted(m)}.{name} as re_{name};")
                     self.imports.append(f"import lib.re_{name};")
@@ -251,6 +254,7 @@ class Gen:
         main.append("}")
         files["app/src/main.kara"] = "\n".join(main) + "\n"
         exp = dict(self.expect)
+        exp["warn"] = self.warn
         if exp["ok"]:
             vals = [v for _, v in self.uses]
             exp["stdout"] = "".join(f"u{i} {v}\n" for i, v in enumerate(vals)) + f"total {sum(vals)}\n"
@@ -263,6 +267,7 @@ def generate(seed):
     g = Gen(seed)
     g.fns, g.test_files, g.edges = {}, {}, set()
     g.tools = g.link = False
+    g.warn = None
     return g.build()
 
 
