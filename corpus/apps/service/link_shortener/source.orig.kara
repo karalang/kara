@@ -1,0 +1,406 @@
+// link_shortener: a URL-shortening service the way one is deployed, as a
+// JSON API in front of a separate key-value store. The API server holds a
+// connection pool to the store (`std.pool`), checks each pooled connection
+// before reuse, and answers:
+//
+//   POST   /api/links          {"url": ..., "slug": ...}  -> 201 the link
+//   GET    /api/links/<code>   -> 200 the link, 404
+//   DELETE /api/links/<code>   bearer token -> 204, 401, 404
+//   GET    /api/stats          -> links and the most-visited ones
+//   GET    /<code>             -> 302 to the link's URL, counting the visit
+//
+// The store is a line-protocol server (PING, GET, SET, SETNX, DEL, INCR,
+// SCAN) with one task per connection over a shared map. Both servers run in
+// this program on loopback; the client creates links, follows short links
+// from several tasks at once (the redirects land on the API's own /landing
+// pages), and prints what it sees.
+
+import std.sync.{TaskGroup, Mutex, Atomic};
+import std.time.{Duration, sleep};
+import std.json.{Json};
+import std.net.{Client, Request, Server, TcpListener, TcpStream, NetError};
+import std.io.{BufReader};
+import std.pool.{Pool, PoolError};
+
+const API_ADDR: &str = "127.0.0.1:23790";
+const STORE_ADDR: &str = "127.0.0.1:23791";
+const API: &str = "http://127.0.0.1:23790";
+// An obviously fake token.
+const ADMIN_TOKEN: &str = "fake-admin-token-0001";
+const ALPHABET: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+// ---------------------------------------------------------------- the store
+
+sync struct Store {
+    data: Mutex[SortedMap[String, String]],
+    accepted: Atomic[i64],
+}
+
+fn store_reply(store: &Store, line: &str) -> String {
+    let parts: Vec<&str> = line.splitn(3, " ").collect();
+    let cmd = parts[0];
+    let key = if parts.len() > 1 { parts[1].to_string() } else { String::new() };
+    let mut data = store.data.lock();
+    match cmd {
+        "PING" => "PONG".to_string(),
+        "GET" => match data.get(&key) {
+            Some(v) => format!("VALUE {}", v),
+            None => "NONE".to_string(),
+        },
+        "SET" if parts.len() == 3 => {
+            data.insert(key, parts[2].to_string());
+            "OK".to_string()
+        }
+        "SETNX" if parts.len() == 3 => {
+            if data.contains_key(&key) {
+                "EXISTS".to_string()
+            } else {
+                data.insert(key, parts[2].to_string());
+                "OK".to_string()
+            }
+        }
+        "DEL" => match data.remove(&key) {
+            Some(_) => "OK".to_string(),
+            None => "NONE".to_string(),
+        },
+        "INCR" => {
+            let n = match data.get(&key) {
+                Some(v) => v.parse::<i64>().unwrap_or(0) + 1,
+                None => 1,
+            };
+            data.insert(key, n.to_string());
+            format!("INT {}", n)
+        }
+        "SCAN" => {
+            let mut out = "KEYS".to_string();
+            for (k, _) in data.range_from(key.clone()) {
+                if !k.starts_with(&key) {
+                    break;
+                }
+                out.push_str(" ");
+                out.push_str(k);
+            }
+            out
+        }
+        _ => format!("ERR unknown command {}", cmd),
+    }
+}
+
+fn serve_store_conn(store: &Store, conn: TcpStream) {
+    let reader = BufReader::new(conn.try_clone().unwrap());
+    for line in reader.lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let reply = store_reply(store, &line);
+        if conn.write_all(format!("{}\n", reply).bytes()).is_err() {
+            break;
+        }
+    }
+}
+
+fn run_store(store: &Store) -> Result<(), NetError> {
+    let listener = TcpListener::bind(STORE_ADDR)?;
+    let tasks = TaskGroup::new();
+    loop {
+        let conn = listener.accept()?;
+        store.accepted.fetch_add(1);
+        tasks.spawn(|| serve_store_conn(store, conn));
+    }
+}
+
+// ------------------------------------------------------- the store's client
+
+struct StoreConn {
+    stream: TcpStream,
+    reader: BufReader[TcpStream],
+    healthy: bool,
+}
+
+impl StoreConn {
+    fn call(&mut self, command: &str) -> Result<String, String> {
+        if self.stream.write_all(format!("{}\n", command).bytes()).is_err() {
+            self.healthy = false;
+            return Err("store write failed".to_string());
+        }
+        let mut line = String::new();
+        match self.reader.read_line(&mut line) {
+            Ok(n) if n > 0 && line.ends_with("\n") => Ok(line.trim_end().to_string()),
+            _ => {
+                self.healthy = false;
+                Err("store closed the connection".to_string())
+            }
+        }
+    }
+}
+
+fn connect_store() -> Result<StoreConn, String> {
+    match TcpStream::connect(STORE_ADDR) {
+        Ok(stream) => {
+            let reader = BufReader::new(stream.try_clone().unwrap());
+            Ok(StoreConn { stream, reader, healthy: true })
+        }
+        Err(e) => Err(format!("cannot reach the store: {}", e)),
+    }
+}
+
+// ------------------------------------------------------------------ the API
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Link {
+    code: String,
+    url: String,
+    hits: i64,
+}
+
+#[derive(Deserialize)]
+struct NewLink {
+    url: String,
+    slug: Option<String>,
+}
+
+struct Response {
+    status: i64,
+    body: String,
+    headers: Vec<(String, String)>,
+}
+
+fn json_reply(status: i64, body: String) -> Response {
+    Response { status, body, headers: vec![("content-type".to_string(), "application/json".to_string())] }
+}
+
+fn error(status: i64, message: &str) -> Response {
+    let body = Json::Object(vec![("error".to_string(), Json::String(message.to_string()))]);
+    json_reply(status, body.stringify())
+}
+
+fn base62(mut n: i64) -> String {
+    let digits: Vec<char> = ALPHABET.chars().collect();
+    let mut out: Vec<char> = Vec::new();
+    loop {
+        out.push(digits[(n % 62) as usize]);
+        n /= 62;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    out.into_iter().collect()
+}
+
+fn valid_slug(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn load_link(conn: &mut StoreConn, code: &str) -> Result<Option<Link>, String> {
+    let reply = conn.call(&format!("GET link:{}", code))?;
+    if reply == "NONE" {
+        return Ok(None);
+    }
+    let text = reply.strip_prefix("VALUE ").unwrap_or("");
+    let mut link: Link = Json::deserialize(text).map_err(|e| format!("corrupt record: {}", e))?;
+    let hits = conn.call(&format!("GET hits:{}", code))?;
+    link.hits = hits.strip_prefix("VALUE ").unwrap_or("0").parse::<i64>().unwrap_or(0);
+    Ok(Some(link))
+}
+
+fn create(conn: &mut StoreConn, body: &str) -> Result<Response, String> {
+    let req: NewLink = match Json::deserialize(body) {
+        Ok(r) => r,
+        Err(e) => return Ok(error(400, &format!("bad request body: {}", e))),
+    };
+    if !(req.url.starts_with("http://") || req.url.starts_with("https://")) {
+        return Ok(error(422, "url must start with http:// or https://"));
+    }
+    let code = match req.slug {
+        Some(s) => {
+            if !valid_slug(&s) {
+                return Ok(error(422, "slug may hold letters, digits, - and _ (at most 32)"));
+            }
+            s
+        }
+        None => {
+            let n = conn.call("INCR seq")?;
+            base62(1000 + n.strip_prefix("INT ").unwrap_or("0").parse::<i64>().unwrap_or(0))
+        }
+    };
+    let link = Link { code: code.clone(), url: req.url, hits: 0 };
+    let text = Json::serialize(&link);
+    if conn.call(&format!("SETNX link:{} {}", code, text))? == "EXISTS" {
+        return Ok(error(409, &format!("the code {} is taken", code)));
+    }
+    Ok(json_reply(201, text))
+}
+
+fn stats(conn: &mut StoreConn) -> Result<Response, String> {
+    let keys = conn.call("SCAN link:")?;
+    let mut links: Vec<Link> = Vec::new();
+    for key in keys.split(" ").skip(1) {
+        let code = key.strip_prefix("link:").unwrap_or(key);
+        if let Some(link) = load_link(conn, code)? {
+            links.push(link);
+        }
+    }
+    links.sort_by(|a, b| b.hits.cmp(&a.hits).then(a.code.cmp(&b.code)));
+    let mut top: Vec<Json> = Vec::new();
+    for link in links.iter().take(3) {
+        top.push(Json::Object(vec![
+            ("code".to_string(), Json::String(link.code.clone())),
+            ("hits".to_string(), Json::Int(link.hits)),
+        ]));
+    }
+    let total: i64 = links.iter().map(|l| l.hits).sum();
+    let body = Json::Object(vec![
+        ("links".to_string(), Json::Int(links.len() as i64)),
+        ("visits".to_string(), Json::Int(total)),
+        ("top".to_string(), Json::Array(top)),
+    ]);
+    Ok(json_reply(200, body.stringify()))
+}
+
+fn route(conn: &mut StoreConn, r: &Request) -> Result<Response, String> {
+    let path = r.path();
+    let method = r.method();
+    if path == "/api/links" {
+        if method != "POST" {
+            return Ok(error(405, "use POST"));
+        }
+        return create(conn, &r.body());
+    }
+    if path == "/api/stats" {
+        return stats(conn);
+    }
+    if let Some(code) = path.strip_prefix("/api/links/") {
+        if method == "GET" {
+            return match load_link(conn, code)? {
+                Some(link) => Ok(json_reply(200, Json::serialize(&link))),
+                None => Ok(error(404, &format!("no link {}", code))),
+            };
+        }
+        if method == "DELETE" {
+            if r.header("Authorization") != Some(format!("Bearer {}", ADMIN_TOKEN)) {
+                return Ok(error(401, "a bearer token is required"));
+            }
+            if conn.call(&format!("DEL link:{}", code))? == "NONE" {
+                return Ok(error(404, &format!("no link {}", code)));
+            }
+            conn.call(&format!("DEL hits:{}", code))?;
+            return Ok(Response { status: 204, body: String::new(), headers: Vec::new() });
+        }
+        return Ok(error(405, "use GET or DELETE"));
+    }
+    if let Some(page) = path.strip_prefix("/landing/") {
+        return Ok(Response { status: 200, body: format!("landing page {}", page), headers: Vec::new() });
+    }
+    let code = path.strip_prefix("/").unwrap_or("");
+    if method == "GET" && valid_slug(code) {
+        if let Some(link) = load_link(conn, code)? {
+            conn.call(&format!("INCR hits:{}", code))?;
+            return Ok(Response { status: 302, body: String::new(), headers: vec![("location".to_string(), link.url)] });
+        }
+    }
+    Ok(error(404, &format!("nothing at {}", path)))
+}
+
+fn handle(pool: &Pool<StoreConn, String>, r: Request) -> Response {
+    match pool.acquire(Duration::ms(2000)) {
+        Ok(mut conn) => match route(&mut conn.val, &r) {
+            Ok(resp) => resp,
+            Err(e) => error(503, &e),
+        },
+        Err(PoolError::CreateFailed(e)) => error(503, &e),
+        Err(_) => error(503, "the store is busy"),
+    }
+}
+
+// --------------------------------------------------------------- the client
+
+fn call(c: &Client, method: &str, path: &str, body: &str, token: &str) -> String {
+    let mut req = c.request(method.to_string(), format!("{}{}", API, path));
+    if !token.is_empty() {
+        req = req.header("Authorization".to_string(), format!("Bearer {}", token));
+    }
+    if !body.is_empty() {
+        req = req.body(body.to_string());
+    }
+    match req.send() {
+        Ok(resp) => format!("{} {}", resp.status(), resp.body()),
+        Err(e) => format!("{} {}", e.status().unwrap_or(0), e.body().unwrap_or(e.message())),
+    }
+}
+
+fn show(what: &str, got: String) {
+    println!("{}: {}", what, got);
+}
+
+fn wait_up(c: &Client) -> bool {
+    for _ in 0..100 {
+        if c.get(format!("{}/landing/up", API)).is_ok() {
+            return true;
+        }
+        sleep(Duration::ms(20));
+    }
+    false
+}
+
+fn visit(c: &Client, code: &str, times: i64) -> i64 {
+    let mut landed = 0;
+    for _ in 0..times {
+        if let Ok(resp) = c.get(format!("{}/{}", API, code)) {
+            if resp.body().starts_with("landing page ") {
+                landed += 1;
+            }
+        }
+    }
+    landed
+}
+
+fn main() {
+    let store = Store { data: Mutex::new(SortedMap::new()), accepted: Atomic::new(0) };
+    let pool: Pool<StoreConn, String> = Pool::new(connect_store, 2, 64).with_health_check(|c| c.healthy);
+    let group = TaskGroup::new();
+    group.spawn(|| run_store(&store));
+    group.spawn(|| Server::serve(API_ADDR.to_string(), |r| handle(&pool, r)));
+    let c = Client::new();
+    println!("servers up: {}", wait_up(&c));
+
+    println!("== create");
+    show("docs", call(&c, "POST", "/api/links", &format!("{{\"url\": \"{}/landing/docs\"}}", API), ""));
+    show("blog", call(&c, "POST", "/api/links", &format!("{{\"url\": \"{}/landing/blog\"}}", API), ""));
+    show("slug", call(&c, "POST", "/api/links", &format!("{{\"url\": \"{}/landing/launch\", \"slug\": \"launch\"}}", API), ""));
+    show("taken", call(&c, "POST", "/api/links", "{\"url\": \"https://example.com/\", \"slug\": \"launch\"}", ""));
+    show("bad slug", call(&c, "POST", "/api/links", "{\"url\": \"https://example.com/\", \"slug\": \"no spaces\"}", ""));
+    show("ftp", call(&c, "POST", "/api/links", "{\"url\": \"ftp://example.com/file\"}", ""));
+    show("no url", call(&c, "POST", "/api/links", "{\"slug\": \"x\"}", ""));
+    show("not json", call(&c, "POST", "/api/links", "{\"url\": ", ""));
+    show("wrong method", call(&c, "PUT", "/api/links", "", ""));
+
+    println!("== read");
+    show("get docs", call(&c, "GET", "/api/links/g9", "", ""));
+    show("get missing", call(&c, "GET", "/api/links/zzz", "", ""));
+    show("follow launch", call(&c, "GET", "/launch", "", ""));
+    show("follow missing", call(&c, "GET", "/nope", "", ""));
+
+    println!("== visits from 4 tasks");
+    let visitors = TaskGroup::new();
+    let a = visitors.spawn(|| visit(&c, "g9", 5));
+    let b = visitors.spawn(|| visit(&c, "ga", 3));
+    let d = visitors.spawn(|| visit(&c, "launch", 4));
+    let e = visitors.spawn(|| visit(&c, "g9", 2));
+    let landed = a.join() + b.join() + d.join() + e.join();
+    println!("landed {}", landed);
+    show("stats", call(&c, "GET", "/api/stats", "", ""));
+    show("get launch", call(&c, "GET", "/api/links/launch", "", ""));
+
+    println!("== delete");
+    show("no token", call(&c, "DELETE", "/api/links/ga", "", ""));
+    show("wrong token", call(&c, "DELETE", "/api/links/ga", "", "fake-wrong-token"));
+    show("delete blog", call(&c, "DELETE", "/api/links/ga", "", ADMIN_TOKEN));
+    show("delete again", call(&c, "DELETE", "/api/links/ga", "", ADMIN_TOKEN));
+    show("follow deleted", call(&c, "GET", "/ga", "", ""));
+    show("stats", call(&c, "GET", "/api/stats", "", ""));
+    println!("store connections at most 2: {}", store.accepted.load() <= 2);
+    group.cancel();
+    println!("done");
+}

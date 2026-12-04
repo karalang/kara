@@ -1,0 +1,29 @@
+servers up: true
+== create
+docs: 201 {"code":"g9","url":"http://127.0.0.1:23790/landing/docs","hits":0}
+blog: 201 {"code":"ga","url":"http://127.0.0.1:23790/landing/blog","hits":0}
+slug: 201 {"code":"launch","url":"http://127.0.0.1:23790/landing/launch","hits":0}
+taken: 409 {"error":"the code launch is taken"}
+bad slug: 422 {"error":"slug may hold letters, digits, - and _ (at most 32)"}
+ftp: 422 {"error":"url must start with http:// or https://"}
+no url: 400 {"error":"bad request body: missing field `url`"}
+not json: 400 {"error":"bad request body: EOF while parsing a value at line 1 column 8"}
+wrong method: 405 {"error":"use POST"}
+== read
+get docs: 200 {"code":"g9","url":"http://127.0.0.1:23790/landing/docs","hits":0}
+get missing: 404 {"error":"no link zzz"}
+follow launch: 200 landing page launch
+follow missing: 404 {"error":"nothing at /nope"}
+== visits from 4 tasks
+landed 14
+stats: 200 {"links":3,"visits":15,"top":[{"code":"g9","hits":7},{"code":"launch","hits":5},{"code":"ga","hits":3}]}
+get launch: 200 {"code":"launch","url":"http://127.0.0.1:23790/landing/launch","hits":5}
+== delete
+no token: 401 {"error":"a bearer token is required"}
+wrong token: 401 {"error":"a bearer token is required"}
+delete blog: 204 
+delete again: 404 {"error":"no link ga"}
+follow deleted: 404 {"error":"nothing at /ga"}
+stats: 200 {"links":2,"visits":12,"top":[{"code":"g9","hits":7},{"code":"launch","hits":5}]}
+store connections at most 2: true
+done

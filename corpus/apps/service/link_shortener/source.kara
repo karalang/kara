@@ -1,0 +1,407 @@
+// link_shortener: a URL-shortening service the way one is deployed, as a
+// JSON API in front of a separate key-value store. The API server holds a
+// connection pool to the store (`std.pool`), checks each pooled connection
+// before reuse, and answers:
+//
+//   POST   /api/links          {"url": ..., "slug": ...}  -> 201 the link
+//   GET    /api/links/<code>   -> 200 the link, 404
+//   DELETE /api/links/<code>   bearer token -> 204, 401, 404
+//   GET    /api/stats          -> links and the most-visited ones
+//   GET    /<code>             -> 302 to the link's URL, counting the visit
+//
+// The store is a line-protocol server (PING, GET, SET, SETNX, DEL, INCR,
+// SCAN) with one task per connection over a shared map. Both servers run in
+// this program on loopback; the client creates links, follows short links
+// from several tasks at once (the redirects land on the API's own /landing
+// pages), and prints what it sees.
+
+import std.sync.{TaskGroup, Mutex, Atomic};
+import std.time.{Duration, sleep};
+import std.json.{Json};
+import std.net.{Client, Request, Server, TcpListener, TcpStream, NetError};
+import std.io.{BufReader};
+import std.pool.{Pool, PoolError};
+
+const API_ADDR: Str = "127.0.0.1:23790";
+const STORE_ADDR: Str = "127.0.0.1:23791";
+const API: Str = "http://127.0.0.1:23790";
+// An obviously fake token.
+const ADMIN_TOKEN: Str = "fake-admin-token-0001";
+const ALPHABET: Str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+// ---------------------------------------------------------------- the store
+
+sync struct Store {
+    data: Mutex[SortedMap[String, String]],
+    accepted: Atomic[i64],
+}
+
+fn store_reply(store: ref Store, line: Str) -> String {
+    let parts: Vec[Str] = line.splitn(3, " ").collect();
+    let cmd = parts[0];
+    let key = if parts.len() > 1 { parts[1].to_string() } else { String.new() };
+    let mut data = store.data.lock();
+    match cmd {
+        "PING" => "PONG".to_string(),
+        "GET" => match data.value.get(key) {
+            Some(v) => f"VALUE {v}",
+            None => "NONE".to_string(),
+        },
+        "SET" if parts.len() == 3 => {
+            data.value.insert(key, parts[2].to_string());
+            "OK".to_string()
+        }
+        "SETNX" if parts.len() == 3 => {
+            if data.value.contains_key(key) {
+                "EXISTS".to_string()
+            } else {
+                data.value.insert(key, parts[2].to_string());
+                "OK".to_string()
+            }
+        }
+        "DEL" => match data.value.remove(key) {
+            Some(_) => "OK".to_string(),
+            None => "NONE".to_string(),
+        },
+        "INCR" => {
+            let n = match data.value.get(key.clone()) {
+                Some(v) => i64.parse(v).unwrap_or(0) + 1,
+                None => 1,
+            };
+            data.value.insert(key, n.to_string());
+            f"INT {n}"
+        }
+        "SCAN" => {
+            let mut out = "KEYS".to_string();
+            for (k, _) in data.value.range_from(key) {
+                if not k.starts_with(key) {
+                    break;
+                }
+                out.push_str(" ");
+                out.push_str(k);
+            }
+            out
+        }
+        _ => f"ERR unknown command {cmd}",
+    }
+}
+
+fn serve_store_conn(store: ref Store, conn: TcpStream) {
+    let reader = BufReader.new(conn.try_clone().unwrap());
+    for line in reader.lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        let reply = store_reply(store, line);
+        if conn.write_all(f"{reply}\n".bytes()).is_err() {
+            break;
+        }
+    }
+}
+
+fn run_store(store: ref Store) -> Result[(), NetError] {
+    let listener = TcpListener.bind(STORE_ADDR)?;
+    let tasks = TaskGroup.new();
+    loop {
+        let conn = listener.accept()?;
+        store.accepted.fetch_add(1);
+        tasks.spawn(|| serve_store_conn(store, conn));
+    }
+}
+
+// ------------------------------------------------------- the store's client
+
+struct StoreConn {
+    stream: TcpStream,
+    reader: BufReader[TcpStream],
+    healthy: bool,
+}
+
+impl StoreConn {
+    fn call(mut ref self, command: Str) -> Result[String, String] {
+        if self.stream.write_all(f"{command}\n".bytes()).is_err() {
+            self.healthy = false;
+            return Err("store write failed".to_string());
+        }
+        let mut line = String.new();
+        match self.reader.read_line(mut line) {
+            Ok(n) if n > 0 and line.ends_with("\n") => Ok(line.trim_end().to_string()),
+            _ => {
+                self.healthy = false;
+                Err("store closed the connection".to_string())
+            }
+        }
+    }
+}
+
+fn connect_store() -> Result[StoreConn, String] {
+    match TcpStream.connect(STORE_ADDR) {
+        Ok(stream) => {
+            let reader = BufReader.new(stream.try_clone().unwrap());
+            Ok(StoreConn { stream, reader, healthy: true })
+        }
+        Err(e) => Err(f"cannot reach the store: {e}"),
+    }
+}
+
+// ------------------------------------------------------------------ the API
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Link {
+    code: String,
+    url: String,
+    hits: i64,
+}
+
+#[derive(Deserialize)]
+struct NewLink {
+    url: String,
+    slug: Option[String],
+}
+
+struct Response {
+    status: i64,
+    body: String,
+    headers: Vec[(String, String)],
+}
+
+fn json_reply(status: i64, body: own String) -> Response {
+    Response { status, body, headers: [("content-type".to_string(), "application/json".to_string())] }
+}
+
+fn error(status: i64, message: Str) -> Response {
+    let body = Json.Object([("error".to_string(), Json.String(message.to_string()))]);
+    json_reply(status, body.stringify())
+}
+
+fn base62(n: i64) -> String {
+    let mut n = n;
+    let digits: Vec[char] = ALPHABET.chars().collect();
+    let mut out: Vec[char] = Vec.new();
+    loop {
+        out.push(digits[n % 62]);
+        n /= 62;
+        if n == 0 {
+            break;
+        }
+    }
+    out.reverse();
+    out.into_iter().collect()
+}
+
+fn valid_slug(s: Str) -> bool {
+    not s.is_empty() and s.len() <= 32 and s.chars().all(|c| c.is_ascii_alphanumeric() or c == '-' or c == '_')
+}
+
+fn load_link(conn: mut ref StoreConn, code: Str) -> Result[Option[Link], String] {
+    let reply = conn.call(f"GET link:{code}")?;
+    if reply == "NONE" {
+        return Ok(None);
+    }
+    let text = reply.strip_prefix("VALUE ").unwrap_or("");
+    let mut link: Link = Json.deserialize(text).map_err(|e| f"corrupt record: {e}")?;
+    let hits = conn.call(f"GET hits:{code}")?;
+    link.hits = i64.parse(hits.strip_prefix("VALUE ").unwrap_or("0")).unwrap_or(0);
+    Ok(Some(link))
+}
+
+fn create(conn: mut ref StoreConn, body: Str) -> Result[Response, String] {
+    let req: NewLink = match Json.deserialize(body) {
+        Ok(r) => r,
+        Err(e) => return Ok(error(400, f"bad request body: {e}")),
+    };
+    if not (req.url.starts_with("http://") or req.url.starts_with("https://")) {
+        return Ok(error(422, "url must start with http:// or https://"));
+    }
+    let code = match req.slug {
+        Some(s) => {
+            if not valid_slug(s) {
+                return Ok(error(422, "slug may hold letters, digits, - and _ (at most 32)"));
+            }
+            s
+        }
+        None => {
+            let n = conn.call("INCR seq")?;
+            base62(1000 + i64.parse(n.strip_prefix("INT ").unwrap_or("0")).unwrap_or(0))
+        }
+    };
+    let link = Link { code: code.clone(), url: req.url, hits: 0 };
+    let text = Json.serialize(link);
+    if conn.call(f"SETNX link:{code} {text}")? == "EXISTS" {
+        return Ok(error(409, f"the code {code} is taken"));
+    }
+    Ok(json_reply(201, text))
+}
+
+fn stats(conn: mut ref StoreConn) -> Result[Response, String] {
+    let keys = conn.call("SCAN link:")?;
+    let mut links: Vec[Link] = Vec.new();
+    for key in keys.split(" ").skip(1) {
+        let code = key.strip_prefix("link:").unwrap_or(key);
+        if let Some(link) = load_link(mut conn, code)? {
+            links.push(link);
+        }
+    }
+    links.sort_by(|a, b| b.hits.cmp(a.hits).then(a.code.cmp(b.code)));
+    let mut top: Vec[Json] = Vec.new();
+    for link in links.iter().take(3) {
+        top.push(Json.Object([
+            ("code".to_string(), Json.String(link.code.clone())),
+            ("hits".to_string(), Json.Int(link.hits)),
+        ]));
+    }
+    let total: i64 = links.iter().map(|l| l.hits).sum();
+    let body = Json.Object([
+        ("links".to_string(), Json.Int(links.len())),
+        ("visits".to_string(), Json.Int(total)),
+        ("top".to_string(), Json.Array(top)),
+    ]);
+    Ok(json_reply(200, body.stringify()))
+}
+
+fn route(conn: mut ref StoreConn, r: ref Request) -> Result[Response, String] {
+    let path = r.path();
+    let method = r.method();
+    if path == "/api/links" {
+        if method != "POST" {
+            return Ok(error(405, "use POST"));
+        }
+        return create(mut conn, r.body());
+    }
+    if path == "/api/stats" {
+        return stats(mut conn);
+    }
+    if let Some(code) = path.strip_prefix("/api/links/") {
+        if method == "GET" {
+            return match load_link(mut conn, code)? {
+                Some(link) => Ok(json_reply(200, Json.serialize(link))),
+                None => Ok(error(404, f"no link {code}")),
+            };
+        }
+        if method == "DELETE" {
+            if r.header("Authorization") != Some(f"Bearer {ADMIN_TOKEN}") {
+                return Ok(error(401, "a bearer token is required"));
+            }
+            if conn.call(f"DEL link:{code}")? == "NONE" {
+                return Ok(error(404, f"no link {code}"));
+            }
+            conn.call(f"DEL hits:{code}")?;
+            return Ok(Response { status: 204, body: String.new(), headers: Vec.new() });
+        }
+        return Ok(error(405, "use GET or DELETE"));
+    }
+    if let Some(page) = path.strip_prefix("/landing/") {
+        return Ok(Response { status: 200, body: f"landing page {page}", headers: Vec.new() });
+    }
+    let code = path.strip_prefix("/").unwrap_or("");
+    if method == "GET" and valid_slug(code) {
+        if let Some(link) = load_link(mut conn, code)? {
+            conn.call(f"INCR hits:{code}")?;
+            return Ok(Response { status: 302, body: String.new(), headers: [("location".to_string(), link.url)] });
+        }
+    }
+    Ok(error(404, f"nothing at {path}"))
+}
+
+fn handle(pool: ref Pool[StoreConn, String], r: Request) -> Response {
+    match pool.acquire(Duration.ms(2000)) {
+        Ok(conn) => { let mut conn = conn; match route(mut conn.val, r) {
+            Ok(resp) => resp,
+            Err(e) => error(503, e),
+        } },
+        Err(PoolError.CreateFailed(e)) => error(503, e),
+        Err(_) => error(503, "the store is busy"),
+    }
+}
+
+// --------------------------------------------------------------- the client
+
+fn call(c: ref Client, method: Str, path: Str, body: Str, token: Str) -> String {
+    let mut req = c.request(method.to_string(), f"{API}{path}");
+    if not token.is_empty() {
+        req = req.header("Authorization".to_string(), f"Bearer {token}");
+    }
+    if not body.is_empty() {
+        req = req.body(body.to_string());
+    }
+    match req.send() {
+        Ok(resp) => f"{resp.status()} {resp.body()}",
+        Err(e) => f"{e.status().unwrap_or(0)} {e.body().unwrap_or(e.message())}",
+    }
+}
+
+fn show(what: Str, got: String) {
+    println(f"{what}: {got}");
+}
+
+fn wait_up(c: ref Client) -> bool {
+    for _ in 0..100 {
+        if c.get(f"{API}/landing/up").is_ok() {
+            return true;
+        }
+        sleep(Duration.ms(20));
+    }
+    false
+}
+
+fn visit(c: ref Client, code: Str, times: i64) -> i64 {
+    let mut landed = 0;
+    for _ in 0..times {
+        if let Ok(resp) = c.get(f"{API}/{code}") {
+            if resp.body().starts_with("landing page ") {
+                landed += 1;
+            }
+        }
+    }
+    landed
+}
+
+fn main() {
+    let store = Store { data: Mutex.new(SortedMap.new()), accepted: Atomic.new(0) };
+    let pool: Pool[StoreConn, String] = Pool.new(connect_store, 2, 64).with_health_check(|c| c.healthy);
+    let group = TaskGroup.new();
+    group.spawn(|| run_store(store));
+    group.spawn(|| Server.serve(API_ADDR.to_string(), |r| handle(pool, r)));
+    let c = Client.new();
+    println(f"servers up: {wait_up(c)}");
+
+    println("== create");
+    show("docs", call(c, "POST", "/api/links", f"{{\"url\": \"{API}/landing/docs\"}}", ""));
+    show("blog", call(c, "POST", "/api/links", f"{{\"url\": \"{API}/landing/blog\"}}", ""));
+    show("slug", call(c, "POST", "/api/links", f"{{\"url\": \"{API}/landing/launch\", \"slug\": \"launch\"}}", ""));
+    show("taken", call(c, "POST", "/api/links", "{\"url\": \"https://example.com/\", \"slug\": \"launch\"}", ""));
+    show("bad slug", call(c, "POST", "/api/links", "{\"url\": \"https://example.com/\", \"slug\": \"no spaces\"}", ""));
+    show("ftp", call(c, "POST", "/api/links", "{\"url\": \"ftp://example.com/file\"}", ""));
+    show("no url", call(c, "POST", "/api/links", "{\"slug\": \"x\"}", ""));
+    show("not json", call(c, "POST", "/api/links", "{\"url\": ", ""));
+    show("wrong method", call(c, "PUT", "/api/links", "", ""));
+
+    println("== read");
+    show("get docs", call(c, "GET", "/api/links/g9", "", ""));
+    show("get missing", call(c, "GET", "/api/links/zzz", "", ""));
+    show("follow launch", call(c, "GET", "/launch", "", ""));
+    show("follow missing", call(c, "GET", "/nope", "", ""));
+
+    println("== visits from 4 tasks");
+    let visitors = TaskGroup.new();
+    let a = visitors.spawn(|| visit(c, "g9", 5));
+    let b = visitors.spawn(|| visit(c, "ga", 3));
+    let d = visitors.spawn(|| visit(c, "launch", 4));
+    let e = visitors.spawn(|| visit(c, "g9", 2));
+    let landed = a.join() + b.join() + d.join() + e.join();
+    println(f"landed {landed}");
+    show("stats", call(c, "GET", "/api/stats", "", ""));
+    show("get launch", call(c, "GET", "/api/links/launch", "", ""));
+
+    println("== delete");
+    show("no token", call(c, "DELETE", "/api/links/ga", "", ""));
+    show("wrong token", call(c, "DELETE", "/api/links/ga", "", "fake-wrong-token"));
+    show("delete blog", call(c, "DELETE", "/api/links/ga", "", ADMIN_TOKEN));
+    show("delete again", call(c, "DELETE", "/api/links/ga", "", ADMIN_TOKEN));
+    show("follow deleted", call(c, "GET", "/ga", "", ""));
+    show("stats", call(c, "GET", "/api/stats", "", ""));
+    println(f"store connections at most 2: {store.accepted.load() <= 2}");
+    group.cancel();
+    println("done");
+}
