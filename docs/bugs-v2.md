@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 875 |
 | false-positive | 459 |
 | missing-feature | 303 |
-| perf | 224 |
+| perf | 225 |
 | other | 179 |
 | soundness | 160 |
 | miscompile | 122 |
@@ -77,7 +77,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | surface | total |
 |---|---|
 | typecheck | 1090 |
-| mir | 382 |
+| mir | 383 |
 | mir-llvm | 373 |
 | cli | 358 |
 | parser | 194 |
@@ -124,10 +124,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
-| B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
 | B-2026-12-03-85 | 2026-12-03 | mir-llvm | medium | `karac build` time grows about as N^4 in the holes of one f-string: `f"{a + 0} {a + 1} ... "` takes 0.55 s at 50 holes, 7.8 s at 100 and 35 s at 150 (plain build and --release alike), all in LLVM's loop strength reduction (IVUsers / ScalarEvolution) | — |
 | B-2026-12-03-86 | 2026-12-03 | typecheck | low | Type checking a chain of `.map(..)` adapters grows about as N^3: `v.iter().map(|x| x + 0)...map(..).collect()` checks in 0.48 s at 100 maps, 2.5 s at 200 and 18.9 s at 400 (build --release 3.8 s and 21.7 s at 100 and 200), in trait-bound solving over the nested IterMap types | — |
-| B-2026-12-03-87 | 2026-12-03 | mir | low | MIR lowering's note_escaping_lets scans the whole block once per `let`, so a function with N lets lowers in O(N^2): 1600 `let ck = |y| ..;` closures take 10.3 s to check (2.7 s at 800), and 1600 typed `let xk = ..;` take 2.7 s | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 | B-2026-12-03-96 | 2026-12-03 | cli | low | Renaming a module (`import geo.shapes` / `shapes.area()`) is not offered: the rename would also have to rename the module's file | — |
 | B-2026-12-03-97 | 2026-12-03 | cli | low | Applying the editor's quick fixes leaves an import `karac fix` drops: 42 of 43 fix_promises cells match, library/atomic_ordering_arg keeps `import std.sync.{Atomic, MemoryOrdering};` | — |
@@ -143,10 +141,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-45 | 2026-12-04 | resolver | low | Remainder of B-2026-12-04-2: a dependent's import of a re-export of a `private` item is E0111 naming only the definition ("`fn5` in module `lib.algo` is `private` — visible only to files in the same directory", help "move the caller into the same directory"), not the re-export it imported or the two files; a re-export of a default-visibility item names both, as 9445f6eb0e intended | — |
 | B-2026-12-04-46 | 2026-12-04 | typecheck+mir | low | A `collect()` in a nested `if` whose other arm is `Vec.new()` keeps its target unsolved even when the outer `if`'s other arm is a `Vec[String]`: `karac check` stops with E0516 (UnsolvedParam("C")) until the `let` is annotated | — |
 | B-2026-12-04-47 | 2026-12-04 | mir-llvm | medium | LLVM 23's early-exit loop vectorizer makes a `while` that almost never iterates about 9x slower: kata 1925's hand-corrected root (`while (c + 1) * (c + 1) <= sum { c += 1; }`) runs 4.7 s at -O2 on 23 against 0.53 s on 22 or with -enable-early-exit-vectorization=false | — |
-| B-2026-12-04-48 | 2026-12-04 | typecheck+cli | medium | `usize_outside_ffi` (W0327)'s fix for a `let`-bound `as usize` retypes that binding alone: beside an unlinted `usize` (another cast, a `0usize` suffix) the fixed program is refused, and where the binding feeds a `usize` floor (`c.saturating_sub(k)`) it goes below 0 and the run stops on an index | — |
 | B-2026-12-04-55 | 2026-12-04 | mir-llvm | high | Call-argument and other temporaries are allocated with align 8 whatever their type's alignment (src/backend/mir/drop.rs entry_slot), so a value of a 16-aligned type (an enum holding an `i128`) passed `own` sits in an 8-aligned slot while the callee's inlined `ref` parameters assume align 16 (assume_ref_params, and the `align 16` parameter attributes); under LLVM 23 at -O2 apps/cli/mini_simpleeval's release build copies the key with `movaps` and segfaults | — |
 | B-2026-12-04-56 | 2026-12-04 | mir-llvm | medium | Backend panics compiling `Vec[F16].sort()` (and Bf16): total_order_bits loads the half float as i16 and calls into_float_value on it | — |
 | B-2026-12-04-57 | 2026-12-04 | mir-llvm | medium | A `par` block left early by `?` sometimes drops the later branches' values in source order (drop 4 before drop 5) on the compiled backend; seen only under TSan timing | — |
+| B-2026-12-04-58 | 2026-12-04 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = |y| y * K + a;` closures in one function keep N origins live, and the MIR borrow check's `origins_dataflow` clones that whole `Origins` map into every block's entry state (19.1 s at N=3200) | — |
 
 ### Relocated
 
@@ -2635,6 +2633,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-73 | typecheck | low | After `karac fix` turns a Rust solution's `as usize` into `as i64`, `(j - i).min(i.abs_diff(x) + 1 + j.abs_diff(y))` is refused (`min` expects `i64`,… | 70e0b4b99f |
 | B-2026-12-03-74 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | 5bdb720f96 |
 | B-2026-12-03-75 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `us… | 5bc778a386 |
+| B-2026-12-03-77 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { \|k\| n.id * 10 + k }`, then `let f = make(a); a.ne… | 25be7956c5 |
 | B-2026-12-03-78 | typecheck | low | An `if` whose one branch is an item of a literal array's `.iter()` and whose other an `i64` was refused E0212 ("expected 'ref i64', found 'i64'") whe… | c8066fd153 |
 | B-2026-12-03-79 | parser | high | The parser never returns on an index whose `[` is closed by the wrong bracket or not closed at all (`v[)`, `1[}`, `s[{`, `s[[`, three bytes each): `k… | b1eddb899b |
 | B-2026-12-03-80 | cli | medium | `karac fmt` re-renders every literal from its value instead of keeping its spelling (design.md § karac fmt, "Literals keep their spelling", 7dc78dbb2… | b5aa3bff58 |
@@ -2642,6 +2641,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-82 | ownership | medium | `karac check` takes time exponential in block nesting depth: `fn main() { {{{ . | 8b1b8c704e |
 | B-2026-12-03-83 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (… | 7282c8116f |
 | B-2026-12-03-84 | typecheck | high | `karac check` dies of a stack overflow (SIGABRT, "thread has overflowed its stack") on a long left-associative chain: a sum of 2054 terms (`a + a + .. | 7282c8116f |
+| B-2026-12-03-87 | mir | low | MIR lowering's note_escaping_lets scans the whole block once per `let`, so a function with N lets lowers in O(N^2): 1600 `let ck = \|y\| ..;` closures… | 7282c8116f |
 | B-2026-12-03-88 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with… | 7282c8116f |
 | B-2026-12-03-90 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]`… | 9445f6eb0e |
 | B-2026-12-03-91 | cli | medium | In a package, renaming an enum variant (or the enum from an import list) across modules is refused: go-to-definition on `Shape.Circle` answers the en… | 58af92c4b5 |
@@ -2666,6 +2666,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-41 | ownership | medium | A local binding named like a std function (`swap`, `replace`, `take`) is checked with that function's parameter modes: `let swap = \|s: mut Slice[i64]… | d416e80394 |
 | B-2026-12-04-43 | other | low | apps/cli/mini_make can miss a rebuild when an edit lands in the same millisecond as the object it should outdate: one mir-build corpus run printed 16… | acf5dd3d1b |
 | B-2026-12-04-44 | typecheck | high | The free `min` / `max` (`own T` parameters) given a borrowed Copy value FIRST binds `T` to `ref i64`: over a `SortedMap`'s `.iter().rev()`, `min(limi… | 050578a218 |
+| B-2026-12-04-48 | typecheck+cli | medium | `usize_outside_ffi` (W0327)'s fix for a `let`-bound `as usize` retypes that binding alone: beside an unlinted `usize` (another cast, a `0usize` suffi… | c5644af880 |
 | B-2026-12-04-49 | typecheck | low | `let mut stack = [0].to_vec();` with a popped value read where an `i32` is wanted was a bare narrowing refusal with no reason and no edit, where a ba… | 24c24feb4b |
 | B-2026-12-04-50 | typecheck | low | An `if` / `if let` / `match` whose branches differ only because a counter's literal kept the default `i64` (`if done { weight } else { i32.MAX }`) wa… | 0d3a4a330b |
 | B-2026-12-04-51 | typecheck | low | `let (dx, dy) = match step { 'N' => (0, 1), . | c3ae575822 |
