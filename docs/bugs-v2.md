@@ -65,8 +65,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | other | 179 |
 | soundness | 160 |
 | miscompile | 122 |
-| run-vs-build | 88 |
-| crash | 79 |
+| run-vs-build | 89 |
+| crash | 80 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 6 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1090 |
 | mir | 382 |
-| mir-llvm | 371 |
+| mir-llvm | 373 |
 | cli | 358 |
 | parser | 194 |
 | ownership | 153 |
@@ -147,6 +147,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-47 | 2026-12-04 | mir-llvm | medium | LLVM 23's early-exit loop vectorizer makes a `while` that almost never iterates about 9x slower: kata 1925's hand-corrected root (`while (c + 1) * (c + 1) <= sum { c += 1; }`) runs 4.7 s at -O2 on 23 against 0.53 s on 22 or with -enable-early-exit-vectorization=false | — |
 | B-2026-12-04-48 | 2026-12-04 | typecheck+cli | medium | `usize_outside_ffi` (W0327)'s fix for a `let`-bound `as usize` retypes that binding alone: beside an unlinted `usize` (another cast, a `0usize` suffix) the fixed program is refused, and where the binding feeds a `usize` floor (`c.saturating_sub(k)`) it goes below 0 and the run stops on an index | — |
 | B-2026-12-04-55 | 2026-12-04 | mir-llvm | high | Call-argument and other temporaries are allocated with align 8 whatever their type's alignment (src/backend/mir/drop.rs entry_slot), so a value of a 16-aligned type (an enum holding an `i128`) passed `own` sits in an 8-aligned slot while the callee's inlined `ref` parameters assume align 16 (assume_ref_params, and the `align 16` parameter attributes); under LLVM 23 at -O2 apps/cli/mini_simpleeval's release build copies the key with `movaps` and segfaults | — |
+| B-2026-12-04-56 | 2026-12-04 | mir-llvm | medium | Backend panics compiling `Vec[F16].sort()` (and Bf16): total_order_bits loads the half float as i16 and calls into_float_value on it | — |
+| B-2026-12-04-57 | 2026-12-04 | mir-llvm | medium | A `par` block left early by `?` sometimes drops the later branches' values in source order (drop 4 before drop 5) on the compiled backend; seen only under TSan timing | — |
 
 ### Relocated
 
