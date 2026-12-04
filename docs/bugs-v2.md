@@ -143,7 +143,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-60 | 2026-12-04 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.write` or by C, are lost, and C writing an `i32` or `f64` through it faults (SIGSEGV) | — |
 | B-2026-12-04-61 | 2026-12-04 | ownership+mir | medium | A closure that initializes a `ref` field from a bare captured binding (`|| H { log: l }` with `struct H { log: ref Vec[i64] }`) captures `l` by MOVE, so a later use of `l` is E0500 and MIR's move check fails; outside a closure the same literal borrows `l` | — |
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | A compiled `SortedSet[(i64, i64)]` still takes about 2x the same keys packed into one `i64` and about 2.3x Rust's `BTreeSet` after the in-place compare: 16-byte entries fill twice the leaves, so the leaf bisect and the inserts' memmove miss D1 more, and the pair compare costs more instructions per step | — |
-| B-2026-12-04-63 | 2026-12-04 | typecheck | medium | `s.chars().fold((0, None), |(score, before), c| { .. Some(b) => (c as i64 - b as i64).abs() .. (score + step, Some(c)) })` was refused E0210 'cannot cast a value whose type nothing has fixed yet', which rustc accepts: the closure's own result types `b` later in the body | — |
 
 ### Relocated
 
@@ -2678,6 +2677,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-53 | typecheck | low | A Rust port's `s.as_ref()` on a `String` (Rust's AsRef<str> borrow) was refused 'no method as_ref on type String' with no fix | 46c9e63c57 |
 | B-2026-12-04-54 | typecheck | low | `if let Some(s) = step { (3, s) } else { (0, 0) }` with `step: Option[i32]` was E0212 'type mismatch in branches: expected (i64, i32), found (i64, i6… | c2c35a5c4d |
 | B-2026-12-04-59 | interp | medium | The MIR interpreter dispatches every library native by name, so the hottest ones (`i64.max`/`min`/`abs`/`count_ones`, `char.len_utf8`, `Vec[T].len`,… | 3f8e56120b |
+| B-2026-12-04-63 | typecheck | medium | `s.chars().fold((0, None), \|(score, before), c\| { . | 957ea30cf9 |
 
 </details>
 
