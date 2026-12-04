@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 863 |
+| diagnostics | 864 |
 | false-positive | 451 |
 | missing-feature | 302 |
 | perf | 222 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1070 |
+| typecheck | 1071 |
 | mir | 379 |
 | mir-llvm | 367 |
 | cli | 356 |
@@ -120,16 +120,11 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
 | B-2026-12-02-214 | 2026-12-02 | mir-llvm+runtime | low | A compiled `SortedSet[(i64, i64)]` takes about 2.9x Rust's `BTreeSet<(i64, i64)>` to remove and re-insert keys, and about 2x the same set keyed by one packed `i64`: only an `i64` key compares in place, a tuple of `i64`s calls its compare glue through a pointer at every step | — |
-| B-2026-12-02-215 | 2026-12-02 | typecheck+cli | low | A Rust index cast `nums[i as usize]` (LeetCode's Rust template for 1920, `nums.iter().map(|&i| nums[i as usize]).collect()`) passes `karac check` with no diagnostic and survives `karac fix`, though design.md §Indexing says indices are `i64` and `usize` exists only for FFI | — |
 | B-2026-12-02-216 | 2026-12-02 | mir-llvm | low | `v.iter().map(|x| ..).collect()` into a `Vec` from a `Vec` runs through the library's `IterMap`, about 15 instructions an item against 10.5 for the push loop it stands for and 8.5 for checked Rust: kata 1920's ★ arm `nums.iter().map(|x| nums[x]).collect()` takes 0.58 s against 0.32 s for the push loop and 0.25 s for Rust | — |
 | B-2026-12-02-217 | 2026-12-02 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench takes 1.42 s with `isqrt` against 0.61 s hand-corrected (C 0.56 s), its correction always three 128-bit multiplies | — |
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
-| B-2026-12-02-222 | 2026-12-02 | typecheck+cli | high | `karac check` never returns on `for t in v.iter().flatten() { let x = t; }` when `flatten` is refused (items that are collections or options, not iterators): the item is left typed `ref Vec[i64].Item`, and opening the `let`'s unsolved parameters renamed that projection's receiver to a fresh variable each round, forever | — |
-| B-2026-12-02-224 | 2026-12-02 | typecheck | medium | A block-bodied `fold` closure hands its `ref i64` item to an accumulator slot an earlier `let` fixed as `i64`, and is refused ("expected 'i64', found 'ref i64'") though the one-expression closure is accepted | — |
-| B-2026-12-02-228 | 2026-12-02 | typecheck | medium | A non-`mut` field of a `shared struct` is written by a compound assignment (`n.count += 1`) or a `mut ref self` method call on it (`n.children.push(1)`, `m.names.insert(k, v)`), and check accepts both, though `n.count = n.count + 1` is refused E0269; the field carries no borrow flag, so a write through another handle while it is iterated goes unchecked | — |
 | B-2026-12-02-230 | 2026-12-02 | parser | low | `format!("{:0width$b}", v, width = n)` (a computed width, `width$` or `1$`) is refused with "Kāra has no macros; write an f-string", and `karac fix`, which rewrites every other `format!` in the file, leaves it with no word on why: no f-string holds a computed width in v1, and the message should say so and name the pad by hand | — |
-| B-2026-12-02-231 | 2026-12-02 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(|op| t.call(op))` with `T: Tree`, is refused E0517 "cannot mutably borrow `t`: it is reached through a shared `ref`"; the MIR builder lends the capture shared, as it reads the receiver mode only for a callee with a definition, though the same closure over a concrete struct checks clean | — |
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-46 | 2026-12-03 | typecheck+mir | low | `Regex.split` returns `Vec[String]`, not regex.md's `impl Iterator[Item = Str]` of views into the text; the doc marks it **Not yet implemented** | — |
@@ -160,6 +155,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-3 | 2026-12-04 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = || 3; let r: i32 = f();` is refused E0200 ("implicit coercion from 'i64' to 'i32'") though design.md §8 (Literals) lets any later use in the body fix it | — |
 | B-2026-12-04-4 | 2026-12-04 | effect | medium | UNDER-REPORT: `Pool.acquire` is charged only its factory's set, without `suspends`: a pool whose factory performs nothing gives `acquire` no atoms, though it waits whenever the pool is exhausted | — |
 | B-2026-12-04-5 | 2026-12-04 | cli | low | `karac query effects` lists a pub fn's declared atoms under `inferred_effects`: `pub fn p() with suspends { }` shows `suspends` as inferred, so a clause wider than the body is invisible | — |
+| B-2026-12-04-6 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) judges only an `as usize` used as an index or bound by a `let`, and skips any program with an FFI surface or a written `usize` type: `x as usize < v.len() as usize`, `g(x as usize)`, `(x as usize).min(4 as usize)`, `let s = x as usize % 3` and `f"{x as usize}"` all check silently | — |
 
 ### Relocated
 
@@ -2534,15 +2530,20 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-11 | typecheck | medium | `Pool.new`'s factory and `with_health_check`'s check are kept erased in the runtime's pool, out of the CrossTask rule's sight, so a factory that capt… | 255643041a |
 | B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
 | B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
+| B-2026-12-02-215 | typecheck+cli | low | A Rust index cast `nums[i as usize]` (LeetCode's Rust template for 1920, `nums.iter().map(\|&i\| nums[i as usize]).collect()`) passes `karac check` wit… | a293d1e467 |
 | B-2026-12-02-220 | typecheck | medium | A bare `collect()` handed straight to a set's `insert` or `contains`, `all.insert(d.iter().collect())` on a `Set[String]`, is refused "the method cal… | bcbddfc9da |
 | B-2026-12-02-221 | typecheck | medium | `karac fix` on a `fold` whose annotated accumulator is rebound, written and handed back (`\|adj: Vec[Vec[i64]], e\| { let mut adj = adj; adj[e[0]].push… | 8a46c665c8 |
+| B-2026-12-02-222 | typecheck+cli | high | `karac check` never returns on `for t in v.iter().flatten() { let x = t; }` when `flatten` is refused (items that are collections or options, not ite… | a985a0dde7 |
 | B-2026-12-02-223 | mir | medium | `windows(n)` over a slice of non-Copy elements (`Vec[Vec[i64]]`) checks clean, then both backends refuse it: borrow check of the internal `SliceRuns[… | b8ba716afb |
+| B-2026-12-02-224 | typecheck | medium | A block-bodied `fold` closure hands its `ref i64` item to an accumulator slot an earlier `let` fixed as `i64`, and is refused ("expected 'i64', found… | 47ff2fb439 |
 | B-2026-12-02-225 | effect | medium | `Clock.monotonic_ns()` and `Clock.wall_ns()` are charged no effect by the effect checker: a public function that reads the clock through them checks… | b6e55b0459 |
 | B-2026-12-02-226 | effect | medium | A receiver iterator's `next` (`rx.into_iter()`, then `it.next()`) is charged no effect: `ReceiverIter.next` has no clause and its library body, which… | b6e55b0459 |
 | B-2026-12-02-227 | effect | medium | A `for` loop over a library iterator whose `next` has effects (`for x in rx.into_iter()`) charges none of them when the program writes no trait impl:… | 1530494b87 |
+| B-2026-12-02-228 | typecheck | medium | A non-`mut` field of a `shared struct` is written by a compound assignment (`n.count += 1`) or a `mut ref self` method call on it (`n.children.push(1… | ee5740f388 |
 | B-2026-12-02-229 | cli | medium | `karac doc --std` gave `String`, `Str`, `Array` and `Slice` no page: no library source declares the built-in types, so the most looked-up types had n… | 9f0a50dc3b |
 | B-2026-12-02-13 | typecheck | medium | `Log.set_exporter[E: Exporter]` installs a process-wide tracing exporter that every task that logs calls, but its bound does not require `CrossTask`,… | f9674b4556 |
 | B-2026-12-02-14 | typecheck | low | `String.sorted()` and `String.sorted_by(cmp)` exist (the text's chars sorted, a new String) but strings.md has no row for them; keep and document, or… | 2c6ce13858 |
+| B-2026-12-02-231 | mir | medium | A closure that calls a `mut ref self` trait method on a captured value of a generic parameter's type, `let mut t = tree; ops.iter().map(\|op\| t.call(o… | 37c836b85f |
 | B-2026-12-02-232 | mir | medium | A tuple that reads a place rooted in a non-Copy local and then moves that local (`(v[0], v)`, `map(\|row\| (row[k], row))`) was refused with E0516 "can… | ba0858b4ca |
 | B-2026-12-02-233 | typecheck | low | `concat()` on a list whose element type is still being inferred (`let v = [1, 2, 3]; v.concat()`) gets no `deprecated` warning and no `join("")` fix;… | 8babfa9a62 |
 | B-2026-12-02-234 | parser | medium | `karac fix` drops a Rust closure's `-> i32` when its tail is a local bound by a tuple pattern (`let (mut ans, mut cnt) = (1, 1); . | 3ea6d677fa |
