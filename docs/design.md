@@ -6124,7 +6124,7 @@ handled 3
 - **Arms.** Each arm is `pattern = op => body`, where `op` is `rx.recv()`, `tx.send(v)` or `after(d)`, and one `default => body` arm may come last. The pattern is irrefutable, as in `let`, and binds the operation's own result: `Option[T]` for `recv`, `Result[(), SendError[T]]` for `send`, `()` for `after`.
 - **The block is an expression.** Its value is the chosen arm's value, so every arm has the same type, as in `match`.
 - **The source-first ready arm wins** when several are ready, which is deterministic. In the example both messages are handled before the shutdown, because the `recv` arm comes first.
-- **Choosing an arm performs its operation**, and no other arm's. A send arm that is not chosen still owns its value, which drops as the `select` ends. A closed channel makes its arm ready, as the plain calls do.
+- **Choosing an arm performs its operation**, and no other arm's. A send arm that is not chosen still owns its value, which drops as the `select` ends, after the chosen arm's body. Several such values drop in reverse source order, as temporaries do (review-thread ruling 2026-12-04, probe gen16). A closed channel makes its arm ready, as the plain calls do.
 - **Without `default`, `select` waits** until an arm is ready, so it is a suspension point and a cancellation point. With `default`, it never waits.
 
 The full rules are [core-semantics.md §11.11](core-semantics.md#11-concurrency-c9).
