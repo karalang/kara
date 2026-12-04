@@ -51,7 +51,8 @@ def one(seed, karac, lanes, timeout):
         if exp.get("warn"):  # the re-exporting package's own check carries it
             rcl, sol, sel = sh([karac, "check"], str(Path(t) / "lib"), timeout)
             # text output names the lint, JSON the code (9445f6eb0e)
-            if exp["warn"] not in sol + sel and "reexport_narrower_than_pub" not in sol + sel:
+            # (a lib its own check refuses, e.g. a seeded E0221 there, stops before the warning)
+            if rcl == 0 and exp["warn"] not in sol + sel and "reexport_narrower_than_pub" not in sol + sel:
                 out.append({"kind": "missing-warning", "step": "check-lib", "want": exp["warn"], "msg": (sol + sel)[-1500:]})
         if exp["ok"] and rc == 0 and lanes:
             for name, cmds in (("interp", [[karac, "run", "--interp"]]),
