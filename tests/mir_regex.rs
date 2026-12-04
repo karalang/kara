@@ -276,7 +276,7 @@ fn regex_v2_surface_checks_without_captures() {
         &src,
         "import std.regex.{Regex};\n\nfn main() {\n    let s: Str = \"a1b22\";\n    match Regex.compile(\"[0-9]+\") {\n        \
          Ok(re) => {\n            println(re.replace(s, \"#\"));\n            \
-         println(f\"{re.split(s).len()} {re.is_match(s)}\");\n        }\n        \
+         println(f\"{re.split(s).count()} {re.is_match(s)}\");\n        }\n        \
          Err(e) => println(e.message),\n    }\n}\n",
     )
     .unwrap();

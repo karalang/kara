@@ -39,7 +39,7 @@ Offsets are byte offsets into the searched string, as everywhere in [strings.md]
 | `find_all` | `fn find_all(self, s: Str) -> Vec[Match]` | Every match, left to right, none overlapping |
 | `replace` | `fn replace(self, s: Str, rep: Str) -> String` | `s` with its first match replaced by `rep` (see [Replacement](#replacement)) |
 | `replace_all` | `fn replace_all(self, s: Str, rep: Str) -> String` | `s` with every match replaced by `rep` |
-| `split` | `fn split(self, s: Str) -> impl Iterator[Item = Str]` | The pieces of `s` between matches, as views into `s`, like `Str.split`. A match at either end gives an empty first or last piece. **Not yet implemented** as an iterator: it returns `Vec[String]`, as `Str.split` does today |
+| `split` | `fn split(self, s: Str) -> impl Iterator[Item = Str]` | The pieces of `s` between matches, as views into `s`, like `Str.split`. A match at either end gives an empty first or last piece. The pieces are found one at a time as the iterator is walked; `.collect()` gathers them into a `Vec[Str]` |
 | `captures` | `fn captures(self, s: Str) -> Option[Captures]` | The groups of the leftmost match |
 | `captures_all` | `fn captures_all(self, s: Str) -> Vec[Captures]` | The groups of every match, one `Captures` per match, left to right, none overlapping |
 

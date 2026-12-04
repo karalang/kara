@@ -222,6 +222,3 @@ arg_types = { f = "own OnceFn() -> T + CrossTask" }
 id = "concurrency.md:TaskGroup.new"
 no_return = true
 
-[[cell]]
-id = "regex.md:Regex.split"
-broken = "B-2026-12-03-46"

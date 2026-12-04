@@ -1330,8 +1330,8 @@ fn read_nidx(path: Str, text: Str, s: Seps, fnum: i64) -> Result[Got, String] {
         Err(e) => return Err(e.message),
     };
     for line in lines_of(text) {
-        let vals = if s.nidx_regex {
-            if line.len() == 0 { Vec.new() } else { ws.split(line) }
+        let vals: Vec[String] = if s.nidx_regex {
+            if line.len() == 0 { Vec.new() } else { ws.split(line).map(|p| p.to_string()).collect() }
         } else {
             split_fs(line, s.ifs, s.repifs)
         };

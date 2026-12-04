@@ -47,6 +47,41 @@ struct Regex {
     names: Vec[String],
 }
 
+// `Regex.split`'s pieces: what is left to split is `text[piece..]`, and
+// the next search starts at `at`, skipping an empty match that ends at
+// `last`. It keeps its own copy of the pattern, so it borrows only the
+// text, as `Str.split`'s `StrSplit` does.
+struct RegexSplit {
+    text: Str,
+    pattern: String,
+    slots: Vec[i64],
+    at: i64,
+    last: i64,
+    piece: i64,
+    done: bool,
+}
+
+impl Iterator for RegexSplit {
+    type Item = Str;
+
+    fn next(mut ref self) -> Option[Str] {
+        if self.done {
+            return None;
+        }
+        if RegexEngine.find_from(self.pattern.as_str(), self.text, self.at, self.last, mut self.slots) {
+            let start = self.piece;
+            let end = self.slots[0];
+            self.piece = self.slots[1];
+            self.at = self.slots[1];
+            self.last = self.slots[1];
+            Some(self.text[start..end])
+        } else {
+            self.done = true;
+            Some(self.text[self.piece..self.text.len()])
+        }
+    }
+}
+
 // The groups of one match.
 struct Captures {
     // The whole match, and where it starts in the searched string.
@@ -176,21 +211,18 @@ impl Regex {
         RegexEngine.replace(self.pattern.as_str(), s, rep, 0)
     }
 
-    // The pieces of `s` between matches.
-    fn split(ref self, s: Str) -> Vec[String] {
-        let mut out: Vec[String] = Vec.new();
-        let mut slots = RegexEngine.slots(1);
-        let mut at = 0;
-        let mut last = -1;
-        let mut piece = 0;
-        while RegexEngine.find_from(self.pattern.as_str(), s, at, last, mut slots) {
-            out.push(s[piece..slots[0]].to_string());
-            piece = slots[1];
-            at = slots[1];
-            last = slots[1];
+    // The pieces of `s` between matches, each a view into `s`, found one
+    // at a time as the iterator is walked (B-2026-12-03-46).
+    fn split(ref self, s: Str) -> RegexSplit {
+        RegexSplit {
+            text: s,
+            pattern: self.pattern.clone(),
+            slots: RegexEngine.slots(1),
+            at: 0,
+            last: -1,
+            piece: 0,
+            done: false,
         }
-        out.push(s[piece..s.len()].to_string());
-        out
     }
 
     // The groups of the leftmost match.
