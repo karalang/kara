@@ -1,10 +1,12 @@
 //! B-2026-12-04-48, the W0327 kata sweep: `usize_outside_ffi`'s fix for a
 //! cast a `let` binds retyped that binding alone. In a function where the
-//! binding still met a `usize` the lint leaves to its context (`len[x - l
+//! binding still met a `usize` the lint left to its context (`len[x - l
 //! as usize]` after `let x = x as usize;`, kata 1562) the fixed program was
 //! refused, and where it fed a `usize` floor (`c.saturating_sub(k)`, kata
 //! 2370) it went below 0 and the run stopped on an index. Such a function's
-//! let-bound casts are not linted; one in another function still is.
+//! casts outside an index are not linted; one in another function still
+//! is. Since B-2026-12-04-6 every cast is linted, so kata 1562's two
+//! change together.
 
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -55,7 +57,7 @@ fn lint_count_and_fix_keeps(src: &str, out: &str) -> usize {
 }
 
 #[test]
-fn a_let_bound_cast_beside_an_unlinted_usize_cast_stays_b_2026_12_04_48() {
+fn a_let_bound_cast_and_the_cast_it_meets_change_together_b_2026_12_04_48() {
     let n = lint_count_and_fix_keeps(
         "fn spread(arr: Vec[i32]) -> Vec[i32] {
     let mut len = Vec.filled(arr.len() + 2, 0i32);
@@ -72,7 +74,7 @@ fn main() {
 ",
         "[0, 1, 0, 1, 0]\n",
     );
-    assert_eq!(n, 0);
+    assert_eq!(n, 2);
 }
 
 #[test]

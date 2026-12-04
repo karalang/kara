@@ -221,24 +221,27 @@ impl<'a> super::TypeChecker<'a> {
     /// B-2026-12-03-75): in a program with no FFI surface, an `as usize` or
     /// `as isize` cast that mixes with nothing still makes a pointer-sized
     /// integer where design.md §5 says Kāra code uses `i64` (`cnt[*v as
-    /// usize] += 1`, `let a = e[0] as usize;`, kata 3071). An index's cast
-    /// and one a `let` binds by name are judged; a cast given to a
-    /// parameter or place written `usize` is left to that type. Each gets the
-    /// fix the mixing pass above would make: the cast's target becomes
-    /// `i64`, or a narrow index cast goes. A program that declares an
+    /// usize] += 1`, `let a = e[0] as usize;`, kata 3071). Every such cast
+    /// is judged, wherever its value goes (an index, a `let`, an argument, a
+    /// return, a comparison, a receiver, an f-string hole: B-2026-12-04-6),
+    /// and all of a program's are fixed in one pass, so both sides of `x as
+    /// usize < n as usize` change together. Each gets the fix the mixing
+    /// pass above would make: the cast's target becomes `i64`, or a narrow
+    /// index cast goes. A cast inside another diagnostic's fix (`vec![v; n
+    /// as usize]`, whose fix writes `Vec.filled(n as i64, v)`) is left to
+    /// it. A program that declares an
     /// `extern` item or a `#[repr]` struct, or holds a raw pointer, is left
     /// alone, since its `usize` may be what an `extern` parameter or a
     /// pointer API (`ptr.with_addr`) takes, and so is one that writes a
     /// `usize` type of its own.
     ///
-    /// A cast a `let` binds is retyped alone, so its function must hold
-    /// nothing that still needs the binding a `usize` (B-2026-12-04-48, the
-    /// W0327 kata sweep): another `as usize` the lint leaves to its context,
-    /// which would then meet the `i64` (`len[x - l as usize]` after `let x =
-    /// x as usize;`, kata 1562), a `usize` suffix (`[0usize; 26]`, kata
-    /// 2182), or a `usize` floor call, whose stop at 0 the `i64` loses
-    /// (`c.saturating_sub(k)`, kata 2370). Such a function's
-    /// let-bound casts are left to a pass that retypes them together.
+    /// A cast outside an index is retyped with its value, so its function
+    /// must hold nothing that still needs that value a `usize`
+    /// (B-2026-12-04-48, the W0327 kata sweep): a `usize` suffix
+    /// (`[0usize; 26]`, kata 2182), which the retyped value would then
+    /// meet, or a `usize` floor call, whose stop at 0 the `i64` loses
+    /// (`c.saturating_sub(k)`, kata 2370). Such a function's casts outside
+    /// an index are left to a pass that retypes them together.
     fn lint_usize_outside_ffi(&mut self, floor_calls: &[usize]) {
         let lets = std::mem::take(&mut self.usize_cast_lets);
         if lets.is_empty() || self.compiling_stdlib {
@@ -265,20 +268,20 @@ impl<'a> super::TypeChecker<'a> {
         if ffi || written {
             return;
         }
-        let judged = |key: &crate::resolver::SpanKey| {
-            self.program.index_casts.contains(key) || self.usize_cast_let_keys.contains(key)
-        };
         let mut held: std::collections::HashSet<Option<(usize, usize)>> = floor_calls
             .iter()
             .map(|&offset| self.function_span_at(offset))
             .collect();
-        for e in &lets {
-            if library.is_none_or(|start| e.span.offset < start)
-                && !judged(&crate::resolver::SpanKey::from_span(&e.span))
-            {
-                held.insert(self.function_span_at(e.span.offset));
-            }
-        }
+        // A cast another diagnostic's fix rewrites with its surroundings
+        // (`vec![false; n as usize]` becomes `Vec.filled(n as i64, false)`)
+        // is left to that fix: two edits over one span would part.
+        let fixed: Vec<(usize, usize)> = self
+            .errors
+            .iter()
+            .chain(self.warnings.iter())
+            .filter_map(|d| d.fix_it.as_ref())
+            .map(|f| (f.span.offset, f.span.offset + f.span.length))
+            .collect();
         for s in self.written_pointer_int_suffixes.values() {
             if library.is_none_or(|start| s.offset < start) {
                 held.insert(self.function_span_at(s.offset));
@@ -297,14 +300,13 @@ impl<'a> super::TypeChecker<'a> {
             {
                 continue;
             }
+            let end = e.span.offset + e.span.length;
+            if fixed.iter().any(|&(a, b)| a <= e.span.offset && end <= b) {
+                continue;
+            }
             let ExprKind::Cast { ty, .. } = &e.kind else {
                 continue;
             };
-            let key = crate::resolver::SpanKey::from_span(&e.span);
-            if !self.program.index_casts.contains(&key) && !self.usize_cast_let_keys.contains(&key)
-            {
-                continue;
-            }
             let word = match &ty.kind {
                 TypeKind::Path(p) if p.generic_args.is_none() => match p.segments.as_slice() {
                     [n] if n == "usize" || n == "isize" => n.clone(),

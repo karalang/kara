@@ -3507,12 +3507,6 @@ pub struct TypeChecker<'a> {
     /// `usize` types become `i64`, a cast left behind feeds a `usize` into
     /// them (B-2026-11-08-49).
     pub(super) usize_cast_lets: Vec<Expr>,
-    /// The casts of `usize_cast_lets` a `let` binds by name (`let a = e[0]
-    /// as usize;`, a tuple `let`'s part): with an index's cast, the ones
-    /// `usize_outside_ffi` judges. A cast given to a parameter or a place
-    /// written `usize` is that type's to change, not the cast's
-    /// (B-2026-12-03-75).
-    pub(super) usize_cast_let_keys: FxHashSet<SpanKey>,
     /// The lint scope (`#[allow]` / `#[deny]` frames) each `as usize` /
     /// `as isize` cast was checked under, keyed by the cast's span:
     /// `usize_outside_ffi` is decided after every item is checked, when the
@@ -5229,7 +5223,6 @@ impl<'a> TypeChecker<'a> {
             duration_unit_args: std::collections::HashSet::new(),
             timeout_ms_args: std::collections::HashSet::new(),
             usize_cast_lets: Vec::new(),
-            usize_cast_let_keys: FxHashSet::default(),
             usize_cast_lint_scopes: Default::default(),
             usize_floor_calls: Vec::new(),
             last_mut_writes: Default::default(),

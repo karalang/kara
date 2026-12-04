@@ -13789,10 +13789,6 @@ impl<'a> super::TypeChecker<'a> {
             } => {
                 if ty.is_none() && matches!(value.kind, ExprKind::Cast { .. }) {
                     self.usize_cast_lets.push(value.clone());
-                    if matches!(pattern.kind, PatternKind::Binding(_)) {
-                        self.usize_cast_let_keys
-                            .insert(SpanKey::from_span(&value.span));
-                    }
                 }
                 // `let g: MutFn() = ...`: E0235 names the slot as written
                 // (B-2026-11-27-69).
@@ -13843,8 +13839,6 @@ impl<'a> super::TypeChecker<'a> {
                                 && matches!(name.kind, PatternKind::Binding(_))
                             {
                                 self.usize_cast_lets.push(part.clone());
-                                self.usize_cast_let_keys
-                                    .insert(SpanKey::from_span(&part.span));
                             }
                         }
                     }
