@@ -21131,9 +21131,25 @@ impl<'a> Interp<'a> {
                 (0, Some(x))
             }
             (TyKind::RawPtr { mutable, pointee }, Value::Ref(at)) => {
-                let (bytes, copy) = self.native_copy(name, at, pointee)?;
+                // A byte view (`vs.as_ptr() as *const u8`) is C's pointer
+                // `off` bytes into the native copy of the scalars it views:
+                // C reads their bytes, as it does a compiled program's
+                // (B-2026-12-04-15).
+                let (bytes, copy, off) = match self.split_view(at) {
+                    Some((parent, elem, off)) => {
+                        let (bytes, copy) = self.native_copy(name, &parent, elem)?;
+                        (bytes, copy, off)
+                    }
+                    None => {
+                        let (bytes, copy) = self.native_copy(name, at, pointee)?;
+                        (bytes, copy, 0)
+                    }
+                };
                 copies.push((bytes, mutable.then_some(copy)));
-                (copies.last().map_or(0, |(b, _)| b.as_ptr() as u64), None)
+                (
+                    copies.last().map_or(0, |(b, _)| b.as_ptr() as u64 + off),
+                    None,
+                )
             }
             (_, Value::Int(i)) => (*i as u64, None),
             (_, Value::Bool(b)) => (u64::from(*b), None),
