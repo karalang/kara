@@ -19,7 +19,11 @@ mod types;
 /// which the AST does not carry (B-2026-10-30-16). The `karac fmt` and
 /// [`crate::format_source`] entry point.
 pub fn format_program_with_comments(program: &Program, source: &str) -> String {
-    let out = format_program_inner(program, comments::collect_comments(source));
+    let out = format_program_inner(
+        program,
+        comments::collect_comments(source),
+        Some(source.into()),
+    );
     // A file written with CRLF line endings keeps them: the formatter emits
     // `\n`, and a whole-file rewrite to LF is a diff on every line in a
     // Windows checkout (B-2026-12-03-52). Any CR the output already holds
@@ -38,12 +42,17 @@ pub fn format_program_with_comments(program: &Program, source: &str) -> String {
 /// program parsed from source loses them here: use
 /// [`format_program_with_comments`] for that.
 pub fn format_program(program: &Program) -> String {
-    format_program_inner(program, Vec::new())
+    format_program_inner(program, Vec::new(), None)
 }
 
-fn format_program_inner(program: &Program, comments: Vec<comments::Comment>) -> String {
+fn format_program_inner(
+    program: &Program,
+    comments: Vec<comments::Comment>,
+    source: Option<std::rc::Rc<str>>,
+) -> String {
     let mut f = Formatter::new();
     f.comments = comments;
+    f.source = source;
     f.freeze_spans = program.freeze_spans.clone();
     f.ref_binding_spans = program.ref_binding_spans.clone();
     f.block_const_spans = program.block_const_spans.clone();
@@ -371,6 +380,10 @@ pub(super) struct Formatter {
     /// that puts an expression inside a line of its own, such as an
     /// interpolation ([`render_expr_one_line`]).
     pub(super) one_line: bool,
+    /// The text the program was parsed from, when there is one: a
+    /// literal is printed as it was written there (design.md § karac fmt,
+    /// "Literals keep their spelling").
+    pub(super) source: Option<std::rc::Rc<str>>,
 }
 
 impl Formatter {
@@ -396,6 +409,7 @@ impl Formatter {
             stmt_start: false,
             in_head: false,
             one_line: false,
+            source: None,
         };
         // A `render_*` call under `with_signature_tables` reads the tables;
         // a whole-program format sets its own after this.
@@ -644,6 +658,41 @@ pub(super) fn byte_literal(b: u8) -> String {
 /// An integer literal as the source wrote it. An unsigned one past the
 /// signed carrier's top rides it as the wrapped bit pattern (`u128::MAX` is
 /// `-1`), so it is printed as the unsigned value, not the carrier.
+impl Formatter {
+    /// The source text of the literal at `span`, when the source there is
+    /// one literal token that `same` accepts: the literal as it was
+    /// written, with only a radix prefix's case normalized (`0X1F` prints
+    /// `0x1F`). `None` when there is no source, or the span holds anything
+    /// else (a folded `-5`, a literal a fix made), and the caller prints
+    /// the value.
+    pub(super) fn literal_text(
+        &self,
+        span: &crate::token::Span,
+        same: impl Fn(&crate::token::Token) -> bool,
+    ) -> Option<String> {
+        let source = self.source.as_deref()?;
+        let text = source.get(span.offset..span.offset.checked_add(span.length)?)?;
+        if text.is_empty() {
+            return None;
+        }
+        let mut lexer = crate::lexer::Lexer::new(text);
+        let first = lexer.next_token();
+        if first.span.offset != 0 || first.span.length != text.len() || !same(&first.token) {
+            return None;
+        }
+        if lexer.next_token().token != crate::token::Token::EOF {
+            return None;
+        }
+        let b = text.as_bytes();
+        if b.len() > 2 && b[0] == b'0' && matches!(b[1], b'X' | b'B' | b'O') {
+            let mut t = text.to_string();
+            t.replace_range(1..2, &(b[1] as char).to_ascii_lowercase().to_string());
+            return Some(t);
+        }
+        Some(text.to_string())
+    }
+}
+
 pub(super) fn int_literal(n: i128, sfx: Option<IntSuffix>) -> String {
     use IntSuffix::*;
     let digits = match sfx {

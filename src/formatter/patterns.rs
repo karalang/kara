@@ -25,7 +25,7 @@ impl super::Formatter {
                     self.write_ident(name)
                 }
             }
-            PatternKind::Literal(lit) => self.format_literal_pattern(lit),
+            PatternKind::Literal(lit) => self.format_literal_pattern(lit, Some(&pat.span)),
             PatternKind::RangePattern {
                 start,
                 end,
@@ -163,7 +163,31 @@ impl super::Formatter {
         }
     }
 
-    pub(super) fn format_literal_pattern(&mut self, lit: &LiteralPattern) {
+    pub(super) fn format_literal_pattern(
+        &mut self,
+        lit: &LiteralPattern,
+        span: Option<&crate::token::Span>,
+    ) {
+        use crate::token::Token;
+        // As written, when the pattern's span is the one literal
+        // (design.md § karac fmt, "Literals keep their spelling").
+        let written = span.and_then(|span| {
+            self.literal_text(span, |t| match (lit, t) {
+                (LiteralPattern::Integer(n, sfx, _), Token::Integer(v, s)) => v == n && s == sfx,
+                (LiteralPattern::Integer(n, sfx, _), Token::IntegerOutOfRange(v, s)) => {
+                    *v as i128 == *n && s == sfx
+                }
+                (LiteralPattern::Integer(n, _, true), Token::ByteLiteral(b)) => *b as i128 == *n,
+                (LiteralPattern::Float(f, sfx), Token::Float(v, s)) => v == f && s == sfx,
+                (LiteralPattern::Char(c), Token::CharLiteral(v)) => v == c,
+                (LiteralPattern::String(st), Token::StringLiteral(v)) => v == st,
+                _ => false,
+            })
+        });
+        if let Some(written) = written {
+            self.write_str(&written);
+            return;
+        }
         match lit {
             LiteralPattern::Integer(n, _, true) if (0..=255).contains(n) => {
                 self.write_str(&super::byte_literal(*n as u8))
@@ -188,7 +212,7 @@ impl super::Formatter {
     /// Render a range-pattern bound: a literal or a dotted const path.
     pub(super) fn format_range_bound(&mut self, bound: &RangeBound) {
         match bound {
-            RangeBound::Literal(lit) => self.format_literal_pattern(lit),
+            RangeBound::Literal(lit) => self.format_literal_pattern(lit, None),
             RangeBound::Path { segments, .. } => self.write_path(segments),
         }
     }

@@ -83,9 +83,10 @@ fn formatting_keeps_a_crlf_document_s_line_endings() {
         "fn main() {\r\n  // hi\r\n  let s = \"a\r\nb\";\r\n      println(s.len());\r\n}\r\n";
     let edits = analysis::formatting(messy).expect("edits");
     let out = &edits[0].new_text;
+    // The string literal keeps its line break as written (B-2026-12-03-80).
     assert_eq!(
         out,
-        "fn main() {\r\n    // hi\r\n    let s = \"a\\r\\nb\";\r\n    println(s.len());\r\n}\r\n"
+        "fn main() {\r\n    // hi\r\n    let s = \"a\r\nb\";\r\n    println(s.len());\r\n}\r\n"
     );
     assert_eq!(
         analysis::formatting(out),

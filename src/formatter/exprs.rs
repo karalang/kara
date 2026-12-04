@@ -1,6 +1,7 @@
 //! Expression printing for the canonical formatter.
 
 use crate::ast::*;
+use crate::token::Token;
 use std::fmt::Write;
 
 use super::{escape_string, float_suffix_str};
@@ -53,6 +54,81 @@ fn expr_power(e: &Expr) -> u8 {
 }
 
 impl super::Formatter {
+    /// An f-string as it was written: its text, escapes and quoting from
+    /// the source, each hole's expression formatted in place of the hole's
+    /// text (design.md § karac fmt, "Literals keep their spelling").
+    /// `false`, writing nothing, when the source at `span` is not this
+    /// f-string.
+    fn interpolated_as_written(
+        &mut self,
+        span: &crate::token::Span,
+        parts: &[crate::ast::ParsedInterpolationPart],
+    ) -> bool {
+        use crate::ast::ParsedInterpolationPart as P;
+        use crate::token::InterpolationPart as L;
+        let same = |lexed: &[L]| {
+            lexed.len() == parts.len()
+                && lexed.iter().zip(parts).all(|(l, p)| match (l, p) {
+                    (L::Text(a), P::Text(b)) => a == b,
+                    (L::Expr { .. }, P::Expr(..)) => true,
+                    _ => false,
+                })
+        };
+        let Some(text) = self.literal_text(
+            span,
+            |t| matches!(t, Token::InterpolatedStringLiteral(lexed) if same(lexed)),
+        ) else {
+            return false;
+        };
+        let Token::InterpolatedStringLiteral(lexed) =
+            crate::lexer::Lexer::new(&text).next_token().token
+        else {
+            return false;
+        };
+        let holes: Vec<(usize, usize)> = lexed
+            .iter()
+            .filter_map(|l| match l {
+                L::Expr { raw, offset, .. } => Some((*offset, offset + raw.len())),
+                L::Text(_) => None,
+            })
+            .collect();
+        let exprs: Vec<(&Expr, &Option<String>)> = parts
+            .iter()
+            .filter_map(|p| match p {
+                P::Expr(e, spec) => Some((&**e, spec)),
+                P::Text(_) => None,
+            })
+            .collect();
+        if holes.iter().any(|&(a, b)| text.get(a..b).is_none()) {
+            return false;
+        }
+        let mut out = String::new();
+        let mut at = 0;
+        for (&(start, end), (e, spec)) in holes.iter().zip(exprs) {
+            out.push_str(&text[at..start]);
+            let saved = std::mem::take(&mut self.output);
+            self.format_expr(e);
+            let mut hole = std::mem::replace(&mut self.output, saved);
+            if let Some(spec) = spec {
+                hole.push(':');
+                hole.push_str(spec);
+            }
+            // `{ {` keeps a block's own brace from reading as the doubled
+            // `{{` of a literal brace.
+            if hole.starts_with('{') && out.ends_with('{') {
+                out.push(' ');
+            }
+            out.push_str(&hole);
+            if hole.ends_with('}') && text[end..].starts_with('}') {
+                out.push(' ');
+            }
+            at = end;
+        }
+        out.push_str(&text[at..]);
+        self.write_str(&out);
+        true
+    }
+
     /// `e` in a slot that needs binding power `min`, parenthesized when its
     /// own operator binds more loosely.
     fn format_operand(&mut self, e: &Expr, min: u8) {
@@ -189,24 +265,46 @@ impl super::Formatter {
         let stmt_start = std::mem::take(&mut self.stmt_start);
         match &expr.kind {
             ExprKind::Integer(n, sfx) => {
-                let text = super::int_literal(*n, *sfx);
                 let key = crate::resolver::SpanKey::from_span(&expr.span);
-                if self.unsuffixed_u128_literals.contains(&key) {
+                let unsuffixed = self.unsuffixed_u128_literals.contains(&key);
+                let written = self.literal_text(&expr.span, |t| match t {
+                    Token::Integer(v, s) => v == n && (s == sfx || (s.is_none() && unsuffixed)),
+                    Token::IntegerOutOfRange(v, s) => {
+                        *v as i128 == *n && (s == sfx || (s.is_none() && unsuffixed))
+                    }
+                    _ => false,
+                });
+                let text = super::int_literal(*n, *sfx);
+                if let Some(written) = written {
+                    self.write_str(&written);
+                } else if unsuffixed {
                     self.write_str(text.trim_end_matches("u128"));
                 } else {
                     self.write_str(&text);
                 }
             }
             ExprKind::Float(f, sfx) => {
-                // `{:?}` keeps the `.0` (`1.0`, not `1`, which reads back as
-                // an integer) and writes a large or tiny value with an
-                // exponent rather than hundreds of digits.
-                write!(self.output, "{f:?}").unwrap();
-                if let Some(s) = sfx {
-                    self.write_str(float_suffix_str(*s));
+                if let Some(written) = self.literal_text(
+                    &expr.span,
+                    |t| matches!(t, Token::Float(v, s) if v == f && s == sfx),
+                ) {
+                    self.write_str(&written);
+                } else {
+                    // `{:?}` keeps the `.0` (`1.0`, not `1`, which reads back as
+                    // an integer) and writes a large or tiny value with an
+                    // exponent rather than hundreds of digits.
+                    write!(self.output, "{f:?}").unwrap();
+                    if let Some(s) = sfx {
+                        self.write_str(float_suffix_str(*s));
+                    }
                 }
             }
-            ExprKind::CharLit(c) => write!(self.output, "'{}'", super::escape_char(*c)).unwrap(),
+            ExprKind::CharLit(c) => {
+                match self.literal_text(&expr.span, |t| *t == Token::CharLiteral(*c)) {
+                    Some(written) => self.write_str(&written),
+                    None => write!(self.output, "'{}'", super::escape_char(*c)).unwrap(),
+                }
+            }
             // `b"..."` — re-emit the quoted form, escaping exactly what the
             // lexer accepts so the output round-trips (B-2026-08-20-37).
             ExprKind::ByteStringLit(bytes) => {
@@ -227,9 +325,16 @@ impl super::Formatter {
             }
             ExprKind::ByteLit(b) => self.write_str(&super::byte_literal(*b)),
             ExprKind::StringLit(s) => {
-                self.write_str("\"");
-                self.write_str(&escape_string(s));
-                self.write_str("\"");
+                if let Some(written) = self.literal_text(
+                    &expr.span,
+                    |t| matches!(t, Token::StringLiteral(v) if v == s),
+                ) {
+                    self.write_str(&written);
+                } else {
+                    self.write_str("\"");
+                    self.write_str(&escape_string(s));
+                    self.write_str("\"");
+                }
             }
             ExprKind::CStringLit { bytes, .. } => {
                 // `c"..."` — re-emit by escaping the bytes. The
@@ -264,6 +369,8 @@ impl super::Formatter {
                 }
                 self.write_str("\"");
             }
+            ExprKind::InterpolatedStringLit(parts)
+                if self.interpolated_as_written(&expr.span, parts) => {}
             ExprKind::InterpolatedStringLit(parts) => {
                 self.write_str("f\"");
                 for part in parts {
