@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 875 |
-| false-positive | 461 |
+| false-positive | 462 |
 | missing-feature | 304 |
 | perf | 227 |
 | other | 179 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1093 |
+| typecheck | 1094 |
 | mir | 386 |
 | mir-llvm | 377 |
 | cli | 358 |
@@ -147,6 +147,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-66 | 2026-12-04 | mir-llvm+runtime | low | The Network-provider socket table only grows: every with_provider[Network] override appends an Extent and every socket a provider opens appends a slot, and neither is ever reused or removed, so a program that enters an override per request grows by about 0.5 KB per request (tcp_balancer: 7.4 MB live at 10k rounds) | — |
 | B-2026-12-04-70 | 2026-12-04 | typecheck+mir | low | The `stdin` readers (`stdin.read_line` and the rest) and `stdout.flush`/`stderr.flush` are not function values, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 | B-2026-12-04-71 | 2026-12-04 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq + Debug](a: T, b: T)` checks clean for a `struct Foo` with neither impl, and the call runs | — |
+| B-2026-12-04-67 | 2026-12-04 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, holds `(ref i32, i64)` where `free.push(w)` alone holds `i32` (design.md §8): it keeps `servers` borrowed and lends every later tuple's part, so `free.push((k, 5)); k += 1` is refused (E0516); a `PriorityQueue`'s element is under neither rule, so the Rust `for (i, &w) in ..enumerate() { heap.push(Reverse((w, i))) }` that `karac fix` carries over is refused at its `while let` with no fix | — |
 
 ### Relocated
 
