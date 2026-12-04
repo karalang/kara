@@ -9,3 +9,4 @@ note = "expected.out is the kata's Python mirror (leetcode/1301-1400/1319-number
 bucket = "e-spec"
 classified_with = "0408ee4d7"
 extracted_src = "f4ba9649"
+tsan_skip = "recurses 100,000 calls deep (mark over a 100,000-node chain); TSan's call stack holds 65,536 frames"
