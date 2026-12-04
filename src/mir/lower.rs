@@ -6220,11 +6220,11 @@ impl<'l, 'a> Bx<'l, 'a> {
                     next,
                 );
             }
-            ScopeEntry::Defer(body) => self.defer_body(body)?,
-            ScopeEntry::ErrDefer(body, None) if error => self.defer_body(body)?,
+            ScopeEntry::Defer(body) => self.cleanup(|cx| cx.defer_body(body))?,
+            ScopeEntry::ErrDefer(body, None) if error => self.cleanup(|cx| cx.defer_body(body))?,
             // A cancelled task returns no error for the binding to name.
             ScopeEntry::ErrDefer(body, Some((name, node))) if error && !self.in_cancel_exit => {
-                self.errdefer_bound(body, name, *node)?
+                self.cleanup(|cx| cx.errdefer_bound(body, name, *node))?
             }
             ScopeEntry::ErrDefer(..) => {}
             ScopeEntry::Storage(l) => {
@@ -6273,6 +6273,28 @@ impl<'l, 'a> Bx<'l, 'a> {
             vec![Operand::Move(Place::local(r))],
             Place::local(u),
         );
+    }
+
+    /// A cleanup body (`defer`, `errdefer`) in a program that cancels
+    /// tasks: between `__cleanup(true)` and `__cleanup(false)`, so its waits
+    /// are not cancellation points (core-semantics §11.9 "Except inside
+    /// cleanup"). A cancel that comes meanwhile takes effect at the task's
+    /// next wait after it, and a task that returns first completes
+    /// (B-2026-12-03-64). On a cancel exit the task is already torn down,
+    /// and nothing of its exit is cancelled.
+    fn cleanup(&mut self, body: impl FnOnce(&mut Self) -> R<()>) -> R<()> {
+        if self.in_cancel_exit || self.lcx.cancel_at.is_none() {
+            return body(self);
+        }
+        let bool_t = self.tys().bool();
+        let unit = self.unit();
+        let u = self.temp(unit);
+        let mark = crate::mir::coroutine::CLEANUP;
+        self.call_native(mark, vec![bool_const(bool_t, true)], Place::local(u));
+        body(self)?;
+        let u = self.temp(unit);
+        self.call_native(mark, vec![bool_const(bool_t, false)], Place::local(u));
+        Ok(())
     }
 
     fn defer_body(&mut self, body: &'a Block) -> R<()> {

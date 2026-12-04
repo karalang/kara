@@ -892,7 +892,7 @@ impl Elaborator<'_> {
     }
 }
 
-fn retarget(t: &mut TerminatorKind, f: impl Fn(BasicBlock) -> BasicBlock) {
+pub(super) fn retarget(t: &mut TerminatorKind, f: impl Fn(BasicBlock) -> BasicBlock) {
     match t {
         TerminatorKind::Goto { target } | TerminatorKind::Drop { target, .. } => {
             *target = f(*target)

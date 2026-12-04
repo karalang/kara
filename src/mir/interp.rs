@@ -2984,7 +2984,7 @@ impl<'a> Interp<'a> {
             ("__io_again", "") => Ok(Value::Bool(false)),
             // A task's teardown (core-semantics §11.9, `coroutine::CANCELLED`).
             ("__cancelled", "") => Ok(Value::Bool(match self.tasks.get_mut(self.cur_task) {
-                Some(t) if t.cancelled && !t.torn => {
+                Some(t) if t.cancelled && !t.torn && t.cleanup == 0 => {
                     t.torn = true;
                     t.deadline = None;
                     t.slept = false;
@@ -3139,6 +3139,20 @@ impl<'a> Interp<'a> {
             ("__unwind", "") => {
                 if let [Value::Bool(on)] = args.as_slice() {
                     *self.unwind_flag() = *on;
+                }
+                Ok(Value::Unit)
+            }
+            // A cleanup body begins (`true`) or ends: a cancel that comes
+            // meanwhile waits for the task's next wait after it (§11.9).
+            ("__cleanup", "") => {
+                if let (Some(t), [Value::Bool(on)]) =
+                    (self.tasks.get_mut(self.cur_task), args.as_slice())
+                {
+                    t.cleanup = if *on {
+                        t.cleanup + 1
+                    } else {
+                        t.cleanup.saturating_sub(1)
+                    };
                 }
                 Ok(Value::Unit)
             }
@@ -9673,6 +9687,7 @@ impl<'a> Interp<'a> {
             spans: self.active_spans.clone(),
             cancelled: false,
             torn: false,
+            cleanup: 0,
             unwind: false,
             panicked: None,
             log_id,
@@ -19257,6 +19272,7 @@ impl<'a> Interp<'a> {
             spans: self.active_spans.clone(),
             cancelled: false,
             torn: false,
+            cleanup: 0,
             unwind: false,
             panicked: None,
             log_id: 0,
@@ -23274,6 +23290,10 @@ struct TaskSlot {
     cancelled: bool,
     /// Its teardown has begun (`__cancelled`).
     torn: bool,
+    /// How many cleanup bodies (`defer`, `errdefer`) it is running
+    /// (`__cleanup`): their waits are not cancellation points (§11.9
+    /// "Except inside cleanup").
+    cleanup: u32,
     /// A frame of its chain is leaving by its cancel exit (`__unwind`).
     unwind: bool,
     /// It panicked in an isolating group (§11.12): the message and the

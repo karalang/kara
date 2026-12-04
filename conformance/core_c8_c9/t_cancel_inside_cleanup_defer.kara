@@ -1,0 +1,47 @@
+// core-semantics §11.9 "Except inside cleanup" (B-2026-12-03-64): main holds
+// the lock while tasks 1 and 2 finish, so a `defer` body waits on it, and
+// the cancel lands in that wait. The wait is not a cancellation point and
+// no wait follows it, so completion wins: both keep their values and
+// their pushes. Task 0, parked at recv, is torn down there.
+import std.sync.{Mutex, Receiver, Sender, TaskGroup};
+
+fn main() {
+    let log: Mutex[Vec[i64]] = Mutex.new([]);
+    let (rtx, rrx): (Sender[i64], Receiver[i64]) = channel(3);
+    let (dtx, drx): (Sender[i64], Receiver[i64]) = channel(3);
+    let mut feeds: Vec[Sender[i64]] = Vec.new();
+    let mut hs = Vec.new();
+    {
+        let g = TaskGroup.new();
+        for id in 0..3 {
+            let (ftx, frx): (Sender[i64], Receiver[i64]) = channel(1);
+            feeds.push(ftx);
+            let r = rtx.clone();
+            let d = dtx.clone();
+            hs.push(g.spawn(|| {
+                defer log.lock().value.push(id);
+                let _ = r.send(id);
+                let v = match frx.recv() { Some(x) => x, None => -1 };
+                let _ = d.send(id);
+                v * 10
+            }));
+        }
+        for _ in 0..3 { let _ = rrx.recv(); }
+        {
+            // Held while tasks 1 and 2 finish, so each one's `defer`
+            // waits for it, and the cancel lands in that wait.
+            let held = log.lock();
+            let _ = feeds[1].send(2);
+            let _ = feeds[2].send(3);
+            let _ = drx.recv();
+            let _ = drx.recv();
+            g.cancel();
+            println(f"held {held.value.len()}");
+        }
+    }
+    let mut res: Vec[String] = Vec.new();
+    for h in hs.into_iter() { res.push(match h.try_join() { Ok(v) => f"ok{v}", Err(e) => f"{e}" }); }
+    let mut lg = log.lock().value.clone();
+    lg.sort();
+    println(f"{res} {lg}");
+}

@@ -132,6 +132,11 @@ pub const CANCELLED: &str = "__cancelled";
 pub const UNWINDING: &str = "__unwinding";
 /// See [`CANCELLED`].
 pub const UNWIND: &str = "__unwind";
+/// `__cleanup(on)`: a `defer` or `errdefer` body begins (`true`) or ends
+/// in a program that cancels tasks; while one runs, `__cancelled()` is
+/// `false` and the cancel waits for the task's next wait after it
+/// (core-semantics §11.9 "Except inside cleanup").
+pub const CLEANUP: &str = "__cleanup";
 
 /// A task of an isolating group ends at a panic (core-semantics §11.12):
 /// in a program that makes one, the MIR builder lowers each `Abort` to a

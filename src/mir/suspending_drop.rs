@@ -308,14 +308,82 @@ pub fn lower(
             }
         }
     }
-    // A suspending `Drop` body runs to completion.
+    // A suspending `Drop` body runs to completion: its own waits have no
+    // cancel exit, and a cancel that comes while it runs waits for the
+    // task's next wait after it, so a callee's wait is not torn down under
+    // it either (core-semantics §11.9 "Except inside cleanup",
+    // B-2026-12-03-64).
     let names: BTreeSet<String> = pass.suspending.values().map(|(_, n)| n.clone()).collect();
     for b in pass.bodies.iter_mut() {
         if names.contains(&b.instance.name) {
             remove_cancel_checks(b, tys);
+            bracket_cleanup(b, tys);
         }
     }
     Ok(())
+}
+
+/// Calls `__cleanup(true)` as `b` begins and `__cleanup(false)` at each of
+/// its returns ([`coroutine::CLEANUP`]).
+fn bracket_cleanup(b: &mut Body, tys: &TyInterner) {
+    let si = b.blocks[0].terminator.source_info;
+    let mark = |on: bool, dest: Local, target: BasicBlock| TerminatorKind::Call {
+        func: fn_const(
+            tys,
+            InstanceId {
+                def: crate::ids::DefId(u32::MAX),
+                args: Vec::new(),
+                name: coroutine::CLEANUP.to_string(),
+            },
+        ),
+        args: vec![Operand::Const(Const {
+            ty: tys.bool(),
+            kind: ConstKind::Scalar(u128::from(on)),
+        })],
+        destination: Place::local(dest),
+        target: Some(target),
+        unwind: UnwindAction::Abort,
+    };
+    let returns: Vec<usize> = (0..b.blocks.len())
+        .filter(|&i| matches!(b.blocks[i].terminator.kind, TerminatorKind::Return))
+        .collect();
+    for i in returns {
+        let u = push_local(b, tys.unit(), si);
+        let at = b.blocks[i].terminator.source_info;
+        let ret = BasicBlock(b.blocks.len() as u32);
+        b.blocks.push(BasicBlockData {
+            statements: vec![],
+            terminator: Terminator {
+                kind: TerminatorKind::Return,
+                source_info: at,
+            },
+        });
+        b.blocks[i].terminator.kind = mark(false, u, ret);
+    }
+    // The entry's own code moves to a block of its own, which every jump
+    // to the entry now takes, so the mark is made once.
+    let body = BasicBlock(b.blocks.len() as u32);
+    for d in b.blocks.iter_mut() {
+        super::elaborate::retarget(&mut d.terminator.kind, |t| {
+            if t == BasicBlock(0) {
+                body
+            } else {
+                t
+            }
+        });
+    }
+    let u = push_local(b, tys.unit(), si);
+    let entry = std::mem::replace(
+        &mut b.blocks[0],
+        BasicBlockData {
+            statements: vec![],
+            terminator: Terminator {
+                kind: mark(true, u, body),
+                source_info: si,
+            },
+        },
+    );
+    b.blocks.push(entry);
 }
 
 struct Pass<'a, 'b> {

@@ -990,6 +990,7 @@ impl Clone for TaskSlot {
             spans: self.spans.clone(),
             cancelled: self.cancelled,
             torn: self.torn,
+            cleanup: 0,
             unwind: self.unwind,
             panicked: self.panicked.clone(),
             log_id: self.log_id,

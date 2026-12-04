@@ -1245,13 +1245,13 @@ impl<'ctx> Cx<'ctx, '_> {
                 let (at, at_n) = self.abort_site()?;
                 self.rt("panic_at", &[s.into(), n.into(), at.into(), at_n.into()])
             }
-            ("__unwind", "") => {
+            ("__unwind" | "__cleanup", "") => {
                 let on = self.operand_scalar(&args[0])?.into_int_value();
                 let on = self
                     .builder
                     .build_int_z_extend_or_bit_cast(on, self.llcx.i8_type(), "")
                     .map_err(e)?;
-                self.rt("unwind", &[on.into()])
+                self.rt(&base[2..], &[on.into()])
             }
             // `PanicInfo`'s parts, for the panic handler's thunk.
             ("__karac_panic_message" | "__karac_panic_location", "") => {

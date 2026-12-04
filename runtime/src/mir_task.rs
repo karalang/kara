@@ -345,6 +345,9 @@ struct Task {
     cancel: bool,
     /// Its teardown has begun ([`karac_mir_cancelled`]).
     torn: bool,
+    /// How many cleanup bodies (`defer`, `errdefer`) it is running
+    /// ([`karac_mir_cleanup`]).
+    cleanup: u32,
     /// A frame of its chain is leaving by its cancel exit
     /// ([`karac_mir_unwind`]).
     unwind: bool,
@@ -412,6 +415,7 @@ struct Cur {
     inflight: Option<i32>,
     cancel: bool,
     torn: bool,
+    cleanup: u32,
     unwind: bool,
     /// See [`Task::log_id`].
     log_id: u64,
@@ -436,6 +440,7 @@ impl Task {
             inflight: self.inflight,
             cancel: self.cancel,
             torn: self.torn,
+            cleanup: self.cleanup,
             unwind: self.unwind,
         }
     }
@@ -450,6 +455,7 @@ impl Task {
         self.inflight = c.inflight;
         self.cancel = c.cancel;
         self.torn = c.torn;
+        self.cleanup = c.cleanup;
         self.unwind = c.unwind;
     }
 }
@@ -1920,7 +1926,7 @@ fn fire_deadlines() {
 #[no_mangle]
 pub extern "C" fn karac_mir_cancelled() -> u8 {
     EXEC.with(|e| match e.borrow_mut().cur_mut().as_mut() {
-        Some(c) if c.cancel && !c.torn => {
+        Some(c) if c.cancel && !c.torn && c.cleanup == 0 => {
             c.torn = true;
             c.deadline = None;
             c.slept = false;
@@ -1936,6 +1942,24 @@ pub extern "C" fn karac_mir_cancelled() -> u8 {
 #[no_mangle]
 pub extern "C" fn karac_mir_unwinding() -> u8 {
     EXEC.with(|e| u8::from(e.borrow().cur().is_some_and(|c| c.unwind)))
+}
+
+/// `__cleanup(on)`: a cleanup body (`defer`, `errdefer`) begins (`on` 1)
+/// or ends (`on` 0). Its waits are not cancellation points (core-semantics
+/// §11.9 "Except inside cleanup"): [`karac_mir_cancelled`] answers no while
+/// one runs, and the cancel takes effect at the task's next wait after it,
+/// or never if it returns first (B-2026-12-03-64).
+#[no_mangle]
+pub extern "C" fn karac_mir_cleanup(on: u8) {
+    EXEC.with(|e| {
+        if let Some(c) = e.borrow_mut().cur_mut().as_mut() {
+            c.cleanup = if on != 0 {
+                c.cleanup + 1
+            } else {
+                c.cleanup.saturating_sub(1)
+            };
+        }
+    });
 }
 
 /// `__unwind(on)`: a cancel exit begins (`on` 0) or ends (`on` 1).
@@ -2056,6 +2080,7 @@ unsafe fn spawn(group: *mut u8, poll: TaskPoll, a: *mut u8, b: *mut u8, site: Op
             flags: Default::default(),
             cancel: false,
             torn: false,
+            cleanup: 0,
             unwind: false,
             seen: 0,
             root: false,

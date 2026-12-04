@@ -17,7 +17,7 @@ cell's `.out`/`.err`/`.exit` matched (a `.refused` cell matched its diagnostic).
 Rows with no cell are covered by the existing pins `CORE_SENTENCE_MAP.md` names, or
 make no runnable claim (rationale, history, scheduling).
 
-The directory holds 68 cells. The commit that added it (285a9875fc) says 71
+The directory holds 71 cells (68, and the three `t_cancel_inside_cleanup_*` cells of B-2026-12-03-64 for the §11.9 sentence added at 4ea38092f, numbered cs.871a). The commit that added it (285a9875fc) says 71
 in its message; that count is wrong.
 
 ## Findings
@@ -168,6 +168,7 @@ in its message; that count is wrong.
 | cs.869 | §11.9 | - An `errdefer` without a binding runs on teardown. | `t_cancel_teardown_innermost_first` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.870 | §11.9 | An `errdefer(e)` is skipped, because there is no error value for it to name: cleanup that must also run on cancellation goes in a plain `… | `t_cancel_teardown_innermost_first` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.871 | §11.9 | - Every suspension point can be cancelled, including `sleep`, `recv`, `join` and a `Mutex` lock, none of which returns a `Result`. | `t_cancel_every_wait_kind` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
+| cs.871a | §11.9 | - **Except inside cleanup.** The body of a `defer`, an `errdefer` or a `drop` runs to completion on every exit, ordinary, `?`, panic o… | `t_cancel_inside_cleanup_defer`, `t_cancel_inside_cleanup_errdefer`, `t_cancel_inside_cleanup_drop` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.872 | §11.9 | - A cancelled `par` branch or `TaskGroup` task has no value, and its scope ignores it. | `t_join_of_cancelled_panics` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.873 | §11.9 | `try_join` on its handle returns `Err(Cancelled)`; plain `join` on a cancelled task of an ordinary group panics, since there is no value … | `t_join_of_cancelled_panics`, `t_isolating_try_join_on_ordinary_group` | interp ✓ jit ✓ build ✓ asan ✓ tsan ✓ |
 | cs.874 | §11.9 | - No value of type `Cancelled` reaches the cancelled task's own code, and no library signature changes for cancellation. | — | existing pin (CORE_SENTENCE_MAP.md) |
