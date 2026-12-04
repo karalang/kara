@@ -10,8 +10,8 @@ Scenarios:
 - ready: rounds of `select` over i64 recv arms (buffered, empty with a live
   sender, or closed), send arms carrying a Drop type `R` (space, full, or
   receiver gone), `after` and `default`. The source-first ready arm runs;
-  with none ready, `default`, else `after(30 ms)`. An unchosen send arm's
-  value drops as the select ends, after the chosen body. Buffered `R`s drop
+  with none ready, `default`, else `after(30 ms)`. Unchosen send arms'
+  values drop after the chosen body, in reverse source order (afc53ef31). Buffered `R`s drop
   with their channel.
 - timeouts: `recv_timeout` / `send_timeout` against a message, a timeout and
   a closed channel; `send_timeout` hands the value back either way.
@@ -119,7 +119,9 @@ class Gen:
             text.append(f'    println("{s} r{rnd} end");')
             out += text
             chosen = ready[0] if ready else None
-            unchosen = [vals[k] for k in vals if k != chosen]
+            # unchosen send values drop after the chosen body, in reverse
+            # source order (core-semantics §11.11 at afc53ef31)
+            unchosen = [vals[k] for k in sorted(vals, reverse=True) if k != chosen]
             if chosen is not None:
                 kind, i = arms[chosen]
                 if kind == "recv":
@@ -127,17 +129,16 @@ class Gen:
                         self.line(f"{s} r{rnd} recv{i} {rc[i]['buf'].pop(0)}")
                     else:
                         self.line(f"{s} r{rnd} recv{i} none")
-                    self.drops(unchosen)
                 elif sc[i]["gone"]:
                     self.line(f"{s} r{rnd} send{i} closed {vals[chosen]}")
-                    self.drops(unchosen + [vals[chosen]])  # v drops with the arm's match
+                    self.line(f"drop {vals[chosen]}")  # v drops with the arm's match, inside the body
                 else:
                     sc[i]["buf"].append(vals[chosen])
                     self.line(f"{s} r{rnd} send{i} ok")
-                    self.drops(unchosen)
             else:
                 self.line(f"{s} r{rnd} {'default' if use_default else 'after'}")
-                self.drops(unchosen)
+            for v in unchosen:
+                self.line(f"drop {v}")
             self.line(f"{s} r{rnd} end")
             self.merge_drops()
         out.append(f'    println("{s} done");')
