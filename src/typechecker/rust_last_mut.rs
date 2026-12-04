@@ -167,8 +167,75 @@ impl MutVisitor for Subst<'_> {
     }
 }
 
-/// The receiver and method of `recv.last_mut()` / `recv.first_mut()`.
-fn end_mut_call(e: &Expr) -> Option<(&Expr, bool)> {
+/// Which element a Rust in-place accessor names: `last_mut` (a deque's
+/// `back_mut`), `first_mut` (`front_mut`), or a deque's `get_mut(i)` with
+/// an index that reads the same each time (B-2026-12-05-8).
+#[derive(Clone, Copy)]
+pub(super) enum EndMut<'e> {
+    Last,
+    First,
+    At(&'e Expr),
+}
+
+impl<'e> EndMut<'e> {
+    pub(super) fn of(method: &str, args: &'e [crate::ast::CallArg]) -> Option<Self> {
+        match (method, args) {
+            ("last_mut" | "back_mut", []) => Some(EndMut::Last),
+            ("first_mut" | "front_mut", []) => Some(EndMut::First),
+            ("get_mut", [i]) if i.label.is_none() && plain_index(&i.value) => {
+                Some(EndMut::At(&i.value))
+            }
+            _ => None,
+        }
+    }
+
+    /// The index's own name, which the rewritten code must not change.
+    fn index_name(&self) -> Option<&'e str> {
+        match self {
+            EndMut::At(Expr {
+                kind: ExprKind::Identifier(n),
+                ..
+            }) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// `v[v.len() - 1]`, `v[0]` or `v[i]`, for the receiver rendered `r`.
+    pub(super) fn element(&self, r: &str) -> String {
+        match self {
+            EndMut::Last => format!("{r}[{r}.len() - 1]"),
+            EndMut::First => format!("{r}[0]"),
+            EndMut::At(i) => format!("{r}[{}]", crate::formatter::render_expr(i)),
+        }
+    }
+
+    /// The test that the element exists: `v.len() > 0`, or the index in
+    /// range.
+    fn exists(&self, r: &str) -> String {
+        match self {
+            EndMut::Last | EndMut::First => format!("{r}.len() > 0"),
+            EndMut::At(
+                i @ Expr {
+                    kind: ExprKind::Integer(..),
+                    ..
+                },
+            ) => format!("{} < {r}.len()", crate::formatter::render_expr(i)),
+            EndMut::At(i) => {
+                let i = crate::formatter::render_expr(i);
+                format!("{i} >= 0 and {i} < {r}.len()")
+            }
+        }
+    }
+}
+
+/// An index a rewrite may repeat: a name or an integer literal.
+fn plain_index(e: &Expr) -> bool {
+    matches!(e.kind, ExprKind::Identifier(_) | ExprKind::Integer(..))
+}
+
+/// The receiver and accessor of `recv.last_mut()` / `recv.first_mut()` (a
+/// deque's `back_mut()` / `front_mut()` / `get_mut(i)`).
+fn end_mut_call(e: &Expr) -> Option<(&Expr, EndMut<'_>)> {
     let ExprKind::MethodCall {
         object,
         method,
@@ -178,12 +245,8 @@ fn end_mut_call(e: &Expr) -> Option<(&Expr, bool)> {
     else {
         return None;
     };
-    let last = match method.as_str() {
-        "last_mut" => true,
-        "first_mut" => false,
-        _ => return None,
-    };
-    (args.is_empty() && is_plain_place(object)).then_some((object, last))
+    let kind = EndMut::of(method, args)?;
+    is_plain_place(object).then_some((object, kind))
 }
 
 /// The rewrite of a `match`/`if let` over `v.last_mut()`, keyed by the
@@ -230,9 +293,14 @@ fn rewrite(e: &Expr) -> Option<(Span, Span, String)> {
         ),
         _ => return None,
     };
-    let (recv, last) = end_mut_call(call)?;
+    let (recv, kind) = end_mut_call(call)?;
     let recv_root = root(recv)?;
     let parts: Vec<&Expr> = guard.into_iter().chain(std::iter::once(&body)).collect();
+    if let Some(i) = kind.index_name() {
+        if parts.iter().any(|p| names(p, i)) {
+            return None;
+        }
+    }
     let names_only: Vec<&str> = bound.iter().map(|(n, _)| *n).collect();
     if parts
         .iter()
@@ -255,8 +323,8 @@ fn rewrite(e: &Expr) -> Option<(Span, Span, String)> {
         span: recv.span,
         id: crate::ids::NodeId::DUMMY,
     };
-    let index = if last {
-        node(ExprKind::Binary {
+    let index = match kind {
+        EndMut::Last => node(ExprKind::Binary {
             op: crate::ast::BinOp::Sub,
             left: Box::new(node(ExprKind::MethodCall {
                 object: Box::new(recv.clone()),
@@ -266,9 +334,9 @@ fn rewrite(e: &Expr) -> Option<(Span, Span, String)> {
                 args_close_span: recv.span,
             })),
             right: Box::new(node(ExprKind::Integer(1, None))),
-        })
-    } else {
-        node(ExprKind::Integer(0, None))
+        }),
+        EndMut::First => node(ExprKind::Integer(0, None)),
+        EndMut::At(i) => i.clone(),
     };
     let element = node(ExprKind::Index {
         object: Box::new(recv.clone()),
@@ -294,7 +362,7 @@ fn rewrite(e: &Expr) -> Option<(Span, Span, String)> {
         }
         crate::formatter::render_expr(&x)
     };
-    let mut cond = format!("{r}.len() > 0");
+    let mut cond = kind.exists(&r);
     if let Some(g) = guard {
         cond = format!("{cond} and {}", sub(g));
     }
@@ -347,7 +415,7 @@ fn let_rewrites(block: &Block) -> Vec<(Span, Vec<TextEdit>)> {
         if !matches!(method.as_str(), "unwrap" | "expect") {
             continue;
         }
-        let Some((recv, last)) = end_mut_call(object) else {
+        let Some((recv, kind)) = end_mut_call(object) else {
             continue;
         };
         let Some(recv_root) = root(recv) else {
@@ -371,7 +439,10 @@ fn let_rewrites(block: &Block) -> Vec<(Span, Vec<TextEdit>)> {
             span: block.span,
             id: crate::ids::NodeId::DUMMY,
         };
-        if names(&rest, recv_root) || rebinds(&rest, bound) {
+        if names(&rest, recv_root)
+            || rebinds(&rest, bound)
+            || kind.index_name().is_some_and(|i| names(&rest, i))
+        {
             continue;
         }
         let is_bound = |e: &Expr| matches!(&e.kind, ExprKind::Identifier(n) if n == bound);
@@ -403,11 +474,7 @@ fn let_rewrites(block: &Block) -> Vec<(Span, Vec<TextEdit>)> {
             continue;
         }
         let r = crate::formatter::render_expr(recv);
-        let at = if last {
-            format!("{r}[{r}.len() - 1]")
-        } else {
-            format!("{r}[0]")
-        };
+        let at = kind.element(&r);
         let mut edits = vec![TextEdit {
             offset: stmt.span.offset,
             length: next.offset.saturating_sub(stmt.span.offset),

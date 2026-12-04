@@ -304,6 +304,8 @@ This works because a view and its owner hash, compare and order identically: `s.
 
 A ring buffer with O(1) push and pop at both ends.
 
+`dq[i]` is the element's place, with index 0 at the front: it reads and writes in place (`dq[i].1 -= 1`, `dq[dq.len() - 1] = x`) and panics when `i` is out of range, as a `Vec`'s does. So there is no `front_mut`, `back_mut` or `get_mut`: `karac fix` rewrites Rust's to the index, guarded by a length test, as it rewrites a `Vec`'s `last_mut`.
+
 | Method | Signature | Notes |
 |---|---|---|
 | `new` | `fn new() -> VecDeque[T]` | Empty deque |

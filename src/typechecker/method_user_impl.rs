@@ -2469,18 +2469,29 @@ impl<'a> super::TypeChecker<'a> {
                                     "other arguments"
                                 }
                             ));
-                        } else if type_name == "Vec" && matches!(method, "last_mut" | "first_mut") {
+                        } else if Self::index_place_accessor(&type_name, method) {
                             // B-2026-11-06-39: Rust's `last_mut`/`first_mut`
                             // are not in the library; a write goes through
-                            // an index.
-                            let at = if method == "last_mut" {
-                                "v[v.len() - 1]"
+                            // an index. A deque's `back_mut`, `front_mut`
+                            // and `get_mut` the same (B-2026-12-05-8).
+                            let (v, what) = if type_name == "Vec" {
+                                ("v", "vector")
                             } else {
-                                "v[0]"
+                                ("dq", "deque")
+                            };
+                            let (at, check) = match method {
+                                "last_mut" | "back_mut" => (
+                                    format!("{v}[{v}.len() - 1]"),
+                                    format!("the {what} is not empty"),
+                                ),
+                                "get_mut" => {
+                                    (format!("{v}[i]"), "the index is in range".to_string())
+                                }
+                                _ => (format!("{v}[0]"), format!("the {what} is not empty")),
                             };
                             msg.push_str(&format!(
                                 ": write through an index instead (`{at} = ..`, or \
-                                 `{at}.field = ..`), after checking the vector is not empty"
+                                 `{at}.field = ..`), after checking {check}"
                             ));
                             // The `match`/`if let` around it rewrites
                             // mechanically (B-2026-11-08-46).
@@ -2554,7 +2565,7 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     // `*v.last_mut().unwrap() = x`: the index the message
                     // names, written for the whole left side (kata 1520).
-                    if type_name == "Vec" && matches!(method, "last_mut" | "first_mut") {
+                    if Self::index_place_accessor(&type_name, method) {
                         if let Some(fix) = self.last_mut_writes.get(&object.span.offset).cloned() {
                             self.type_error_with_fix_it(
                                 msg,
@@ -2725,6 +2736,17 @@ impl<'a> super::TypeChecker<'a> {
     /// Notes Rust's `v.last_mut().unwrap()` as the receiver of a call:
     /// `stack.last_mut().unwrap().push(c)` is `stack[stack.len() - 1].push(c)`
     /// (kata 1190, B-2026-11-18-30).
+    /// Rust's in-place accessors that Kāra spells as an index place:
+    /// `Vec`'s `last_mut`/`first_mut`, and a `VecDeque`'s `back_mut`,
+    /// `front_mut` and `get_mut` (collections.md § VecDeque,
+    /// B-2026-12-05-8).
+    fn index_place_accessor(type_name: &str, method: &str) -> bool {
+        matches!(
+            (type_name, method),
+            ("Vec", "last_mut" | "first_mut") | ("VecDeque", "back_mut" | "front_mut" | "get_mut")
+        )
+    }
+
     pub(super) fn note_last_mut_receiver(&mut self, object: &Expr, args: &[CallArg]) {
         if !matches!(&object.kind, ExprKind::MethodCall { method, .. }
             if method == "unwrap" || method == "expect")
@@ -2762,9 +2784,9 @@ impl<'a> super::TypeChecker<'a> {
         else {
             return;
         };
-        if !args.is_empty() || !matches!(method.as_str(), "last_mut" | "first_mut") {
+        let Some(kind) = super::rust_last_mut::EndMut::of(method, args) else {
             return;
-        }
+        };
         fn place(e: &Expr) -> Option<String> {
             match &e.kind {
                 ExprKind::Identifier(name) => Some(name.clone()),
@@ -2787,11 +2809,7 @@ impl<'a> super::TypeChecker<'a> {
         if close.length == 0 || end <= from.offset {
             return;
         }
-        let replacement = if method == "last_mut" {
-            format!("{v}[{v}.len() - 1]")
-        } else {
-            format!("{v}[0]")
-        };
+        let replacement = kind.element(&v);
         self.last_mut_writes.insert(
             recv.span.offset,
             FixIt {
