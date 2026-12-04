@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 868 |
 | false-positive | 455 |
 | missing-feature | 302 |
-| perf | 222 |
+| perf | 223 |
 | other | 178 |
 | soundness | 160 |
 | miscompile | 121 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1079 |
 | mir | 380 |
-| mir-llvm | 368 |
+| mir-llvm | 369 |
 | cli | 357 |
 | parser | 194 |
 | ownership | 152 |
@@ -136,12 +136,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 | B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
 | B-2026-12-03-82 | 2026-12-03 | ownership | medium | `karac check` takes time exponential in block nesting depth: `fn main() { {{{ .. println(1); .. }}} }` checks in 0.46 s at 24 nested blocks, 1.8 s at 26 and about 53 s at 30 nested `if`s, because moved_field_refill's for_each_stmt re-walks every nested block once per enclosing block | — |
-| B-2026-12-03-83 | 2026-12-03 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (E0516): `let mut x0 = 1;` then `let xk = (x{k-1} * 3 + k) % 1000003;` checks at 683 statements and fails at 684, because resolve_type_vars' RESOLVE_DEPTH_LIMIT (2048) treats a long acyclic substitution chain as a cycle | — |
-| B-2026-12-03-84 | 2026-12-03 | typecheck | high | `karac check` dies of a stack overflow (SIGABRT, "thread has overflowed its stack") on a long left-associative chain: a sum of 2054 terms (`a + a + ... + a`) or a method chain of 848 calls (`" x ".to_string().trim().to_string()...`), which the parser's 128-level nesting limit does not count | — |
 | B-2026-12-03-85 | 2026-12-03 | mir-llvm | medium | `karac build` time grows about as N^4 in the holes of one f-string: `f"{a + 0} {a + 1} ... "` takes 0.55 s at 50 holes, 7.8 s at 100 and 35 s at 150 (plain build and --release alike), all in LLVM's loop strength reduction (IVUsers / ScalarEvolution) | — |
 | B-2026-12-03-86 | 2026-12-03 | typecheck | low | Type checking a chain of `.map(..)` adapters grows about as N^3: `v.iter().map(|x| x + 0)...map(..).collect()` checks in 0.48 s at 100 maps, 2.5 s at 200 and 18.9 s at 400 (build --release 3.8 s and 21.7 s at 100 and 200), in trait-bound solving over the nested IterMap types | — |
 | B-2026-12-03-87 | 2026-12-03 | mir | low | MIR lowering's note_escaping_lets scans the whole block once per `let`, so a function with N lets lowers in O(N^2): 1600 `let ck = |y| ..;` closures take 10.3 s to check (2.7 s at 800), and 1600 typed `let xk = ..;` take 2.7 s | — |
-| B-2026-12-03-88 | 2026-12-03 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with N overflow-checked operations builds in O(N^2): 1600 `if .. { s = (s * 7 + k) % 1000003; } else { s += 1; }` take 24.6 s to build (6.1 s at 800) though they check in 1 s | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 | B-2026-12-03-90 | 2026-12-03 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]` builds and runs with `karac build` but `karac run` stops with "cannot load the library `m` ...: libm.so.1: cannot open shared object file" | — |
 | B-2026-12-03-96 | 2026-12-03 | cli | low | Renaming a module (`import geo.shapes` / `shapes.area()`) is not offered: the rename would also have to rename the module's file | — |
@@ -164,6 +161,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-23 | 2026-12-04 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4, 5].to_vec()]; ex.iter().map(|r| verdict(r))` with `verdict(r: Vec[i32])` is refused "expected 'ref Vec[i32]', found 'ref Vec[i64]'", and `let mut q = [0].to_vec(); let x: i32 = q.pop().unwrap();` as a narrowing, though `Vec.filled(1, 0)` and `[0].into_iter()` leave the literal open (design.md §8 Literals) | — |
 | B-2026-12-04-24 | 2026-12-04 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w) } }` with `g(v: i32, w: i32)` is refused "implicit coercion from 'i64' to 'i32'", though an index is none of the uses design.md §8 Literals names as fixing a literal | — |
 | B-2026-12-04-25 | 2026-12-04 | typecheck+ownership | medium | A closure whose parameter is `own String` is accepted in a borrowed `Fn(String) -> i64` slot, and the caller keeps using the argument it passed: `let f: Fn(String) -> i64 = |s: own String| { let t = s; t.len() }; let x = "abc".to_string(); let a = f(x); println(f"{a} {x}")` checks clean | — |
+| B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
 
 ### Relocated
 
@@ -2646,6 +2644,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-79 | parser | high | The parser never returns on an index whose `[` is closed by the wrong bracket or not closed at all (`v[)`, `1[}`, `s[{`, `s[[`, three bytes each): `k… | b1eddb899b |
 | B-2026-12-03-80 | cli | medium | `karac fmt` re-renders every literal from its value instead of keeping its spelling (design.md § karac fmt, "Literals keep their spelling", 7dc78dbb2… | b5aa3bff58 |
 | B-2026-12-03-81 | parser | low | `karac fix` never converges on a stray token between `unsafe` and `extern "C" { . | 8ed4d7c02d |
+| B-2026-12-03-83 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (… | 7282c8116f |
+| B-2026-12-03-84 | typecheck | high | `karac check` dies of a stack overflow (SIGABRT, "thread has overflowed its stack") on a long left-associative chain: a sum of 2054 terms (`a + a + .. | 7282c8116f |
+| B-2026-12-03-88 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with… | 7282c8116f |
 | B-2026-12-03-91 | cli | medium | In a package, renaming an enum variant (or the enum from an import list) across modules is refused: go-to-definition on `Shape.Circle` answers the en… | 58af92c4b5 |
 | B-2026-12-03-92 | resolver | low | A generic parameter's name in a `where` clause is no reference of the parameter, so renaming the parameter is refused | 58af92c4b5 |
 | B-2026-12-03-93 | typecheck | medium | Inside `impl[T: Sh] Box2[T]` over `struct Box2[U]`, a field read on `self` is typed `U`, so `self.v.area()` is refused (E0236) although T's bound giv… | 58af92c4b5 |
