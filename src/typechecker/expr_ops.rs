@@ -6876,17 +6876,43 @@ impl<'a> super::TypeChecker<'a> {
                     return left_ty;
                 }
                 if mixed {
-                    self.type_error(
-                        format!(
-                            "cannot mix integer types '{}' and '{}' in a bitwise operation \
-                             — neither type can represent every value of the other; cast one \
-                             operand explicitly with `as`",
-                            type_display(&left_ty),
-                            type_display(&right_ty)
+                    // `x ^ grid[i][j] as usize` with `x` an `i64` (kata
+                    // 3393): Rust's `usize` index habit, which the
+                    // arithmetic arm already repairs (B-2026-10-25-10).
+                    let i64_ty = Type::Int(IntSize::I64);
+                    let drop_cast = if strip_refs_for_compare(&left_ty) == &i64_ty {
+                        self.usize_cast_of_an_i64(right)
+                    } else if strip_refs_for_compare(&right_ty) == &i64_ty {
+                        self.usize_cast_of_an_i64(left)
+                    } else {
+                        None
+                    };
+                    match drop_cast {
+                        Some(fix) => self.type_error_with_fix_it(
+                            format!(
+                                "cannot mix integer types '{}' and '{}' in a bitwise \
+                                 operation — sizes, lengths and indices are `i64` in Kāra \
+                                 (`usize` is for FFI), so {}",
+                                type_display(&left_ty),
+                                type_display(&right_ty),
+                                usize_cast_remedy(&fix)
+                            ),
+                            right.span,
+                            TypeErrorKind::TypeMismatch,
+                            fix,
                         ),
-                        right.span,
-                        TypeErrorKind::TypeMismatch,
-                    );
+                        None => self.type_error(
+                            format!(
+                                "cannot mix integer types '{}' and '{}' in a bitwise operation \
+                                 — neither type can represent every value of the other; cast one \
+                                 operand explicitly with `as`",
+                                type_display(&left_ty),
+                                type_display(&right_ty)
+                            ),
+                            right.span,
+                            TypeErrorKind::TypeMismatch,
+                        ),
+                    }
                 } else if !types_compatible(&left_ty, &right_ty) {
                     self.type_error(
                         format!(
