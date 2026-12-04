@@ -489,15 +489,129 @@ fn each_block_in_stmt(s: &Stmt, f: &mut impl FnMut(&Block)) {
     }
 }
 
+/// The blocks directly inside `e`: a block, an `if`'s then-block and a
+/// loop's body are yielded and not entered, since [`for_each_stmt`] walks
+/// each one it is handed; every other part of the expression is searched.
+/// Entering a yielded block here made [`for_each_stmt`] visit a block at
+/// depth d 2^(d-1) times, so `check` grew exponentially with nesting
+/// (B-2026-12-03-82).
 fn each_block_in_expr(e: &Expr, f: &mut impl FnMut(&Block)) {
-    expr_rec(e, &mut |x| match &x.kind {
+    match &e.kind {
         ExprKind::Block(b) => f(b),
-        ExprKind::If { then_block, .. } => f(then_block),
-        ExprKind::While { body, .. } | ExprKind::Loop { body, .. } | ExprKind::For { body, .. } => {
-            f(body)
+        ExprKind::If {
+            condition,
+            then_block,
+            else_branch,
+        } => {
+            each_block_in_expr(condition, f);
+            f(then_block);
+            if let Some(eb) = else_branch {
+                each_block_in_expr(eb, f);
+            }
         }
+        ExprKind::While {
+            condition, body, ..
+        } => {
+            each_block_in_expr(condition, f);
+            f(body);
+        }
+        ExprKind::Loop { body, .. } => f(body),
+        ExprKind::For { iterable, body, .. } => {
+            each_block_in_expr(iterable, f);
+            f(body);
+        }
+        // Not yielded, as before: a block found inside one of these is.
+        ExprKind::IfLet {
+            value,
+            then_block,
+            else_branch,
+            ..
+        } => {
+            each_block_in_expr(value, f);
+            each_block_in_block(then_block, f);
+            if let Some(eb) = else_branch {
+                each_block_in_expr(eb, f);
+            }
+        }
+        ExprKind::WhileLet { value, body, .. } => {
+            each_block_in_expr(value, f);
+            each_block_in_block(body, f);
+        }
+        ExprKind::MethodCall { object, args, .. } => {
+            each_block_in_expr(object, f);
+            for a in args {
+                each_block_in_expr(&a.value, f);
+            }
+        }
+        ExprKind::Call { callee, args } => {
+            each_block_in_expr(callee, f);
+            for a in args {
+                each_block_in_expr(&a.value, f);
+            }
+        }
+        ExprKind::FieldAccess { object, .. } | ExprKind::TupleIndex { object, .. } => {
+            each_block_in_expr(object, f)
+        }
+        ExprKind::Index { object, index } => {
+            each_block_in_expr(object, f);
+            each_block_in_expr(index, f);
+        }
+        ExprKind::Binary { left, right, .. } => {
+            each_block_in_expr(left, f);
+            each_block_in_expr(right, f);
+        }
+        ExprKind::Unary { operand, .. } => each_block_in_expr(operand, f),
+        ExprKind::Cast { expr, .. } => each_block_in_expr(expr, f),
+        ExprKind::Match { scrutinee, arms } => {
+            each_block_in_expr(scrutinee, f);
+            for arm in arms {
+                each_block_in_expr(&arm.body, f);
+            }
+        }
+        ExprKind::Tuple(xs) | ExprKind::ArrayLiteral(xs) => {
+            for x in xs {
+                each_block_in_expr(x, f);
+            }
+        }
+        ExprKind::StructLiteral { fields, spread, .. } => {
+            for fi in fields {
+                each_block_in_expr(&fi.value, f);
+            }
+            if let Some(sp) = spread {
+                each_block_in_expr(sp, f);
+            }
+        }
+        ExprKind::Return(Some(x)) => each_block_in_expr(x, f),
         _ => {}
-    });
+    }
+}
+
+/// The blocks directly inside a block that is searched but not yielded (an
+/// `if let`'s then-block, a `while let`'s body), as [`expr_rec`] searches it.
+fn each_block_in_block(b: &Block, f: &mut impl FnMut(&Block)) {
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Assign { target, value } | StmtKind::CompoundAssign { target, value, .. } => {
+                each_block_in_expr(target, f);
+                each_block_in_expr(value, f);
+            }
+            StmtKind::Let { value, .. } => each_block_in_expr(value, f),
+            StmtKind::LetElse {
+                value, else_block, ..
+            } => {
+                each_block_in_expr(value, f);
+                each_block_in_block(else_block, f);
+            }
+            StmtKind::Defer { body } | StmtKind::ErrDefer { body, .. } => {
+                each_block_in_block(body, f)
+            }
+            StmtKind::Expr(e) => each_block_in_expr(e, f),
+            StmtKind::LetUninit { .. } | StmtKind::MultiAssign { .. } => {}
+        }
+    }
+    if let Some(e) = &b.final_expr {
+        each_block_in_expr(e, f);
+    }
 }
 
 // ---------------------------------------------------------------------------
