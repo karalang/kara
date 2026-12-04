@@ -381,6 +381,11 @@ pub struct Cx<'ctx, 'p> {
     /// The function being lowered with its place parameters, when it is
     /// one of `lfns`.
     site_params: Option<(FunctionValue<'ctx>, PointerValue<'ctx>, IntValue<'ctx>)>,
+    /// Whether the body at this address is the program's own
+    /// ([`Self::own_body`] in `debug.rs`), asked at every abort site: its
+    /// answer scans the whole body, so a long body built in O(N²)
+    /// (B-2026-12-03-88).
+    own_body_seen: std::cell::Cell<Option<(usize, bool)>>,
     /// `--enable-hot-swap`: the slot of each registered body in
     /// `karac_hotswap_table`, with the function the slot holds
     /// ([`compile_mir_with`]).
@@ -461,6 +466,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             lfns: HashMap::new(),
             site_todo: Vec::new(),
             site_params: None,
+            own_body_seen: std::cell::Cell::new(None),
             hot_swap: HashMap::new(),
             hot_swap_table: None,
             upper_proven: false,

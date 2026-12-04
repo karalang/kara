@@ -447,9 +447,12 @@ impl super::Parser {
         // 512 KiB red zone at every guarded entry leaves a wide margin, and
         // parsing survives small embedder threads without the caller sizing
         // its stack. MAX_RECURSION_DEPTH stays as the semantic ceiling.
+        let links = self.chain_links;
         let result = crate::stack_grow::maybe_grow(512 * 1024, 16 * 1024 * 1024, || {
             self.parse_expr_bp_with_ctx_inner(min_bp, stmt_ctx)
         });
+        // This climb's chain ends with it.
+        self.chain_links = links;
         self.exit_recursion();
         result
     }
@@ -533,7 +536,25 @@ impl super::Parser {
         // precedence refuses ("no chaining", B-2026-11-16-246). A parenthesized comparison
         // comes from its own climb, so it never matches.
         let mut built_comparison: Option<Span> = None;
+        let mut first = true;
         loop {
+            // Each turn after the first has wrapped `lhs` in one more node:
+            // a left-associative chain (`a + a + ...`, `.f().g()...`) is as
+            // deep as it is long, which every later phase walks by
+            // recursion. Its links count with the nesting, toward
+            // MAX_EXPR_DEPTH (B-2026-12-03-84).
+            if !std::mem::take(&mut first) {
+                self.chain_links += 1;
+                if self.recursion_depth + self.chain_links > crate::parser::MAX_EXPR_DEPTH {
+                    self.error(&format!(
+                        "expression too deep: an expression may be at most {} levels deep, \
+                         and each operator or method call in a chain is one level; \
+                         split it with `let` bindings",
+                        crate::parser::MAX_EXPR_DEPTH
+                    ));
+                    return None;
+                }
+            }
             // Check for postfix operators first
             match self.peek_token_ref() {
                 Token::Question => {

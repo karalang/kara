@@ -823,6 +823,23 @@ pub(super) fn resolve_type_vars(
     match ty {
         Type::TypeVar(id) => {
             if let Some(resolved) = substitutions.get(id) {
+                // A chain of variables bound to variables is followed in a
+                // loop, so its length costs no depth: one function of 684
+                // unannotated integer statements links a chain longer than
+                // the limit, and it was taken for a cycle (B-2026-12-03-83).
+                // A variable met twice is a cycle.
+                let mut resolved = resolved;
+                let mut seen: HashSet<TypeVarId> = HashSet::new();
+                seen.insert(*id);
+                while let Type::TypeVar(next) = resolved {
+                    let Some(t) = substitutions.get(next) else {
+                        break;
+                    };
+                    if !seen.insert(*next) {
+                        return Type::Error;
+                    }
+                    resolved = t;
+                }
                 let depth = RESOLVE_DEPTH.with(|d| {
                     d.set(d.get() + 1);
                     d.get()
@@ -946,17 +963,56 @@ pub(super) fn resolve_const_arg(
     }
 }
 
+/// [`resolve_type_var_top`] of the variable `id`, repointing every variable
+/// on the way at the chain's last one, as a union-find `find` compresses
+/// its path. A function of a few thousand unannotated integer statements
+/// links one chain through all of them, and walking it from each literal's
+/// variable made the check quadratic (B-2026-12-03-83). The last variable
+/// stands for the same type, so nothing a binding means changes.
+pub(super) fn resolve_var_compressing(
+    id: TypeVarId,
+    substitutions: &mut FxHashMap<TypeVarId, Type>,
+) -> Type {
+    let mut path = Vec::new();
+    let mut seen: HashSet<TypeVarId> = HashSet::new();
+    let mut last = id;
+    while let Some(Type::TypeVar(next)) = substitutions.get(&last) {
+        if !seen.insert(last) {
+            break;
+        }
+        path.push(last);
+        last = *next;
+    }
+    // Every variable before the one that points at `last` jumps to it.
+    if path.len() > 1 {
+        for v in &path[..path.len() - 1] {
+            substitutions.insert(*v, Type::TypeVar(last));
+        }
+    }
+    match substitutions.get(&last) {
+        Some(t) => resolve_type_var_top(t, substitutions),
+        None => Type::TypeVar(last),
+    }
+}
+
 /// Resolve only the top-level `Type::TypeVar(id)` chain — leaves
 /// nested TypeVars in compound types untouched. Used by `unify_types`
 /// to peel one level of indirection before structurally comparing.
 pub(super) fn resolve_type_var_top(ty: &Type, substitutions: &FxHashMap<TypeVarId, Type>) -> Type {
     match ty {
-        Type::TypeVar(id) => {
-            if let Some(resolved) = substitutions.get(id) {
-                resolve_type_var_top(resolved, substitutions)
-            } else {
-                ty.clone()
+        Type::TypeVar(_) => {
+            // In a loop, as `resolve_type_vars` follows a chain: a long one
+            // must not take a frame per link (B-2026-12-03-83). A cycle,
+            // which `occurs_in` keeps out, ends at its first repeat.
+            let mut at = ty;
+            let mut seen: HashSet<TypeVarId> = HashSet::new();
+            while let Type::TypeVar(id) = at {
+                match substitutions.get(id) {
+                    Some(t) if seen.insert(*id) => at = t,
+                    _ => break,
+                }
             }
+            at.clone()
         }
         _ => ty.clone(),
     }

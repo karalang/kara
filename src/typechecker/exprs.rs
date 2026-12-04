@@ -14611,6 +14611,16 @@ impl<'a> super::TypeChecker<'a> {
     }
 
     fn infer_expr_explained(&mut self, expr: &Expr) -> Type {
+        // A left-associative chain (`a + a + ... + a`, a builder's
+        // `.f().g()...`) is as deep in the tree as it is long, and the
+        // parser's nesting limit does not count it: on a fresh stack segment
+        // when this one runs low, as the parser recurses (B-2026-12-03-84).
+        crate::stack_grow::maybe_grow(512 * 1024, 16 * 1024 * 1024, || {
+            self.infer_expr_explained_here(expr)
+        })
+    }
+
+    fn infer_expr_explained_here(&mut self, expr: &Expr) -> Type {
         // A Rust `Ok`/`Err` match over a `binary_search` that fails to check
         // gives way to Kāra's shape (`rust_binary_search`, B-2026-11-09-14).
         if matches!(expr.kind, ExprKind::Match { .. } | ExprKind::IfLet { .. }) {

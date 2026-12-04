@@ -24,6 +24,9 @@ fn e<T: ToString>(x: T) -> String {
     x.to_string()
 }
 
+/// The most sites that share one abort block (`Cx::abort_with`).
+const ABORT_BLOCK_SITES: u32 = 64;
+
 impl<'ctx> Cx<'ctx, '_> {
     pub(super) fn statement(&mut self, s: &Statement) -> R<()> {
         match &s.kind {
@@ -233,13 +236,16 @@ impl<'ctx> Cx<'ctx, '_> {
         }
         let here = self.builder.get_insert_block().ok_or("no block")?;
         // Shims and helpers are built outside `lower_body`, so a block is
-        // shared only within the function it was made in.
+        // shared only within the function it was made in. A block takes at
+        // most `ABORT_BLOCK_SITES` sites, and the next site starts a new one:
+        // a phi with thousands of incoming edges makes LLVM's SimplifyCFG
+        // quadratic (1600 branchy statements: 9600 edges into one block,
+        // SimplifyCFG 4.6 s; 0.14 s split 64 to a block, B-2026-12-03-88).
+        // The newest block for the message is the one still filling.
         let func = here.get_parent();
-        let i = match self
-            .abort_blocks
-            .iter()
-            .position(|a| a.0 == msg && a.1.get_parent() == func)
-        {
+        let i = match self.abort_blocks.iter().rposition(|a| {
+            a.0 == msg && a.1.get_parent() == func && a.2.count_incoming() < ABORT_BLOCK_SITES
+        }) {
             Some(i) => i,
             None => {
                 let (s, n) = self.str_const(msg)?;

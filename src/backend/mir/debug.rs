@@ -345,13 +345,21 @@ impl<'ctx> Cx<'ctx, '_> {
     /// of the program's source that is not `#[track_caller]` (design.md
     /// §10), which takes its caller's place as a library body does.
     fn own_body(&self) -> bool {
-        match self.body {
-            Some(b) => {
-                self.in_user_source(self.body_start(b))
-                    && !self.program.tracked.contains(&b.instance.name)
+        let Some(b) = self.body else {
+            return false;
+        };
+        // Once per body: `body_start` walks every statement, and this is
+        // asked at every abort site (B-2026-12-03-88).
+        let at = std::ptr::from_ref(b) as usize;
+        if let Some((seen, own)) = self.own_body_seen.get() {
+            if seen == at {
+                return own;
             }
-            None => false,
         }
+        let own = self.in_user_source(self.body_start(b))
+            && !self.program.tracked.contains(&b.instance.name);
+        self.own_body_seen.set(Some((at, own)));
+        own
     }
 
     /// The place parameters of the function being built, when it is the

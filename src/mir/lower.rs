@@ -4412,7 +4412,7 @@ struct Bx<'l, 'a> {
     /// In a closure's body, the function the closure is written in.
     outer_fn: Option<DefId>,
     /// `let f = |..| ..` bindings whose closure is later stored where it
-    /// escapes, by the binding pattern's id (see `let_closure_escapes`).
+    /// escapes, by the binding pattern's id (see `escaping_locals`).
     escaping_lets: FxHashSet<NodeId>,
     /// The `let mut f: Fn(..) = <closure>` bindings that another function
     /// value may replace, which hold the declared, erased type
@@ -7074,6 +7074,9 @@ impl<'l, 'a> Bx<'l, 'a> {
     /// escapes, and the declared-`Fn` `let mut` ones another function value
     /// may replace.
     fn note_escaping_lets(&mut self, block: &Block) {
+        // One walk of the block for all its lets: asked per `let`, a body of
+        // N statements was walked (and copied) N times (B-2026-12-03-83).
+        let escaping = self.escaping_locals(block);
         for s in &block.stmts {
             let StmtKind::Let {
                 pattern,
@@ -7102,7 +7105,7 @@ impl<'l, 'a> Bx<'l, 'a> {
                 .binding_syms
                 .get(&(pattern.id, name.clone()))
                 .copied();
-            if !sym.is_some_and(|sym| self.let_closure_escapes(block, sym)) {
+            if !sym.is_some_and(|sym| escaping.contains(&sym)) {
                 continue;
             }
             if let ExprKind::Closure { .. } = &value.kind {
@@ -7164,8 +7167,9 @@ impl<'l, 'a> Bx<'l, 'a> {
                 }
             }
         });
+        let escaping = self.escaping_locals(block);
         for sym in syms {
-            if assigned.contains(&sym) && !self.let_closure_escapes(block, sym) {
+            if assigned.contains(&sym) && !escaping.contains(&sym) {
                 self.holder_locals.insert(sym);
             }
         }
@@ -7240,32 +7244,38 @@ impl<'l, 'a> Bx<'l, 'a> {
         }
     }
 
-    /// Whether the closure a `let` in `block` binds to `sym` is later stored
-    /// where it escapes: a struct field, a collection, a tuple or array, a
-    /// `return`, or the block's value. Core semantics §9.3 makes such a
-    /// closure capture by move (B-2026-10-15-27).
-    fn let_closure_escapes(&self, block: &Block, sym: SymbolId) -> bool {
-        let is_sym = |e: &Expr| {
-            matches!(e.kind, ExprKind::Identifier(_))
-                && matches!(self.lcx.res.get(&e.id), Some(Res::Local(s)) if *s == sym)
+    /// The locals of `block` later stored where a closure they hold
+    /// escapes: a struct field, a collection, a tuple or array, a `return`,
+    /// or the block's value. Core semantics §9.3 makes such a closure
+    /// capture by move (B-2026-10-15-27). One walk for every `let` of the
+    /// block (B-2026-12-03-83).
+    fn escaping_locals(&self, block: &Block) -> FxHashSet<SymbolId> {
+        let sym_of = |e: &Expr| match (&e.kind, self.lcx.res.get(&e.id)) {
+            (ExprKind::Identifier(_), Some(Res::Local(s))) => Some(*s),
+            _ => None,
         };
-        if block.final_expr.as_deref().is_some_and(is_sym) {
-            return true;
+        let mut out = FxHashSet::default();
+        if let Some(s) = block.final_expr.as_deref().and_then(sym_of) {
+            out.insert(s);
         }
-        let mut found = false;
         crate::span_visitor::for_each_expr_in_block(block, &mut |e| {
-            found |= match &e.kind {
-                ExprKind::StructLiteral { fields, .. } => fields.iter().any(|f| is_sym(&f.value)),
-                ExprKind::MethodCall { method, args, .. } if stores_argument(method) => {
-                    args.iter().any(|a| is_sym(&a.value))
+            let mut add = |x: &Expr| {
+                if let Some(s) = sym_of(x) {
+                    out.insert(s);
                 }
-                ExprKind::Return(Some(v)) => is_sym(v),
+            };
+            match &e.kind {
+                ExprKind::StructLiteral { fields, .. } => fields.iter().for_each(|f| add(&f.value)),
+                ExprKind::MethodCall { method, args, .. } if stores_argument(method) => {
+                    args.iter().for_each(|a| add(&a.value))
+                }
+                ExprKind::Return(Some(v)) => add(v),
                 ExprKind::Tuple(es)
                 | ExprKind::ArrayLiteral(es)
-                | ExprKind::PrefixCollectionLiteral { items: es, .. } => es.iter().any(is_sym),
+                | ExprKind::PrefixCollectionLiteral { items: es, .. } => es.iter().for_each(add),
                 // `Vec[f, g]`, `vec![f]` and `[f; 3]` store as `[f, g]` does
                 // (B-2026-11-17-24).
-                ExprKind::RepeatLiteral { value, .. } => is_sym(value),
+                ExprKind::RepeatLiteral { value, .. } => add(value),
                 // An `E.V(..)` payload is a positional field, so a closure
                 // stored there escapes as in a struct field (§9.3,
                 // B-2026-11-07-5); `core_escape` reads it the same way.
@@ -7276,7 +7286,7 @@ impl<'l, 'a> Bx<'l, 'a> {
                             Some(Res::Def(d)) if self.lcx.defs.table.get(*d).kind == DefKind::Variant
                         ) =>
                 {
-                    args.iter().any(|a| is_sym(&a.value))
+                    args.iter().for_each(|a| add(&a.value))
                 }
                 // An argument for an `escaping` parameter (B-2026-11-17-24):
                 // `keep(f)` with `fn keep(f: escaping Fn(..)) -> Vec[..]`.
@@ -7285,16 +7295,18 @@ impl<'l, 'a> Bx<'l, 'a> {
                         Some(Callee::Def(d)) => self.lcx.fns.get(d).map(|item| &item.f.params),
                         _ => None,
                     };
-                    params.is_some_and(|ps| {
-                        args.iter()
-                            .zip(ps.iter())
-                            .any(|(a, p)| is_sym(&a.value) && self.fn_param_owned(p))
-                    })
+                    if let Some(ps) = params {
+                        for (a, p) in args.iter().zip(ps.iter()) {
+                            if self.fn_param_owned(p) {
+                                add(&a.value);
+                            }
+                        }
+                    }
                 }
-                _ => false,
-            };
+                _ => {}
+            }
         });
-        found
+        out
     }
 
     /// Whether a `let mut` binding `sym` of `block` may be given another

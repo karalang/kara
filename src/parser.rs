@@ -575,6 +575,16 @@ const RESERVED_FFI_ABIS: &[&str] = &["stdcall", "fastcall", "win64", "sysv64"];
 /// clean 100-deep parse on a 512 KiB thread. B-2026-08-16-4.
 pub(crate) const MAX_RECURSION_DEPTH: usize = 128;
 
+/// Maximum depth of an expression's tree, counting each link of a
+/// left-associative chain (`a + a + ...`, `x.f().g()...`) as a level on top of
+/// the nesting [`MAX_RECURSION_DEPTH`] counts. The parser builds a chain in a
+/// loop, but the checker, the ownership pass and MIR lowering walk the tree
+/// by recursion, and a 2054-term sum or an 848-call chain overflowed `karac
+/// check`'s stack (B-2026-12-03-84). A release build passes every phase at
+/// twice this on the CLI's 16 MiB thread; a longer chain is refused with a
+/// diagnostic rather than crash.
+pub(crate) const MAX_EXPR_DEPTH: usize = 1024;
+
 pub struct Parser {
     pub(crate) tokens: Vec<SpannedToken>,
     pub(crate) pos: usize,
@@ -587,6 +597,10 @@ pub struct Parser {
     /// same call stack — an expression nested inside a type inside a pattern
     /// consumes one budget. B-2026-08-16-4.
     pub(crate) recursion_depth: usize,
+    /// The links of the left-associative chains being built by the climbs
+    /// on the stack, counted with `recursion_depth` toward
+    /// [`MAX_EXPR_DEPTH`] (B-2026-12-03-84).
+    pub(crate) chain_links: usize,
     /// Where the item being parsed begins after its attributes: its
     /// `pub` / `private` / `shared` when it has one (B-2026-11-24-39).
     pub(crate) item_head: Option<Span>,
@@ -1048,6 +1062,7 @@ impl Parser {
             bare_label_names: std::collections::HashSet::new(),
             errors: Vec::new(),
             recursion_depth: 0,
+            chain_links: 0,
             item_head: None,
             pending_extra_items: Vec::new(),
             frozen_ok: false,

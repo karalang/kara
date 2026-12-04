@@ -285,7 +285,6 @@ pub fn elide_proven_overflow(body: &mut Body, tys: &TyInterner) -> usize {
 /// than an overflow intrinsic whose unused flag folds to a bare `sub`
 /// (kata 741's `k - r1` lost its no-wrap that way, 1.10x).
 pub fn untested_checks(body: &Body) -> Vec<bool> {
-    use super::rc_pairs::{statement_mentions, terminator_mentions};
     let n = body.locals.len();
     let mut checked = vec![false; n];
     for b in &body.blocks {
@@ -297,34 +296,115 @@ pub fn untested_checks(body: &Body) -> Vec<bool> {
             }
         }
     }
-    for (l, c) in checked.iter_mut().enumerate() {
-        if !*c {
-            continue;
+    // One pass over the body: each statement and terminator judges the
+    // checked locals it mentions. Asked per local, a body with N checks
+    // was walked N times, and a long function built in O(N²)
+    // (B-2026-12-03-88).
+    let mut seen = Vec::new();
+    for b in &body.blocks {
+        for st in &b.statements {
+            seen.clear();
+            statement_locals(&st.kind, &mut seen);
+            for &l in &seen {
+                if !checked[l.index()] {
+                    continue;
+                }
+                let ok = match &st.kind {
+                    StatementKind::Assign(d, Rvalue::CheckedBinaryOp(_, x, y)) => {
+                        *d == Place::local(l)
+                            && x.place().is_none_or(|p| p.local != l)
+                            && y.place().is_none_or(|p| p.local != l)
+                    }
+                    StatementKind::Assign(d, Rvalue::Use(Operand::Copy(q) | Operand::Move(q))) => {
+                        d.local != l
+                            && q.local == l
+                            && matches!(q.projection.as_slice(), [ProjElem::Field(f, _)] if f.index() == 0)
+                    }
+                    StatementKind::StorageLive(_) | StatementKind::StorageDead(_) => true,
+                    _ => false,
+                };
+                if !ok {
+                    checked[l.index()] = false;
+                }
+            }
         }
-        let l = Local(l as u32);
-        let ok = body.blocks.iter().all(|b| {
-            !terminator_mentions(&b.terminator.kind, l)
-                && b.statements.iter().all(|st| {
-                    !statement_mentions(&st.kind, l)
-                        || match &st.kind {
-                            StatementKind::Assign(d, Rvalue::CheckedBinaryOp(_, x, y)) => {
-                                *d == Place::local(l)
-                                    && x.place().is_none_or(|p| p.local != l)
-                                    && y.place().is_none_or(|p| p.local != l)
-                            }
-                            StatementKind::Assign(d, Rvalue::Use(Operand::Copy(q) | Operand::Move(q))) => {
-                                d.local != l
-                                    && q.local == l
-                                    && matches!(q.projection.as_slice(), [ProjElem::Field(f, _)] if f.index() == 0)
-                            }
-                            StatementKind::StorageLive(_) | StatementKind::StorageDead(_) => true,
-                            _ => false,
-                        }
-                })
-        });
-        *c = ok;
+        seen.clear();
+        terminator_locals(&b.terminator.kind, &mut seen);
+        for &l in &seen {
+            checked[l.index()] = false;
+        }
     }
     checked
+}
+
+/// Every local `p` mentions, as `rc_pairs`' `place_mentions` reads it: its
+/// own, and each index's.
+fn place_locals(p: &Place, out: &mut Vec<Local>) {
+    out.push(p.local);
+    for e in &p.projection {
+        if let ProjElem::Index(i) = e {
+            out.push(*i);
+        }
+    }
+}
+
+fn operand_locals(o: &Operand, out: &mut Vec<Local>) {
+    if let Operand::Copy(p) | Operand::Move(p) = o {
+        place_locals(p, out);
+    }
+}
+
+/// The locals `s` mentions, as `rc_pairs::statement_mentions` asks of one.
+fn statement_locals(s: &StatementKind, out: &mut Vec<Local>) {
+    match s {
+        StatementKind::Assign(d, rv) => {
+            place_locals(d, out);
+            match rv {
+                Rvalue::Use(o) | Rvalue::UnaryOp(_, o) | Rvalue::Cast(_, o, _) => {
+                    operand_locals(o, out)
+                }
+                Rvalue::BinaryOp(_, a, b) | Rvalue::CheckedBinaryOp(_, a, b) => {
+                    operand_locals(a, out);
+                    operand_locals(b, out);
+                }
+                Rvalue::Aggregate(_, ops) => ops.iter().for_each(|o| operand_locals(o, out)),
+                Rvalue::Ref(_, p)
+                | Rvalue::Retain(p)
+                | Rvalue::Discriminant(p)
+                | Rvalue::Len(p) => place_locals(p, out),
+                Rvalue::NullaryOp(..) => {}
+            }
+        }
+        StatementKind::StorageLive(x) | StatementKind::StorageDead(x) => out.push(*x),
+        StatementKind::SetDiscriminant(p, _) | StatementKind::FreeBox(p) => place_locals(p, out),
+        StatementKind::BorrowFlag(op) => match op {
+            FlagOp::Acquire { place, .. } | FlagOp::Check { place, .. } => place_locals(place, out),
+            FlagOp::Release { .. } => {}
+        },
+        StatementKind::Nop => {}
+    }
+}
+
+/// The locals `t` mentions, as `rc_pairs::terminator_mentions` asks of one.
+fn terminator_locals(t: &TerminatorKind, out: &mut Vec<Local>) {
+    match t {
+        TerminatorKind::Goto { .. }
+        | TerminatorKind::Return
+        | TerminatorKind::Abort { .. }
+        | TerminatorKind::Unreachable => {}
+        TerminatorKind::SwitchInt { discr, .. } => operand_locals(discr, out),
+        TerminatorKind::Call {
+            func,
+            args,
+            destination,
+            ..
+        } => {
+            operand_locals(func, out);
+            args.iter().for_each(|a| operand_locals(a, out));
+            place_locals(destination, out);
+        }
+        TerminatorKind::Drop { place, .. } => place_locals(place, out),
+    }
 }
 
 /// The locals of `body` that each hold a division or remainder (checked

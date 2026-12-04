@@ -12584,6 +12584,12 @@ impl<'a> TypeChecker<'a> {
             std::collections::HashMap::new();
         let node_types = std::mem::take(&mut self.node_types);
         let node_call_subs = std::mem::take(&mut self.node_call_subs);
+        // Every chain of variables made two links long first, so resolving
+        // each node's type does not walk one again (B-2026-12-03-83).
+        let vars: Vec<types::TypeVarId> = self.env.substitutions.keys().copied().collect();
+        for v in vars {
+            inference::resolve_var_compressing(v, &mut self.env.substitutions);
+        }
         let resolve = |ty: &Type| {
             inference::resolve_type_vars(
                 ty,
@@ -12687,8 +12693,7 @@ impl<'a> TypeChecker<'a> {
         let from = from.min(self.body_literal_vars.len());
         let sites = self.body_literal_vars.split_off(from);
         for site in &sites {
-            let root =
-                inference::resolve_type_var_top(&Type::TypeVar(site.id), &self.env.substitutions);
+            let root = inference::resolve_var_compressing(site.id, &mut self.env.substitutions);
             if let Type::TypeVar(r) = root {
                 let default = match site.kind {
                     inference::LiteralKind::Int => Type::Int(IntSize::I64),
