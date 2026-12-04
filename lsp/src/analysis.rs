@@ -777,10 +777,82 @@ fn to_lsp(
 // on `Uri::to_string`, which is not open to us: this map's type is fixed.)
 #[allow(clippy::mutable_key_type)]
 pub fn code_actions(source: &str, uri: &Uri, range: Range) -> Vec<CodeActionOrCommand> {
+    code_actions_only(source, uri, range, None)
+}
+
+/// [`code_actions`] limited to the kinds the client asked for (`only`, a
+/// kind matching itself and every kind under it, as `source` matches
+/// `source.fixAll`). The `source.fixAll` action runs `karac fix`'s passes
+/// over the whole file, so it is computed only when asked for by kind (an
+/// editor's fix-on-save, or its source-action menu), never for a cursor's
+/// light bulb.
+#[allow(clippy::mutable_key_type)] // see `code_actions`
+pub fn code_actions_only(
+    source: &str,
+    uri: &Uri,
+    range: Range,
+    only: Option<&[CodeActionKind]>,
+) -> Vec<CodeActionOrCommand> {
+    let wants = |kind: &CodeActionKind| {
+        only.is_none_or(|only| {
+            only.iter().any(|o| {
+                kind.as_str() == o.as_str()
+                    || kind.as_str().starts_with(&format!("{}.", o.as_str()))
+            })
+        })
+    };
     let index = LineIndex::new(source);
-    let mut actions = fix_actions(source, uri, range, &index);
-    actions.extend(unwrap_to_expect_actions(source, uri, range, &index));
+    let mut actions = Vec::new();
+    if wants(&CodeActionKind::QUICKFIX) {
+        let analyzed = analyze(source, file_path(uri).as_deref());
+        actions.extend(fix_actions(source, uri, range, &index, &analyzed));
+    }
+    if wants(&CodeActionKind::REFACTOR_REWRITE) {
+        actions.extend(unwrap_to_expect_actions(source, uri, range, &index));
+    }
+    if only.is_some() && wants(&CodeActionKind::SOURCE_FIX_ALL) {
+        actions.extend(fix_all_action(source, uri, &index));
+    }
     actions
+}
+
+/// `source.fixAll`: the whole file as `karac fix` would leave it, computed
+/// by the CLI's own passes (`karac::fix_source_at`), so the editor and the
+/// CLI apply fixes along one path. That includes the CLI's last step, which
+/// drops an import a fix left unused: no diagnostic flags such an import, so
+/// no quick fix can (B-2026-12-03-97). Offered only for a file on disk,
+/// since `karac fix` reads a package module's package from there.
+#[allow(clippy::mutable_key_type)] // see `code_actions`
+fn fix_all_action(source: &str, uri: &Uri, index: &LineIndex) -> Option<CodeActionOrCommand> {
+    let path = file_path(uri)?;
+    let fixed =
+        match std::panic::catch_unwind(AssertUnwindSafe(|| karac::fix_source_at(source, &path))) {
+            Ok(fixed) => fixed,
+            Err(_) => {
+                eprintln!("kara-lsp: `karac fix` panicked; offering no fix-all");
+                return None;
+            }
+        };
+    if fixed == source {
+        return None;
+    }
+    let mut changes = HashMap::new();
+    changes.insert(
+        uri.clone(),
+        vec![TextEdit {
+            range: index.range(0, source.len()),
+            new_text: fixed,
+        }],
+    );
+    Some(CodeActionOrCommand::CodeAction(CodeAction {
+        title: "Apply every Kāra fix (as `karac fix`)".to_string(),
+        kind: Some(CodeActionKind::SOURCE_FIX_ALL),
+        edit: Some(WorkspaceEdit {
+            changes: Some(changes),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }))
 }
 
 /// The rewrite of `.unwrap()` on an ordinary `Option` to `.expect("…")`, at
@@ -842,11 +914,13 @@ fn fix_actions(
     uri: &Uri,
     range: Range,
     index: &LineIndex,
+    analyzed: &[(Diagnostic, Vec<karac::SourceFix>)],
 ) -> Vec<CodeActionOrCommand> {
-    analyze(source, file_path(uri).as_deref())
-        .into_iter()
+    analyzed
+        .iter()
         .filter(|(d, fixes)| !fixes.is_empty() && ranges_overlap(d.range, range))
         .map(|(diag, fixes)| {
+            let (diag, fixes) = (diag.clone(), fixes.clone());
             // A multi-edit fix is applied as ONE action: the envelope shapes
             // (a rename touching use sites, the `par struct` migration) are
             // only correct applied whole, and offering them piecewise would

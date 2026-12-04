@@ -464,6 +464,11 @@ fn move_link_attributes(root: &std::path::Path, files: &[std::path::PathBuf], dr
     println!("moved `#[link]` ({shown}) into kara.toml's [link] libs");
 }
 
+/// [`fix_file`] with the CLI's default lint levels.
+pub(super) fn fix_file_for_parity(filename: &str) -> bool {
+    fix_file(filename, false, &crate::lints::CliLintOverrides::default())
+}
+
 /// [`cmd_fix`]'s work: whether the file checks without an error afterwards.
 /// A dry run writes nothing, so it reports only what it would apply.
 fn fix_file(filename: &str, dry_run: bool, lints: &crate::lints::CliLintOverrides) -> bool {
@@ -486,15 +491,12 @@ fn fix_file(filename: &str, dry_run: bool, lints: &crate::lints::CliLintOverride
             .unwrap_or(FIX_PASSES)
             .max(1)
     };
-    let mut total = 0;
-    let mut seen = std::collections::HashSet::new();
-    for pass in 0..passes {
-        let applied = fix_pass(filename, dry_run, pass == 0, lints);
-        total += applied;
-        if applied == 0 || !seen.insert(read_source(filename)) {
-            break;
-        }
-    }
+    let total = run_passes(passes, |first| {
+        (
+            fix_pass(filename, dry_run, first, lints),
+            read_source(filename),
+        )
+    });
     if total > 0 && !dry_run {
         println!("applied {total} fix(es) to {filename}");
     }
@@ -513,22 +515,31 @@ fn fix_file(filename: &str, dry_run: bool, lints: &crate::lints::CliLintOverride
     left == 0
 }
 
-/// One pass of `karac fix` over `filename`: the number of fixes it wrote.
-/// Only the first pass reports a file with nothing to fix, or exits on one it
-/// cannot fix; a later pass returns 0 and leaves the earlier passes' work.
-fn fix_pass(
-    filename: &str,
-    dry_run: bool,
-    first: bool,
-    lints: &crate::lints::CliLintOverrides,
-) -> usize {
-    let source = read_source(filename);
+/// What one pass of `karac fix` finds in a file's text, before anything is
+/// applied. The CLI and the editor's `source.fixAll` action both start here
+/// (B-2026-12-03-97), so the two apply the same fixes.
+enum PassPlan {
+    /// The text does not parse and the parser offers no recovery edit: the
+    /// parse errors, each a line to report.
+    Unparseable(Vec<String>),
+    /// The fixes to apply, deduplicated, in descending offset order, with
+    /// the offsets of the edits left out because they lie past the end.
+    Edits {
+        edits: Vec<(usize, crate::resolver::TextEdit)>,
+        before: ParseCount,
+        outside: Vec<usize>,
+    },
+}
+
+/// The fixes one pass of `karac fix` applies to `source`, the text of
+/// `filename`. It writes nothing and prints nothing.
+fn plan_pass(filename: &str, source: &str, lints: &crate::lints::CliLintOverrides) -> PassPlan {
     // The lint levels `karac check` has with the same flags: `fix` applies
     // the machine-applicable fixes of exactly the diagnostics `check
     // --output=json` reports. The style lints are off in both unless a
     // `-W NAME`, `#[warn(NAME)]` or `[lints]` entry turns them on
     // (B-2026-11-20-68, which reverses B-2026-11-05-31's `fix`-only default).
-    let mut pipeline = Pipeline::new(filename, &source)
+    let mut pipeline = Pipeline::new(filename, source)
         .with_lint_overrides(lints.clone())
         .strict_core()
         .with_library();
@@ -547,24 +558,27 @@ fn fix_pass(
         // bare assignment `match` arm body. Both halves or neither, so they
         // live only here, never in the single-edit map.
         fixes.groups(pipeline.parsed.fix_diffs.values());
-        complement_integer_bangs(filename, &source, &mut fixes);
+        complement_integer_bangs(filename, source, &mut fixes);
         if fixes.edits.is_empty() {
-            if !first {
-                return 0;
-            }
-            for err in &pipeline.parsed.errors {
-                eprintln!(
-                    "error[{}]: {}:{}:{}: {}",
-                    err.kind.code(),
-                    filename,
-                    err.span.line,
-                    err.span.column,
-                    err.message
-                );
-            }
-            process::exit(1);
+            return PassPlan::Unparseable(
+                pipeline
+                    .parsed
+                    .errors
+                    .iter()
+                    .map(|err| {
+                        format!(
+                            "error[{}]: {}:{}:{}: {}",
+                            err.kind.code(),
+                            filename,
+                            err.span.line,
+                            err.span.column,
+                            err.message
+                        )
+                    })
+                    .collect(),
+            );
         }
-    } else if let Some(member) = package_member_fixes(filename, &source, lints) {
+    } else if let Some(member) = package_member_fixes(filename, source, lints) {
         // A module of a package is fixed from the package's view of it,
         // as `karac check` and `karac run` read it (B-2026-10-25-26).
         fixes = member;
@@ -579,7 +593,7 @@ fn fix_pass(
             pipeline.profile_config.public_effects = mf.profile_config.public_effects;
         }
         pipeline.run_all_checks();
-        collect_fixes(&pipeline, &source, &mut fixes);
+        collect_fixes(&pipeline, source, &mut fixes);
     }
 
     // D5 migration (`docs/core-semantics.md` §4.1): with `KARAC_D5_MIGRATE`
@@ -637,28 +651,173 @@ fn fix_pass(
             .retain(|(_, e)| e.length == 0 && e.replacement == "*");
     }
 
-    if fixes.edits.is_empty() {
-        if first {
-            println!("(no fixable diagnostics in {filename})");
-        }
-        return 0;
-    }
-    let mut deduped = dedupe_fixes(fixes.edits);
+    let mut outside = Vec::new();
+    let mut edits = dedupe_fixes(fixes.edits);
     // An edit that points past the end of this file belongs to no text here;
     // it is skipped, and the file's other edits still apply (B-2026-10-19-17).
-    deduped.retain(|(_, e)| {
+    edits.retain(|(_, e)| {
         let inside = e
             .offset
             .checked_add(e.length)
             .is_some_and(|end| end <= source.len());
         if !inside {
-            eprintln!(
-                "warning: skipping a fix at byte {} that lies outside {filename}",
-                e.offset
-            );
+            outside.push(e.offset);
         }
         inside
     });
+    PassPlan::Edits {
+        edits,
+        before: ParseCount::of(&pipeline.parsed),
+        outside,
+    }
+}
+
+/// [`rewrite_pass`]'s result: the new text, how many edits it applied, and
+/// the edits it left out because each alone would not parse.
+struct PassRewrite<'e> {
+    text: String,
+    applied: usize,
+    skipped: Vec<&'e crate::resolver::TextEdit>,
+}
+
+/// Why [`rewrite_pass`] wrote nothing.
+enum PassRefusal {
+    /// An edit lies past the end of the text.
+    PastEnd,
+    /// The edits, even with the ones that break the parse alone left out,
+    /// parse worse than the text did.
+    ParsesWorse,
+}
+
+/// `source` with a pass's `edits` applied, as `karac fix` writes it and the
+/// editor's `source.fixAll` action offers it.
+///
+/// It refuses a rewrite that PARSES WORSE than the input.
+///
+/// Every machine-applicable edit is an (offset, length, replacement)
+/// triple, and nothing downstream checks that the offset still means what
+/// the diagnostic meant. B-2026-08-11-35 is what that costs: an edit whose
+/// span had not been rebased out of an f-string hole landed ~77 bytes early
+/// and deleted everything in between, truncating mid-token — and `fix`
+/// reported `applied 1 fix(es)` and exited 0, over a file with no backup.
+/// The bounds check did not catch it, because the bogus range was
+/// comfortably inside the file.
+///
+/// A corrupting edit essentially always breaks the parse, so re-parsing the
+/// result is a cheap, general net across every fix producer rather than a
+/// guard bolted onto the one that misfired — including producers that do not
+/// exist yet. The test is "no WORSE", not "clean": [`plan_pass`]
+/// deliberately offers recovery edits for a file that does not parse, and
+/// each pass is meant to reduce the count, not necessarily reach zero in one
+/// go.
+///
+/// One bad fix must not cost the good ones in the same pass, so when the
+/// whole set parses worse, each fix (a multi-edit envelope as a unit) is
+/// tried alone and the ones that break the parse by themselves are left
+/// out. The rest are applied only if they, together, still parse no worse.
+///
+/// Last, a fix that removed a library name's last use takes its import too:
+/// no diagnostic flags that import, so this step is the only place it goes.
+fn rewrite_pass<'e>(
+    source: &str,
+    before: ParseCount,
+    edits: &'e [(usize, crate::resolver::TextEdit)],
+) -> Result<PassRewrite<'e>, PassRefusal> {
+    let mut rewritten =
+        apply_edits(source, edits.iter().map(|(_, e)| e)).ok_or(PassRefusal::PastEnd)?;
+    let mut applied = edits.len();
+    let mut skipped = Vec::new();
+    if before.worse(&rewritten) {
+        let (r, kept, left_out) =
+            drop_unparseable_fixes(source, before, edits).ok_or(PassRefusal::ParsesWorse)?;
+        rewritten = r;
+        applied = kept;
+        skipped = left_out;
+    }
+    Ok(PassRewrite {
+        text: crate::library_imports::drop_imports_left_unused(source, &rewritten),
+        applied,
+        skipped,
+    })
+}
+
+/// `karac fix`'s passes over one file. `pass` runs one, given whether it is
+/// the first, and returns how many fixes it applied and the text after it.
+/// The passes stop when one applies nothing, when the text comes back to one
+/// seen before (two fixes that undo each other), or after `passes`.
+fn run_passes(passes: usize, mut pass: impl FnMut(bool) -> (usize, String)) -> usize {
+    let mut total = 0;
+    let mut seen = std::collections::HashSet::new();
+    for n in 0..passes {
+        let (applied, text) = pass(n == 0);
+        total += applied;
+        if applied == 0 || !seen.insert(text) {
+            break;
+        }
+    }
+    total
+}
+
+/// The text `karac fix` would leave `source` as, the text of `filename`,
+/// computed in memory: every pass's fixes applied, with nothing written. The
+/// editor's `source.fixAll` action offers this (B-2026-12-03-97), so the
+/// editor and the CLI apply fixes along one path. A module of a package is
+/// fixed from the package's view, which is read from the saved files, as
+/// `karac fix` reads it.
+pub(crate) fn fix_text(
+    filename: &str,
+    source: &str,
+    lints: &crate::lints::CliLintOverrides,
+) -> String {
+    let mut text = source.to_string();
+    run_passes(FIX_PASSES, |_| {
+        let applied = match plan_pass(filename, &text, lints) {
+            PassPlan::Edits { edits, before, .. } if !edits.is_empty() => {
+                match rewrite_pass(&text, before, &edits) {
+                    Ok(r) => {
+                        let n = r.applied;
+                        text = r.text;
+                        n
+                    }
+                    Err(_) => 0,
+                }
+            }
+            _ => 0,
+        };
+        (applied, text.clone())
+    });
+    text
+}
+
+/// One pass of `karac fix` over `filename`: the number of fixes it wrote.
+/// Only the first pass reports a file with nothing to fix, or exits on one it
+/// cannot fix; a later pass returns 0 and leaves the earlier passes' work.
+fn fix_pass(
+    filename: &str,
+    dry_run: bool,
+    first: bool,
+    lints: &crate::lints::CliLintOverrides,
+) -> usize {
+    let source = read_source(filename);
+    let (deduped, before) = match plan_pass(filename, &source, lints) {
+        PassPlan::Unparseable(_) if !first => return 0,
+        PassPlan::Unparseable(errors) => {
+            for line in errors {
+                eprintln!("{line}");
+            }
+            process::exit(1);
+        }
+        PassPlan::Edits {
+            edits,
+            before,
+            outside,
+        } => {
+            for offset in outside {
+                eprintln!("warning: skipping a fix at byte {offset} that lies outside {filename}");
+            }
+            (edits, before)
+        }
+    };
     if deduped.is_empty() {
         if first {
             println!("(no fixable diagnostics in {filename})");
@@ -682,74 +841,42 @@ fn fix_pass(
         return deduped.len();
     }
 
-    let Some(mut rewritten) = apply_edits(&source, deduped.iter().map(|(_, e)| e)) else {
-        // Source shrank between read and apply — bail rather than produce an
-        // out-of-bounds slice.
-        eprintln!(
-            "error: fix would write past end of file — aborting without modifying {filename}"
-        );
-        process::exit(1);
-    };
-    // Refuse to write a rewrite that PARSES WORSE than the input.
-    //
-    // Every machine-applicable edit is an (offset, length, replacement)
-    // triple, and nothing downstream checks that the offset still means what
-    // the diagnostic meant. B-2026-08-11-35 is what that costs: an edit whose
-    // span had not been rebased out of an f-string hole landed ~77 bytes early
-    // and deleted everything in between, truncating mid-token — and `fix`
-    // reported `applied 1 fix(es)` and exited 0, over a file with no backup.
-    // The bounds check above did not catch it, because the bogus range was
-    // comfortably inside the file.
-    //
-    // A corrupting edit essentially always breaks the parse, so re-parsing the
-    // result is a cheap, general net across every fix producer rather than a
-    // guard bolted onto the one that misfired — including producers that do not
-    // exist yet. The test is "no WORSE", not "clean": the `has_parse_errors`
-    // branch above deliberately applies recovery edits to a file that does not
-    // parse, and each pass is meant to reduce the count, not necessarily reach
-    // zero in one go.
-    //
-    // One bad fix must not cost the good ones in the same pass, so when the
-    // whole set parses worse, each fix (a multi-edit envelope as a unit) is
-    // tried alone and the ones that break the parse by themselves are left
-    // out. The rest are applied only if they, together, still parse no worse.
-    let before = ParseCount::of(&pipeline.parsed);
-    let mut applied = deduped.len();
-    if before.worse(&rewritten) {
-        match drop_unparseable_fixes(&source, before, &deduped) {
-            Some((r, kept, skipped)) => {
-                for edit in skipped {
-                    let (line, col) = crate::byte_offset_to_line_col(&source, edit.offset);
-                    eprintln!(
-                        "warning: skipped a fix at {filename}:{line}:{col} (`{}`): applying it \
-                         would not parse; please report it",
-                        edit.replacement
-                    );
-                }
-                applied = kept;
-                rewritten = r;
-            }
-            None if !first => return 0,
-            None => {
-                eprintln!(
-                    "error: applying {} fix(es) would leave {filename} with MORE parse errors \
-                     than it started with — refusing to write.\n       \
-                     This means a fix's edit range did not mean what its diagnostic meant; the \
-                     file is unchanged. Re-run with `--dry-run` to see the edits, and please \
-                     report it.",
-                    deduped.len()
-                );
-                process::exit(1);
-            }
+    let rewrite = match rewrite_pass(&source, before, &deduped) {
+        Ok(r) => r,
+        Err(PassRefusal::PastEnd) => {
+            // Source shrank between read and apply — bail rather than produce
+            // an out-of-bounds slice.
+            eprintln!(
+                "error: fix would write past end of file — aborting without modifying {filename}"
+            );
+            process::exit(1);
         }
+        Err(PassRefusal::ParsesWorse) if !first => return 0,
+        Err(PassRefusal::ParsesWorse) => {
+            eprintln!(
+                "error: applying {} fix(es) would leave {filename} with MORE parse errors \
+                 than it started with — refusing to write.\n       \
+                 This means a fix's edit range did not mean what its diagnostic meant; the \
+                 file is unchanged. Re-run with `--dry-run` to see the edits, and please \
+                 report it.",
+                deduped.len()
+            );
+            process::exit(1);
+        }
+    };
+    for edit in &rewrite.skipped {
+        let (line, col) = crate::byte_offset_to_line_col(&source, edit.offset);
+        eprintln!(
+            "warning: skipped a fix at {filename}:{line}:{col} (`{}`): applying it \
+             would not parse; please report it",
+            edit.replacement
+        );
     }
-    // A fix that removed a library name's last use takes its import too.
-    let rewritten = crate::library_imports::drop_imports_left_unused(&source, &rewritten);
-    if let Err(e) = std::fs::write(filename, &rewritten) {
+    if let Err(e) = std::fs::write(filename, &rewrite.text) {
         eprintln!("error: failed to write {filename}: {e}");
         process::exit(1);
     }
-    applied
+    rewrite.applied
 }
 
 /// The machine-applicable edits every phase of a checked `pipeline` offers,

@@ -58,6 +58,25 @@ mod test_v2;
 use build_cmds::*;
 pub use diag_json::*;
 use fix_cmds::*;
+
+/// The text `karac fix <path>` would leave `source` as, computed in memory
+/// with nothing written: the editor's `source.fixAll` action
+/// (B-2026-12-03-97).
+pub fn fix_source_text(source: &str, path: &std::path::Path) -> String {
+    fix_cmds::fix_text(
+        &path.to_string_lossy(),
+        source,
+        &crate::lints::CliLintOverrides::default(),
+    )
+}
+
+/// `karac fix <path>` run in process, as the CLI runs it: it rewrites the
+/// file and says whether it checks clean afterwards. For the editor's parity
+/// test, which compares this with [`fix_source_text`].
+#[doc(hidden)]
+pub fn fix_file_in_place(path: &std::path::Path) -> bool {
+    fix_cmds::fix_file_for_parity(&path.to_string_lossy())
+}
 use maintenance_cmds::*;
 use pkg_cmds::*;
 use query_cmd::*;

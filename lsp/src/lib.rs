@@ -613,9 +613,14 @@ fn handle_request(
                     // Keyed off `docs` like every other position request, so
                     // actions describe the revision the editor last sent —
                     // never a stale on-disk copy whose offsets have moved.
-                    let actions = docs
-                        .get(&key)
-                        .map(|text| analysis::code_actions(text, &p.text_document.uri, p.range));
+                    let actions = docs.get(&key).map(|text| {
+                        analysis::code_actions_only(
+                            text,
+                            &p.text_document.uri,
+                            p.range,
+                            p.context.only.as_deref(),
+                        )
+                    });
                     lsp_server::Response::new_ok(id, actions)
                 }
                 Err(e) => lsp_server::Response::new_err(id, INVALID_PARAMS, e.to_string()),

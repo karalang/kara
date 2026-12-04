@@ -365,9 +365,11 @@ fn server_offers_quick_fixes_over_the_protocol() {
     // pre-filters by kind (or drives "fix all") needs the kind up front.
     // `refactor.rewrite` is the `.unwrap()` -> `.expect` rewrite on an
     // ordinary Option, which carries no diagnostic (B-2026-11-05-3).
+    // `source.fixAll` is the whole file as `karac fix` leaves it
+    // (B-2026-12-03-97).
     assert_eq!(
         caps["capabilities"]["codeActionProvider"]["codeActionKinds"],
-        json!(["quickfix", "refactor.rewrite"]),
+        json!(["quickfix", "refactor.rewrite", "source.fixAll"]),
         "codeActionProvider not advertised: {:?}",
         caps["capabilities"]["codeActionProvider"]
     );

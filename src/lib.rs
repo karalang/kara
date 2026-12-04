@@ -1677,6 +1677,23 @@ pub fn check_source_at(source: &str, path: &std::path::Path) -> Vec<PlaygroundDi
     }
 }
 
+/// The text `karac fix` would leave the buffer of the file at `path` as,
+/// with nothing written: the same passes, fixes and last step (an import a
+/// fix left unused is dropped) as the CLI, so the editor's `source.fixAll`
+/// action and `karac fix` agree by construction (B-2026-12-03-97). The wasm
+/// build has no `karac fix` and returns the buffer unchanged.
+pub fn fix_source_at(source: &str, path: &std::path::Path) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        cli::fix_source_text(source, path)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = path;
+        source.to_string()
+    }
+}
+
 /// A resolved editor-hover result: the display form of the inferred type of the
 /// innermost expression at a byte offset, plus that expression's span so the
 /// editor can underline exactly what was described. The normalized,
