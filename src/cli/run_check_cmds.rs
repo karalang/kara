@@ -177,6 +177,14 @@ pub(super) fn quiet_dep_package_walks(root: &std::path::Path) -> Vec<module::Dep
 pub(super) fn package_check_refusal(
     root: &std::path::Path,
 ) -> Option<super::build_cmds::PackageCheck> {
+    package_check_full(root).filter(|pc| pc.has_errors())
+}
+
+/// The package-wide check of the package at `root`, under its manifest's
+/// lints, whether or not it refuses the package.
+pub(super) fn package_check_full(
+    root: &std::path::Path,
+) -> Option<super::build_cmds::PackageCheck> {
     let mut lints = crate::lints::CliLintOverrides::default();
     if let Ok(mf) = manifest::load_from_root(root) {
         lints.apply_manifest_lints(&mf.lints);
@@ -185,8 +193,7 @@ pub(super) fn package_check_refusal(
     // surface its own diagnostic against the entry file, and this gate exists
     // to add errors the run path cannot see, never to invent a new way for
     // `karac run` to fail on a package the build handles.
-    let pc = super::build_cmds::package_check(root, &lints, crate::target::active_target()).ok()?;
-    pc.has_errors().then_some(pc)
+    super::build_cmds::package_check(root, &lints, crate::target::active_target()).ok()
 }
 
 /// [`package_check_refusal`] for a script inside the package at `root` but
@@ -928,7 +935,9 @@ pub(super) fn cmd_check_project(
                         v2_effects = Some(effects_fields(&passed));
                     }
                 }
-                pc.type_warnings.clear();
+                // Except the warnings only the module boundaries carry
+                // (W0328), which the combined source cannot make.
+                pc.type_warnings = super::build_cmds::boundary_warnings(&pc);
             }
             // A package `run` and `build` cannot combine, they refuse, and
             // so does `check`.
@@ -1496,9 +1505,10 @@ fn cmd_check_package_member(
                 report_v2_for_file(filename, root, &pipeline, &a, &entry);
             }
             pc.past_the_v2_check();
-            pc.type_warnings.clear();
+            pc.type_warnings = super::build_cmds::boundary_warnings(&pc);
             // Its warnings stand in for the modules' own, as in project
-            // mode; the named file's are shown.
+            // mode; the named file's are shown. The boundary ones (W0328)
+            // are kept, as `karac check` with no file keeps them.
             for block in super::render_text_diagnostics(&pipeline) {
                 let file = a.header_file(&entry, block.lines().next().unwrap_or(""));
                 if file.is_some_and(|f| same_file(f, filename)) {
@@ -1725,7 +1735,11 @@ fn check_package_machine(
         }
     }
     match output {
-        OutputMode::Json => emit_json_output_remapped(&pipeline, &remap),
+        OutputMode::Json => super::diag_json::emit_json_output_remapped_with(
+            &pipeline,
+            &remap,
+            &super::build_cmds::type_warnings_json(&a.boundary_warnings),
+        ),
         _ => run_pipeline_jsonl_remapped(&mut fresh(), &a.files(), &remap),
     }
     process::exit(i32::from(errors > 0));

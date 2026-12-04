@@ -59,6 +59,226 @@ fn candidates(name: &str, search_paths: &[String]) -> Vec<String> {
     out
 }
 
+/// The directories the linker and the loader search when a `[link]` name is
+/// bare: the table's search paths, `LD_LIBRARY_PATH`, then the system's
+/// library directories, the multiarch ones first (Debian and Ubuntu keep
+/// glibc's there).
+fn library_dirs(search_paths: &[String]) -> Vec<String> {
+    let mut dirs: Vec<String> = search_paths.to_vec();
+    if let Ok(v) = std::env::var("LD_LIBRARY_PATH") {
+        dirs.extend(v.split(':').filter(|d| !d.is_empty()).map(str::to_string));
+    }
+    let multiarch = format!("{}-linux-gnu", std::env::consts::ARCH);
+    for d in [
+        format!("/lib/{multiarch}"),
+        format!("/usr/lib/{multiarch}"),
+        "/lib64".to_string(),
+        "/usr/lib64".to_string(),
+        "/lib".to_string(),
+        "/usr/lib".to_string(),
+        "/usr/local/lib".to_string(),
+    ] {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    dirs
+}
+
+/// The shared objects a GNU ld script names (`GROUP ( ... )` or
+/// `INPUT ( ... )`), as glibc's `libm.so` and `libc.so` are: the files the
+/// linker would take for `-l<name>`, which `dlopen` refuses as not ELF.
+/// Static archives and the `AS_NEEDED ( ... )` lists are skipped; a
+/// `-l<lib>` entry is left for the caller. `None` when `text` is not a
+/// script.
+fn ld_script_inputs(text: &str) -> Option<Vec<String>> {
+    // Comments are C-style.
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("/*") {
+        plain.push_str(&rest[..i]);
+        match rest[i + 2..].find("*/") {
+            Some(j) => rest = &rest[i + 2 + j + 2..],
+            None => rest = "",
+        }
+    }
+    plain.push_str(rest);
+    let mut out = Vec::new();
+    let mut found = false;
+    for key in ["GROUP", "INPUT"] {
+        let mut at = 0;
+        while let Some(i) = plain[at..].find(key) {
+            let after = plain[at + i + key.len()..].trim_start();
+            at += i + key.len();
+            let Some(body) = after.strip_prefix('(') else {
+                continue;
+            };
+            found = true;
+            // Words at depth 0 are the inputs; a nested list is an
+            // `AS_NEEDED ( ... )`, which the program does not need.
+            let mut depth = 0usize;
+            let mut word = String::new();
+            let mut flush = |word: &mut String, depth: usize| {
+                let w = std::mem::take(word);
+                if depth == 0 && !w.is_empty() && w != "AS_NEEDED" && !w.ends_with(".a") {
+                    out.push(w);
+                }
+            };
+            for ch in body.chars() {
+                match ch {
+                    '(' => {
+                        flush(&mut word, depth);
+                        depth += 1;
+                    }
+                    ')' => {
+                        flush(&mut word, depth);
+                        if depth == 0 {
+                            break;
+                        }
+                        depth -= 1;
+                    }
+                    c if c.is_whitespace() || c == ',' => flush(&mut word, depth),
+                    c => word.push(c),
+                }
+            }
+        }
+    }
+    found.then_some(out)
+}
+
+/// True for a file that starts with the ELF magic.
+fn is_elf(path: &str) -> bool {
+    use std::io::Read;
+    let mut magic = [0u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .is_ok_and(|()| &magic == b"\x7fELF")
+}
+
+/// The runtime names `lib<name>.so.<version>` in `dir`, the shortest first,
+/// which is the soname (`libsqlite3.so.0` before `libsqlite3.so.0.8.6`).
+fn versioned(name: &str, dir: &str) -> Vec<String> {
+    let prefix = format!("lib{name}.so.");
+    let mut found: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|f| {
+            f.strip_prefix(&prefix).is_some_and(|v| {
+                !v.is_empty()
+                    && v.split('.')
+                        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)));
+    found.into_iter().map(|f| format!("{dir}/{f}")).collect()
+}
+
+/// Opens `file` with `dlopen`, or records why not in `why`.
+fn try_open(file: &str, flags: c_int, why: &mut Vec<String>) -> Result<Option<Handle>, String> {
+    let c = CString::new(file).map_err(|e| e.to_string())?;
+    // SAFETY: a NUL-terminated file name.
+    let h = unsafe { dlopen(c.as_ptr(), flags) };
+    if h.is_null() {
+        why.push(last_error());
+        Ok(None)
+    } else {
+        Ok(Some(Handle(h)))
+    }
+}
+
+/// Opens every shared object the ld script at `path` names, as the linker
+/// would take them for the library; `None` when `path` is not a script or
+/// none of its objects opens.
+fn open_script(
+    path: &str,
+    flags: c_int,
+    dirs: &[String],
+    why: &mut Vec<String>,
+) -> Result<Option<Vec<Handle>>, String> {
+    if is_elf(path) {
+        return Ok(None);
+    }
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(None);
+    };
+    let Some(inputs) = ld_script_inputs(&text) else {
+        return Ok(None);
+    };
+    let mut opened = Vec::new();
+    for input in inputs {
+        let files: Vec<String> = match input.strip_prefix("-l") {
+            Some(lib) => dirs.iter().map(|d| format!("{d}/lib{lib}.so")).collect(),
+            None if input.starts_with('/') => vec![input.clone()],
+            None => {
+                let here = std::path::Path::new(path)
+                    .parent()
+                    .map(|p| p.display().to_string());
+                here.into_iter().map(|d| format!("{d}/{input}")).collect()
+            }
+        };
+        for f in files.iter().filter(|f| std::path::Path::new(f).exists()) {
+            if let Some(h) = try_open(f, flags, why)? {
+                opened.push(h);
+                break;
+            }
+        }
+    }
+    if opened.is_empty() {
+        why.push(format!(
+            "{path}: a linker script naming no shared object that opens"
+        ));
+        return Ok(None);
+    }
+    Ok(Some(opened))
+}
+
+/// Opens the library `[link]` names as `lib`: its development name and the
+/// `.so.1` runtime name, in the search paths and then on the loader path; on
+/// a non-macOS system then the GNU ld script a development `lib<lib>.so` may
+/// be (glibc's `libm.so`, B-2026-12-03-90), and the versioned runtime names
+/// `lib<lib>.so.<n>`, in the search paths and the system's library
+/// directories. Every attempt's reason goes into the error.
+fn open_lib(
+    lib: &str,
+    search_paths: &[String],
+    flags: c_int,
+) -> Result<Result<Vec<Handle>, Vec<String>>, String> {
+    let mut why = Vec::new();
+    for file in candidates(lib, search_paths) {
+        if file.contains('/') {
+            if let Some(hs) = open_script(&file, flags, &library_dirs(search_paths), &mut why)? {
+                return Ok(Ok(hs));
+            }
+        }
+        if let Some(h) = try_open(&file, flags, &mut why)? {
+            return Ok(Ok(vec![h]));
+        }
+    }
+    if !cfg!(target_os = "macos") {
+        let dirs = library_dirs(search_paths);
+        for dir in &dirs {
+            let dev = format!("{dir}/lib{lib}.so");
+            if std::path::Path::new(&dev).exists() {
+                if let Some(hs) = open_script(&dev, flags, &dirs, &mut why)? {
+                    return Ok(Ok(hs));
+                }
+            }
+        }
+        for dir in &dirs {
+            for file in versioned(lib, dir) {
+                if let Some(h) = try_open(&file, flags, &mut why)? {
+                    return Ok(Ok(vec![h]));
+                }
+            }
+        }
+    }
+    why.dedup();
+    Ok(Err(why))
+}
+
 fn open_all() -> Result<Vec<Handle>, String> {
     let mut handles = open_libs(RTLD_NOW)?;
     // SAFETY: a null name opens the process itself.
@@ -88,28 +308,16 @@ fn open_libs(flags: c_int) -> Result<Vec<Handle>, String> {
     let mut handles = Vec::new();
     if let Some(link) = crate::target::native_link_config() {
         for lib in &link.libs {
-            let mut opened = None;
-            let mut why = String::new();
-            for file in candidates(lib, &link.search_paths) {
-                let c = CString::new(file).map_err(|e| e.to_string())?;
-                // SAFETY: a NUL-terminated file name.
-                let h = unsafe { dlopen(c.as_ptr(), flags) };
-                if h.is_null() {
-                    why = last_error();
-                } else {
-                    opened = Some(Handle(h));
-                    break;
-                }
-            }
-            match opened {
-                Some(h) => handles.push(h),
-                None => {
+            match open_lib(lib, &link.search_paths, flags)? {
+                Ok(hs) => handles.extend(hs),
+                Err(why) => {
                     let whose = match link.origin_of(lib) {
                         Some(package) => format!("the dependency `{package}`'s"),
                         None => "kara.toml's".to_string(),
                     };
                     return Err(format!(
-                        "cannot load the library `{lib}` that {whose} [link] table names: {why}"
+                        "cannot load the library `{lib}` that {whose} [link] table names: {}",
+                        why.join("; ")
                     ));
                 }
             }
@@ -518,4 +726,40 @@ pub fn f32_slot(v: f32) -> f64 {
 /// The `f32` a C function returned in the low half of its float register.
 pub fn f32_of(r: f64) -> f32 {
     f32::from_bits(r.to_bits() as u32)
+}
+
+#[cfg(test)]
+mod ld_script_tests {
+    use super::ld_script_inputs;
+
+    #[test]
+    fn glibc_libm_script_names_libm_so_6_only() {
+        let text = "/* GNU ld script\n*/\nOUTPUT_FORMAT(elf64-x86-64)\nGROUP ( /lib/x86_64-linux-gnu/libm.so.6  AS_NEEDED ( /lib/x86_64-linux-gnu/libmvec.so.1 ) )\n";
+        assert_eq!(
+            ld_script_inputs(text),
+            Some(vec!["/lib/x86_64-linux-gnu/libm.so.6".to_string()])
+        );
+    }
+
+    #[test]
+    fn glibc_libc_script_skips_the_static_archive() {
+        let text = "/* GNU ld script\n   Use the shared library, but some functions are only in\n   the static library, so try that secondarily.  */\nOUTPUT_FORMAT(elf64-x86-64)\nGROUP ( /lib/x86_64-linux-gnu/libc.so.6 /usr/lib/x86_64-linux-gnu/libc_nonshared.a  AS_NEEDED ( /lib64/ld-linux-x86-64.so.2 ) )\n";
+        assert_eq!(
+            ld_script_inputs(text),
+            Some(vec!["/lib/x86_64-linux-gnu/libc.so.6".to_string()])
+        );
+    }
+
+    #[test]
+    fn input_with_a_dash_l_entry_and_commas() {
+        assert_eq!(
+            ld_script_inputs("INPUT(libncursesw.so.6, -ltinfo)"),
+            Some(vec!["libncursesw.so.6".to_string(), "-ltinfo".to_string()])
+        );
+    }
+
+    #[test]
+    fn a_file_with_no_group_or_input_is_not_a_script() {
+        assert_eq!(ld_script_inputs("\u{7f}ELF garbage"), None);
+    }
 }

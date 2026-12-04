@@ -1212,14 +1212,37 @@ fn module_directory(path: &[String]) -> Vec<String> {
 /// single-package mode); `Private` requires same parent directory; `Pub` is
 /// always OK.
 pub(crate) fn visibility_allows_access(
+    tree: &ProgramTree,
     vis: Visibility,
     def_path: &[String],
     use_path: &[String],
 ) -> bool {
     match vis {
         Visibility::Pub | Visibility::Default => true,
-        Visibility::Private => module_directory(def_path) == module_directory(use_path),
+        Visibility::Private => {
+            module_directory_in(tree, def_path) == module_directory_in(tree, use_path)
+        }
     }
+}
+
+/// The directory of the module at `path`, as [`module_directory`] reads it,
+/// except that a dependency's entry file is in its own `src/`: a dependency's
+/// paths carry the package segment, so its entry is `["lib"]` while
+/// `src/algo.kara` is `["lib", "algo"]`, and dropping the last segment would
+/// put the entry one directory above its siblings (design.md § Visibility:
+/// entry files count as in `src/`; B-2026-12-04-1). The root package's entry
+/// is `[]`, whose directory is `[]` either way.
+fn module_directory_in(tree: &ProgramTree, path: &[String]) -> Vec<String> {
+    if let [only] = path {
+        let is_dependency_entry = tree
+            .graph
+            .lookup(path)
+            .is_some_and(|id| tree.module(id).package.as_deref() == Some(only.as_str()));
+        if is_dependency_entry {
+            return path.to_vec();
+        }
+    }
+    module_directory(path)
 }
 
 // ── Resolver ────────────────────────────────────────────────────

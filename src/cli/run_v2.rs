@@ -157,6 +157,9 @@ pub(super) fn check_v2(
     if output == OutputMode::Text {
         // Warnings only: the check passed.
         print_diagnostics(&pipeline, project);
+        if let Some(a) = project {
+            super::build_cmds::print_type_warnings_text(&a.boundary_warnings);
+        }
     }
     pipeline
 }
@@ -396,9 +399,13 @@ pub(super) fn combine(
     // late-phase one the v2 check of the combined source makes as well, and
     // renders against the package's files with its snippets and fixes, so
     // that check reports it first (B-2026-10-25-4).
+    let mut boundary = Vec::new();
     let refusal = match super::project_v2::script_of(root, tree) {
         Some(script) => super::run_check_cmds::script_check_refusal(root, &script),
-        None => super::run_check_cmds::package_check_refusal(root),
+        None => super::run_check_cmds::package_check_full(root).and_then(|pc| {
+            boundary = super::build_cmds::boundary_warnings(&pc);
+            pc.has_errors().then_some(pc)
+        }),
     };
     let refusal = match refusal {
         Some(pc) if !pc.refuses_only_by_type() => {
@@ -416,6 +423,7 @@ pub(super) fn combine(
         .and_then(|files| super::project_v2::amalgamate(tree, &files, |_, _| Vec::new(), ""))
         .unwrap_or_else(|e| refused_project(&e, output, cmd));
     a.refusal = refusal;
+    a.boundary_warnings = boundary;
     a
 }
 

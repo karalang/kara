@@ -209,6 +209,66 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// `reexport_narrower_than_pub` (W0328, design.md § Re-exports,
+    /// B-2026-12-04-2): a `pub import` of an item that is not `pub` is kept
+    /// as a package-internal alias, and the `pub` it promises dependents is
+    /// warned about, naming the item and its visibility. Only the root
+    /// package's own files are judged; a dependency's warnings are its own.
+    fn warn_narrow_reexports(&mut self) {
+        let (Some(tree), Some(here)) = (self.tree, self.current_module) else {
+            return;
+        };
+        if self.compiling_stdlib || tree.module(here).package.is_some() {
+            return;
+        }
+        let mut found = Vec::new();
+        for item in &self.program.items {
+            let Item::Import(imp) = item else { continue };
+            if !imp.is_pub || imp.is_wildcard {
+                continue;
+            }
+            for ii in &imp.items {
+                let Some(vis) = crate::module::canonical_item_visibility(tree, &imp.path, &ii.name)
+                else {
+                    continue; // a submodule, or nothing the resolver did not report
+                };
+                if vis == crate::ast::Visibility::Pub {
+                    continue;
+                }
+                let (def_path, def_name) =
+                    crate::module::canonical_origin(tree, &imp.path, &ii.name)
+                        .unwrap_or_else(|| (imp.path.clone(), ii.name.clone()));
+                let vis_word = match vis {
+                    crate::ast::Visibility::Private => "`private`",
+                    _ => "default (package-internal)",
+                };
+                let bound = ii.alias.clone().unwrap_or_else(|| ii.name.clone());
+                found.push((ii.span, bound, def_path.join("."), def_name, vis_word));
+            }
+        }
+        for (span, bound, def_module, def_name, vis_word) in found {
+            let def = if def_module.is_empty() {
+                format!("`{def_name}`")
+            } else {
+                format!("`{def_module}.{def_name}`")
+            };
+            self.type_lint_warning_with_help(
+                format!(
+                    "`pub import` re-exports {def}, whose visibility is {vis_word}: a re-export \
+                     never widens visibility, so `{bound}` is a package-internal alias and \
+                     dependents cannot import it"
+                ),
+                span,
+                TypeErrorKind::StyleLint,
+                "reexport_narrower_than_pub",
+                format!(
+                    "make `{def_name}` `pub` to export it (a public item declares its effects), \
+                     or drop the `pub` from the import to keep a package-internal alias"
+                ),
+            );
+        }
+    }
+
     /// A declaration of a feature docs/deferred.md holds, refused under
     /// the feature's own code (B-2026-11-16-298): the parser reads it, and
     /// before this it was accepted and did what the deferred design does not
@@ -526,6 +586,7 @@ impl<'a> super::TypeChecker<'a> {
         }
         self.warn_later_track_targets();
         self.warn_acronym_names();
+        self.warn_narrow_reexports();
         // A `#[deprecated]` trait in a type's own bound warns, inside the
         // declaration's lint frame (B-2026-11-18-41).
         for item in items {

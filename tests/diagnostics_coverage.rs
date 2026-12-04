@@ -21,6 +21,10 @@ use std::path::Path;
 /// the files above that does produce it.
 const NO_PIN: &[(&str, &str)] = &[
     (
+        "E0328",
+        "the deny form of W0328, a package-only lint the package cases cannot pass `-D` to; tests/package_visibility_rows_2026_12_04.rs a_denied_w0328_is_e0328_and_fails_the_check produces it",
+    ),
+    (
         "W0246",
         "fires only on a std library `pub enum` without #[non_exhaustive]; a user enum is never checked",
     ),

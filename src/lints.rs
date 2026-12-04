@@ -215,6 +215,14 @@ pub const STARTER_LINTS: &[LintInfo] = &[
              (design.md §5). `karac fix` writes `as i64`, or drops a narrow index cast.",
     },
     LintInfo {
+        name: "reexport_narrower_than_pub",
+        default_level: LintLevel::Warn,
+        description: "A `pub import` of an item that is not `pub`: a re-export never widens \
+             visibility (design.md § Re-exports), so the name is a package-internal alias and \
+             dependents cannot import it. Make the item `pub` to export it, or drop the `pub` \
+             from the import.",
+    },
+    LintInfo {
         name: "redundant_cast",
         default_level: LintLevel::Warn,
         description: "An `as` cast to the type its operand already has.",

@@ -309,6 +309,16 @@ fn diagnostics_corpus_package_codes_are_produced_and_explained() {
             ],
         ),
         (
+            "W0328",
+            &[
+                (
+                    "src/lib.kara",
+                    "pub import algo.helper;\npub fn get() -> i64 { helper() }\n",
+                ),
+                ("src/algo.kara", "fn helper() -> i64 { 7 }\n"),
+            ],
+        ),
+        (
             "E_TEST_REQUIRES",
             &[
                 ("src/main.kara", "fn main() {}\n"),

@@ -1253,7 +1253,7 @@ fn wildcard_import_origin(
     // `None` when the name is a submodule re-export, or nothing at all.
     let (def_path, def_name) = canonical_origin(tree, path, name)?;
     let vis = canonical_item_visibility(tree, path, name)?;
-    if !crate::resolver::visibility_allows_access(vis, &def_path, &importer.path) {
+    if !crate::resolver::visibility_allows_access(tree, vis, &def_path, &importer.path) {
         return None;
     }
     if vis != Visibility::Pub {

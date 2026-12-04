@@ -1617,6 +1617,28 @@ pub(super) fn type_error_code(kind: &crate::typechecker::TypeErrorKind) -> &'sta
 /// The warning-severity twin of [`print_type_errors_text`]. Same layout, with
 /// the severity word and the lint label a `-A <name>` invocation would take —
 /// matching what `karac check` prints for the same finding.
+/// The warnings only the module boundaries can see, which the v2 check of a
+/// package's combined source cannot make: `reexport_narrower_than_pub`
+/// (W0328, B-2026-12-04-2) on the root package's own `pub import`s.
+pub(super) fn boundary_warnings(pc: &PackageCheck) -> Vec<ModuleTypeErrors> {
+    pc.type_warnings
+        .iter()
+        .filter_map(|m| {
+            let errors: Vec<_> = m
+                .errors
+                .iter()
+                .filter(|w| w.lint_name.as_deref() == Some("reexport_narrower_than_pub"))
+                .cloned()
+                .collect();
+            (!errors.is_empty()).then(|| ModuleTypeErrors {
+                file: m.file.clone(),
+                errors,
+                fix_diffs: FxHashMap::default(),
+            })
+        })
+        .collect()
+}
+
 pub(super) fn print_type_warnings_text(per_module: &[ModuleTypeErrors]) {
     for te in per_module {
         for warn in &te.errors {
@@ -1862,8 +1884,10 @@ impl PackageCheck {
             return;
         }
         for m in &mut self.type_errors {
-            m.errors
-                .retain(|e| type_error_is_a_module_boundary_rule(&e.kind));
+            m.errors.retain(|e| {
+                type_error_is_a_module_boundary_rule(&e.kind)
+                    || e.lint_name.as_deref() == Some("reexport_narrower_than_pub")
+            });
         }
         self.type_errors.retain(|m| !m.errors.is_empty());
         self.late_failure = None;

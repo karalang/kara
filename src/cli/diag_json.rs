@@ -2690,8 +2690,19 @@ pub(super) fn emit_json_output(pipeline: &Pipeline) {
 /// [`emit_json_output`] with each diagnostic's places named by `remap`: a
 /// package's combined source reports in its files (B-2026-11-05-26).
 pub(super) fn emit_json_output_remapped(pipeline: &Pipeline, remap: &dyn Fn(&str) -> String) {
+    emit_json_output_remapped_with(pipeline, remap, &[]);
+}
+
+/// [`emit_json_output_remapped`] with `extra` entries after the pipeline's,
+/// already naming their files: a package's boundary warnings.
+pub(super) fn emit_json_output_remapped_with(
+    pipeline: &Pipeline,
+    remap: &dyn Fn(&str) -> String,
+    extra: &[String],
+) {
     let diags = cap_cascade(collect_diagnostics(pipeline), Some(remap));
-    let entries: Vec<String> = diags.entries.iter().map(|d| remap(d)).collect();
+    let mut entries: Vec<String> = diags.entries.iter().map(|d| remap(d)).collect();
+    entries.extend(extra.iter().cloned());
     let effects = program_effects_json(pipeline);
     let pub_effects = public_function_effects_json(pipeline);
     let mrg = mutual_recursion_groups_json(pipeline);
@@ -3741,6 +3752,7 @@ pub(crate) const LINT_CODES: &[(&str, &str, &str)] = &[
     ("dollar_interpolation", "W0325", "E0325"),
     ("nil_coalesce_arithmetic", "W0326", "E0326"),
     ("usize_outside_ffi", "W0327", "E0327"),
+    ("reexport_narrower_than_pub", "W0328", "E0328"),
 ];
 
 /// The code of lint `lint` at `severity` (`"warning"` or `"error"`), when it

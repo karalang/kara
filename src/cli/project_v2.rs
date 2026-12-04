@@ -50,6 +50,10 @@ pub(super) struct Amalgam {
     /// rule: the v2 check of this source reports the refusal if it makes it
     /// too, and this is reported if it does not.
     pub refusal: Option<super::build_cmds::PackageCheck>,
+    /// The package check's warnings that only the module boundaries carry
+    /// ([`super::build_cmds::boundary_warnings`]), which the v2 check of this
+    /// source cannot make.
+    pub boundary_warnings: Vec<super::build_cmds::ModuleTypeErrors>,
     /// The dependency traits each copied file does not import, by its byte
     /// range in `text` (`crate::trait_scope`, B-2026-11-16-180).
     pub hidden: crate::trait_scope::HiddenTraits,
@@ -965,6 +969,7 @@ pub(super) fn amalgamate(
         originals,
         names,
         refusal: None,
+        boundary_warnings: Vec::new(),
         hidden,
         package_effects,
         inferred_imports,
