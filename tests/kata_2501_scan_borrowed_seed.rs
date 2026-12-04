@@ -1,10 +1,10 @@
 //! B-2026-11-24-40 (kata 2501): `(0..5).scan(v, |x, _| Some((x * x, x)))` with `v`
-//! the `ref i64` that iterating a `Set` gives. The seed makes the state a
-//! `ref i64`, so the closure's new `x * x` cannot be the next state, and
-//! the refusal was a bare E0200 at the closure, "expected 'Option[(ref
-//! i64, _)]', found 'Option[(i64, ref i64)]'", naming neither the seed nor
-//! the `*v` that mends it. It is now at the seed, with that fix, as
-//! `successors`'s is (B-2026-11-15-34).
+//! the `ref i64` that iterating a `Set` gives. The seed made the state a
+//! `ref i64`, so the closure's new `x * x` could not be the next state, and
+//! the refusal was a bare E0200 at the closure; -40 moved it to the seed,
+//! with `*v` as the fix. Since B-2026-12-04-44 a borrowed `Copy` value for
+//! a bare type-parameter slot solves it as the value, so the seed makes
+//! the state an `i64` and the program is accepted as written, and runs.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -35,7 +35,7 @@ fn karac(args: &[&str], f: &PathBuf) -> (bool, String) {
 }
 
 #[test]
-fn a_borrowed_scan_seed_is_named_and_fixed_with_a_deref() {
+fn a_borrowed_copy_scan_seed_is_taken_as_its_value() {
     let f = program(
         "seed",
         "fn main() {
@@ -53,17 +53,7 @@ fn a_borrowed_scan_seed_is_named_and_fixed_with_a_deref() {
 ",
     );
     let (ok, out) = karac(&["check"], &f);
-    assert!(!ok, "{out}");
-    assert!(
-        out.contains("the seed makes `scan`'s state a `ref i64`"),
-        "{out}"
-    );
-    assert!(out.contains("start from the value: `*v`"), "{out}");
-    assert!(!out.contains("expected 'Option[(ref i64"), "{out}");
-    let (ok, out) = karac(&["fix"], &f);
-    assert!(ok, "fix: {out}");
-    let fixed = std::fs::read_to_string(&f).unwrap();
-    assert!(fixed.contains(".scan(*v, |x, _|"), "{fixed}");
+    assert!(ok, "{out}");
     let (ok, out) = karac(&["run", "--interp"], &f);
     assert!(ok, "run: {out}");
     assert_eq!(out, "3\n");

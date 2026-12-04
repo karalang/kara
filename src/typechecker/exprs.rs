@@ -7921,6 +7921,23 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     t => t,
                 };
+                // A borrowed `Copy` value for a bare type-parameter slot
+                // solves it as the value, as `Vec.filled(2, k)` takes its
+                // element: `min(x, 4)` over `for x in v.iter()` is
+                // `min[i64]`, the same instance `min(4, x)` already was, not
+                // a `min[ref i64]` that refuses the `4` or, over a
+                // `SortedMap` walk, reaches MIR with an `i64` in a `ref`
+                // slot (B-2026-12-04-44).
+                let by_value;
+                let arg_ty = match (formal, arg_ty) {
+                    (Type::TypeParam(_), Type::Ref(inner))
+                        if !contains_type_var(inner) && self.is_copy_type_during_check(inner) =>
+                    {
+                        by_value = self.resolved_now(inner);
+                        &by_value
+                    }
+                    _ => arg_ty,
+                };
                 // A reference to a function value (`f: mut ref MutFn(..)`)
                 // for a slot whose type parameter has a function-trait bound
                 // solves it as the function it reaches: MIR hands the slot

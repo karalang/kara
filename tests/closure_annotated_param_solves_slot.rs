@@ -82,9 +82,11 @@ fn an_annotated_accumulator_of_another_type_is_still_refused() {
     let out = karac(&["check"], &path);
     let _ = std::fs::remove_file(&path);
     let stderr = String::from_utf8_lossy(&out.stderr);
+    // `Some(x)` over a borrowed `i64` is an `Option[i64]`: a borrowed
+    // `Copy` value solves a constructor's `T` as the value
+    // (B-2026-12-04-44).
     assert!(
-        !out.status.success()
-            && stderr.contains("expected 'Option[String]', found 'Option[ref i64]'"),
+        !out.status.success() && stderr.contains("expected 'Option[String]', found 'Option[i64]'"),
         "{stderr}"
     );
 }
