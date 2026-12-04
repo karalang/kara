@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 875 |
-| false-positive | 459 |
+| false-positive | 460 |
 | missing-feature | 303 |
 | perf | 226 |
 | other | 179 |
@@ -77,11 +77,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | surface | total |
 |---|---|
 | typecheck | 1090 |
-| mir | 383 |
+| mir | 384 |
 | mir-llvm | 374 |
 | cli | 358 |
 | parser | 194 |
-| ownership | 153 |
+| ownership | 154 |
 | interp | 131 |
 | runtime | 125 |
 | effect | 86 |
@@ -142,6 +142,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-57 | 2026-12-04 | mir-llvm | medium | A `par` block left early by `?` sometimes drops the later branches' values in source order (drop 4 before drop 5) on the compiled backend; seen only under TSan timing | — |
 | B-2026-12-04-58 | 2026-12-04 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = |y| y * K + a;` closures in one function keep N origins live, and the MIR borrow check's `origins_dataflow` clones that whole `Origins` map into every block's entry state (19.1 s at N=3200) | — |
 | B-2026-12-04-60 | 2026-12-04 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.write` or by C, are lost, and C writing an `i32` or `f64` through it faults (SIGSEGV) | — |
+| B-2026-12-04-61 | 2026-12-04 | ownership+mir | medium | A closure that initializes a `ref` field from a bare captured binding (`|| H { log: l }` with `struct H { log: ref Vec[i64] }`) captures `l` by MOVE, so a later use of `l` is E0500 and MIR's move check fails; outside a closure the same literal borrows `l` | — |
 
 ### Relocated
 
