@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 302 |
 | perf | 222 |
 | other | 178 |
-| soundness | 158 |
+| soundness | 159 |
 | miscompile | 121 |
 | run-vs-build | 86 |
 | crash | 78 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1071 |
+| typecheck | 1072 |
 | mir | 380 |
 | mir-llvm | 367 |
 | cli | 356 |
@@ -157,6 +157,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-5 | 2026-12-04 | cli | low | `karac query effects` lists a pub fn's declared atoms under `inferred_effects`: `pub fn p() with suspends { }` shows `suspends` as inferred, so a clause wider than the body is invisible | — |
 | B-2026-12-04-6 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) judges only an `as usize` used as an index or bound by a `let`, and skips any program with an FFI surface or a written `usize` type: `x as usize < v.len() as usize`, `g(x as usize)`, `(x as usize).min(4 as usize)`, `let s = x as usize % 3` and `f"{x as usize}"` all check silently | — |
 | B-2026-12-04-7 | 2026-12-04 | mir | high | `let m: i64 = v.iter().max().unwrap()` over a `Vec[i32]` checks clean and stores the `ref i32` itself as the number: the compiled program prints the element's address (`140260646895620 true` for `[3, 9, 4]`), and `karac __mir-run` stops at the first comparison ("Gt on Ref(Addr ..) and Int(5)") | — |
+| B-2026-12-04-8 | 2026-12-04 | typecheck | high | A closure that moves a capture inside an f-string hole, `[1, 2].iter().map(|k| f"{f(houses, k)}")` with `f` taking `v: own Vec[i64]`, passes check as callable more than once: `karac __mir-run` stops ("main.c0 takes its environment by value and is called through a reference") and `karac __mir-llvm-run` dies with SIGSEGV (exit 139) | — |
 
 ### Relocated
 
