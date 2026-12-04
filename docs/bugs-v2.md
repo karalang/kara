@@ -65,7 +65,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | other | 178 |
 | soundness | 159 |
 | miscompile | 121 |
-| run-vs-build | 86 |
+| run-vs-build | 87 |
 | crash | 78 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
@@ -82,7 +82,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | cli | 357 |
 | parser | 194 |
 | ownership | 151 |
-| interp | 129 |
+| interp | 130 |
 | runtime | 125 |
 | effect | 86 |
 | resolver | 67 |
@@ -163,6 +163,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-11 | 2026-12-04 | typecheck+cli | low | `karac fix` on `(0..n).collect()` into a `Vec[i64]` with `n: i32` writes the widening map inside the parentheses, `(0..n.map(|x| x as i64)).collect()`, and a second round makes that `n.max(|x| x as i64)`, which no longer checks | — |
 | B-2026-12-04-12 | 2026-12-04 | typecheck | low | `b + if let Some(j) = o { v[j] } else { 0 }` with `v: Vec[i32]` is refused E0212 "type mismatch in branches: expected 'i32', found 'i64'", though the same join written as an `if`, or the `if let` checked against an `i32`, checks clean | — |
 | B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
+| B-2026-12-04-15 | 2026-12-04 | interp | medium | The MIR interpreter stops with "projection into non-aggregate Int(..)" when a pointer made by a pointee cast (`vs.as_ptr() as *const u8` on a `Vec[i64]`) is passed to an `extern "C"` function; `karac run`, the build and the ASan lane pass | — |
 
 ### Relocated
 
