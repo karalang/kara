@@ -7671,19 +7671,19 @@ An unknown name exits 1 with a message on stderr. The class list and the record 
 |---|---|
 | `initialize` / `shutdown` | The handshake. Text sync is incremental: a change arrives as range edits (B-2026-11-21-33). |
 | `textDocument/didOpen`, `didChange`, `didSave`, `didClose` | Check the document and publish its diagnostics (`textDocument/publishDiagnostics`); `didClose` clears them. A change inside one body re-checks that body. |
-| `textDocument/hover` | The inferred type of the expression under the cursor, and a function's effects. |
+| `textDocument/hover` | The inferred type of the expression under the cursor. On a function or method: its declaration as written and its effects, as `karac query effects` lists them. A function without a `with` clause shows its inferred set. One with a clause shows the clause, and below it the body's own set when the clause declares more (a public function's ceiling). On a standard-library method (`v.push`), its declaration from the library. |
 | `textDocument/definition` | Where the name under the cursor is defined. |
-| `textDocument/references` | Every use of the symbol under the cursor in the document. |
-| `textDocument/rename` | Rename the symbol under the cursor in the document. |
+| `textDocument/references` | Every use of the symbol under the cursor. For a `pub` item of a package module (and a trait's method or an enum's variant, which other modules name through the trait or enum), the uses in every module of the package, from the open buffers or else the files on disk. Otherwise, the uses in the document. |
+| `textDocument/rename` | Rename the symbol under the cursor wherever [`references`](#language-server) finds it, as one edit across the package's files. A rename is checked before it is offered. One that would add an error anywhere in the package (or the document) is refused with that error. On a module's name (a segment of an `import` path that a module file ends at, or the head of a qualified use such as `shapes.area()`), it renames the module: its file, every import of it, and every qualified use, as a `WorkspaceEdit` with a file rename. That rename is refused, with the reason, when the client does not take file renames, when a `_test.kara` sibling would be left on the old name, when the package is a library (its dependents import the module from outside the workspace), or when the new file exists. |
 | `textDocument/documentSymbol` | The document's top-level items, each impl block named by its header (`impl Shape for Circle`), with an impl's or trait's methods, a struct's fields and an enum's variants as children. Read off the parsed program, so a syntax error leaves the items around it in the outline. |
-| `textDocument/completion` | A receiver's fields and methods after `.`. |
+| `textDocument/completion` | A receiver's fields and methods after `.`. A receiver of a generic type offers its bounds' trait methods (`T: Shape` offers `area`), and a `dyn Trait` receiver its trait's methods. |
 | `textDocument/signatureHelp` | The called function's parameters, on `(` and `,`. |
 | `textDocument/inlayHint` | A `let` binding's inferred type and a private function's inferred effects. |
-| `textDocument/codeAction` | The diagnostics' machine-applicable fixes, the edits `karac fix` applies, as quick fixes. |
+| `textDocument/codeAction` | The diagnostics' machine-applicable fixes, the edits `karac fix` applies, as quick fixes. `source.fixAll`, offered only when a request asks for that kind (a fix-on-save, or a source-action menu), is the whole file as `karac fix` leaves it, computed by `karac fix`'s own passes. That includes dropping an import a fix left unused, which no quick fix does. `refactor.rewrite` offers `.unwrap()` to `.expect("…")` on an ordinary `Option`. A request's `only` limits the kinds. |
 | `textDocument/formatting` | `karac fmt`'s output, as one whole-document edit. |
 | `kara/renderCrashReport` | A custom request: `{"text": <panic record JSON>}` in, `{"rendered": <text>}` out, as `karac debug` renders it. The record is the one `karac run --output=json` carries ([Panic record](#panic-record)); there is no crash file. |
 
-Positions are UTF-16, as the protocol requires. A diagnostic's `code` is its catalogue code (`E0500`), or its phase when it has none. Requests reach one document: references and rename do not cross files in v1.
+Positions are UTF-16, as the protocol requires. A diagnostic's `code` is its catalogue code (`E0500`), or its phase when it has none. A document inside a `kara.toml` package is checked with its package, so the names it imports resolve. References and rename reach the package's modules, and no other package: a dependent's uses of a library's items are not renamed.
 
 ### REPL (experimental)
 
