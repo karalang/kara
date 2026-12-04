@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 868 |
-| false-positive | 453 |
+| false-positive | 455 |
 | missing-feature | 302 |
 | perf | 222 |
 | other | 178 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1076 |
+| typecheck | 1078 |
 | mir | 380 |
 | mir-llvm | 368 |
 | cli | 357 |
@@ -163,6 +163,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
 | B-2026-12-04-15 | 2026-12-04 | interp | medium | The MIR interpreter stops with "projection into non-aggregate Int(..)" when a pointer made by a pointee cast (`vs.as_ptr() as *const u8` on a `Vec[i64]`) is passed to an `extern "C"` function; `karac run`, the build and the ASan lane pass | — |
 | B-2026-12-04-16 | 2026-12-04 | mir-llvm | medium | A program that uses both `std.regex` and `String.normalize` does not build: the driver links one opt-in archive, first hit wins (regex), so `karac build` and the ASan lane fail with `undefined reference to karac_unicode_normalize_mir`; `karac run` and the interpreter print the answer | — |
+| B-2026-12-04-23 | 2026-12-04 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4, 5].to_vec()]; ex.iter().map(|r| verdict(r))` with `verdict(r: Vec[i32])` is refused "expected 'ref Vec[i32]', found 'ref Vec[i64]'", and `let mut q = [0].to_vec(); let x: i32 = q.pop().unwrap();` as a narrowing, though `Vec.filled(1, 0)` and `[0].into_iter()` leave the literal open (design.md §8 Literals) | — |
+| B-2026-12-04-24 | 2026-12-04 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w) } }` with `g(v: i32, w: i32)` is refused "implicit coercion from 'i64' to 'i32'", though an index is none of the uses design.md §8 Literals names as fixing a literal | — |
 
 ### Relocated
 
