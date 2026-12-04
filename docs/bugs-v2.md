@@ -69,7 +69,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | crash | 80 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
-| leak | 8 |
+| leak | 9 |
 | double-free | 2 |
 
 ### By surface
@@ -78,12 +78,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1091 |
 | mir | 384 |
-| mir-llvm | 376 |
+| mir-llvm | 377 |
 | cli | 358 |
 | parser | 194 |
 | ownership | 154 |
 | interp | 131 |
-| runtime | 128 |
+| runtime | 129 |
 | effect | 86 |
 | resolver | 68 |
 | other | 62 |
@@ -145,6 +145,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | A compiled `SortedSet[(i64, i64)]` still takes about 2x the same keys packed into one `i64` and about 2.3x Rust's `BTreeSet` after the in-place compare: 16-byte entries fill twice the leaves, so the leaf bisect and the inserts' memmove miss D1 more, and the pair compare costs more instructions per step | — |
 | B-2026-12-04-64 | 2026-12-04 | mir-llvm+runtime | high | A compiled program's HTTP client keeps every response's headers, and a 4xx/5xx response's body, in runtime side tables nothing frees: about 0.5 KB per 2xx response and 1.1 KB per error response, so any request loop grows without bound (sigv4_store: 1.0 GB live at 50k rounds) | — |
 | B-2026-12-04-65 | 2026-12-04 | mir-llvm+runtime | medium | A `RequestBuilder` never frees its runtime HTTP_BUILDERS entry unless it is sent over the real network: one sent through a `Network` provider (core semantics §14.12) or dropped unsent keeps its method, URL, headers and body until exit, because no v2 code calls karac_runtime_http_builder_free | — |
+| B-2026-12-04-66 | 2026-12-04 | mir-llvm+runtime | low | The Network-provider socket table only grows: every with_provider[Network] override appends an Extent and every socket a provider opens appends a slot, and neither is ever reused or removed, so a program that enters an override per request grows by about 0.5 KB per request (tcp_balancer: 7.4 MB live at 10k rounds) | — |
 
 ### Relocated
 
