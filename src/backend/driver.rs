@@ -571,19 +571,19 @@ fn resolve_wasm_runtime_path(threaded: bool, special: SpecialArchive) -> Result<
 }
 
 /// The opt-in family a wasm object needs, if any: `karac_regex_*` takes the
-/// regex archive and `karac_unicode_*` the Unicode one, first hit wins, as
-/// the native choice does. Both are pure computation, so they ship on
-/// `wasm_wasi` like the rest of the runtime (B-2026-11-13-1); the GPU and
-/// Arrow families have no wasm build and keep the plain archive.
+/// regex archive, `karac_unicode_*` the Unicode one, and both the archive
+/// built with both features, as the native choice does (B-2026-12-04-16).
+/// Both are pure computation, so they ship on `wasm_wasi` like the rest of
+/// the runtime (B-2026-11-13-1); the GPU and Arrow families have no wasm
+/// build and keep the plain archive.
 fn wasm_special_archive(obj_path: &str) -> SpecialArchive {
     let nm = nm_listing(obj_path);
     let nm = nm.as_deref();
-    if object_references_regex(nm) {
-        SpecialArchive::Regex
-    } else if object_references_unicode(nm) {
-        SpecialArchive::Unicode
-    } else {
-        SpecialArchive::None
+    match (object_references_regex(nm), object_references_unicode(nm)) {
+        (true, true) => SpecialArchive::RegexUnicode,
+        (true, false) => SpecialArchive::Regex,
+        (false, true) => SpecialArchive::Unicode,
+        (false, false) => SpecialArchive::None,
     }
 }
 
@@ -593,6 +593,7 @@ fn wasm_opt_in_archive_name(threaded: bool, special: SpecialArchive) -> Option<S
     let family = match special {
         SpecialArchive::Regex => "regex",
         SpecialArchive::Unicode => "unicode",
+        SpecialArchive::RegexUnicode => "regex_unicode",
         _ => return None,
     };
     let base = if threaded {
@@ -635,6 +636,11 @@ fn wasm_opt_in_recipe(threaded: bool, special: SpecialArchive, name: &str) -> St
             "uses `Regex.compile` / `is_match`",
             "regex",
             "the `regex` crate",
+        ),
+        SpecialArchive::RegexUnicode => (
+            "both uses `Regex` and calls `String.normalize(form)`",
+            "regex,unicode",
+            "the `regex` crate and the ICU normalization tables",
         ),
         _ => (
             "calls `String.normalize(form)`",
@@ -721,42 +727,7 @@ pub(crate) fn link_executable_impl(
     let nm = nm_listing(obj_path);
     let nm = nm.as_deref();
     let references_gpu = object_references_gpu(nm);
-    let references_arrow = !references_gpu && object_references_arrow(nm);
-    let references_regex = !references_gpu && !references_arrow && object_references_regex(nm);
-    let references_unicode =
-        !references_gpu && !references_arrow && !references_regex && object_references_unicode(nm);
-    // A ThreadSanitizer link takes a TSan-built archive: TSan sees the
-    // order the pool's lock imposes only in instrumented code
-    // (`mir_asan.rs`). A program that normalizes takes the TSan build of
-    // the unicode archive.
-    let special = if extra_cc_args.contains(&"-fsanitize=thread") {
-        // A program that matches takes the TSan build of the regex archive
-        // too, where it reached the link with a raw `undefined reference`
-        // (B-2026-11-15-92). One that dispatches to the GPU or writes Arrow
-        // has no TSan archive and is refused naming its opt-in; no v2
-        // backend emits those symbols today, so that half is a guard.
-        if references_gpu {
-            SpecialArchive::TsanWithout("`gpu.dispatch` (the GPU archive)")
-        } else if references_arrow {
-            SpecialArchive::TsanWithout("Arrow IPC (the arrow archive)")
-        } else if references_regex {
-            SpecialArchive::TsanRegex
-        } else if references_unicode {
-            SpecialArchive::TsanUnicode
-        } else {
-            SpecialArchive::Tsan
-        }
-    } else if references_gpu {
-        SpecialArchive::Gpu
-    } else if references_arrow {
-        SpecialArchive::Arrow
-    } else if references_regex {
-        SpecialArchive::Regex
-    } else if references_unicode {
-        SpecialArchive::Unicode
-    } else {
-        SpecialArchive::None
-    };
+    let special = native_special_archive(nm, extra_cc_args.contains(&"-fsanitize=thread"));
     let prefer_min = special == SpecialArchive::None && !object_references_tls(nm);
     let runtime_path = resolve_runtime_path(prefer_min, special)?;
 
@@ -1269,21 +1240,7 @@ pub fn link_native_library(
     let nm = nm_listing(obj_path);
     let nm = nm.as_deref();
     let references_gpu = object_references_gpu(nm);
-    let references_arrow = !references_gpu && object_references_arrow(nm);
-    let references_regex = !references_gpu && !references_arrow && object_references_regex(nm);
-    let references_unicode =
-        !references_gpu && !references_arrow && !references_regex && object_references_unicode(nm);
-    let special = if references_gpu {
-        SpecialArchive::Gpu
-    } else if references_arrow {
-        SpecialArchive::Arrow
-    } else if references_regex {
-        SpecialArchive::Regex
-    } else if references_unicode {
-        SpecialArchive::Unicode
-    } else {
-        SpecialArchive::None
-    };
+    let special = native_special_archive(nm, false);
     let prefer_min = special == SpecialArchive::None && !object_references_tls(nm);
     let runtime_path = resolve_runtime_path(prefer_min, special)?;
     match kind {
@@ -1857,11 +1814,60 @@ fn symbol_listing_references_tls(nm_output: &str) -> bool {
 /// undefined `_karac_runtime_test_bind_and_print_port` whenever a lean
 /// archive existed on disk. The min preference now applies only to the
 /// directory-search tiers (2 and 3), where no specific file was named.
+/// The archive a native link of an object whose symbol listing is `nm` takes
+/// (`tsan` for a `-fsanitize=thread` link). The GPU and Arrow supersets win
+/// alone. A program that both matches (`karac_regex_*`) and normalizes
+/// (`karac_unicode_*`) takes the archive built with both features: two
+/// opt-in archives each carry the whole runtime, so linking both is
+/// `multiple definition` of every runtime symbol, and a separate Rust
+/// add-on archive would duplicate std's (`rust_eh_personality`), measured
+/// for B-2026-12-04-16.
+fn native_special_archive(nm: Option<&str>, tsan: bool) -> SpecialArchive {
+    let references_gpu = object_references_gpu(nm);
+    let references_arrow = !references_gpu && object_references_arrow(nm);
+    let plain = !references_gpu && !references_arrow;
+    let references_regex = plain && object_references_regex(nm);
+    let references_unicode = plain && object_references_unicode(nm);
+    // A ThreadSanitizer link takes a TSan-built archive: TSan sees the
+    // order the pool's lock imposes only in instrumented code
+    // (`mir_asan.rs`). One that dispatches to the GPU or writes Arrow has no
+    // TSan archive and is refused naming its opt-in; no v2 backend emits
+    // those symbols today, so that half is a guard (B-2026-11-15-92).
+    if tsan {
+        return match (
+            references_gpu,
+            references_arrow,
+            references_regex,
+            references_unicode,
+        ) {
+            (true, ..) => SpecialArchive::TsanWithout("`gpu.dispatch` (the GPU archive)"),
+            (_, true, ..) => SpecialArchive::TsanWithout("Arrow IPC (the arrow archive)"),
+            (_, _, true, true) => SpecialArchive::TsanRegexUnicode,
+            (_, _, true, false) => SpecialArchive::TsanRegex,
+            (_, _, false, true) => SpecialArchive::TsanUnicode,
+            _ => SpecialArchive::Tsan,
+        };
+    }
+    match (
+        references_gpu,
+        references_arrow,
+        references_regex,
+        references_unicode,
+    ) {
+        (true, ..) => SpecialArchive::Gpu,
+        (_, true, ..) => SpecialArchive::Arrow,
+        (_, _, true, true) => SpecialArchive::RegexUnicode,
+        (_, _, true, false) => SpecialArchive::Regex,
+        (_, _, false, true) => SpecialArchive::Unicode,
+        _ => SpecialArchive::None,
+    }
+}
+
 /// Which opt-in *superset* archive a program needs, if any. These are distinct
 /// artifacts built from the full archive plus one heavy backend, each resolving
 /// a symbol family nothing else carries — so a hit takes priority and never
-/// falls back to the lean/full archives. Mutually exclusive by construction:
-/// the caller picks the first family the emitted object references.
+/// falls back to the lean/full archives. [`native_special_archive`] picks
+/// one; regex and unicode together take the archive built with both.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SpecialArchive {
     /// No opt-in backend — the ordinary lean/full axis applies.
@@ -1875,6 +1881,10 @@ pub(crate) enum SpecialArchive {
     /// `karac_unicode_*` — `libkarac_runtime_unicode.a` (the ICU normalization
     /// tables).
     Unicode,
+    /// Both `karac_regex_*` and `karac_unicode_*` —
+    /// `libkarac_runtime_regex_unicode.a`, built with both features
+    /// (B-2026-12-04-16).
+    RegexUnicode,
     /// A `-fsanitize=thread` link — `libkarac_runtime_tsan.a`, the full
     /// archive built with `-Zsanitizer=thread`.
     Tsan,
@@ -1884,6 +1894,9 @@ pub(crate) enum SpecialArchive {
     /// A `-fsanitize=thread` link of a `karac_regex_*` program —
     /// `libkarac_runtime_tsan_regex.a`, the regex archive built so.
     TsanRegex,
+    /// A `-fsanitize=thread` link of a program that both matches and
+    /// normalizes — `libkarac_runtime_tsan_regex_unicode.a`.
+    TsanRegexUnicode,
     /// A `-fsanitize=thread` link of a program that needs an opt-in with no
     /// TSan build (named here): refused.
     TsanWithout(&'static str),
@@ -1914,6 +1927,10 @@ pub(crate) fn resolve_runtime_path(
     const TSAN_UNICODE: &str = "karac_runtime_tsan_unicode.lib";
     #[cfg(windows)]
     const TSAN_REGEX: &str = "karac_runtime_tsan_regex.lib";
+    #[cfg(windows)]
+    const REGEX_UNICODE: &str = "karac_runtime_regex_unicode.lib";
+    #[cfg(windows)]
+    const TSAN_REGEX_UNICODE: &str = "karac_runtime_tsan_regex_unicode.lib";
     #[cfg(not(windows))]
     const FULL: &str = "libkarac_runtime.a";
     #[cfg(not(windows))]
@@ -1932,6 +1949,10 @@ pub(crate) fn resolve_runtime_path(
     const TSAN_UNICODE: &str = "libkarac_runtime_tsan_unicode.a";
     #[cfg(not(windows))]
     const TSAN_REGEX: &str = "libkarac_runtime_tsan_regex.a";
+    #[cfg(not(windows))]
+    const REGEX_UNICODE: &str = "libkarac_runtime_regex_unicode.a";
+    #[cfg(not(windows))]
+    const TSAN_REGEX_UNICODE: &str = "libkarac_runtime_tsan_regex_unicode.a";
 
     // Pick the archive name within a directory. An opt-in superset archive
     // (GPU / regex / Arrow) is a distinct artifact: only it resolves the symbol
@@ -1947,6 +1968,8 @@ pub(crate) fn resolve_runtime_path(
             SpecialArchive::Tsan => Some(TSAN),
             SpecialArchive::TsanUnicode => Some(TSAN_UNICODE),
             SpecialArchive::TsanRegex => Some(TSAN_REGEX),
+            SpecialArchive::RegexUnicode => Some(REGEX_UNICODE),
+            SpecialArchive::TsanRegexUnicode => Some(TSAN_REGEX_UNICODE),
             // No archive to find: refused below, even with KARAC_RUNTIME.
             SpecialArchive::TsanWithout(_) => return None,
             SpecialArchive::None => None,
@@ -2056,6 +2079,19 @@ pub(crate) fn resolve_runtime_path(
                 .to_string(),
         );
     }
+    if special == SpecialArchive::RegexUnicode {
+        return Err(
+            "this program both uses `Regex` and calls `String.normalize(form)`, which needs the \
+             runtime archive built with both features, `libkarac_runtime_regex_unicode.a` — not \
+             found. Build it with `cargo rustc -p karac-runtime --release --features \
+             regex,unicode --crate-type staticlib` then `cp target/release/libkarac_runtime.a \
+             target/release/libkarac_runtime_regex_unicode.a`, and re-run the plain full build \
+             afterward so the canonical name is the plain archive again. Or set KARAC_RUNTIME \
+             to an explicit archive path. Each opt-in archive carries the whole runtime, so a \
+             program that needs two links the one built with both."
+                .to_string(),
+        );
+    }
     if special == SpecialArchive::Tsan {
         return Err(
             "a ThreadSanitizer build (`__mir-llvm-tsan`) needs the TSan runtime archive \
@@ -2094,6 +2130,20 @@ pub(crate) fn resolve_runtime_path(
              staticlib` then `cp target/tsan/x86_64-unknown-linux-gnu/release/libkarac_runtime.a \
              target/release/libkarac_runtime_tsan_regex.a` (its own target dir, so the other \
              archives stay as they are). Or set KARAC_RUNTIME to an explicit archive path."
+                .to_string(),
+        );
+    }
+    if special == SpecialArchive::TsanRegexUnicode {
+        return Err(
+            "a ThreadSanitizer build (`__mir-llvm-tsan`) of a program that both uses `Regex` \
+             and calls `String.normalize(form)` needs the TSan runtime archive \
+             `libkarac_runtime_tsan_regex_unicode.a` — not found. Build it, with std \
+             instrumented too, with `RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zsanitizer=thread cargo rustc \
+             -Zbuild-std=std,panic_abort --target x86_64-unknown-linux-gnu -p karac-runtime \
+             --release --features regex,unicode --target-dir target/tsan --crate-type staticlib` \
+             then `cp target/tsan/x86_64-unknown-linux-gnu/release/libkarac_runtime.a \
+             target/release/libkarac_runtime_tsan_regex_unicode.a` (its own target dir, so the \
+             other archives stay as they are). Or set KARAC_RUNTIME to an explicit archive path."
                 .to_string(),
         );
     }
@@ -2657,11 +2707,44 @@ fn dependency_link_note(stderr: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        default_cpu_and_features, format_wasm_link_error, parse_cpu_names_from_help_listing,
-        parse_feature_names_from_help_listing, resolve_runtime_path, symbol_listing_references_gpu,
-        symbol_listing_references_tls, wasm_opt_in_archive_name, wasm_opt_in_recipe,
-        SpecialArchive,
+        default_cpu_and_features, format_wasm_link_error, native_special_archive,
+        parse_cpu_names_from_help_listing, parse_feature_names_from_help_listing,
+        resolve_runtime_path, symbol_listing_references_gpu, symbol_listing_references_tls,
+        wasm_opt_in_archive_name, wasm_opt_in_recipe, SpecialArchive,
     };
+
+    /// B-2026-12-04-16: a program that both matches and normalizes takes the
+    /// archive built with both features, on a plain link and a TSan one;
+    /// either alone keeps its own; the GPU and Arrow supersets still win.
+    #[test]
+    fn regex_and_unicode_together_take_the_combined_archive() {
+        let both = "U karac_regex_is_match\nU karac_unicode_normalize_mir\n";
+        let regex = "U karac_regex_is_match\n";
+        let unicode = "U karac_unicode_normalize_mir\n";
+        let pick = |nm: &str, tsan| native_special_archive(Some(nm), tsan);
+        assert!(pick(both, false) == SpecialArchive::RegexUnicode);
+        assert!(pick(both, true) == SpecialArchive::TsanRegexUnicode);
+        assert!(pick(regex, false) == SpecialArchive::Regex);
+        assert!(pick(unicode, false) == SpecialArchive::Unicode);
+        assert!(pick(regex, true) == SpecialArchive::TsanRegex);
+        assert!(pick(unicode, true) == SpecialArchive::TsanUnicode);
+        assert!(pick("U karac_mir_alloc\n", false) == SpecialArchive::None);
+        let gpu = format!("{both}U karac_runtime_gpu_dispatch\n");
+        assert!(pick(&gpu, false) == SpecialArchive::Gpu);
+        assert_eq!(
+            wasm_opt_in_archive_name(false, SpecialArchive::RegexUnicode).as_deref(),
+            Some("libkarac_runtime_wasm_regex_unicode.a")
+        );
+        assert_eq!(
+            wasm_opt_in_archive_name(true, SpecialArchive::RegexUnicode).as_deref(),
+            Some("libkarac_runtime_wasm_threads_regex_unicode.a")
+        );
+        let recipe = wasm_opt_in_recipe(true, SpecialArchive::RegexUnicode, "x.a");
+        assert!(
+            recipe.contains("--features wasm-threads,regex,unicode"),
+            "{recipe}"
+        );
+    }
 
     /// B-2026-11-15-92: a TSan link of a program that needs an opt-in with
     /// no TSan build is refused naming the opt-in, before `KARAC_RUNTIME`

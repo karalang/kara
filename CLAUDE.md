@@ -78,12 +78,12 @@ cp target/wasm32-wasip1/release/libkarac_runtime.a target/release/libkarac_runti
 cargo rustc -p karac-runtime --release --target wasm32-wasip1-threads --no-default-features --features wasm-threads --crate-type staticlib
 cp target/wasm32-wasip1-threads/release/libkarac_runtime.a target/release/libkarac_runtime_wasm_threads.a
 # OPTIONAL, wasm opt-ins (`String.normalize`, `std.regex` on wasm_wasi), each renamed; then re-run the two plain wasm builds above:
-#   --target wasm32-wasip1 --features unicode|regex                       ->  libkarac_runtime_wasm_{unicode,regex}.a
-#   --target wasm32-wasip1-threads --features wasm-threads,unicode|regex  ->  libkarac_runtime_wasm_threads_{unicode,regex}.a
+#   --target wasm32-wasip1 --features unicode|regex|regex,unicode                       ->  libkarac_runtime_wasm_{unicode,regex,regex_unicode}.a
+#   --target wasm32-wasip1-threads --features wasm-threads,unicode|regex|regex,unicode  ->  libkarac_runtime_wasm_threads_{unicode,regex,regex_unicode}.a
 cargo rustc -p karac-runtime --release --target wasm32-wasip1 --no-default-features --features unicode --crate-type staticlib
 cp target/wasm32-wasip1/release/libkarac_runtime.a target/release/libkarac_runtime_wasm_unicode.a
 # OPTIONAL, one per feature, each built LAST and renamed, then the plain full build re-run:
-#   --features gpu|regex|arrow|unicode  ->  libkarac_runtime_{gpu,regex,arrow,unicode}.a
+#   --features gpu|regex|arrow|unicode|regex,unicode  ->  libkarac_runtime_{gpu,regex,arrow,unicode,regex_unicode}.a
 cargo rustc -p karac-runtime --release --features unicode --crate-type staticlib
 cp target/release/libkarac_runtime.a target/release/libkarac_runtime_unicode.a
 cargo rustc -p karac-runtime --release --crate-type staticlib
@@ -97,6 +97,7 @@ cp target/tsan/x86_64-unknown-linux-gnu/release/libkarac_runtime.a target/releas
 # ...and one that uses Regex, the regex feature's (gpu and arrow have no TSan build; such a link is refused):
 RUSTC_BOOTSTRAP=1 RUSTFLAGS=-Zsanitizer=thread cargo rustc -Zbuild-std=std,panic_abort --target x86_64-unknown-linux-gnu -p karac-runtime --release --features regex --target-dir target/tsan --crate-type staticlib
 cp target/tsan/x86_64-unknown-linux-gnu/release/libkarac_runtime.a target/release/libkarac_runtime_tsan_regex.a
+# ...and one that does both, `--features regex,unicode` the same way  ->  libkarac_runtime_tsan_regex_unicode.a
 rm -rf target/tsan
 ```
 
@@ -122,8 +123,11 @@ rm -rf target/tsan
   unless a TLS symbol is referenced, and an opt-in archive when a
   `karac_runtime_gpu_*` / `karac_arrow_*` / `karac_regex_*` / `karac_unicode_*`
   symbol is, and the TSan one for a `-fsanitize=thread` link. A wasm link
-  picks `libkarac_runtime_wasm[_threads]_{regex,unicode}.a` the same way. A missing opt-in
-  archive fails at link with the recipe. The TSan archive must be the
+  picks `libkarac_runtime_wasm[_threads]_{regex,unicode}.a` the same way. A
+  program that uses both regex and unicode takes the `_regex_unicode` archive
+  built with both features: every opt-in archive carries the whole runtime, so
+  two of them cannot link together (`multiple definition`, B-2026-12-04-16).
+  A missing opt-in archive fails at link with the recipe. The TSan archive must be the
   instrumented one: TSan sees the order the pool's lock imposes only in
   instrumented code, and against the plain archive a clean task program
   reports dozens of races.

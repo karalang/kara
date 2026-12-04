@@ -179,3 +179,24 @@ fn wasm_regex_links_the_wasm_regex_archive() {
         assert_eq!(out, WANT_REGEX, "wasm");
     }
 }
+
+const BOTH: &str = r#"import std.regex.{Regex};
+
+fn main() {
+    let n = "e\u{301}".normalize(NormalizationForm.Nfc);
+    match Regex.compile("\u{e9}") {
+        Ok(re) => println(f"{re.is_match(n.as_str())} {n.len()}"),
+        Err(_) => println("err"),
+    }
+}
+"#;
+
+/// B-2026-12-04-16: a program that matches and normalizes links the wasm
+/// archive built with both features; two opt-in archives cannot link together.
+#[test]
+fn wasm_regex_and_normalize_link_the_combined_archive() {
+    assert_eq!(native("both", BOTH), "true 2\n", "native");
+    if let Some(out) = wasm("both", "libkarac_runtime_wasm_regex_unicode.a", BOTH) {
+        assert_eq!(out, "true 2\n", "wasm");
+    }
+}
