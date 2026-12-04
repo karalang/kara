@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 868 |
 | false-positive | 455 |
-| missing-feature | 302 |
+| missing-feature | 303 |
 | perf | 223 |
 | other | 178 |
 | soundness | 160 |
@@ -76,8 +76,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1079 |
-| mir | 380 |
+| typecheck | 1080 |
+| mir | 381 |
 | mir-llvm | 369 |
 | cli | 357 |
 | parser | 194 |
@@ -128,9 +128,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-46 | 2026-12-03 | typecheck+mir | low | `Regex.split` returns `Vec[String]`, not regex.md's `impl Iterator[Item = Str]` of views into the text; the doc marks it **Not yet implemented** | — |
-| B-2026-12-03-47 | 2026-12-03 | typecheck+mir | medium | 71 documented std methods are not function values (design.md § Function values: `Type.m` is a value whose first parameter is the receiver): `Slice.len`, `Sender.send`, `Atomic.load`, `Option.take`, `Str.rfind`, `CStr.len` and others are E0236 "no associated function", and some that check, `String.add` and `fs.read_to_string`, stop at lowering (E0516 "a type that failed to check is not lowered yet") | — |
-| B-2026-12-03-48 | 2026-12-03 | typecheck | medium | 69 documented std methods are values whose type disagrees with their call: the receiver is dropped (`File.read` is `Fn(mut Slice[u8]) -> ...`, as are `OpenOptions.*`, `BufReader.*`, `BufWriter.*`, `Semaphore.*`, `TaskHandle.join`, `Request.with_header`), `Slice` methods take `ref Slice` and an unsolved element, `Option.as_deref` keeps the projection `T.View`, and `SortedSet.min` returns `Option[T]` for the call's `Option[ref T]` | — |
-| B-2026-12-03-49 | 2026-12-03 | effect | medium | A std function's effects are not carried into its value's type: `let f: (Fn(Str) -> Result[String, IoError] with ()) = fs.read_to_string;` checks, and `pub fn a(p: Str) -> bool { let f = fs.read_to_string; f(p).is_ok() }` checks with no effect clause, where design.md § Function values says a value's type keeps the function's effects | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
@@ -162,6 +159,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-24 | 2026-12-04 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w) } }` with `g(v: i32, w: i32)` is refused "implicit coercion from 'i64' to 'i32'", though an index is none of the uses design.md §8 Literals names as fixing a literal | — |
 | B-2026-12-04-25 | 2026-12-04 | typecheck+ownership | medium | A closure whose parameter is `own String` is accepted in a borrowed `Fn(String) -> i64` slot, and the caller keeps using the argument it passed: `let f: Fn(String) -> i64 = |s: own String| { let t = s; t.len() }; let x = "abc".to_string(); let a = f(x); println(f"{a} {x}")` checks clean | — |
 | B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
+| B-2026-12-04-40 | 2026-12-04 | typecheck+mir | low | The built-in free functions (`assert`, `assert_eq`, `panic` and the rest) and the `stdin` readers and `stdout`/`stderr` `flush` are not function values: `let f: Fn(bool) with panics = assert;` is refused by the resolver, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 
 ### Relocated
 
@@ -2617,6 +2615,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-43 | typecheck | low | `fn add[I: IntoIterator[Item = char]](s: mut ref String, items: own I) { s.extend(items) }` is refused E0239 "ambiguous method 'extend'" between `Ext… | 7d4d8c97b0 |
 | B-2026-12-03-44 | typecheck | low | The method form of `String`'s `+`, `a.add(b)`, took `b` by value (`Fn(ref String, String) -> String`), so `b` was moved and a borrowed `b` refused ("… | 7d4d8c97b0 |
 | B-2026-12-03-45 | other | low | Seven library-doc signatures disagreed with the std declarations, the doc being wrong: log.md `init` (bound lacks `CrossTask`), io.md `stdin.lines` (… | 7d4d8c97b0 |
+| B-2026-12-03-47 | typecheck+mir | medium | 71 documented std methods are not function values (design.md § Function values: `Type.m` is a value whose first parameter is the receiver): `Slice.le… | 208bc48c57 |
+| B-2026-12-03-48 | typecheck | medium | 69 documented std methods are values whose type disagrees with their call: the receiver is dropped (`File.read` is `Fn(mut Slice[u8]) -> ...`, as are… | 208bc48c57 |
+| B-2026-12-03-49 | effect | medium | A std function's effects are not carried into its value's type: `let f: (Fn(Str) -> Result[String, IoError] with ()) = fs.read_to_string;` checks, an… | 208bc48c57 |
 | B-2026-12-03-50 | cli | low | kara-lsp's outline lists an impl block's methods as loose top-level functions, with no owning type: two impls' `area` read the same, and struct field… | 8736b8fcd8 |
 | B-2026-12-03-51 | cli | medium | kara-lsp's outline is empty whenever the buffer has a parse error, so it blanks on every half-typed line | 8736b8fcd8 |
 | B-2026-12-03-52 | cli | low | `karac fmt` and kara-lsp formatting rewrite a CRLF file's line endings to LF | 8736b8fcd8 |
