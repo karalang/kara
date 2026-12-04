@@ -1,0 +1,122 @@
+//! Hover and inlay hints show a function's effects as `karac query effects`
+//! lists them since B-2026-12-04-5 split `declared_effects` from
+//! `inferred_effects`:
+//!
+//! - inlay hint: a private function without a clause shows its inferred
+//!   set, which is query's `inferred_effects`;
+//! - hover on a function with a clause: the clause (query's
+//!   `declared_effects`), and below it the body's set (query's
+//!   `inferred_effects`) when the clause declares more than the body does;
+//! - hover on a function without a clause: its inferred set alone.
+
+use std::process::Command;
+
+const SRC: &str = "effect resource R0;
+pub fn wide() with reads(R0) suspends { }
+pub fn exact() with reads(R0) suspends { wide(); }
+fn quiet() { wide(); }
+fn main() { quiet(); exact(); }
+";
+
+/// `karac query effects` for one function: (inferred, declared) JSON text.
+fn query(function: &str) -> (String, String) {
+    let dir = std::env::temp_dir().join(format!("karac-editor-effects-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("e.kara"), SRC).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_karac"))
+        .args(["query", "effects", "e.kara"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let all = String::from_utf8(out.stdout).unwrap();
+    let at = all
+        .find(&format!("{{\"function\":\"{function}\""))
+        .unwrap_or_else(|| panic!("{function} in {all}"));
+    let e = &all[at..];
+    let inf = &e[e.find("\"inferred_effects\":").unwrap() + 19..];
+    let inf = &inf[..inf.find("],\"declared_effects\"").unwrap() + 1];
+    let dec = &e[e.find("\"declared_effects\":").unwrap() + 19..];
+    let dec = &dec[..dec.find("{\"function\"").unwrap_or(dec.len())];
+    (inf.to_string(), dec.to_string())
+}
+
+fn hover_on(needle: &str) -> karac::HoverInfo {
+    let at = SRC.find(needle).unwrap() + 1;
+    karac::hover_at(SRC, at).unwrap_or_else(|| panic!("hover on {needle}"))
+}
+
+#[test]
+fn hover_on_a_clause_wider_than_its_body_shows_both() {
+    let (inf, dec) = query("wide");
+    assert_eq!(inf, "[]");
+    assert!(
+        dec.contains("\"suspends\"") && dec.contains("\"reads\""),
+        "{dec}"
+    );
+    let h = hover_on("wide() with");
+    let sig = h.effect_signature_grouped.unwrap();
+    assert!(
+        sig.contains("reads(R0)") && sig.contains("suspends"),
+        "{sig}"
+    );
+    assert_eq!(h.body_effects_grouped.as_deref(), Some("(pure)"));
+}
+
+#[test]
+fn hover_on_a_clause_the_body_fills_shows_the_clause_alone() {
+    let (inf, _) = query("exact");
+    assert!(
+        inf.contains("\"reads\"") && inf.contains("\"suspends\""),
+        "{inf}"
+    );
+    let h = hover_on("exact() with");
+    let sig = h.effect_signature_grouped.unwrap();
+    assert!(
+        sig.contains("reads(R0)") && sig.contains("suspends"),
+        "{sig}"
+    );
+    assert_eq!(h.body_effects_grouped, None);
+}
+
+#[test]
+fn a_private_function_shows_its_inferred_set_in_hover_and_hint() {
+    let (inf, dec) = query("quiet");
+    // A call is charged the callee's clause.
+    assert!(
+        inf.contains("\"reads\"") && inf.contains("\"suspends\""),
+        "{inf}"
+    );
+    assert!(!dec.contains("\"verb\""), "no clause: {dec}");
+    let h = hover_on("quiet() {");
+    let sig = h.effect_signature_grouped.unwrap();
+    assert!(
+        sig.contains("reads(R0)") && sig.contains("suspends"),
+        "{sig}"
+    );
+    assert_eq!(h.body_effects_grouped, None);
+    let mut c = karac::DocumentChecker::new();
+    c.full(SRC);
+    let hints: Vec<&str> = c
+        .inlay_hints()
+        .iter()
+        .filter(|h| h.label.starts_with("with "))
+        .map(|h| h.label.as_str())
+        .collect();
+    assert!(!hints.is_empty(), "no effect hint at all");
+    let quiet_end = SRC.find("fn quiet()").unwrap() + "fn quiet()".len();
+    let quiet = c
+        .inlay_hints()
+        .iter()
+        .find(|h| h.offset == quiet_end)
+        .expect("a hint after quiet's signature");
+    assert!(
+        quiet.label.contains("reads(R0)") && quiet.label.contains("suspends"),
+        "{}",
+        quiet.label
+    );
+}

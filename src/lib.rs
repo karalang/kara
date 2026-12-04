@@ -1717,6 +1717,14 @@ pub struct HoverInfo {
     /// (design.md § Effect-set rendering library › Grouped); the LSP displays
     /// it, the compact form above stays available for inline uses.
     pub effect_signature_grouped: Option<String>,
+    /// The effects the function's body has, in the grouped form, when its
+    /// `with` clause declares a wider set (a public function's ceiling):
+    /// hover shows the clause as [`Self::effect_signature_grouped`] and this
+    /// below it, as `karac query effects` lists `declared_effects` and
+    /// `inferred_effects` (B-2026-12-04-5). `None` when the function has no
+    /// clause (its inferred set is the signature), or the body has the
+    /// declared set exactly.
+    pub body_effects_grouped: Option<String>,
     /// Byte offset of the described expression.
     pub span_offset: usize,
     /// Byte length of the described expression.
@@ -1762,6 +1770,7 @@ fn library_import_hover(source: &str, byte_offset: usize) -> Option<HoverInfo> {
         type_display: text[start..end].trim().to_string(),
         effect_signature: None,
         effect_signature_grouped: None,
+        body_effects_grouped: None,
         span_offset: word_start,
         span_length: word.len(),
     })
@@ -1782,6 +1791,7 @@ fn hover_at_here(source: &str, byte_offset: usize) -> Option<HoverInfo> {
                         key,
                         nav.effects(),
                     )),
+                    body_effects_grouped: body_effects_display_grouped(key, nav.effects()),
                     span_offset: m.name_offset,
                     span_length: m.name_length,
                 });
@@ -1797,6 +1807,7 @@ fn hover_at_here(source: &str, byte_offset: usize) -> Option<HoverInfo> {
                     &key,
                     nav.effects(),
                 )),
+                body_effects_grouped: body_effects_display_grouped(&key, nav.effects()),
                 span_offset: offset,
                 span_length: length,
             });
@@ -1817,6 +1828,7 @@ fn hover_at_here(source: &str, byte_offset: usize) -> Option<HoverInfo> {
                 type_display,
                 effect_signature: None,
                 effect_signature_grouped: None,
+                body_effects_grouped: None,
                 span_offset: offset,
                 span_length: length,
             });
@@ -1883,6 +1895,7 @@ fn library_method_hover(source: &str, byte_offset: usize) -> Option<HoverInfo> {
         type_display: help.label,
         effect_signature: None,
         effect_signature_grouped: None,
+        body_effects_grouped: None,
         span_offset: start,
         span_length: end - start,
     })
@@ -1920,6 +1933,9 @@ fn hover_from_tables(
         effect_signature_grouped: fn_name
             .as_deref()
             .map(|n| effect_signature_display_grouped(n, effects)),
+        body_effects_grouped: fn_name
+            .as_deref()
+            .and_then(|n| body_effects_display_grouped(n, effects)),
         span_offset,
         span_length,
     })
@@ -2047,6 +2063,21 @@ fn effect_signature_display_grouped(fn_name: &str, effects: &EffectCheckResult) 
             .map(render_effect_set_grouped)
             .unwrap_or_else(|| "(pure)".to_string()),
     }
+}
+
+/// The body's own effects, grouped, for a function whose `with` clause
+/// declares a set the body does not fill: `karac query effects` lists the
+/// two apart (`declared_effects`, `inferred_effects`), and hover shows both
+/// so the two surfaces agree (B-2026-12-04-5). `None` when there is no
+/// explicit clause or the body has exactly the declared set.
+fn body_effects_display_grouped(fn_name: &str, effects: &EffectCheckResult) -> Option<String> {
+    use crate::effectchecker::DeclaredEffects;
+    let Some(DeclaredEffects::Explicit(declared)) = effects.declared_effects.get(fn_name) else {
+        return None;
+    };
+    let body = effects.body_effects.get(fn_name)?;
+    let shown = render_effect_set_grouped(body);
+    (shown != render_effect_set_grouped(declared)).then_some(shown)
 }
 
 /// Render an [`crate::effectchecker::EffectSet`] for hover via the shared

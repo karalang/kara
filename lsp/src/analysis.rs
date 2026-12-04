@@ -128,16 +128,27 @@ pub fn hover_in(text: &str, path: Option<&std::path::Path>, position: Position) 
     // design.md § Effect-set rendering library. A single-line signature
     // (`(pure)` / `_`) renders inline; the multi-line bucketed form renders as
     // a Markdown list so each bucket is its own line in the editor.
+    //
+    // A function whose `with` clause declares more than its body does (a
+    // public function's ceiling) shows both, as `karac query effects` lists
+    // `declared_effects` and `inferred_effects` (B-2026-12-04-5): the clause
+    // under **effects**, the body's set under **body's effects**.
     let mut value = format!("```kara\n{}\n```", info.type_display);
-    if let Some(sig) = &info.effect_signature_grouped {
+    let mut section = |heading: &str, sig: &str| {
         if sig.contains('\n') || sig.contains(": ") {
-            value.push_str("\n\n**effects:**");
+            value.push_str(&format!("\n\n**{heading}:**"));
             for line in sig.lines() {
                 value.push_str(&format!("\n- {line}"));
             }
         } else {
-            value.push_str(&format!("\n\n**effects:** {sig}"));
+            value.push_str(&format!("\n\n**{heading}:** {sig}"));
         }
+    };
+    if let Some(sig) = &info.effect_signature_grouped {
+        section("effects", sig);
+    }
+    if let Some(body) = &info.body_effects_grouped {
+        section("body's effects", body);
     }
     Some(Hover {
         contents: HoverContents::Markup(MarkupContent {
