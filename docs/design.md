@@ -1940,6 +1940,8 @@ Without the `Tick` arm, step 2 finds `Tick` uncovered and `U(P, _)` is true with
 
 Kāra is expression-oriented: blocks, `if`, `match` and `loop` produce values. Operands and arguments are evaluated left to right ([core-semantics.md §8](core-semantics.md#8-evaluation-order)), and every value is destroyed at the end of its scope ([core-semantics.md §7](core-semantics.md#7-destruction-c6-supersedes-the-drop-judgment-0)).
 
+**Nesting limits.** Expressions, types and patterns may nest at most 128 levels deep, counted together. An expression's tree may be at most 1024 levels deep, where each link of a left-associative chain also counts as a level: an operator in `a + b + c + …` or a call in `x.f().g()…`. Deeper code is refused with E0001, with a hint to split it with `let`. Both limits sit far beyond what a person or a generator writes, so meeting one means pathological input. They exist so the compiler refuses such input instead of overflowing its stack (B-2026-08-16-4, B-2026-12-03-84).
+
 ### Statements and blocks
 
 A block is a sequence of statements optionally followed by a final expression, the block's value. A block with no final expression has type `()`.
