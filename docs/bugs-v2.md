@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 875 |
 | false-positive | 460 |
 | missing-feature | 303 |
-| perf | 226 |
+| perf | 227 |
 | other | 179 |
 | soundness | 160 |
 | miscompile | 123 |
@@ -83,7 +83,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | parser | 194 |
 | ownership | 154 |
 | interp | 131 |
-| runtime | 125 |
+| runtime | 126 |
 | effect | 86 |
 | resolver | 68 |
 | other | 62 |
@@ -118,7 +118,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-206 | 2026-12-02 | mir | medium | A `map` closure that returns a `Str` view of a captured `String`, `(0..n).map(|i| s[i..i + 2])`, checks clean and then stops every lane in the MIR borrow check of the library's `IterMap.next` (E0509 "the result borrows (*_1).1, which the receiver owns") once the adapter is walked by `for`, `min` or a `filter` before it; `.collect()` straight off the `map` runs | — |
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
-| B-2026-12-02-214 | 2026-12-02 | mir-llvm+runtime | low | A compiled `SortedSet[(i64, i64)]` takes about 2.9x Rust's `BTreeSet<(i64, i64)>` to remove and re-insert keys, and about 2x the same set keyed by one packed `i64`: only an `i64` key compares in place, a tuple of `i64`s calls its compare glue through a pointer at every step | — |
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
@@ -143,6 +142,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-58 | 2026-12-04 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = |y| y * K + a;` closures in one function keep N origins live, and the MIR borrow check's `origins_dataflow` clones that whole `Origins` map into every block's entry state (19.1 s at N=3200) | — |
 | B-2026-12-04-60 | 2026-12-04 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.write` or by C, are lost, and C writing an `i32` or `f64` through it faults (SIGSEGV) | — |
 | B-2026-12-04-61 | 2026-12-04 | ownership+mir | medium | A closure that initializes a `ref` field from a bare captured binding (`|| H { log: l }` with `struct H { log: ref Vec[i64] }`) captures `l` by MOVE, so a later use of `l` is E0500 and MIR's move check fails; outside a closure the same literal borrows `l` | — |
+| B-2026-12-04-62 | 2026-12-04 | runtime | low | A compiled `SortedSet[(i64, i64)]` still takes about 2x the same keys packed into one `i64` and about 2.3x Rust's `BTreeSet` after the in-place compare: 16-byte entries fill twice the leaves, so the leaf bisect and the inserts' memmove miss D1 more, and the pair compare costs more instructions per step | — |
 
 ### Relocated
 
@@ -2518,6 +2518,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-11 | typecheck | medium | `Pool.new`'s factory and `with_health_check`'s check are kept erased in the runtime's pool, out of the CrossTask rule's sight, so a factory that capt… | 255643041a |
 | B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
 | B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
+| B-2026-12-02-214 | mir-llvm+runtime | low | A compiled `SortedSet[(i64, i64)]` takes about 2.9x Rust's `BTreeSet<(i64, i64)>` to remove and re-insert keys, and about 2x the same set keyed by on… | 7227a4885b |
 | B-2026-12-02-215 | typecheck+cli | low | A Rust index cast `nums[i as usize]` (LeetCode's Rust template for 1920, `nums.iter().map(\|&i\| nums[i as usize]).collect()`) passes `karac check` wit… | a293d1e467 |
 | B-2026-12-02-216 | mir-llvm | low | `v.iter().map(\|x\| ..).collect()` into a `Vec` from a `Vec` runs through the library's `IterMap`, about 15 instructions an item against 10.5 for the p… | cee11dfaf2 |
 | B-2026-12-02-217 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench t… | cee11dfaf2 |
