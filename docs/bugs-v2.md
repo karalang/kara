@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 302 |
 | perf | 222 |
 | other | 178 |
-| soundness | 159 |
+| soundness | 160 |
 | miscompile | 121 |
 | run-vs-build | 88 |
 | crash | 78 |
@@ -76,12 +76,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1078 |
+| typecheck | 1079 |
 | mir | 380 |
 | mir-llvm | 368 |
 | cli | 357 |
 | parser | 194 |
-| ownership | 151 |
+| ownership | 152 |
 | interp | 130 |
 | runtime | 125 |
 | effect | 86 |
@@ -135,7 +135,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 | B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
-| B-2026-12-03-80 | 2026-12-03 | cli | medium | `karac fmt` re-renders every literal from its value instead of keeping its spelling (design.md § karac fmt, "Literals keep their spelling", 7dc78dbb2): `0x55` → `85`, `0b1010` → `10`, `1_000` → `1000`, `10_i64` → `10i64`, `0.00001` → `1e-5`, `1e3` → `1000.0`, `"\u{7f}"` → `"\u{7F}"`, `r"raw\n"` → `"raw\\n"`, and a `\u{..}` escape becomes the raw character | — |
 | B-2026-12-03-82 | 2026-12-03 | ownership | medium | `karac check` takes time exponential in block nesting depth: `fn main() { {{{ .. println(1); .. }}} }` checks in 0.46 s at 24 nested blocks, 1.8 s at 26 and about 53 s at 30 nested `if`s, because moved_field_refill's for_each_stmt re-walks every nested block once per enclosing block | — |
 | B-2026-12-03-83 | 2026-12-03 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (E0516): `let mut x0 = 1;` then `let xk = (x{k-1} * 3 + k) % 1000003;` checks at 683 statements and fails at 684, because resolve_type_vars' RESOLVE_DEPTH_LIMIT (2048) treats a long acyclic substitution chain as a cycle | — |
 | B-2026-12-03-84 | 2026-12-03 | typecheck | high | `karac check` dies of a stack overflow (SIGABRT, "thread has overflowed its stack") on a long left-associative chain: a sum of 2054 terms (`a + a + ... + a`) or a method chain of 848 calls (`" x ".to_string().trim().to_string()...`), which the parser's 128-level nesting limit does not count | — |
@@ -147,7 +146,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-90 | 2026-12-03 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]` builds and runs with `karac build` but `karac run` stops with "cannot load the library `m` ...: libm.so.1: cannot open shared object file" | — |
 | B-2026-12-03-96 | 2026-12-03 | cli | low | Renaming a module (`import geo.shapes` / `shapes.area()`) is not offered: the rename would also have to rename the module's file | — |
 | B-2026-12-03-97 | 2026-12-03 | cli | low | Applying the editor's quick fixes leaves an import `karac fix` drops: 42 of 43 fix_promises cells match, library/atomic_ordering_arg keeps `import std.sync.{Atomic, MemoryOrdering};` | — |
-| B-2026-12-03-98 | 2026-12-03 | typecheck+cli | medium | A function type is displayed in the pre-D5 spelling: an `own` parameter bare and a borrowed one `ref T`, so hover shows `Fn(String) -> i64` for `fn take(s: own String)` and E0200 says `expected 'Fn(ref String) -> i64', found 'Fn(String) -> i64'`; copied back, the bare one reads as a borrow | — |
 | B-2026-12-04-1 | 2026-12-04 | resolver | medium | A dependency's entry file (`lib.kara`) cannot import a `private` item of a top-level module in its own `src/`: the package's own `karac check` passes, but a dependent's check refuses the dependency with E0111 "visible only to files in the same directory" | — |
 | B-2026-12-04-2 | 2026-12-04 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the original item, not the re-export and the definition | — |
 | B-2026-12-04-3 | 2026-12-04 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = || 3; let r: i32 = f();` is refused E0200 ("implicit coercion from 'i64' to 'i32'") though design.md §8 (Literals) lets any later use in the body fix it | — |
@@ -165,6 +163,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-16 | 2026-12-04 | mir-llvm | medium | A program that uses both `std.regex` and `String.normalize` does not build: the driver links one opt-in archive, first hit wins (regex), so `karac build` and the ASan lane fail with `undefined reference to karac_unicode_normalize_mir`; `karac run` and the interpreter print the answer | — |
 | B-2026-12-04-23 | 2026-12-04 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4, 5].to_vec()]; ex.iter().map(|r| verdict(r))` with `verdict(r: Vec[i32])` is refused "expected 'ref Vec[i32]', found 'ref Vec[i64]'", and `let mut q = [0].to_vec(); let x: i32 = q.pop().unwrap();` as a narrowing, though `Vec.filled(1, 0)` and `[0].into_iter()` leave the literal open (design.md §8 Literals) | — |
 | B-2026-12-04-24 | 2026-12-04 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w) } }` with `g(v: i32, w: i32)` is refused "implicit coercion from 'i64' to 'i32'", though an index is none of the uses design.md §8 Literals names as fixing a literal | — |
+| B-2026-12-04-25 | 2026-12-04 | typecheck+ownership | medium | A closure whose parameter is `own String` is accepted in a borrowed `Fn(String) -> i64` slot, and the caller keeps using the argument it passed: `let f: Fn(String) -> i64 = |s: own String| { let t = s; t.len() }; let x = "abc".to_string(); let a = f(x); println(f"{a} {x}")` checks clean | — |
 
 ### Relocated
 
@@ -2645,12 +2644,14 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-75 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `us… | 5bc778a386 |
 | B-2026-12-03-78 | typecheck | low | An `if` whose one branch is an item of a literal array's `.iter()` and whose other an `i64` was refused E0212 ("expected 'ref i64', found 'i64'") whe… | c8066fd153 |
 | B-2026-12-03-79 | parser | high | The parser never returns on an index whose `[` is closed by the wrong bracket or not closed at all (`v[)`, `1[}`, `s[{`, `s[[`, three bytes each): `k… | b1eddb899b |
+| B-2026-12-03-80 | cli | medium | `karac fmt` re-renders every literal from its value instead of keeping its spelling (design.md § karac fmt, "Literals keep their spelling", 7dc78dbb2… | b5aa3bff58 |
 | B-2026-12-03-81 | parser | low | `karac fix` never converges on a stray token between `unsafe` and `extern "C" { . | 8ed4d7c02d |
 | B-2026-12-03-91 | cli | medium | In a package, renaming an enum variant (or the enum from an import list) across modules is refused: go-to-definition on `Shape.Circle` answers the en… | 58af92c4b5 |
 | B-2026-12-03-92 | resolver | low | A generic parameter's name in a `where` clause is no reference of the parameter, so renaming the parameter is refused | 58af92c4b5 |
 | B-2026-12-03-93 | typecheck | medium | Inside `impl[T: Sh] Box2[T]` over `struct Box2[U]`, a field read on `self` is typed `U`, so `self.v.area()` is refused (E0236) although T's bound giv… | 58af92c4b5 |
 | B-2026-12-03-94 | cli | low | Hover on a library method's name in a call (`v.push(..)`) shows the call's result type (`()`), not the method's declaration, so a parameter's `own` n… | b4c857a810 |
 | B-2026-12-03-95 | cli | medium | Completion after `.` offers nothing on a receiver of a generic parameter's type (`T: Shape`, a `where` bound, `impl Shape`) or of a `dyn Shape` | b4c857a810 |
+| B-2026-12-03-98 | typecheck+cli | high | A function type is displayed in the pre-D5 spelling: an `own` parameter bare and a borrowed one `ref T`, so hover shows `Fn(String) -> i64` for `fn t… | 6c5f1258b0 |
 | B-2026-12-04-13 | parser | low | `karac fix` deleted the turbofish of a `collect::<T>()` that ends an argument of a method call (`.flat_map(\|n\| ..collect::<Vec<i32>>())`, `i64.parse(… | 9126aa33eb |
 
 </details>
