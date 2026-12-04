@@ -438,13 +438,18 @@ impl<'a> super::OwnershipChecker<'a> {
                 self.check_call_callee(callee, states, param_types, param_usage);
                 // Exclusive-borrow rule across the call's arguments (B-2026-06-17-6):
                 // reject two overlapping arg places where one is `mut ref`/`mut Slice`.
-                self.check_exclusive_borrow_arg_aliasing(callee, args);
                 // A local binding or parameter shadows a function of the
                 // same name: `let take = |n: own String| ..` is not
                 // `mem.take` (B-2026-10-30-2), so it takes the
-                // function-value default below.
+                // function-value default below, and none of the name-keyed
+                // formal tables (slice kind, ref kind, aliasing, captures)
+                // speak for it (B-2026-12-04-41). The MIR borrow checker
+                // checks its arguments against its own type.
                 let local_callee = matches!(&callee.kind, ExprKind::Identifier(n)
                     if states.contains_key(n) || param_types.contains_key(n));
+                if !local_callee {
+                    self.check_exclusive_borrow_arg_aliasing(callee, args);
+                }
                 for (i, arg) in args.iter().enumerate() {
                     // Step 2 (consume-predicate): the arg's classification
                     // is driven by the callee's declared parameter mode.
@@ -470,6 +475,11 @@ impl<'a> super::OwnershipChecker<'a> {
                     // B-2026-08-21-7 — the marker is a write; both Call arms
                     // route through the one helper so they cannot drift.
                     self.report_mut_marked_arg_write(arg);
+                    // The formal tables below are keyed on the callee's
+                    // name, so they do not speak for a local (B-2026-12-04-41).
+                    if local_callee {
+                        continue;
+                    }
                     // Slice 1: site (iii) call-arg coercion — see
                     // `check_expr_reading`'s Call arm for rationale.
                     if let Some(formal_mutable) = self.arg_formal_slice_kind(callee, i) {
@@ -491,7 +501,9 @@ impl<'a> super::OwnershipChecker<'a> {
                 // `impl Trait` slice 4 — record the existential's capture
                 // borrows AFTER the snapshot restore so they persist past
                 // the call. See the analogous block in `check_expr_reading`.
-                self.record_existential_capture_borrows(callee, args, &expr.span);
+                if !local_callee {
+                    self.record_existential_capture_borrows(callee, args, &expr.span);
+                }
             }
             ExprKind::Return(Some(inner)) => {
                 self.check_expr_consuming(inner, states, param_types, param_usage);
@@ -743,9 +755,13 @@ impl<'a> super::OwnershipChecker<'a> {
                 self.check_call_callee(callee, states, param_types, param_usage);
                 // Exclusive-borrow rule across the call's arguments (B-2026-06-17-6):
                 // reject two overlapping arg places where one is `mut ref`/`mut Slice`.
-                self.check_exclusive_borrow_arg_aliasing(callee, args);
+                // A local shadows a function of its name (B-2026-10-30-2,
+                // B-2026-12-04-41): see `check_expr_consuming`'s Call arm.
                 let local_callee = matches!(&callee.kind, ExprKind::Identifier(n)
                     if states.contains_key(n) || param_types.contains_key(n));
+                if !local_callee {
+                    self.check_exclusive_borrow_arg_aliasing(callee, args);
+                }
                 for (i, arg) in args.iter().enumerate() {
                     // Step 2 (consume-predicate): see the analogous arm in
                     // `check_expr_consuming` for the rationale.
@@ -768,6 +784,11 @@ impl<'a> super::OwnershipChecker<'a> {
                     // arg flows in as a `Vec` / `Array` / `Slice`, the
                     // typechecker inserts an implicit slice view. Record
                     // the source attribution against the arg's span.
+                    // The formal tables below are keyed on the callee's
+                    // name, so they do not speak for a local (B-2026-12-04-41).
+                    if local_callee {
+                        continue;
+                    }
                     if let Some(formal_mutable) = self.arg_formal_slice_kind(callee, i) {
                         self.record_slice_creation(&arg.value.span, &arg.value, formal_mutable);
                     } else if let Some(borrow_kind) = self.arg_formal_ref_borrow_kind(callee, i) {
@@ -795,7 +816,9 @@ impl<'a> super::OwnershipChecker<'a> {
                 // bound. Pushed AFTER `restore_active_borrows_to_snapshot`
                 // so the borrow persists past the call's transient
                 // ref-formal pushes.
-                self.record_existential_capture_borrows(callee, args, &expr.span);
+                if !local_callee {
+                    self.record_existential_capture_borrows(callee, args, &expr.span);
+                }
             }
             ExprKind::MethodCall {
                 object,
