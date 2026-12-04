@@ -3,7 +3,8 @@
 printed result is deterministic however the tasks interleave: fan-in sums
 over cloned senders, ordered single-path pipelines with recv inside loops
 and matches, a receiver that drops early, cancellation of tasks parked at a
-wait (with defers logged to a Mutex and try_join results), isolating groups
+wait (with a locking defer and a locking Drop body logged to a Mutex, and
+try_join results), isolating groups
 whose tasks panic, Mutex and Atomic counters, and nested groups. Tasks never
 print; main prints after the joins, sorting anything whose order is free."""
 import random, sys
@@ -14,6 +15,10 @@ fn spin(n: i64) -> i64 {
     let mut t = 0;
     for i in 0..n { t = (t * 31 + i) % 1000003; }
     t
+}
+struct Tk { id: i64, log: ref Mutex[Vec[i64]] }
+impl Drop for Tk {
+    fn drop(mut ref self) { let mut g = self.log.lock(); g.value.push(self.id + 100); }  // a suspending Drop body (B-2026-12-03-64)
 }
 fn show(r: Result[i64, TaskFailed]) -> String {
     match r {
@@ -101,7 +106,7 @@ class Gen:
             k = r.randint(1, 5)
             fed = [i for i in range(k) if r.random() < 0.4]
             e("{")
-            e("let bits: Atomic[i64] = Atomic.new(0);", 1)
+            e("let log: Mutex[Vec[i64]] = Mutex.new(Vec.new());", 1)
             e("let (ntx, nrx): (Sender[i64], Receiver[i64]) = channel(1);", 1)
             e(f"let (rtx, rrx): (Sender[i64], Receiver[i64]) = channel({k});", 1)
             e(f"let (dtx, drx): (Sender[i64], Receiver[i64]) = channel({k});", 1)
@@ -115,7 +120,8 @@ class Gen:
             e("let r = rtx.clone();", 3)
             e("let d = dtx.clone();", 3)
             e("hs.push(g.spawn(|| {", 3)
-            e("defer bits.fetch_or(1 << id);  // lock-free until B-2026-12-03-64 is fixed, then back to a locking defer", 4)
+            e("let _t = Tk { id: id, log: ref log };", 4)
+            e("defer log.lock().value.push(id);  // a locking defer: cleanup waits are not cancel points (B-2026-12-03-64)", 4)
             e("let _ = r.send(id);", 4)
             e("let v = match frx.recv() { Some(x) => x, None => -1 };", 4)
             e("let _ = d.send(id);", 4)
@@ -132,7 +138,9 @@ class Gen:
             e("}", 1)
             e("let mut res: Vec[String] = Vec.new();", 1)
             e("for h in hs.into_iter() { res.push(match h.try_join() { Ok(v) => f\"ok{v}\", Err(e) => f\"{e}\" }); }", 1)
-            e(f"println(f\"{o} cancel {{res}} {{bits.load()}}\");", 1)
+            e("let mut logged = log.lock().value.clone();", 1)
+            e("logged.sort();", 1)
+            e(f"println(f\"{o} cancel {{res}} {{logged}}\");", 1)
             e("let _n = ntx;", 1)
             e("}")
         elif c == 4:  # isolating group, some tasks panic
