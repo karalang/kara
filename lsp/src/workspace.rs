@@ -529,3 +529,269 @@ pub fn checked_single_file(
     }
     Ok(())
 }
+
+/// One `import` (or `pub import`) of a file: each segment of its module path
+/// with its byte range, and whether the import binds the path's last
+/// segment as a name (`import geo.shapes;`, no alias and no item list).
+struct ImportPath {
+    segments: Vec<(usize, usize)>,
+    binds_last: bool,
+}
+
+/// The imports of `text`, one per line that starts with `import` or `pub
+/// import`.
+fn import_paths(text: &str) -> Vec<ImportPath> {
+    let mut out = Vec::new();
+    let mut line_start = 0;
+    for line in text.split_inclusive('\n') {
+        let start = line_start;
+        line_start += line.len();
+        let trimmed = line.trim_start();
+        let rest = trimmed
+            .strip_prefix("pub ")
+            .map_or(trimmed, str::trim_start);
+        let Some(path) = rest.strip_prefix("import ") else {
+            continue;
+        };
+        let path = path.trim_start();
+        // `path` is a suffix of `line`, so it starts this far into it.
+        let at = start + (line.len() - path.len());
+        let end = path
+            .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.' || c as u32 >= 0x80))
+            .unwrap_or(path.len());
+        let (body, after) = (&path[..end], &path[end..]);
+        let listed = body.ends_with('.') && after.starts_with('{');
+        let body = body.trim_end_matches('.');
+        let mut segments = Vec::new();
+        let mut k = at;
+        for seg in body.split('.') {
+            if seg.is_empty() {
+                break;
+            }
+            segments.push((k, k + seg.len()));
+            k += seg.len() + 1;
+        }
+        let aliased = after.trim_start().starts_with("as ");
+        out.push(ImportPath {
+            segments,
+            binds_last: !listed && !aliased,
+        });
+    }
+    out
+}
+
+/// The module the name at `pos` of file `i` names, as `(file index of the
+/// module, how many path segments its name has)`: a segment of an import's
+/// path that a module of the package ends at (`shapes` in `import
+/// geo.shapes;`), or a qualified use's head (`shapes` in `shapes.area()`)
+/// that such an import binds.
+fn module_at(snap: &Snapshot, i: usize, pos: Position) -> Option<(usize, usize)> {
+    let text = &snap.files[i].text;
+    let at = LineIndex::new(text).offset(pos);
+    let (a, b) = word_at(text, at)?;
+    let module_of = |segs: &[(usize, usize)]| {
+        let name: Vec<&str> = segs.iter().map(|&(s, e)| &text[s..e]).collect();
+        let name = name.join(".");
+        (0..snap.files.len()).find(|&j| snap.module_name(j).as_deref() == Some(name.as_str()))
+    };
+    let imports = import_paths(text);
+    for imp in &imports {
+        if let Some(k) = imp.segments.iter().position(|&(s, e)| (s, e) == (a, b)) {
+            return module_of(&imp.segments[..=k]).map(|j| (j, k + 1));
+        }
+    }
+    let bytes = text.as_bytes();
+    if bytes.get(b) != Some(&b'.') || (a > 0 && bytes[a - 1] == b'.') {
+        return None;
+    }
+    imports.iter().find_map(|imp| {
+        let &(s, e) = imp.segments.last()?;
+        (imp.binds_last && text[s..e] == text[a..b])
+            .then(|| module_of(&imp.segments))
+            .flatten()
+            .map(|j| (j, imp.segments.len()))
+    })
+}
+
+/// `textDocument/rename` on a module's name (B-2026-12-03-96): the module's
+/// file is renamed, and every import of it, and every qualified use (`shapes.
+/// area()`) through an import that binds it, is rewritten across the
+/// package. `Ok(None)` when the name at `pos` is no module of the package.
+///
+/// Refused, with the reason, when the client cannot rename files; when a
+/// `_test.kara` sibling tests the module (it would be left on the old name);
+/// when the package is a library, whose dependents import the module by its
+/// path from outside this workspace; when the new file already exists; and
+/// when the renamed package would have an error it did not have.
+pub fn rename_module(
+    path: &Path,
+    docs: &HashMap<String, String>,
+    pos: Position,
+    new_name: &str,
+    can_rename_files: bool,
+) -> Result<Option<lsp_types::WorkspaceEdit>, String> {
+    let Some(mut snap) = Snapshot::of(path, docs) else {
+        return Ok(None);
+    };
+    let Some(i) = snap.index_of_real(path) else {
+        return Ok(None);
+    };
+    let Some((target, depth)) = module_at(&snap, i, pos) else {
+        return Ok(None);
+    };
+    let Some(module) = snap.module_name(target) else {
+        return Ok(None);
+    };
+    let old_name = module.rsplit('.').next().unwrap_or(&module).to_string();
+    if let Some(why) = karac::rename_name_error(new_name) {
+        return Err(why);
+    }
+    if new_name == old_name {
+        return Ok(None);
+    }
+    if !can_rename_files {
+        return Err(format!(
+            "renaming module `{module}` renames its file, and this editor does not accept a \
+             file rename in a workspace edit (`workspace.workspaceEdit.resourceOperations`)"
+        ));
+    }
+    let real = snap.files[target].real.clone();
+    let dir = real.parent().map(Path::to_path_buf).unwrap_or_default();
+    let sibling = dir.join(format!("{old_name}_test.kara"));
+    if sibling.exists() {
+        return Err(format!(
+            "module `{module}` is tested by `{}`, which a rename would leave on the old name; \
+             rename the two files together by hand",
+            sibling.display()
+        ));
+    }
+    let root = snap.dir.clone();
+    if snap
+        .files
+        .iter()
+        .any(|f| f.scratch.strip_prefix(&root).ok() == Some(Path::new("src/lib.kara")))
+    {
+        return Err(format!(
+            "module `{module}` is a module of a library package: the packages that depend on \
+             it import it as `{module}` from outside this workspace, and would be left on the \
+             old name"
+        ));
+    }
+    let new_real = dir.join(format!("{new_name}.kara"));
+    if new_real.exists() || dir.join(new_name).is_dir() {
+        return Err(format!(
+            "renaming module `{module}` to `{new_name}` would collide with `{}`",
+            new_real.display()
+        ));
+    }
+    let target_segments: Vec<String> = module.split('.').map(str::to_string).collect();
+    // The edits per file, as byte ranges of its text.
+    let mut per_file: Vec<(usize, Vec<(usize, usize)>)> = Vec::new();
+    for (j, f) in snap.files.iter().enumerate() {
+        let text = &f.text;
+        let mut edits = Vec::new();
+        let mut bound = false;
+        for imp in import_paths(text) {
+            if imp.segments.len() < depth {
+                continue;
+            }
+            let names: Vec<&str> = imp.segments[..depth]
+                .iter()
+                .map(|&(s, e)| &text[s..e])
+                .collect();
+            if names != target_segments {
+                continue;
+            }
+            edits.push(imp.segments[depth - 1]);
+            bound |= imp.binds_last && imp.segments.len() == depth;
+        }
+        if bound {
+            let bytes = text.as_bytes();
+            let import_lines: Vec<(usize, usize)> = import_paths(text)
+                .iter()
+                .filter_map(|imp| Some((imp.segments.first()?.0, imp.segments.last()?.1)))
+                .collect();
+            for at in occurrences(text, &old_name) {
+                let end = at + old_name.len();
+                let in_import = import_lines.iter().any(|&(s, e)| s <= at && end <= e);
+                if !in_import && bytes.get(end) == Some(&b'.') && (at == 0 || bytes[at - 1] != b'.')
+                {
+                    edits.push((at, end));
+                }
+            }
+        }
+        if !edits.is_empty() {
+            edits.sort_by_key(|e| std::cmp::Reverse(e.0));
+            edits.dedup();
+            per_file.push((j, edits));
+        }
+    }
+    let before = snap.errors();
+    let mut document_changes = Vec::new();
+    for (j, edits) in &per_file {
+        let f = &snap.files[*j];
+        let index = LineIndex::new(&f.text);
+        let lsp_edits = edits
+            .iter()
+            .map(|&(a, b)| {
+                lsp_types::OneOf::Left(TextEdit {
+                    range: index.range(a, b - a),
+                    new_text: new_name.to_string(),
+                })
+            })
+            .collect();
+        let Some(uri) = analysis::path_uri(&f.real) else {
+            return Ok(None);
+        };
+        document_changes.push(lsp_types::DocumentChangeOperation::Edit(
+            lsp_types::TextDocumentEdit {
+                text_document: lsp_types::OptionalVersionedTextDocumentIdentifier {
+                    uri,
+                    version: None,
+                },
+                edits: lsp_edits,
+            },
+        ));
+        let mut text = f.text.clone();
+        for &(a, b) in edits {
+            text.replace_range(a..b, new_name);
+        }
+        let f = &mut snap.files[*j];
+        f.text = text;
+        let _ = std::fs::write(&f.scratch, &f.text);
+    }
+    // The module's file under its new name, in the snapshot too.
+    let f = &mut snap.files[target];
+    let new_scratch = f.scratch.with_file_name(format!("{new_name}.kara"));
+    if std::fs::rename(&f.scratch, &new_scratch).is_err() {
+        return Ok(None);
+    }
+    f.scratch = new_scratch;
+    let after = snap.errors();
+    if after.len() > before.len() {
+        let new = after
+            .iter()
+            .find(|e| !before.contains(e))
+            .unwrap_or(&after[0]);
+        return Err(format!(
+            "renaming module `{module}` to `{new_name}` would leave the package failing \
+             `karac check`: {new}"
+        ));
+    }
+    let (Some(old_uri), Some(new_uri)) = (analysis::path_uri(&real), analysis::path_uri(&new_real))
+    else {
+        return Ok(None);
+    };
+    document_changes.push(lsp_types::DocumentChangeOperation::Op(
+        lsp_types::ResourceOp::Rename(lsp_types::RenameFile {
+            old_uri,
+            new_uri,
+            options: None,
+            annotation_id: None,
+        }),
+    ));
+    Ok(Some(lsp_types::WorkspaceEdit {
+        document_changes: Some(lsp_types::DocumentChanges::Operations(document_changes)),
+        ..Default::default()
+    }))
+}

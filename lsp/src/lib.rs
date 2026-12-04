@@ -93,15 +93,35 @@ pub fn serve_until_exit(connection: Connection) -> Result<i32, Box<dyn Error + S
             code_action_kinds: Some(vec![
                 lsp_types::CodeActionKind::QUICKFIX,
                 lsp_types::CodeActionKind::REFACTOR_REWRITE,
+                lsp_types::CodeActionKind::SOURCE_FIX_ALL,
             ]),
             ..Default::default()
         })),
         ..Default::default()
     };
     let init_params = connection.initialize(serde_json::to_value(capabilities)?)?;
-    let _init_params: InitializeParams = serde_json::from_value(init_params)?;
+    let init_params: InitializeParams = serde_json::from_value(init_params)?;
+    // A module rename renames its file, which a client takes only in a
+    // workspace edit's document changes with the `rename` resource
+    // operation (B-2026-12-03-96).
+    let edit = init_params
+        .capabilities
+        .workspace
+        .as_ref()
+        .and_then(|w| w.workspace_edit.as_ref());
+    let renames_files = edit.is_some_and(|e| {
+        e.document_changes == Some(true)
+            && e.resource_operations
+                .as_ref()
+                .is_some_and(|ops| ops.contains(&lsp_types::ResourceOperationKind::Rename))
+    });
+    CLIENT_RENAMES_FILES.store(renames_files, std::sync::atomic::Ordering::Relaxed);
     main_loop(connection)
 }
+
+/// Whether the client takes a file rename in a workspace edit.
+static CLIENT_RENAMES_FILES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// The message pump. Runs until the client sends `exit`, then returns its
 /// exit code — dropping `connection` (taken by value on purpose: holding it
@@ -509,6 +529,29 @@ fn handle_request(
                 // module (B-2026-11-21-34), and no rename is
                 // offered that would add an error.
                 let path = analysis::file_path(&uri);
+                // A module's name renames the module: its file and every
+                // import of it (B-2026-12-03-96).
+                let module = path.as_deref().map(|path| {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        workspace::rename_module(
+                            path,
+                            docs,
+                            pos,
+                            &p.new_name,
+                            CLIENT_RENAMES_FILES.load(std::sync::atomic::Ordering::Relaxed),
+                        )
+                    }))
+                    .unwrap_or(Ok(None))
+                });
+                match module {
+                    Some(Ok(Some(edit))) => {
+                        return lsp_server::Response::new_ok(id, edit);
+                    }
+                    Some(Err(why)) => {
+                        return lsp_server::Response::new_err(id, INVALID_PARAMS, why);
+                    }
+                    _ => {}
+                }
                 let across = path.as_deref().map(|path| {
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         workspace::rename(path, docs, pos, &p.new_name)
