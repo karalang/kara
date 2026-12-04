@@ -53,7 +53,7 @@ A non-cell is one of:
 | 6493 | §15 Raw pointers | "The resulting ... mismatch carries a machine-applicable fix inserting ` as *const T`, so `karac fix` closes it mechanically" | `design/s15_mut_to_const_ptr` |
 | 6488 | §15 Raw pointers | "The diagnostic carries a fix replacing the cast with `ptr.const(...)`" | no cell: says "a fix", not a machine-applicable one; see the note below |
 | 7337 | §17 | "structured diagnostics with machine-applicable fixes, ... `karac fix` and `karac explain`" | general |
-| 7341 | §17 Structured diagnostics | "All diagnostics are available as JSON with machine-applicable fix diffs. AI agents apply routine fixes mechanically: effect annotations, ownership adjustments, missing pattern arms" | general; its three examples are `s12_declared_effects_mismatch`, `s07_match_arm_ref` and the non-exhaustive test above |
+| 7341 | §17 Structured diagnostics | "All diagnostics are available as JSON with machine-applicable fix diffs. AI agents apply routine fixes mechanically: effect annotations, ownership adjustments, missing pattern arms" | general; its three examples are `s12_declared_effects_mismatch`, `s07_match_arm_ref` and the non-exhaustive test above; `design/s07_fn_annotation_own_param` holds a function-type annotation a fix writes |
 | 7385 | §17 One fix shape | "A machine-applicable fix is a hint whose `diff` ... `replacement` ... `fix_diff`" | general: the shape every cell's first assertion reads |
 | 7634 | §17 `karac fix` | "`karac fix` applies the machine-applicable diffs from the structured output" | general |
 | 7636 | §17 `karac fix` | "`karac fix` applies exactly the machine-applicable fixes ... and takes the same lint flags" | general: every cell runs `check` and `fix` with the same flags |

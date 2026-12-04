@@ -907,6 +907,53 @@ pub fn without_hidden_hashers(t: &Type) -> Type {
     }
 }
 
+/// A function type's parameter as the language spells it (D5,
+/// design.md § Function types and kinds): a bare argument type borrows,
+/// `own T` owns, and `mut ref T` and the slice forms are as they are. A
+/// parameter's type holds the mode the other way round, a borrow as
+/// `Ref(T)` and an owned one bare, so each is turned back here. A type
+/// a borrow reads as a copy of (a scalar, `Str`, a slice, an `Option` of
+/// one, ...) stays bare when owned, as D5 leaves it, and keeps a written
+/// `ref` (B-2026-12-03-98).
+fn fn_param_display(t: &Type) -> String {
+    match t {
+        Type::Ref(inner) if !reads_as_copy(inner) => type_display(inner),
+        Type::Ref(_) | Type::MutRef(_) | Type::Slice { .. } => type_display(t),
+        t if reads_as_copy(t) => type_display(t),
+        t => format!("own {}", type_display(t)),
+    }
+}
+
+/// Whether D5 leaves a bare parameter of type `t` bare: a scalar, `Str`,
+/// a slice, a counted handle, a function value, or a tuple, array,
+/// `Option` or `Result` of those. A `Copy` struct is not known here and
+/// prints `own`, which D5 reads as the same type.
+fn reads_as_copy(t: &Type) -> bool {
+    match t {
+        Type::Int(_)
+        | Type::UInt(_)
+        | Type::Float(_)
+        | Type::Bool
+        | Type::Char
+        | Type::Unit
+        | Type::Never
+        | Type::Slice { .. }
+        | Type::Shared(_)
+        | Type::Pointer { .. }
+        | Type::TypeVar(_)
+        | Type::Function { .. }
+        | Type::OnceFunction { .. } => true,
+        Type::Named { name, args } => match name.as_str() {
+            "Str" | "StringSlice" | "Slice" => true,
+            "Option" | "Result" => !args.is_empty() && args.iter().all(reads_as_copy),
+            _ => false,
+        },
+        Type::Tuple(ts) => ts.iter().all(reads_as_copy),
+        Type::Array { element, .. } => reads_as_copy(element),
+        _ => false,
+    }
+}
+
 pub fn type_display(ty: &Type) -> String {
     match ty {
         Type::Shape(dims) => {
@@ -1004,7 +1051,7 @@ pub fn type_display(ty: &Type) -> String {
             return_type,
             cross_task,
         } => {
-            let p: Vec<String> = params.iter().map(type_display).collect();
+            let p: Vec<String> = params.iter().map(fn_param_display).collect();
             let mark = if cross_task.0 { " + CrossTask" } else { "" };
             if **return_type == Type::Unit {
                 format!("Fn({}){mark}", p.join(", "))
@@ -1021,7 +1068,7 @@ pub fn type_display(ty: &Type) -> String {
             return_type,
             cross_task,
         } => {
-            let p: Vec<String> = params.iter().map(type_display).collect();
+            let p: Vec<String> = params.iter().map(fn_param_display).collect();
             let mark = if cross_task.0 { " + CrossTask" } else { "" };
             if **return_type == Type::Unit {
                 format!("OnceFn({}){mark}", p.join(", "))

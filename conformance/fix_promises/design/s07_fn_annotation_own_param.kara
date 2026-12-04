@@ -1,0 +1,10 @@
+// promise: design.md §17 Structured diagnostics: "All diagnostics are available as JSON with machine-applicable fix diffs"; a `let` annotation the fix writes for a closure with an `own` parameter spells it `Fn(own String) -> i32` (§7 Function types and kinds: a bare argument type borrows), so the fixed program checks (B-2026-12-03-98)
+fn main() {
+    let days = [31, 28, 31];
+    let f = |s: own String| -> i32 {
+        let t = s;
+        days[..t.len()].iter().sum() + 1
+    };
+    let a = f("ab".to_string());
+    println(f"{a}");
+}
