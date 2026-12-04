@@ -161,5 +161,9 @@ fn main() {
     println(f"{acc}");
 }
 "#;
-    check("shapes", src, "464564642\n", 2);
+    // Three since LLVM 23, which runtime-unrolls the prefix loop twice (it
+    // has two exits, the overflow panic and the latch): the second copy's
+    // read of the `pre[i + 1]` the first stored, and the next trip's read
+    // of `pre[i + 2]`, are both forwarded, beside `down`'s one.
+    check("shapes", src, "464564642\n", 3);
 }

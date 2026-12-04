@@ -20,24 +20,37 @@
 //!   the loop, so every trip that reaches the back edge ran all of them in
 //!   order; any other successor leaves the loop. `h`'s other predecessor
 //!   `p` branches only to `h`;
-//! - one instruction in the loop writes memory: a plain store `*S = v`. A
-//!   call is allowed only to an intrinsic that neither reads nor writes
-//!   memory (`llvm.sadd.with.overflow`, `llvm.smin`, ...);
+//! - every instruction in the loop that writes memory is a plain store of
+//!   one type `T`. A call is allowed only to an intrinsic that neither
+//!   reads nor writes memory (`llvm.sadd.with.overflow`, `llvm.smin`, ...);
 //! - `h` has a phi `i` that the back edge steps by a constant `K`, and in
-//!   bytes `S = R + a*i + cs` and a plain load `L = R + a*i + cl` in `h`, of
-//!   `v`'s type, with the same root pointer `R` defined outside the loop,
-//!   `a != 0`, and `cs = cl + a*K`.
+//!   bytes every store writes `R + a*i + c`, with one root pointer `R`
+//!   defined outside the loop and one `a != 0`, so two stores' words are
+//!   told apart by their `c`s: they do not overlap when the `c`s differ by
+//!   at least `T`'s size;
+//! - a store `*S = v` at `cs` and plain loads `L = R + a*i + cl` of `T`,
+//!   with `cs = cl + a*K`, where no store at all writes `cl` and no other
+//!   store writes `cs`.
 //!
 //! Then the load at trip `t + 1` reads the address the store wrote at trip
-//! `t`. Nothing else in the loop writes memory, and the store of trip
-//! `t + 1` writes `R + a*i + cs`, `a*K` bytes away, so the word still holds
-//! `v`: the load becomes `phi [*(R + a*i0 + cl), p], [v, l]`. The first
+//! `t`. No other store writes that word in between, and the stores of trip
+//! `t + 1` write other words, so it still holds `v`: the load becomes
+//! `phi [*(R + a*i0 + cl), p], [v, l]`. The first
 //! trip's load moves to the end of `p`, which branches only to `h`. That
 //! reads the word even when the first trip would have left the loop (a
 //! panic) before its load, so it is done only when no exit comes before the
 //! load, or when `p` or the blocks just above it already read or wrote that
 //! word with nothing since that could free it (`dp[0] = ...` before a row
-//! loop from `c = 1`). `KARAC_MIR_CARRY_STORE=0` turns it off; `=report` names
+//! loop from `c = 1`).
+//!
+//! In the same loop, a load of a word that a store earlier in the same trip
+//! wrote, with no store between them that overlaps it, becomes the stored
+//! value. LLVM 23 runtime-unrolls a loop with several exits (an overflow
+//! panic is one), and no GVN runs after the unroller: the prefix sum
+//! `pre[i + 1] = pre[i] + xs[i]` unrolled twice stores `pre[i + 1]`, reads
+//! it back, and stores `pre[i + 2]`, which the next trip reads. Both loads
+//! go, and the loop ran 1.9x the time of the forwarded one.
+//! `KARAC_MIR_CARRY_STORE=0` turns it off; `=report` names
 //! each function it changed, on stderr.
 
 use llvm_sys::core::*;
@@ -320,6 +333,13 @@ pub(super) unsafe fn linear(v: LLVMValueRef, iv: LLVMValueRef, depth: usize) -> 
                 Some(s @ 0..=62) => Some(scale(linear(op(0), iv, depth - 1)?, 1i64 << s)),
                 _ => None,
             },
+            // `or disjoint` shares no set bit, so it is an add: the loop
+            // unroller writes `i + 1` of an even `i` that way.
+            LLVMOr if LLVMGetIsDisjoint(v) != 0 => {
+                let (a, c) = linear(op(0), iv, depth - 1)?;
+                let (b, d) = linear(op(1), iv, depth - 1)?;
+                Some((a.wrapping_add(b), c.wrapping_add(d)))
+            }
             _ => None,
         }
     }
@@ -423,25 +443,33 @@ unsafe fn carry(
         if successors(p) != [h] {
             return 0;
         }
-        // The one write in the loop.
-        let mut store = None;
+        // Every write in the loop is a plain store of one type, in trip order.
+        let mut stores = Vec::new();
         for &b in chain {
             for i in instructions(b) {
                 if writes(i) {
-                    if opcode(i) != Some(LLVMStore) || store.is_some() || !plain(i) {
+                    if opcode(i) != Some(LLVMStore) || !plain(i) {
                         return 0;
                     }
-                    store = Some(i);
+                    stores.push(i);
                 }
             }
         }
-        let Some(st) = store else { return 0 };
-        let v = LLVMGetOperand(st, 0);
-        let ty = LLVMTypeOf(v);
+        let Some(&st0) = stores.first() else { return 0 };
+        let ty = LLVMTypeOf(LLVMGetOperand(st0, 0));
+        if stores
+            .iter()
+            .any(|&s| LLVMTypeOf(LLVMGetOperand(s, 0)) != ty)
+        {
+            return 0;
+        }
+        let size = LLVMABISizeOfType(td, ty) as i64;
+        // Two words at these offsets from one address do not overlap.
+        let apart = |x: i64, y: i64| x.checked_sub(y).and_then(i64::checked_abs) >= Some(size);
         let inside = |x: LLVMValueRef| {
             !LLVMIsAInstruction(x).is_null() && chain.contains(&LLVMGetInstructionParent(x))
         };
-        for iv in instructions(h) {
+        'iv: for iv in instructions(h) {
             if opcode(iv) != Some(LLVMPHI) {
                 break;
             }
@@ -466,72 +494,188 @@ unsafe fn carry(
             else {
                 continue;
             };
-            let Some((root, a, cs)) = address(LLVMGetOperand(st, 1), iv, &inside, td) else {
-                continue;
-            };
-            if a == 0 {
-                continue;
-            }
-            let cl = cs.wrapping_sub(a.wrapping_mul(step));
-            // The loads of the word, in the first block that has one. The
-            // first trip reads it where the loop is entered, which is safe
-            // when the original read it on every first trip (no exit comes
-            // before it), or when the code just before the loop accessed it.
-            let mut loads = Vec::new();
-            let mut exited = false;
-            for &b in chain {
-                loads = instructions(b)
-                    .into_iter()
-                    .filter(|&ld| {
-                        opcode(ld) == Some(LLVMLoad)
-                            && plain(ld)
-                            && LLVMTypeOf(ld) == ty
-                            && address(LLVMGetOperand(ld, 0), iv, &inside, td)
-                                == Some((root, a, cl))
-                    })
-                    .collect();
-                if !loads.is_empty() {
-                    break;
+            // Every store writes `root + a*iv + c`, with one `root` and one
+            // `a`, so two stores' words are told apart by `c` alone.
+            let mut offs = Vec::new();
+            let mut base = None;
+            for &s in &stores {
+                let Some((r, a, c)) = address(LLVMGetOperand(s, 1), iv, &inside, td) else {
+                    continue 'iv;
+                };
+                if a == 0 || base.is_some_and(|x| x != (r, a)) {
+                    continue 'iv;
                 }
-                exited |= successors(b).iter().any(|s| !chain.contains(s));
+                base = Some((r, a));
+                offs.push(c);
             }
-            if loads.is_empty() || exited && !accessed_before(p, preds, ty, root, (a, cl), i0, td) {
-                continue;
+            let Some((root, a)) = base else { continue };
+            let mut n = same_trip(chain, ty, root, a, iv, &inside, td, &apart);
+            let stride = a.wrapping_mul(step);
+            for (j, &cs) in offs.iter().enumerate() {
+                let cl = cs.wrapping_sub(stride);
+                // Between store `j` of one trip and the next trip's load of
+                // its word, no other store writes that word: the others
+                // write other words of this trip, and no store, `j`
+                // included, writes the next trip's load word `cl`.
+                if offs
+                    .iter()
+                    .enumerate()
+                    .any(|(k, &c)| !apart(c, cl) || k != j && !apart(c, cs))
+                {
+                    continue;
+                }
+                n += across(
+                    h,
+                    p,
+                    l,
+                    chain,
+                    preds,
+                    td,
+                    bld,
+                    LLVMGetOperand(stores[j], 0),
+                    root,
+                    (a, cl),
+                    (iv, i0),
+                    &inside,
+                );
             }
-            let cx = LLVMGetTypeContext(ty);
-            let i64t = LLVMInt64TypeInContext(cx);
-            // The first trip's word, read at the end of `p`.
-            LLVMPositionBuilderBefore(bld, LLVMGetBasicBlockTerminator(p));
-            let mut off = i0;
-            if a != 1 {
-                off = LLVMBuildMul(bld, off, LLVMConstInt(i64t, a as u64, 1), c"".as_ptr());
+            if n > 0 {
+                return n;
             }
-            if cl != 0 {
-                off = LLVMBuildAdd(bld, off, LLVMConstInt(i64t, cl as u64, 1), c"".as_ptr());
-            }
-            let mut idx = [off];
-            let at = LLVMBuildGEP2(
-                bld,
-                LLVMInt8TypeInContext(cx),
-                root,
-                idx.as_mut_ptr(),
-                1,
-                c"carried.at".as_ptr(),
-            );
-            let first = LLVMBuildLoad2(bld, ty, at, c"carried.first".as_ptr());
-            LLVMSetAlignment(first, LLVMGetAlignment(loads[0]));
-            LLVMPositionBuilderBefore(bld, LLVMGetFirstInstruction(h));
-            let phi = LLVMBuildPhi(bld, ty, c"carried".as_ptr());
-            let mut vals = [first, v];
-            let mut srcs = [p, l];
-            LLVMAddIncoming(phi, vals.as_mut_ptr(), srcs.as_mut_ptr(), 2);
-            for &ld in &loads {
-                LLVMReplaceAllUsesWith(ld, phi);
-                LLVMInstructionEraseFromParent(ld);
-            }
-            return loads.len();
         }
         0
+    }
+}
+
+/// Replaces each load in the chain of a word that a store earlier in the
+/// same trip wrote with the value stored, when no store between them could
+/// have written over it. After the runtime unroller copies a loop body, the
+/// second copy reads back what the first stored, and no GVN runs after it.
+#[allow(clippy::too_many_arguments)]
+unsafe fn same_trip(
+    chain: &[LLVMBasicBlockRef],
+    ty: LLVMTypeRef,
+    root: LLVMValueRef,
+    a: i64,
+    iv: LLVMValueRef,
+    inside: &dyn Fn(LLVMValueRef) -> bool,
+    td: LLVMTargetDataRef,
+    apart: &dyn Fn(i64, i64) -> bool,
+) -> usize {
+    use LLVMOpcode::*;
+    let mut n = 0;
+    unsafe {
+        // The value each word holds since this trip's store of it.
+        let mut held: Vec<(i64, LLVMValueRef)> = Vec::new();
+        for &b in chain {
+            for i in instructions(b) {
+                match opcode(i) {
+                    Some(LLVMStore) => {
+                        let Some((_, _, c)) = address(LLVMGetOperand(i, 1), iv, inside, td) else {
+                            return n;
+                        };
+                        held.retain(|&(x, _)| apart(x, c));
+                        held.push((c, LLVMGetOperand(i, 0)));
+                    }
+                    Some(LLVMLoad) if plain(i) && LLVMTypeOf(i) == ty => {
+                        let Some((r, a1, c)) = address(LLVMGetOperand(i, 0), iv, inside, td) else {
+                            continue;
+                        };
+                        if (r, a1) != (root, a) {
+                            continue;
+                        }
+                        if let Some(&(_, v)) = held.iter().find(|&&(x, _)| x == c) {
+                            LLVMReplaceAllUsesWith(i, v);
+                            LLVMInstructionEraseFromParent(i);
+                            n += 1;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    n
+}
+
+/// Carries `v`, which each trip stores at `root + a*iv + cs`, into the next
+/// trip's loads of `root + a*iv + cl` (`cs = cl + a*step`), when nothing
+/// else in the loop writes that word: the loads become a phi of `v` and the
+/// first trip's word, read at the end of `p`.
+#[allow(clippy::too_many_arguments)]
+unsafe fn across(
+    h: LLVMBasicBlockRef,
+    p: LLVMBasicBlockRef,
+    l: LLVMBasicBlockRef,
+    chain: &[LLVMBasicBlockRef],
+    preds: &Preds,
+    td: LLVMTargetDataRef,
+    bld: LLVMBuilderRef,
+    v: LLVMValueRef,
+    root: LLVMValueRef,
+    (a, cl): (i64, i64),
+    (iv, i0): (LLVMValueRef, LLVMValueRef),
+    inside: &dyn Fn(LLVMValueRef) -> bool,
+) -> usize {
+    use LLVMOpcode::*;
+    unsafe {
+        let ty = LLVMTypeOf(v);
+        // The loads of the word, in the first block that has one. The
+        // first trip reads it where the loop is entered, which is safe
+        // when the original read it on every first trip (no exit comes
+        // before it), or when the code just before the loop accessed it.
+        let mut loads = Vec::new();
+        let mut exited = false;
+        for &b in chain {
+            loads = instructions(b)
+                .into_iter()
+                .filter(|&ld| {
+                    opcode(ld) == Some(LLVMLoad)
+                        && plain(ld)
+                        && LLVMTypeOf(ld) == ty
+                        && address(LLVMGetOperand(ld, 0), iv, inside, td) == Some((root, a, cl))
+                })
+                .collect();
+            if !loads.is_empty() {
+                break;
+            }
+            exited |= successors(b).iter().any(|s| !chain.contains(s));
+        }
+        if loads.is_empty() || exited && !accessed_before(p, preds, ty, root, (a, cl), i0, td) {
+            return 0;
+        }
+        let cx = LLVMGetTypeContext(ty);
+        let i64t = LLVMInt64TypeInContext(cx);
+        // The first trip's word, read at the end of `p`.
+        LLVMPositionBuilderBefore(bld, LLVMGetBasicBlockTerminator(p));
+        let mut off = i0;
+        if a != 1 {
+            off = LLVMBuildMul(bld, off, LLVMConstInt(i64t, a as u64, 1), c"".as_ptr());
+        }
+        if cl != 0 {
+            off = LLVMBuildAdd(bld, off, LLVMConstInt(i64t, cl as u64, 1), c"".as_ptr());
+        }
+        let mut idx = [off];
+        let at = LLVMBuildGEP2(
+            bld,
+            LLVMInt8TypeInContext(cx),
+            root,
+            idx.as_mut_ptr(),
+            1,
+            c"carried.at".as_ptr(),
+        );
+        let first = LLVMBuildLoad2(bld, ty, at, c"carried.first".as_ptr());
+        LLVMSetAlignment(first, LLVMGetAlignment(loads[0]));
+        LLVMPositionBuilderBefore(bld, LLVMGetFirstInstruction(h));
+        let phi = LLVMBuildPhi(bld, ty, c"carried".as_ptr());
+        let mut vals = [first, v];
+        let mut srcs = [p, l];
+        LLVMAddIncoming(phi, vals.as_mut_ptr(), srcs.as_mut_ptr(), 2);
+        for &ld in &loads {
+            LLVMReplaceAllUsesWith(ld, phi);
+            LLVMInstructionEraseFromParent(ld);
+        }
+        loads.len()
     }
 }
 
@@ -661,5 +805,102 @@ exit:
         );
         let (n, text) = run(&freed);
         assert_eq!(n, 0, "{text}");
+    }
+
+    /// A prefix sum after LLVM 23's runtime unroll by two: the first copy
+    /// stores `pre[i + 1]` and the second reads it back, then stores
+    /// `pre[i + 2]`, which the next trip reads. The read-back becomes the
+    /// stored value, and the next trip's read a phi.
+    const UNROLLED: &str = r#"
+declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
+declare void @abort_at() noreturn
+define void @f(ptr %pre, ptr %xs, i64 %n) {
+entry:
+  store i64 0, ptr %pre, align 1
+  br label %h
+h:
+  %i = phi i64 [ 0, %entry ], [ %i2, %l ]
+  %o0 = shl nuw nsw i64 %i, 3
+  %p0 = getelementptr inbounds i8, ptr %pre, i64 %o0
+  %x0 = getelementptr inbounds i8, ptr %xs, i64 %o0
+  %a0 = load i64, ptr %p0, align 1
+  %b0 = load i64, ptr %x0, align 1
+  %s0 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a0, i64 %b0)
+  %f0 = extractvalue { i64, i1 } %s0, 1
+  br i1 %f0, label %panic, label %b
+b:
+  %i1 = or disjoint i64 %i, 1
+  %v0 = extractvalue { i64, i1 } %s0, 0
+  %o1 = shl nuw nsw i64 %i1, 3
+  %p1 = getelementptr inbounds i8, ptr %pre, i64 %o1
+  store i64 %v0, ptr %p1, align 1
+  %q1 = getelementptr inbounds i8, ptr %pre, i64 %o1
+  %x1 = getelementptr inbounds i8, ptr %xs, i64 %o1
+  %a1 = load i64, ptr %q1, align 1
+  %b1 = load i64, ptr %x1, align 1
+  %s1 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %a1, i64 %b1)
+  %f1 = extractvalue { i64, i1 } %s1, 1
+  br i1 %f1, label %panic, label %l
+l:
+  %i2 = add nuw nsw i64 %i, 2
+  %v1 = extractvalue { i64, i1 } %s1, 0
+  %o2 = shl nuw nsw i64 %i2, 3
+  %p2 = getelementptr inbounds i8, ptr %pre, i64 %o2
+  store i64 %v1, ptr %p2, align 1
+  %more = icmp ult i64 %i2, %n
+  br i1 %more, label %h, label %exit
+panic:
+  call void @abort_at()
+  unreachable
+exit:
+  ret void
+}
+"#;
+
+    #[test]
+    fn mir_carry_store_forwards_an_unrolled_prefix_sum() {
+        let (n, text) = run(UNROLLED);
+        assert_eq!(n, 2, "{text}");
+        assert!(!text.contains("%a0 = load"), "{text}");
+        assert!(!text.contains("%a1 = load"), "{text}");
+        assert!(
+            text.contains("%s1 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %v0, i64 %b1)"),
+            "{text}"
+        );
+        assert!(
+            text.contains("phi i64 [ %carried.first, %entry ], [ %v1, %l ]"),
+            "{text}"
+        );
+    }
+
+    /// A store that might write the word in between leaves the load: a
+    /// store to the next trip's load word, or one overlapping the word read
+    /// back within the trip.
+    #[test]
+    fn mir_carry_store_leaves_an_unrolled_loop_that_overwrites_the_word() {
+        // `pre[i]` itself stored in the trip, before the read-back.
+        let at_load = UNROLLED.replace(
+            "  %i1 = or disjoint i64 %i, 1\n",
+            "  store i64 7, ptr %p0, align 1\n  %i1 = or disjoint i64 %i, 1\n",
+        );
+        let (n, text) = run(&at_load);
+        assert_eq!(n, 1, "only the read-back of pre[i + 1]: {text}");
+        assert!(text.contains("%a0 = load"), "{text}");
+        assert!(!text.contains("%carried = phi"), "{text}");
+        // A store to another vector, which may be the same one.
+        let other = UNROLLED.replace(
+            "  %more = icmp",
+            "  store i64 0, ptr %xs, align 1\n  %more = icmp",
+        );
+        let (n, text) = run(&other);
+        assert_eq!(n, 0, "{text}");
+        // A store four bytes into the read-back word.
+        let partial = UNROLLED.replace(
+            "  %q1 = getelementptr",
+            "  %w = getelementptr i8, ptr %p1, i64 4\n  store i64 0, ptr %w, align 1\n  %q1 = getelementptr",
+        );
+        let (n, text) = run(&partial);
+        assert_eq!(n, 0, "{text}");
+        assert!(text.contains("%a1 = load"), "{text}");
     }
 }
