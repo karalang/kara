@@ -1,0 +1,10 @@
+source = "B-2026-11-16-272"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["concurrency", "par", "drops"]
+expected_from = "spec"
+rules = []
+backends = []
+env = { KARAC_THREADS = "4" }
+note = "core-semantics §11.7: a par block whose source-earliest error comes while later branches still run waits for them, then drops their values last first. A still-running branch's handle used to detach, and its value dropped whenever it finished."

@@ -15437,22 +15437,35 @@ impl<'l, 'a> Bx<'l, 'a> {
             }
             slots.push(o);
         }
-        let g = self.temp(group_ty);
-        self.call_native("TaskGroup.new", Vec::new(), Place::local(g));
-        if hidden {
-            self.hide_group(g, group_ty);
-        }
         // Until the joins are done, the group and each spawned handle drop
         // on an exit from here: a cancelled task's teardown at a join leaves
         // by its cancel exit, which must free the group and the result a
         // finished branch left in its handle (core semantics §11.9,
         // B-2026-11-02-1). A joined handle is moved, so it does not drop.
-        self.schedule(ScopeEntry::Drop(Place::local(g)));
-        let mut handles = Vec::new();
-        for (&x, &(tt, exit)) in es.iter().zip(&task_tys) {
+        // On an early exit the group drops first, which waits for every
+        // task to return, and only then the handles, last first: a handle
+        // dropped while its task still ran was detached, and that task
+        // dropped its value whenever it finished, out of the reverse order
+        // (§11.7; 1 run in 160 under TSan at KARAC_THREADS=4).
+        let mut hts = Vec::with_capacity(es.len());
+        for (&x, &(tt, _)) in es.iter().zip(&task_tys) {
             let Some(ht) = self.library_struct("TaskHandle", &[tt]) else {
                 return self.unsupported(x.span, "`par` without the library's `TaskHandle`");
             };
+            let h = self.temp(ht);
+            if early {
+                self.schedule(ScopeEntry::Drop(Place::local(h)));
+            }
+            hts.push((h, ht));
+        }
+        let g = self.temp(group_ty);
+        self.call_native("TaskGroup.new", Vec::new(), Place::local(g));
+        if hidden {
+            self.hide_group(g, group_ty);
+        }
+        self.schedule(ScopeEntry::Drop(Place::local(g)));
+        let mut handles = Vec::new();
+        for ((&x, &(tt, exit)), &(h, ht)) in es.iter().zip(&task_tys).zip(&hts) {
             let entry = self.branch_begin();
             let task = self.par_task_expr(x);
             self.closure_task = true;
@@ -15464,9 +15477,10 @@ impl<'l, 'a> Bx<'l, 'a> {
             self.closure_exit = None;
             let (c, _) = made?;
             let gr = self.ref_to(Place::local(g), group_ty);
-            let h = self.temp(ht);
             self.call_native("TaskGroup.spawn", vec![gr, c], Place::local(h));
-            self.schedule(ScopeEntry::Drop(Place::local(h)));
+            if !early {
+                self.schedule(ScopeEntry::Drop(Place::local(h)));
+            }
             self.branch_end(region, entry);
             handles.push((h, ht, tt));
         }

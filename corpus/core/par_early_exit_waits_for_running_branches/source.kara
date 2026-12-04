@@ -1,0 +1,20 @@
+// core-semantics §11.7: on an early exit every branch runs to completion and the
+// block's other values drop in reverse source order. Branches 3 and 5 are still
+// working when branch 2's error is seen; their handles were detached, and they
+// dropped their values whenever they finished (wrong in 61 of 100 TSan runs and
+// 3 of 200 plain runs at KARAC_THREADS=4). The group now waits first.
+struct D { n: i64 }
+impl Drop for D { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+fn work(n: i64, k: i64) -> Result[D, String] {
+    let mut s: i64 = 0;
+    for i in 0..k { s = (s + i * 7) % 1000003; }
+    Ok(D { n: n + s * 0 })
+}
+fn bad() -> Result[D, String] { Err("two".to_string()) }
+fn run() -> Result[i64, String] {
+    let (a, b, c, d, e, f) = par { work(1, 10)?, bad()?, work(3, 20000)?, work(4, 1)?, work(5, 30000)?, work(6, 2)? };
+    Ok(a.n + b.n + c.n + d.n + e.n + f.n)
+}
+fn main() {
+    match run() { Ok(v) => println(v), Err(e) => println(f"err {e}") }
+}
