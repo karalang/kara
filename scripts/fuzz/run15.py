@@ -93,11 +93,7 @@ def one(seed, karac, timeout, stdval=True):
                 continue
             if w - got[fn]:
                 out.append({"kind": "under", "step": "query", "fn": fn, "missing": sorted(w - got[fn]), "got": sorted(got[fn])})
-            extra = got[fn] - w
-            if fn in exp["declared"]:
-                # `query effects` lists a pub fn's declared atoms among its inferred
-                # ones (asked of review); judged here on the body's set alone
-                extra -= set(exp["declared"][fn])
+            extra = got[fn] - w  # inferred is the body's set; the clause is declared_effects (review 2026-12-04)
             if extra:
                 out.append({"kind": "over", "step": "query", "fn": fn, "extra": sorted(extra), "want": sorted(w)})
     return g, out

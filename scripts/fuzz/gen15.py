@@ -7,7 +7,7 @@ A call graph of private functions f<i>(n: i64) over leaves whose effects
 design.md §12 and the library pages fix (println, fs reads and writes, the
 clock, sleep, a Mutex lock and a channel recv on locals, `pure`, declared
 and undeclared `extern` functions, env, user resources behind `pub fn`s,
-a Pool whose factory reaches a node). Edges are direct calls, closures and
+a Pool whose factory reaches a node, `acquire` adding `suspends`). Edges are direct calls, closures and
 named functions through a private higher-order function with no clause or
 with a spelled clause, trait methods through a bound with and without a
 clause, std function values (B-2026-12-03-49) and pool factories. Calls
@@ -156,6 +156,7 @@ class Gen:
                     extra_defs.append(f"fn {fk}() -> Result[Conn, i64] {{ {tgt}(1); Ok(Conn {{ id: 1 }}) }}")
                     bodies[f].append(f"{{ let p: Pool[Conn, i64] = Pool.new({fk}, 1, 1); let _ = p.acquire(Duration.ms(1)).is_ok(); }}")
                     self.calls[f].add(fk)
+                    self.direct[f].add("suspends")  # acquire waits when the pool is exhausted (pool.md at 7d06217258)
                     self.calls[fk] = {tgt}
                     self.direct[fk] = set()
         # spelled slots: a clause ⊇ the target's set, or (allow_err) one that
