@@ -60,7 +60,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | diagnostics | 875 |
 | false-positive | 462 |
-| missing-feature | 304 |
+| missing-feature | 306 |
 | perf | 227 |
 | other | 179 |
 | soundness | 161 |
@@ -79,7 +79,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | typecheck | 1094 |
 | mir | 386 |
 | mir-llvm | 377 |
-| cli | 358 |
+| cli | 360 |
 | parser | 194 |
 | ownership | 154 |
 | interp | 131 |
@@ -143,6 +143,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-66 | 2026-12-04 | mir-llvm+runtime | low | The Network-provider socket table only grows: every with_provider[Network] override appends an Extent and every socket a provider opens appends a slot, and neither is ever reused or removed, so a program that enters an override per request grows by about 0.5 KB per request (tcp_balancer: 7.4 MB live at 10k rounds) | — |
 | B-2026-12-04-70 | 2026-12-04 | typecheck+mir | low | The `stdin` readers (`stdin.read_line` and the rest) and `stdout.flush`/`stderr.flush` are not function values, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 | B-2026-12-04-71 | 2026-12-04 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq + Debug](a: T, b: T)` checks clean for a `struct Foo` with neither impl, and the call runs | — |
+| B-2026-12-04-72 | 2026-12-04 | cli | medium | `karac doc --std` lists no methods on 130 of 152 type pages (Vec, Option, Map, Channel, Regex, Json, Duration, File...): only methods written `pub fn` render, and most of std writes its methods without `pub`; the same pages list fields no program can name (Pool.handle_id, PooledConnection.pool_handle_id and conn_id) | — |
+| B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
 
 ### Relocated
 
