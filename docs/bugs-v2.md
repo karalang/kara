@@ -65,7 +65,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | other | 178 |
 | soundness | 159 |
 | miscompile | 121 |
-| run-vs-build | 87 |
+| run-vs-build | 88 |
 | crash | 78 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1076 |
 | mir | 380 |
-| mir-llvm | 367 |
+| mir-llvm | 368 |
 | cli | 357 |
 | parser | 194 |
 | ownership | 151 |
@@ -162,6 +162,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-12 | 2026-12-04 | typecheck | low | `b + if let Some(j) = o { v[j] } else { 0 }` with `v: Vec[i32]` is refused E0212 "type mismatch in branches: expected 'i32', found 'i64'", though the same join written as an `if`, or the `if let` checked against an `i32`, checks clean | — |
 | B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
 | B-2026-12-04-15 | 2026-12-04 | interp | medium | The MIR interpreter stops with "projection into non-aggregate Int(..)" when a pointer made by a pointee cast (`vs.as_ptr() as *const u8` on a `Vec[i64]`) is passed to an `extern "C"` function; `karac run`, the build and the ASan lane pass | — |
+| B-2026-12-04-16 | 2026-12-04 | mir-llvm | medium | A program that uses both `std.regex` and `String.normalize` does not build: the driver links one opt-in archive, first hit wins (regex), so `karac build` and the ASan lane fail with `undefined reference to karac_unicode_normalize_mir`; `karac run` and the interpreter print the answer | — |
 
 ### Relocated
 
