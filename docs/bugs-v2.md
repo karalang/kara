@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 870 |
+| diagnostics | 871 |
 | false-positive | 457 |
 | missing-feature | 303 |
 | perf | 224 |
@@ -76,10 +76,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1083 |
+| typecheck | 1084 |
 | mir | 382 |
 | mir-llvm | 370 |
-| cli | 357 |
+| cli | 358 |
 | parser | 194 |
 | ownership | 153 |
 | interp | 130 |
@@ -148,6 +148,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-45 | 2026-12-04 | resolver | low | Remainder of B-2026-12-04-2: a dependent's import of a re-export of a `private` item is E0111 naming only the definition ("`fn5` in module `lib.algo` is `private` — visible only to files in the same directory", help "move the caller into the same directory"), not the re-export it imported or the two files; a re-export of a default-visibility item names both, as 9445f6eb0e intended | — |
 | B-2026-12-04-46 | 2026-12-04 | typecheck+mir | low | A `collect()` in a nested `if` whose other arm is `Vec.new()` keeps its target unsolved even when the outer `if`'s other arm is a `Vec[String]`: `karac check` stops with E0516 (UnsolvedParam("C")) until the `let` is annotated | — |
 | B-2026-12-04-47 | 2026-12-04 | mir-llvm | medium | LLVM 23's early-exit loop vectorizer makes a `while` that almost never iterates about 9x slower: kata 1925's hand-corrected root (`while (c + 1) * (c + 1) <= sum { c += 1; }`) runs 4.7 s at -O2 on 23 against 0.53 s on 22 or with -enable-early-exit-vectorization=false | — |
+| B-2026-12-04-48 | 2026-12-04 | typecheck+cli | medium | `usize_outside_ffi` (W0327)'s fix for a `let`-bound `as usize` retypes that binding alone: beside an unlinted `usize` (another cast, a `0usize` suffix) the fixed program is refused, and where the binding feeds a `usize` floor (`c.saturating_sub(k)`) it goes below 0 and the run stops on an index | — |
 
 ### Relocated
 
