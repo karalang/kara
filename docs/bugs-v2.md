@@ -59,9 +59,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 870 |
-| false-positive | 456 |
+| false-positive | 457 |
 | missing-feature | 303 |
-| perf | 223 |
+| perf | 224 |
 | other | 179 |
 | soundness | 160 |
 | miscompile | 121 |
@@ -76,9 +76,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1082 |
-| mir | 381 |
-| mir-llvm | 369 |
+| typecheck | 1083 |
+| mir | 382 |
+| mir-llvm | 370 |
 | cli | 357 |
 | parser | 194 |
 | ownership | 153 |
@@ -119,8 +119,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-210 | 2026-12-02 | typecheck | low | A value whose type is still an open inference variable is refused as an index (E0200 "index must be an integer or range, found '?T0'") when the type is fixed only by a later use, as in an element popped from an unannotated `Vec.new()` or `PriorityQueue.new()` before the first `push`; the same value in `total += q` defers and checks clean, and the message leaks the internal variable name | — |
 | B-2026-12-02-212 | 2026-12-02 | typecheck | low | `Vec` has `dedup` but neither `dedup_by_key` nor `dedup_by`: Rust's `runs.dedup_by_key(|run| run.0)` is refused E0236 "no method 'dedup_by_key' on type 'Vec'" with no hint, and the closure body draws a second error, E0214 "tuple index on non-tuple type '?T7'", that leaks an inference variable | — |
 | B-2026-12-02-214 | 2026-12-02 | mir-llvm+runtime | low | A compiled `SortedSet[(i64, i64)]` takes about 2.9x Rust's `BTreeSet<(i64, i64)>` to remove and re-insert keys, and about 2x the same set keyed by one packed `i64`: only an `i64` key compares in place, a tuple of `i64`s calls its compare glue through a pointer at every step | — |
-| B-2026-12-02-216 | 2026-12-02 | mir-llvm | low | `v.iter().map(|x| ..).collect()` into a `Vec` from a `Vec` runs through the library's `IterMap`, about 15 instructions an item against 10.5 for the push loop it stands for and 8.5 for checked Rust: kata 1920's ★ arm `nums.iter().map(|x| nums[x]).collect()` takes 0.58 s against 0.32 s for the push loop and 0.25 s for Rust | — |
-| B-2026-12-02-217 | 2026-12-02 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench takes 1.42 s with `isqrt` against 0.61 s hand-corrected (C 0.56 s), its correction always three 128-bit multiplies | — |
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
@@ -149,6 +147,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-43 | 2026-12-04 | other | low | apps/cli/mini_make can miss a rebuild when an edit lands in the same millisecond as the object it should outdate: one mir-build corpus run printed 1679 bytes, not 1712, one `tr a-z A-Z < src/b.c > build/b.o` line short (inferred; the app, not the compiler) | — |
 | B-2026-12-04-44 | 2026-12-04 | typecheck | high | The free `min` / `max` (`own T` parameters) given a borrowed Copy value FIRST binds `T` to `ref i64`: over a `SortedMap`'s `.iter().rev()`, `min(limit, ceiling - 1)` passes `karac check` and then every backend stops with "invalid MIR: assigning i64 to _N of type ref i64"; over a `Vec[i64]`'s `.iter()`, `min(x, 4)` is refused E0200 "expected 'ref i64', found 'i64'" with no fix. The swapped order works | — |
 | B-2026-12-04-45 | 2026-12-04 | resolver | low | Remainder of B-2026-12-04-2: a dependent's import of a re-export of a `private` item is E0111 naming only the definition ("`fn5` in module `lib.algo` is `private` — visible only to files in the same directory", help "move the caller into the same directory"), not the re-export it imported or the two files; a re-export of a default-visibility item names both, as 9445f6eb0e intended | — |
+| B-2026-12-04-46 | 2026-12-04 | typecheck+mir | low | A `collect()` in a nested `if` whose other arm is `Vec.new()` keeps its target unsolved even when the outer `if`'s other arm is a `Vec[String]`: `karac check` stops with E0516 (UnsolvedParam("C")) until the `let` is annotated | — |
+| B-2026-12-04-47 | 2026-12-04 | mir-llvm | medium | LLVM 23's early-exit loop vectorizer makes a `while` that almost never iterates about 9x slower: kata 1925's hand-corrected root (`while (c + 1) * (c + 1) <= sum { c += 1; }`) runs 4.7 s at -O2 on 23 against 0.53 s on 22 or with -enable-early-exit-vectorization=false | — |
 
 ### Relocated
 
@@ -2525,6 +2525,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-12 | typecheck | low | `inspect` had no `DoubleEndedIterator` or `ExactSizeIterator` impl and `chain` no `DoubleEndedIterator`, so `v.iter().inspect(f).rev()`, `.inspect(f)… | 799a2b39a7 |
 | B-2026-12-02-213 | cli | medium | `karac doc` had no standard-library pages, so after the prelude shrink nothing generated told a reader that `Mutex` needs `import std.sync.{Mutex};`… | 12af5bb411 |
 | B-2026-12-02-215 | typecheck+cli | low | A Rust index cast `nums[i as usize]` (LeetCode's Rust template for 1920, `nums.iter().map(\|&i\| nums[i as usize]).collect()`) passes `karac check` wit… | a293d1e467 |
+| B-2026-12-02-216 | mir-llvm | low | `v.iter().map(\|x\| ..).collect()` into a `Vec` from a `Vec` runs through the library's `IterMap`, about 15 instructions an item against 10.5 for the p… | cee11dfaf2 |
+| B-2026-12-02-217 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench t… | cee11dfaf2 |
 | B-2026-12-02-220 | typecheck | medium | A bare `collect()` handed straight to a set's `insert` or `contains`, `all.insert(d.iter().collect())` on a `Set[String]`, is refused "the method cal… | bcbddfc9da |
 | B-2026-12-02-221 | typecheck | medium | `karac fix` on a `fold` whose annotated accumulator is rebound, written and handed back (`\|adj: Vec[Vec[i64]], e\| { let mut adj = adj; adj[e[0]].push… | 8a46c665c8 |
 | B-2026-12-02-222 | typecheck+cli | high | `karac check` never returns on `for t in v.iter().flatten() { let x = t; }` when `flatten` is refused (items that are collections or options, not ite… | a985a0dde7 |
