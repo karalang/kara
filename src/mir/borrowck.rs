@@ -46,7 +46,7 @@
 //! modelled; the builder takes a `mut ref self` receiver's borrow after
 //! the arguments (§5.6).
 
-use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use super::place_ty::{place_ty, PlaceTy};
 use super::pretty::place as show_place;
@@ -140,43 +140,234 @@ static NO_LOANS: LoanSet = LoanSet(Vec::new());
 /// Per local, the loans its value may hold; only the locals that hold any
 /// are kept, so a state costs what it holds, not locals times loans
 /// (B-2026-10-15-57).
+///
+/// A persistent trie over the local's index, 64 ways a level, its nodes
+/// shared between states: the dataflow keeps one state per block, and a
+/// copied map made that blocks times entries, quadratic in a body of N
+/// closures or N loops that each add an entry (B-2026-12-04-58,
+/// B-2026-12-03-76). Cloning a state is now one count, a write copies
+/// only its path, and a join skips every subtree the two states share.
 #[derive(Clone, Default, Debug)]
-struct Origins(BTreeMap<u32, LoanSet>);
+struct Origins {
+    /// Levels of branches above the leaves; the trie holds keys below
+    /// `64^depth`.
+    depth: u32,
+    root: Option<Rc<ONode>>,
+}
+
+/// A trie node: a local's loans, never empty, or 64 children, at least
+/// one of them present.
+#[derive(Clone, Debug)]
+enum ONode {
+    Leaf(LoanSet),
+    Branch(Box<[Option<Rc<ONode>>; ONODE_FAN]>),
+}
+
+const ONODE_BITS: u32 = 6;
+const ONODE_FAN: usize = 1 << ONODE_BITS;
+
+impl ONode {
+    fn branch() -> ONode {
+        ONode::Branch(Box::new(std::array::from_fn(|_| None)))
+    }
+
+    fn slot(key: u32, level: u32) -> usize {
+        ((key >> (ONODE_BITS * level)) as usize) & (ONODE_FAN - 1)
+    }
+
+    /// Whether every loan `b` holds, `a` holds too, for every key.
+    fn covers(a: &Rc<ONode>, b: &Rc<ONode>) -> bool {
+        if Rc::ptr_eq(a, b) {
+            return true;
+        }
+        match (&**a, &**b) {
+            (ONode::Leaf(x), ONode::Leaf(y)) => y.0.iter().all(|l| x.0.binary_search(l).is_ok()),
+            (ONode::Branch(x), ONode::Branch(y)) => x.iter().zip(y.iter()).all(|p| match p {
+                (_, None) => true,
+                (None, Some(_)) => false,
+                (Some(x), Some(y)) => ONode::covers(x, y),
+            }),
+            _ => unreachable!("an Origins trie has one depth"),
+        }
+    }
+
+    /// Adds `b`'s loans to `a`, which does not cover them already.
+    fn join_into(a: &mut Rc<ONode>, b: &Rc<ONode>) {
+        match (Rc::make_mut(a), &**b) {
+            (ONode::Leaf(x), ONode::Leaf(y)) => {
+                x.union(y);
+            }
+            (ONode::Branch(x), ONode::Branch(y)) => {
+                for (x, y) in x.iter_mut().zip(y.iter()) {
+                    match (x, y) {
+                        (_, None) => {}
+                        (x @ None, Some(y)) => *x = Some(y.clone()),
+                        (Some(x), Some(y)) => {
+                            if !ONode::covers(x, y) {
+                                ONode::join_into(x, y);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => unreachable!("an Origins trie has one depth"),
+        }
+    }
+
+    /// Takes `key`'s entry out of the subtree at `level`; whether the
+    /// subtree is left empty.
+    fn remove(node: &mut Rc<ONode>, key: u32, level: u32) -> bool {
+        let ONode::Branch(children) = Rc::make_mut(node) else {
+            return true;
+        };
+        let i = ONode::slot(key, level);
+        if let Some(child) = &mut children[i] {
+            if level == 0 || ONode::remove(child, key, level - 1) {
+                children[i] = None;
+            }
+        }
+        children.iter().all(Option::is_none)
+    }
+}
 
 impl Origins {
+    fn capacity(depth: u32) -> u64 {
+        1u64 << (ONODE_BITS * depth).min(63)
+    }
+
+    /// The leaf node for `key`, if any.
+    fn leaf(&self, key: u32) -> Option<&LoanSet> {
+        if u64::from(key) >= Origins::capacity(self.depth) {
+            return None;
+        }
+        let mut node = self.root.as_ref()?;
+        for level in (0..self.depth).rev() {
+            let ONode::Branch(children) = &**node else {
+                unreachable!("an Origins trie has one depth");
+            };
+            node = children[ONode::slot(key, level)].as_ref()?;
+        }
+        match &**node {
+            ONode::Leaf(set) => Some(set),
+            ONode::Branch(_) => unreachable!("an Origins trie has one depth"),
+        }
+    }
+
+    /// Deepens the trie until it holds keys below `64^depth`.
+    fn deepen(&mut self, depth: u32) {
+        while self.depth < depth {
+            if let Some(root) = self.root.take() {
+                let mut top = ONode::branch();
+                if let ONode::Branch(children) = &mut top {
+                    children[0] = Some(root);
+                }
+                self.root = Some(Rc::new(top));
+            }
+            self.depth += 1;
+        }
+    }
+
+    /// The loan set for `key`, created empty if absent; the caller leaves
+    /// it non-empty.
+    fn slot_mut(&mut self, key: u32) -> &mut LoanSet {
+        let mut need = self.depth;
+        while u64::from(key) >= Origins::capacity(need) {
+            need += 1;
+        }
+        self.deepen(need);
+        let mut node = self.root.get_or_insert_with(|| {
+            Rc::new(if need == 0 {
+                ONode::Leaf(LoanSet::default())
+            } else {
+                ONode::branch()
+            })
+        });
+        for level in (0..self.depth).rev() {
+            let ONode::Branch(children) = Rc::make_mut(node) else {
+                unreachable!("an Origins trie has one depth");
+            };
+            node = children[ONode::slot(key, level)].get_or_insert_with(|| {
+                Rc::new(if level == 0 {
+                    ONode::Leaf(LoanSet::default())
+                } else {
+                    ONode::branch()
+                })
+            });
+        }
+        match Rc::make_mut(node) {
+            ONode::Leaf(set) => set,
+            ONode::Branch(_) => unreachable!("an Origins trie has one depth"),
+        }
+    }
+
+    fn remove(&mut self, key: u32) {
+        if self.leaf(key).is_none() {
+            return;
+        }
+        let depth = self.depth;
+        if let Some(root) = &mut self.root {
+            if depth == 0 || ONode::remove(root, key, depth - 1) {
+                self.root = None;
+            }
+        }
+    }
+
     fn get(&self, l: Local) -> &LoanSet {
-        self.0.get(&(l.index() as u32)).unwrap_or(&NO_LOANS)
+        self.leaf(l.index() as u32).unwrap_or(&NO_LOANS)
     }
 
     fn set(&mut self, l: Local, v: LoanSet) {
         if v.is_empty() {
-            self.0.remove(&(l.index() as u32));
+            self.remove(l.index() as u32);
         } else {
-            self.0.insert(l.index() as u32, v);
+            *self.slot_mut(l.index() as u32) = v;
         }
     }
 
     fn clear(&mut self, l: Local) {
-        self.0.remove(&(l.index() as u32));
+        self.remove(l.index() as u32);
     }
 
     fn insert(&mut self, l: Local, li: usize) {
-        self.0.entry(l.index() as u32).or_default().insert(li);
+        self.slot_mut(l.index() as u32).insert(li);
     }
 
     fn union_into(&mut self, l: Local, v: &LoanSet) {
         if !v.is_empty() {
-            self.0.entry(l.index() as u32).or_default().union(v);
+            self.slot_mut(l.index() as u32).union(v);
         }
     }
 
     /// Adds `other`'s origins; whether anything was new.
     fn join(&mut self, other: &Origins) -> bool {
-        let mut changed = false;
-        for (l, v) in &other.0 {
-            changed |= self.0.entry(*l).or_default().union(v);
+        let Some(theirs) = &other.root else {
+            return false;
+        };
+        // Both at one depth: `other` is lifted by wrapping its root, which
+        // shares every node below.
+        self.deepen(other.depth);
+        let mut theirs = theirs.clone();
+        for _ in other.depth..self.depth {
+            let mut top = ONode::branch();
+            if let ONode::Branch(children) = &mut top {
+                children[0] = Some(theirs);
+            }
+            theirs = Rc::new(top);
         }
-        changed
+        match &mut self.root {
+            None => {
+                self.root = Some(theirs);
+                true
+            }
+            Some(mine) => {
+                if ONode::covers(mine, &theirs) {
+                    false
+                } else {
+                    ONode::join_into(mine, &theirs);
+                    true
+                }
+            }
+        }
     }
 
     /// The loans some local of `live` may hold, and the loans a borrowed
@@ -3239,6 +3430,15 @@ fn is_task_group(tys: &TyInterner, ty: Ty) -> bool {
 /// the state on past every loop's exit before the loop had settled, then
 /// again for each round of it, so a function of N loops in sequence
 /// revisited the blocks after each one N times (B-2026-11-27-71).
+///
+/// Reverse postorder alone does not put a loop's body before its exit:
+/// the depth-first walk may reach the exit (and everything after it)
+/// first, and then each round of the loop sent the state past the exit
+/// again; 200 sequential `while a and b` loops took 425,105 visits of
+/// 5,206 blocks (B-2026-12-03-76). So the blocks are taken one strongly
+/// connected component at a time, in topological order, and in reverse
+/// postorder within one: no later component feeds an earlier one, so a
+/// loop settles before anything after it runs. The fixpoint is the same.
 struct Worklist {
     rank: Vec<usize>,
     queued: Vec<bool>,
@@ -3248,10 +3448,12 @@ struct Worklist {
 impl Worklist {
     fn new(body: &Body) -> Self {
         let n = body.blocks.len();
-        let mut rank = vec![0; n];
+        let mut rpo = vec![0; n];
         for (r, b) in postorder(body).into_iter().rev().enumerate() {
-            rank[b] = r;
+            rpo[b] = r;
         }
+        let comp = components_in_order(body);
+        let rank = (0..n).map(|b| comp[b] * n + rpo[b]).collect();
         Worklist {
             rank,
             queued: vec![false; n],
@@ -3270,6 +3472,77 @@ impl Worklist {
         self.queued[b] = false;
         Some(b)
     }
+}
+
+/// Each block's strongly connected component, numbered in topological
+/// order of the component graph (an edge never leads to a lower number),
+/// by Tarjan's algorithm, iteratively. Unreachable blocks are numbered
+/// too; the dataflow never queues them.
+fn components_in_order(body: &Body) -> Vec<usize> {
+    let n = body.blocks.len();
+    let succ: Vec<Vec<usize>> = body
+        .blocks
+        .iter()
+        .map(|b| {
+            b.terminator
+                .kind
+                .successors()
+                .into_iter()
+                .map(|s| s.index())
+                .collect()
+        })
+        .collect();
+    const UNSEEN: usize = usize::MAX;
+    let mut index = vec![UNSEEN; n];
+    let mut low = vec![0; n];
+    let mut on_stack = vec![false; n];
+    let mut stack: Vec<usize> = Vec::new();
+    // Tarjan finishes components in reverse topological order.
+    let mut finished = vec![0; n];
+    let mut count = 0;
+    let mut next = 0;
+    for root in 0..n {
+        if index[root] != UNSEEN {
+            continue;
+        }
+        let mut call: Vec<(usize, usize)> = vec![(root, 0)];
+        index[root] = next;
+        low[root] = next;
+        next += 1;
+        stack.push(root);
+        on_stack[root] = true;
+        while let Some(&mut (v, ref mut i)) = call.last_mut() {
+            if let Some(&w) = succ[v].get(*i) {
+                *i += 1;
+                if index[w] == UNSEEN {
+                    index[w] = next;
+                    low[w] = next;
+                    next += 1;
+                    stack.push(w);
+                    on_stack[w] = true;
+                    call.push((w, 0));
+                } else if on_stack[w] {
+                    low[v] = low[v].min(index[w]);
+                }
+                continue;
+            }
+            call.pop();
+            if let Some(&(u, _)) = call.last() {
+                low[u] = low[u].min(low[v]);
+            }
+            if low[v] == index[v] {
+                while let Some(w) = stack.pop() {
+                    on_stack[w] = false;
+                    finished[w] = count;
+                    if w == v {
+                        break;
+                    }
+                }
+                count += 1;
+            }
+        }
+    }
+    finished.into_iter().map(|c| count - 1 - c).collect()
 }
 
 /// Forward dataflow of origins; `None` for an unreachable block.
