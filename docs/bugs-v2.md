@@ -142,7 +142,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-56 | 2026-12-04 | mir-llvm | medium | Backend panics compiling `Vec[F16].sort()` (and Bf16): total_order_bits loads the half float as i16 and calls into_float_value on it | — |
 | B-2026-12-04-57 | 2026-12-04 | mir-llvm | medium | A `par` block left early by `?` sometimes drops the later branches' values in source order (drop 4 before drop 5) on the compiled backend; seen only under TSan timing | — |
 | B-2026-12-04-58 | 2026-12-04 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = |y| y * K + a;` closures in one function keep N origins live, and the MIR borrow check's `origins_dataflow` clones that whole `Origins` map into every block's entry state (19.1 s at N=3200) | — |
-| B-2026-12-04-59 | 2026-12-04 | interp | medium | The MIR interpreter dispatches every library native by name, so the hottest ones (`i64.max`/`min`/`abs`/`count_ones`, `char.len_utf8`, `Vec[T].len`, `String.len` and the chars cursor's `char_at_byte`) cost several times their work and keep interp_skip katas past 60 s | — |
 
 ### Relocated
 
@@ -2674,6 +2673,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-52 | typecheck | low | `let add = \|(a, b)\| a + b; add((1, 2))` was refused 'tuple pattern used but type is `?T0`': a tuple pattern in a closure's parameter binder never mad… | 5edffa5648 |
 | B-2026-12-04-53 | typecheck | low | A Rust port's `s.as_ref()` on a `String` (Rust's AsRef<str> borrow) was refused 'no method as_ref on type String' with no fix | 46c9e63c57 |
 | B-2026-12-04-54 | typecheck | low | `if let Some(s) = step { (3, s) } else { (0, 0) }` with `step: Option[i32]` was E0212 'type mismatch in branches: expected (i64, i32), found (i64, i6… | c2c35a5c4d |
+| B-2026-12-04-59 | interp | medium | The MIR interpreter dispatches every library native by name, so the hottest ones (`i64.max`/`min`/`abs`/`count_ones`, `char.len_utf8`, `Vec[T].len`,… | 3f8e56120b |
 
 </details>
 
