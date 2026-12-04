@@ -2115,6 +2115,8 @@ struct NativeCopy {
     bools: bool,
     /// A `char` pointee: C's `char32_t` (review-thread ruling 2026-11-16).
     chars: bool,
+    /// A float pointee, held as its IEEE-754 bits (B-2026-12-04-77).
+    float: Option<FloatTy>,
     /// A struct pointee, copied whole at its C layout.
     record: Option<Ty>,
 }
@@ -21458,6 +21460,7 @@ impl<'a> Interp<'a> {
                 signed: false,
                 bools: false,
                 chars: false,
+                float: None,
                 record: Some(pointee),
             };
             return Ok((bytes, copy));
@@ -21466,6 +21469,8 @@ impl<'a> Interp<'a> {
             TyKind::Int(it) => ((it.bits() / 8) as usize, it.signed()),
             TyKind::Bool | TyKind::Unit => (1, false),
             TyKind::Char => (4, false),
+            TyKind::Float(FloatTy::F32) => (4, false),
+            TyKind::Float(FloatTy::F64) => (8, false),
             // An out-pointer C fills with a pointer (`sqlite3_open_v2`'s
             // `*mut *mut Sqlite3`): the address C gave is an integer here,
             // as a pointer C returns is.
@@ -21477,7 +21482,12 @@ impl<'a> Interp<'a> {
                 ))
             }
         };
-        let scalar = |v: &Value| matches!(v, Value::Int(_) | Value::Bool(_) | Value::Char(_));
+        let scalar = |v: &Value| {
+            matches!(
+                v,
+                Value::Int(_) | Value::Bool(_) | Value::Char(_) | Value::Float(_)
+            )
+        };
         let mut parent = at.clone();
         let within = match parent.path.pop() {
             Some(i) => match self.slot_ref(&parent)? {
@@ -21502,6 +21512,8 @@ impl<'a> Interp<'a> {
                 Value::Int(n) => *n,
                 Value::Bool(b) => i128::from(*b),
                 Value::Char(c) => i128::from(u32::from(*c)),
+                Value::Float(f) if width == 4 => i128::from((*f as f32).to_bits()),
+                Value::Float(f) => i128::from(f.to_bits()),
                 other => {
                     return err(format!(
                         "`{name}`: a pointer to {other:?} cannot cross to C"
@@ -21519,6 +21531,10 @@ impl<'a> Interp<'a> {
             signed,
             bools: matches!(self.tys.kind(pointee), TyKind::Bool),
             chars: matches!(self.tys.kind(pointee), TyKind::Char),
+            float: match self.tys.kind(pointee) {
+                TyKind::Float(ft) => Some(ft),
+                _ => None,
+            },
             record: None,
         };
         Ok((bytes, copy))
@@ -21547,7 +21563,12 @@ impl<'a> Interp<'a> {
                 let shift = 128 - 8 * c.width as u32;
                 n = (n << shift) >> shift;
             }
-            let v = if c.bools {
+            let v = if let Some(ft) = c.float {
+                Value::Float(match ft {
+                    FloatTy::F32 => f64::from(f32::from_bits(n as u32)),
+                    _ => f64::from_bits(n as u64),
+                })
+            } else if c.bools {
                 Value::Bool(n != 0)
             } else if c.chars {
                 Value::Char(Self::c_char32(n as u64)?)
