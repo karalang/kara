@@ -26708,15 +26708,37 @@ impl<'l, 'a> Bx<'l, 'a> {
                             continue;
                         }
                     }
-                    ops.push(match elem {
+                    // A `ref` to a number, `bool` or `char` is read through,
+                    // as a method native's argument is (B-2026-11-08-50):
+                    // `Vec.filled(m, 0)` with `m: ref i64` from
+                    // `.iter().map(|m| ..)` reached the native as an address
+                    // (kata 3448).
+                    let at = self.expr_ty(&a.value)?;
+                    let through = match self.tys().tcx().kind(at) {
+                        HK::Ref(t) | HK::MutRef(t)
+                            if matches!(
+                                self.tys().tcx().kind(t),
+                                HK::Int(_) | HK::UInt(_) | HK::Float(_) | HK::Bool | HK::Char
+                            ) =>
+                        {
+                            Some(t)
+                        }
+                        _ => None,
+                    };
+                    ops.push(match (elem, through) {
+                        (Some(el), Some(t)) if i == 1 => {
+                            let op = self.owned_operand(&a.value, t)?;
+                            self.widen(op, el)
+                        }
                         // A literal fill is fitted to the element: the
                         // native copies the element's size from it, and an
                         // `i64` constant read as a `u128` reads past its
                         // slot (B-2026-11-18-81, kata 2267).
-                        Some(el) if i == 1 => {
+                        (Some(el), None) if i == 1 => {
                             let op = self.operand_filling_holes(&a.value, el)?;
                             self.widen(op, el)
                         }
+                        (_, Some(t)) => self.owned_operand(&a.value, t)?,
                         _ => self.expr_operand(&a.value)?,
                     });
                 }
