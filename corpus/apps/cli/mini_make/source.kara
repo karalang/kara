@@ -19,6 +19,7 @@
 //                    is passed to `replacen`
 
 import std.process.{Command, Stdio};
+import std.time.{Duration, sleep};
 
 const MAKEFILE: Str = "# \"compile\" upper-cases a source file, \"link\" concatenates objects.
 CC = tr a-z A-Z
@@ -826,6 +827,33 @@ fn put(path: Str, text: Str) {
     }
 }
 
+// The newest modification time of the files in build/, -1 when it has none.
+fn newest_output() -> i64 {
+    let mut newest = -1;
+    match fs.read_dir("build") {
+        Ok(names) => {
+            for name in names.iter() {
+                newest = newest.max(mtime(f"build/{name}"));
+            }
+        }
+        Err(_) => {}
+    }
+    newest
+}
+
+// Edits a source after a build the way a person does, once the clock has
+// moved past every output: an edit that lands in the same timestamp tick as
+// the object it outdates would leave it looking up to date, to GNU make as to
+// this one (B-2026-12-04-43).
+fn edit(path: Str, text: Str) {
+    let floor = newest_output();
+    put(path, text);
+    while mtime(path) >= 0 and mtime(path) <= floor {
+        sleep(Duration.ms(1));
+        put(path, text);
+    }
+}
+
 fn main() {
     put("Makefile", MAKEFILE);
     put("broken.mk", BROKEN);
@@ -839,10 +867,10 @@ fn main() {
     put("src/common.h", "#define K 3\n");
     make(args_of(""));
     make(args_of(""));
-    put("src/b.c", "int b = 20;\n");
+    edit("src/b.c", "int b = 20;\n");
     make(args_of(""));
     make(args_of("build/b.o"));
-    put("src/common.h", "#define K 4\n");
+    edit("src/common.h", "#define K 4\n");
     make(args_of(""));
     make(args_of("check"));
     make(args_of("print-OBJS"));

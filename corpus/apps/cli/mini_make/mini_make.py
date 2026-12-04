@@ -3,6 +3,7 @@ main() is byte-identical to GNU Make 4.3 on the same files, which is the
 independent check; this mirror is a port of the Kara."""
 import os
 import subprocess
+import time
 
 MAKEFILE = """# "compile" upper-cases a source file, "link" concatenates objects.
 CC = tr a-z A-Z
@@ -413,6 +414,29 @@ def write(path, text):
         f.write(text)
 
 
+def newest_output():
+    try:
+        names = os.listdir("build")
+    except OSError:
+        return -1
+    return max((os.stat(os.path.join("build", n)).st_mtime_ns // 1_000_000 for n in names), default=-1)
+
+
+def mtime_ms(path):
+    try:
+        return os.stat(path).st_mtime_ns // 1_000_000
+    except OSError:
+        return -1
+
+
+def edit(path, text):
+    floor = newest_output()
+    write(path, text)
+    while 0 <= mtime_ms(path) <= floor:
+        time.sleep(0.001)
+        write(path, text)
+
+
 def main():
     write("Makefile", MAKEFILE)
     write("broken.mk", BROKEN)
@@ -423,10 +447,10 @@ def main():
     write("src/common.h", "#define K 3\n")
     make([])
     make([])
-    write("src/b.c", "int b = 20;\n")
+    edit("src/b.c", "int b = 20;\n")
     make([])
     make(["build/b.o"])
-    write("src/common.h", "#define K 4\n")
+    edit("src/common.h", "#define K 4\n")
     make([])
     make(["check"])
     make(["print-OBJS"])
