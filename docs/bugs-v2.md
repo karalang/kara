@@ -58,11 +58,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 860 |
-| false-positive | 449 |
-| missing-feature | 298 |
+| diagnostics | 862 |
+| false-positive | 450 |
+| missing-feature | 302 |
 | perf | 222 |
-| other | 177 |
+| other | 178 |
 | soundness | 157 |
 | miscompile | 120 |
 | run-vs-build | 86 |
@@ -76,16 +76,16 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1067 |
+| typecheck | 1069 |
 | mir | 379 |
 | mir-llvm | 367 |
-| cli | 349 |
+| cli | 355 |
 | parser | 192 |
 | ownership | 151 |
 | interp | 129 |
 | runtime | 125 |
 | effect | 85 |
-| resolver | 66 |
+| resolver | 67 |
 | other | 61 |
 | codegen | 22 |
 | autopar | 7 |
@@ -138,7 +138,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-49 | 2026-12-03 | effect | medium | A std function's effects are not carried into its value's type: `let f: (Fn(Str) -> Result[String, IoError] with ()) = fs.read_to_string;` checks, and `pub fn a(p: Str) -> bool { let f = fs.read_to_string; f(p).is_ok() }` checks with no effect clause, where design.md § Function values says a value's type keeps the function's effects | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
 | B-2026-12-03-64 | 2026-12-03 | mir-llvm | medium | A `TaskGroup.cancel()` that arrives while a finished task's `defer` waits on a contended `Mutex` tears the task down inside the defer: the push is lost and `try_join` gives Err(Cancelled), against §11.9 'Except inside cleanup' (4ea38092f); built and `__mir-llvm-run`, about 1 run in 220; never on `__mir-run` | — |
-| B-2026-12-03-68 | 2026-12-03 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | — |
 | B-2026-12-03-69 | 2026-12-03 | typecheck | medium | A store into a `weak` field reached through an index into a shared value's Vec field (`a.kids[0].back = a`) is refused with E0200 "expected 'Option[N]', found 'N'", though the same store through a local (`let k = a.kids[0]; k.back = a`), through `if let Some(n) = a.nx`, or into a plain struct in a Vec (`hs[0].back = a`) checks | — |
 | B-2026-12-03-76 | 2026-12-03 | mir | low | Borrow checking one function grows about cubically with its loop count: `karac check` of N sequential `while j < n and c < K` loops takes 0.36 s at N=50 and 18.4 s at N=200, and `karac build` 93 s at N=300, nearly all in `borrowck::origins_dataflow` | — |
 | B-2026-12-03-77 | 2026-12-03 | mir | low | E0516 for a returned closure that captures a borrowed parameter (`fn make(n: N) -> Fn(i64) -> i64 { |k| n.id * 10 + k }`, then `let f = make(a); a.next = None;`) never names `own N`, offers no `karac fix`, and its `.clone()` advice applied where it says (`make(a.clone())`) only trades it for a second E0516 on a temporary | — |
@@ -154,6 +153,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-88 | 2026-12-03 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with N overflow-checked operations builds in O(N^2): 1600 `if .. { s = (s * 7 + k) % 1000003; } else { s += 1; }` take 24.6 s to build (6.1 s at 800) though they check in 1 s | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 | B-2026-12-03-90 | 2026-12-03 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]` builds and runs with `karac build` but `karac run` stops with "cannot load the library `m` ...: libm.so.1: cannot open shared object file" | — |
+| B-2026-12-03-96 | 2026-12-03 | cli | low | Renaming a module (`import geo.shapes` / `shapes.area()`) is not offered: the rename would also have to rename the module's file | — |
+| B-2026-12-03-97 | 2026-12-03 | cli | low | Applying the editor's quick fixes leaves an import `karac fix` drops: 42 of 43 fix_promises cells match, library/atomic_ordering_arg keeps `import std.sync.{Atomic, MemoryOrdering};` | — |
+| B-2026-12-03-98 | 2026-12-03 | typecheck+cli | medium | A function type is displayed in the pre-D5 spelling: an `own` parameter bare and a borrowed one `ref T`, so hover shows `Fn(String) -> i64` for `fn take(s: own String)` and E0200 says `expected 'Fn(ref String) -> i64', found 'Fn(String) -> i64'`; copied back, the bare one reads as a borrow | — |
 | B-2026-12-04-1 | 2026-12-04 | resolver | medium | A dependency's entry file (`lib.kara`) cannot import a `private` item of a top-level module in its own `src/`: the package's own `karac check` passes, but a dependent's check refuses the dependency with E0111 "visible only to files in the same directory" | — |
 | B-2026-12-04-2 | 2026-12-04 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the original item, not the re-export and the definition | — |
 
@@ -2621,6 +2623,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-65 | cli | medium | A trait method called through a bound (`t.area()` with `T: Sh`, `impl Sh`, a `where` clause) is no site of the method, so kara-lsp refuses every rena… | 337c242a0a |
 | B-2026-12-03-66 | cli | high | kara-lsp renames a trait method at an impl in one module of a package and leaves every call in the other modules on the old name, without refusing | 337c242a0a |
 | B-2026-12-03-67 | cli | low | In a module of a package, go-to-definition on a field named in a struct literal of another module's struct goes to the struct, so renaming a `pub` fi… | 337c242a0a |
+| B-2026-12-03-68 | cli | low | Renaming a `pub` field across modules is refused when another module writes it as a shorthand (`P { x }`) | 15a7a597dd |
 | B-2026-12-03-71 | interp | medium | MIR interpreter: copying a run of plain elements (`Vec.filled`, `clone`, `resize`/`fill`, `extend_from_slice`, a slice's `to_vec`) asks the element t… | 7b6d0cf29f |
 | B-2026-12-03-70 | interp | medium | MIR interpreter: the questions it asks about a type on every table lookup and field read allocate or walk each time (`TyInterner::kind` copies a `Map… | 6928d3960f |
 | B-2026-12-03-72 | typecheck | low | `karac fix` on `for made in [a, b] { next.push(made) }` wrote `next.push(made.clone())`, though its message named `.into_iter()` first: a list litera… | b519fcabe1 |
@@ -2628,6 +2631,11 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-74 | parser | low | `ref [i64]` (Rust's slice under Kāra's `ref`) was refused naming `Slice[T]` with no machine fix, while `&[i64]` and `[i64; 3]` had one | 5bdb720f96 |
 | B-2026-12-03-75 | typecheck | low | `cnt[*v as usize] += 1` and `let a = e[0] as usize;` pass `karac check` with no diagnostic and `karac fix` leaves them, though design.md §5 keeps `us… | 5bc778a386 |
 | B-2026-12-03-78 | typecheck | low | An `if` whose one branch is an item of a literal array's `.iter()` and whose other an `i64` was refused E0212 ("expected 'ref i64', found 'i64'") whe… | c8066fd153 |
+| B-2026-12-03-91 | cli | medium | In a package, renaming an enum variant (or the enum from an import list) across modules is refused: go-to-definition on `Shape.Circle` answers the en… | 58af92c4b5 |
+| B-2026-12-03-92 | resolver | low | A generic parameter's name in a `where` clause is no reference of the parameter, so renaming the parameter is refused | 58af92c4b5 |
+| B-2026-12-03-93 | typecheck | medium | Inside `impl[T: Sh] Box2[T]` over `struct Box2[U]`, a field read on `self` is typed `U`, so `self.v.area()` is refused (E0236) although T's bound giv… | 58af92c4b5 |
+| B-2026-12-03-94 | cli | low | Hover on a library method's name in a call (`v.push(..)`) shows the call's result type (`()`), not the method's declaration, so a parameter's `own` n… | b4c857a810 |
+| B-2026-12-03-95 | cli | medium | Completion after `.` offers nothing on a receiver of a generic parameter's type (`T: Shape`, a `where` bound, `impl Shape`) or of a `dyn Shape` | b4c857a810 |
 
 </details>
 
