@@ -59,7 +59,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | class | total |
 |---|---|
 | diagnostics | 876 |
-| false-positive | 462 |
+| false-positive | 463 |
 | missing-feature | 306 |
 | perf | 228 |
 | other | 179 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1096 |
+| typecheck | 1097 |
 | mir | 386 |
 | mir-llvm | 377 |
 | cli | 360 |
@@ -143,6 +143,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
 | B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13's `closures` family still checks in about O(N^1.6) after the borrow check's share went linear: 3200 `let ck = |y| y * K + a;` closures in one function take 8.2 s, now mostly in the typechecker's infer_expr and the ownership checker's classify_capture_body_uses | — |
+| B-2026-12-04-76 | 2026-12-04 | typecheck | medium | `nums.iter().enumerate().fold(None, |span, (i, x)| match span { None => Some((i, i)), Some((first, _)) => Some((first, i)) })` was refused E0128 (`None` read as a new binding), and its `Option.None =>` spelling checked clean then stopped every lane with E0516; rustc accepts it | — |
 
 ### Relocated
 

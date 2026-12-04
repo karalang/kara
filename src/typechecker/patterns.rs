@@ -253,6 +253,7 @@ impl<'a> super::TypeChecker<'a> {
     ) -> Type {
         let scrut_ty = self.infer_expr(scrutinee);
         let scrut_ty = self.freshen_scrutinee(scrutinee, scrut_ty);
+        let scrut_ty = self.scrutinee_typed_by_arm_variants(scrut_ty, arms);
         let (mode, dispatch_ty) = ScrutineeMode::classify(&scrut_ty);
         let dispatch_ty = dispatch_ty.clone();
         // B-2026-08-31-3 — the CHECK-position twin of `infer_match`'s gate, and
@@ -334,6 +335,10 @@ impl<'a> super::TypeChecker<'a> {
         // `dispatch_ty`, NOT `scrut_ty` — the same peeled type the arms above
         // were checked against (B-2026-08-15-11). See `infer_match`'s twin.
         if !scrutinee_mismatch {
+            // Resolved after the arms: an arm's tuple pattern may have typed
+            // a payload the scrutinee left open (`Some((first, _))` over a
+            // `fold` seeded with `None`, kata 3115, B-2026-12-04-76).
+            let dispatch_ty = self.resolved_now(&dispatch_ty);
             self.check_exhaustiveness(&dispatch_ty, arms, *span);
         }
         let result_ty = self.join_checked_arms(arm_types, expected);
@@ -635,12 +640,104 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A scrutinee nothing has typed yet (a `fold` accumulator seeded with
+    /// `None`, typed by the closure's own result) takes the enum its arms'
+    /// variants name, as Rust's inference does from a pattern: `None =>`
+    /// over it makes it `Option[T]` with `T` fresh. Left open, a bare `None`
+    /// read as a Type-class binding (E0128) and the match did not lower
+    /// (kata 3115, B-2026-12-04-76). The enum is taken only when the arms
+    /// name exactly one (a dotted root, or the one enum declaring the
+    /// variant; `Option` / `Result` for their own variants).
+    fn scrutinee_typed_by_arm_variants(&mut self, scrut_ty: Type, arms: &[MatchArm]) -> Type {
+        fn variant_names(p: &Pattern, out: &mut Vec<(Option<String>, String)>) {
+            match &p.kind {
+                PatternKind::Binding(name) => {
+                    let (root, v) = match name.rsplit_once('.') {
+                        Some((r, v)) => (Some(r.to_string()), v.to_string()),
+                        None => (None, name.clone()),
+                    };
+                    if crate::lexer::classify_ident(&v) == crate::lexer::IdentClass::Type {
+                        out.push((root, v));
+                    }
+                }
+                PatternKind::TupleVariant { path, .. } => {
+                    if let Some(v) = path.last() {
+                        let root = (path.len() > 1).then(|| path[..path.len() - 1].join("."));
+                        out.push((root, v.clone()));
+                    }
+                }
+                PatternKind::Or(alts) => alts.iter().for_each(|a| variant_names(a, out)),
+                _ => {}
+            }
+        }
+        let Type::TypeVar(id) = self.resolved_now(&scrut_ty) else {
+            return scrut_ty;
+        };
+        if super::inference::literal_var_kind(id).is_some() {
+            return scrut_ty;
+        }
+        let mut named = Vec::new();
+        for arm in arms {
+            variant_names(&arm.pattern, &mut named);
+        }
+        let mut chosen: Option<String> = None;
+        for (root, v) in named {
+            let declares = |e: &str| {
+                self.env
+                    .enums
+                    .get(e)
+                    .is_some_and(|info| info.variants.iter().any(|(vn, _)| *vn == v))
+            };
+            let pick = match root {
+                Some(r) => declares(&r).then_some(r),
+                None => {
+                    let mut all: Vec<&String> =
+                        self.env.enums.keys().filter(|e| declares(e)).collect();
+                    let prelude = match v.as_str() {
+                        "Some" | "None" => Some("Option"),
+                        "Ok" | "Err" => Some("Result"),
+                        _ => None,
+                    };
+                    match prelude {
+                        Some(p) if all.iter().any(|e| *e == p) => Some(p.to_string()),
+                        _ if all.len() == 1 => all.pop().cloned(),
+                        _ => None,
+                    }
+                }
+            };
+            match (&chosen, pick) {
+                (_, None) => return scrut_ty,
+                (None, Some(p)) => chosen = Some(p),
+                (Some(c), Some(p)) if *c == p => {}
+                _ => return scrut_ty,
+            }
+        }
+        let Some(enum_name) = chosen else {
+            return scrut_ty;
+        };
+        let params = self.env.enums[&enum_name].generic_params.clone();
+        let open = Type::Named {
+            name: enum_name,
+            args: params.into_iter().map(Type::TypeParam).collect(),
+        };
+        let (ty, fresh) = self.freshen_open_enum_params(open);
+        self.freshened_scrutinee_vars.extend(fresh);
+        super::inference::unify_types(
+            &scrut_ty,
+            &ty,
+            &mut self.env.substitutions,
+            &mut self.env.const_substitutions,
+        );
+        ty
+    }
+
     pub(super) fn infer_match(&mut self, scrutinee: &Expr, arms: &[MatchArm], span: &Span) -> Type {
         // Read here and cleared, so a `match` in the scrutinee or an arm is
         // not taken for this one.
         let open_arms = std::mem::take(&mut self.open_match_arms);
         let scrut_ty = self.infer_expr(scrutinee);
         let scrut_ty = self.freshen_scrutinee(scrutinee, scrut_ty);
+        let scrut_ty = self.scrutinee_typed_by_arm_variants(scrut_ty, arms);
         let (mode, dispatch_ty) = ScrutineeMode::classify(&scrut_ty);
         let dispatch_ty = dispatch_ty.clone();
         // B-2026-08-31-3 — a `v[i]` scrutinee is a BORROW of an element the
@@ -783,6 +880,10 @@ impl<'a> super::TypeChecker<'a> {
         // so all of them were equally dark on a borrowed scrutinee and all of
         // them come back with this.
         if !scrutinee_mismatch {
+            // Resolved after the arms: an arm's tuple pattern may have typed
+            // a payload the scrutinee left open (`Some((first, _))` over a
+            // `fold` seeded with `None`, kata 3115, B-2026-12-04-76).
+            let dispatch_ty = self.resolved_now(&dispatch_ty);
             self.check_exhaustiveness(&dispatch_ty, arms, *span);
         }
 
