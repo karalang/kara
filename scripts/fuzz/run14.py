@@ -50,7 +50,8 @@ def one(seed, karac, lanes, timeout):
             out.append({"kind": "e0111-sites", "step": "check", "missing": [x for x in exp["sites"] if x not in so + se], "msg": msg})
         if exp.get("warn"):  # the re-exporting package's own check carries it
             rcl, sol, sel = sh([karac, "check"], str(Path(t) / "lib"), timeout)
-            if exp["warn"] not in sol + sel:
+            # text output names the lint, JSON the code (9445f6eb0e)
+            if exp["warn"] not in sol + sel and "reexport_narrower_than_pub" not in sol + sel:
                 out.append({"kind": "missing-warning", "step": "check-lib", "want": exp["warn"], "msg": (sol + sel)[-1500:]})
         if exp["ok"] and rc == 0 and lanes:
             for name, cmds in (("interp", [[karac, "run", "--interp"]]),

@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 869 |
+| diagnostics | 870 |
 | false-positive | 456 |
 | missing-feature | 303 |
 | perf | 223 |
@@ -85,7 +85,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | interp | 130 |
 | runtime | 125 |
 | effect | 86 |
-| resolver | 67 |
+| resolver | 68 |
 | other | 62 |
 | codegen | 22 |
 | autopar | 7 |
@@ -152,6 +152,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-42 | 2026-12-04 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'s elements: after `dp[i] = nums[i] + if c { dp[0].max(0) } else { 0 }` (or the same `if let`) the E0200 says only "`max` expects an argument of type `i32`, got `i64`", with no fix | — |
 | B-2026-12-04-43 | 2026-12-04 | other | low | apps/cli/mini_make can miss a rebuild when an edit lands in the same millisecond as the object it should outdate: one mir-build corpus run printed 1679 bytes, not 1712, one `tr a-z A-Z < src/b.c > build/b.o` line short (inferred; the app, not the compiler) | — |
 | B-2026-12-04-44 | 2026-12-04 | typecheck | high | The free `min` / `max` (`own T` parameters) given a borrowed Copy value FIRST binds `T` to `ref i64`: over a `SortedMap`'s `.iter().rev()`, `min(limit, ceiling - 1)` passes `karac check` and then every backend stops with "invalid MIR: assigning i64 to _N of type ref i64"; over a `Vec[i64]`'s `.iter()`, `min(x, 4)` is refused E0200 "expected 'ref i64', found 'i64'" with no fix. The swapped order works | — |
+| B-2026-12-04-45 | 2026-12-04 | resolver | low | Remainder of B-2026-12-04-2: a dependent's import of a re-export of a `private` item is E0111 naming only the definition ("`fn5` in module `lib.algo` is `private` — visible only to files in the same directory", help "move the caller into the same directory"), not the re-export it imported or the two files; a re-export of a default-visibility item names both, as 9445f6eb0e intended | — |
 
 ### Relocated
 
