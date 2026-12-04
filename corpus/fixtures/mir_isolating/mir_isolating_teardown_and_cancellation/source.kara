@@ -1,17 +1,29 @@
-import std.sync.{Receiver, Sender, TaskFailed, TaskGroup};
+import std.sync.{Mutex, Receiver, Sender, TaskFailed, TaskGroup};
 import std.time.{Duration};
+// `p` and `s` run concurrently, so each step logs its errdefers and defers
+// into a log of its own, and main prints the two logs after both joins:
+// what each task runs on the way out is pinned; how the two interleave
+// (core-semantics §11.1 leaves it open) is not.
 
-fn step(n: i64) -> Result[i64, String] {
-    errdefer println(f"errdefer {n}");
-    errdefer(e) println(f"errdefer(e) {n} {e}");
-    defer println(f"defer {n}");
+fn step(n: i64, log: ref Mutex[Vec[String]]) -> Result[i64, String] {
+    errdefer log.lock().value.push(f"errdefer {n}");
+    errdefer(e) log.lock().value.push(f"errdefer(e) {n} {e}");
+    defer log.lock().value.push(f"defer {n}");
     if n == 1 {
         panic("step one");
     }
     Ok(n)
 }
 
+fn dump(log: ref Mutex[Vec[String]]) {
+    for line in log.lock().value.iter() {
+        println(line);
+    }
+}
+
 fn main() {
+    let lp: Mutex[Vec[String]] = Mutex.new([]);
+    let ls: Mutex[Vec[String]] = Mutex.new([]);
     let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);
     let g = TaskGroup.isolating();
     // A task waiting on the channel runs on after its sibling panics.
@@ -19,16 +31,20 @@ fn main() {
         let v = rx.recv();
         v.unwrap_or(0) + 1
     });
-    let p = g.spawn(|| step(1));
+    let p = g.spawn(|| step(1, lp));
     let s = g.spawn(|| {
         let _ = tx.send(41);
-        step(2)
+        step(2, ls)
     });
-    match p.try_join() {
+    let rp = p.try_join();
+    let rs = s.join();
+    dump(lp);
+    dump(ls);
+    match rp {
         Ok(Err(TaskFailed.Panicked { message, location: _ })) => println(f"p panicked: {message}"),
         _ => println("p other"),
     }
-    match s.join() {
+    match rs {
         Ok(Ok(v)) => println(f"s {v}"),
         _ => println("s other"),
     }

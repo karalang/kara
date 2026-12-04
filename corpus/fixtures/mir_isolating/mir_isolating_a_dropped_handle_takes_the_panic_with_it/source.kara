@@ -1,10 +1,26 @@
-import std.sync.{TaskGroup};
+import std.sync.{Mutex, TaskGroup};
+// The tasks run beside main, so they log into logs of their own, and main
+// prints them after the group has ended: the dropped handle takes the
+// panic with it, and the program goes on to exit 0 (core-semantics §11.12).
+// How the tasks interleave with main (§11.1 leaves it open) is not pinned.
+fn dump(log: ref Mutex[Vec[String]]) {
+    for line in log.lock().value.iter() {
+        println(line);
+    }
+}
+
 fn main() {
-    let g = TaskGroup.isolating();
-    g.spawn(|| {
-        println("one");
-        panic("dropped handle");
-    });
-    g.spawn(|| println("two"));
-    println("main");
+    let one: Mutex[Vec[String]] = Mutex.new([]);
+    let two: Mutex[Vec[String]] = Mutex.new([]);
+    {
+        let g = TaskGroup.isolating();
+        g.spawn(|| {
+            one.lock().value.push("one");
+            panic("dropped handle");
+        });
+        g.spawn(|| two.lock().value.push("two"));
+        println("main");
+    }
+    dump(one);
+    dump(two);
 }

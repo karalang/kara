@@ -16,7 +16,8 @@ line, whatever the stdout), mir-llvm-tsan (the same IR under ThreadSanitizer,
 `karac __mir-llvm-tsan`, on four workers (`KARAC_THREADS=4`); a data race
 fails the entry the same way; it needs `libkarac_runtime_tsan.a`, CLAUDE.md
 § Runtime archives; an entry whose meta.toml sets `tsan_skip` recurses deeper
-than TSan's 65,536-frame call stack and is skipped there), and mir-build (the same IR compiled ahead of time by
+than TSan's 65,536-frame call stack and is skipped there, as is every bench
+variant, and each entry gets at least 600 s), and mir-build (the same IR compiled ahead of time by
 `karac build`, then the binary run), and mir-build-release (`karac build --release`,
 the benches' configuration, auto-par on; `--env KARAC_THREADS=8` sets the pool).
 
@@ -71,6 +72,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from corpus_lib import BACKENDS, ROOT, entries, read_toml, run_program  # noqa: E402
 
+# The TSan lane's timeout floor, in seconds: a non-bench entry under TSan
+# measured up to 412 s (kata 1226's differential, 2026-12-04).
+TSAN_TIMEOUT = 600.0
+
 
 def judge(entry: Path, corpus: Path, args) -> dict:
     rel = str(entry.relative_to(corpus))
@@ -90,6 +95,12 @@ def judge(entry: Path, corpus: Path, args) -> dict:
     # differently from run to run. An entry that recurses that deep says so.
     if backend == "mir-llvm-tsan" and meta.get("tsan_skip"):
         return {**base, "verdict": "SKIP", "why": f"tsan: {meta['tsan_skip']}", "ran": False}
+    # A kata's bench variant runs its algorithm at throughput size, which TSan
+    # slows 150 to 600 times past any timeout; its non-bench siblings run the
+    # same code on the lane.
+    if backend == "mir-llvm-tsan" and "bench" in meta.get("tags", []):
+        return {**base, "verdict": "SKIP", "why": "tsan: bench variant (its siblings cover the code)",
+                "ran": False, "bench": True}
     mir = backend.startswith("mir-")
     if not mir and meta.get("legacy_expect"):
         expect = meta["legacy_expect"]  # legacy refuses what v2 accepts
@@ -128,6 +139,9 @@ def judge(entry: Path, corpus: Path, args) -> dict:
     # interpreter, a bench under a sanitizer) names its own `timeout`; the
     # larger of it and --timeout holds.
     timeout = max(args.timeout, float(meta.get("timeout", 0)))
+    if backend == "mir-llvm-tsan":
+        # TSan runs every entry several times slower; the lane's floor.
+        timeout = max(timeout, TSAN_TIMEOUT)
     res = run_program(entry, backend, args.karac, timeout, env,
                       source="source.orig.kara" if orig else "source.kara")
     why = ""

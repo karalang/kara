@@ -114,6 +114,10 @@ rm -rf target/tsan
   60,000-deep recursion passed three runs in three, 70,000 hung, faulted and
   passed. That is the sanitizer's limit, not a race. An entry that recurses so
   deep sets `tsan_skip = "<why>"` in its meta.toml, and the TSan lane skips it.
+  The lane also skips every kata `bench/` variant, since TSan slows those
+  throughput workloads 150 to 600 times and their non-bench siblings run the
+  same code. It gives every other entry at least 600 s: a non-bench kata
+  measured up to 412 s under TSan (`TSAN_TIMEOUT` in `scripts/corpus/run.py`).
 
 - **`cargo rustc … --crate-type staticlib`, never `cargo build -p karac-runtime`.**
   The crate is `["staticlib", "rlib"]`; emitting both under fat LTO keeps std's

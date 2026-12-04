@@ -1,14 +1,18 @@
-import std.sync.{TaskFailed, TaskGroup};
-struct Noisy { name: String }
+import std.sync.{Mutex, TaskFailed, TaskGroup};
+// The tasks run concurrently, so each one logs its drops and defers into a
+// log of its own, and main prints the logs in a fixed order after the
+// joins: what each task does on the way out, and in what order, is pinned;
+// how the three interleave (core-semantics §11.1 leaves it open) is not.
+struct Noisy { name: String, log: ref Mutex[Vec[String]] }
 
 impl Drop for Noisy {
     fn drop(mut ref self) {
-        println(f"drop {self.name}");
+        self.log.lock().value.push(f"drop {self.name}");
     }
 }
 
-fn risky(n: i64) -> i64 {
-    let _g = Noisy { name: f"risky {n}" };
+fn risky(n: i64, log: ref Mutex[Vec[String]]) -> i64 {
+    let _g = Noisy { name: f"risky {n}", log: log };
     if n == 2 {
         panic("bad request");
     }
@@ -26,17 +30,32 @@ fn show(name: String, r: Result[i64, TaskFailed]) {
     }
 }
 
+fn dump(log: ref Mutex[Vec[String]]) {
+    for line in log.lock().value.iter() {
+        println(line);
+    }
+}
+
 fn main() {
+    let la: Mutex[Vec[String]] = Mutex.new([]);
+    let lb: Mutex[Vec[String]] = Mutex.new([]);
+    let lc: Mutex[Vec[String]] = Mutex.new([]);
     let g = TaskGroup.isolating();
-    let a = g.spawn(|| risky(1));
+    let a = g.spawn(|| risky(1, la));
     let b = g.spawn(|| {
-        defer println("defer in b");
-        let _h = Noisy { name: "b's own" };
-        risky(2)
+        defer lb.lock().value.push("defer in b");
+        let _h = Noisy { name: "b's own", log: ref lb };
+        risky(2, lb)
     });
-    let c = g.spawn(|| risky(3));
-    show("a", a.join());
-    show("b", b.join());
-    show("c", c.join());
+    let c = g.spawn(|| risky(3, lc));
+    let ra = a.join();
+    let rb = b.join();
+    let rc = c.join();
+    dump(la);
+    dump(lb);
+    dump(lc);
+    show("a", ra);
+    show("b", rb);
+    show("c", rc);
     println("main goes on");
 }
