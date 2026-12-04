@@ -457,14 +457,14 @@ pub(super) fn bitcode(module: LLVMModuleRef) -> Vec<u8> {
     // SAFETY: `module` is a live module; the buffer is copied out and freed.
     unsafe {
         let buf = llvm_sys::bit_writer::LLVMWriteBitcodeToMemoryBuffer(module);
-        let mut bytes = std::slice::from_raw_parts(
+        let bytes = std::slice::from_raw_parts(
             LLVMGetBufferStart(buf) as *const u8,
             LLVMGetBufferSize(buf),
         )
         .to_vec();
         LLVMDisposeMemoryBuffer(buf);
-        // inkwell reads a buffer as ending in a NUL past the data.
-        bytes.push(0);
+        // inkwell 0.11 hands LLVM the whole slice (0.9 wanted a NUL past
+        // the data and dropped it); LLVM terminates its own copy.
         bytes
     }
 }

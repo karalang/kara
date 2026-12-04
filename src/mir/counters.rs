@@ -1027,11 +1027,7 @@ fn own_steps(body: &Body, tys: &TyInterner, loops: &[Loop]) -> Vec<(usize, Basic
                         kind: ConstKind::Scalar(v),
                         ..
                     }),
-                )) => {
-                    if mask(v, bits) != max {
-                        dead.push((cb, ok));
-                    }
-                }
+                )) if mask(v, bits) != max => dead.push((cb, ok)),
                 _ => {}
             }
         }

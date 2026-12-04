@@ -37,11 +37,8 @@ pub(crate) const WALK_WORDS: &str = "karac.walk.words";
 /// `opt` is the IR optimisation level, 0 to 3; at 0 no IR passes run.
 pub fn compile_object(ir: &str, obj: &Path, opt: u8) -> Result<(), String> {
     let llcx = Context::create();
-    // The IR parser reads a NUL-terminated buffer.
-    let mut bytes = Vec::with_capacity(ir.len() + 1);
-    bytes.extend_from_slice(ir.as_bytes());
-    bytes.push(0);
-    let buf = MemoryBuffer::create_from_memory_range_copy(&bytes, "main");
+    // LLVM's copy of the range is NUL-terminated for the IR parser.
+    let buf = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "main");
     let module = llcx
         .create_module_from_ir(buf)
         .map_err(|e| format!("parse IR: {}", e.to_string()))?;

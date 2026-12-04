@@ -542,7 +542,7 @@ mod tests {
 
     fn run(ir: &str) -> (usize, String) {
         let cx = Context::create();
-        let buf = MemoryBuffer::create_from_memory_range_copy(format!("{ir}\0").as_bytes(), "t");
+        let buf = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "t");
         let m = cx.create_module_from_ir(buf).expect("parse");
         // SAFETY: `m` is live.
         let n = unsafe { super::carry_stores(m.as_mut_ptr()) };

@@ -177,9 +177,7 @@ mod tests {
 
     fn noinline(ir: &str, budget: usize) -> (usize, Vec<String>) {
         let cx = Context::create();
-        // The IR parser reads a NUL-terminated buffer.
-        let bytes = [ir.as_bytes(), b"\0"].concat();
-        let buf = MemoryBuffer::create_from_memory_range_copy(&bytes, "t");
+        let buf = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "t");
         let m = cx.create_module_from_ir(buf).expect("test IR parses");
         // SAFETY: the module is live and only this test uses it.
         let kept = unsafe { super::cap_inline_growth_to(m.as_mut_ptr(), budget) };

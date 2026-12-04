@@ -62,10 +62,7 @@ pub fn fuse_discriminant_switches(body: &mut Body) {
         if dead[a] {
             continue;
         }
-        loop {
-            let Some((_, place)) = discriminant_test(&body.blocks[a]) else {
-                break;
-            };
+        while let Some((_, place)) = discriminant_test(&body.blocks[a]) {
             let place = place.clone();
             let TerminatorKind::SwitchInt { targets, .. } = &body.blocks[a].terminator.kind else {
                 unreachable!()

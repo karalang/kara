@@ -56,11 +56,8 @@ pub fn compile_tsan_object(ir: &str, obj: &Path) -> Result<(), String> {
 /// sanitizer's `passes` and writes the object.
 fn compile_sanitized_object(ir: &str, obj: &Path, attr: &str, passes: &str) -> Result<(), String> {
     let llcx = Context::create();
-    // The IR parser reads a NUL-terminated buffer.
-    let mut bytes = Vec::with_capacity(ir.len() + 1);
-    bytes.extend_from_slice(ir.as_bytes());
-    bytes.push(0);
-    let buf = MemoryBuffer::create_from_memory_range_copy(&bytes, "main");
+    // LLVM's copy of the range is NUL-terminated for the IR parser.
+    let buf = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "main");
     let module = llcx
         .create_module_from_ir(buf)
         .map_err(|e| format!("parse IR: {}", e.to_string()))?;

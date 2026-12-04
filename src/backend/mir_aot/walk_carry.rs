@@ -299,7 +299,7 @@ define internal i64 @karac.walk.index(i64 %i, i64 %n, i64 %a, i64 %c, i64 %m) {
 
     fn run(ir: &str) -> (usize, String) {
         let cx = Context::create();
-        let text = format!("{MARKER_DEF}{ir}\0");
+        let text = format!("{MARKER_DEF}{ir}");
         let buf = MemoryBuffer::create_from_memory_range_copy(text.as_bytes(), "t");
         let m = cx.create_module_from_ir(buf).expect("parse");
         // SAFETY: `m` is live.
