@@ -62,7 +62,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | false-positive | 456 |
 | missing-feature | 303 |
 | perf | 223 |
-| other | 178 |
+| other | 179 |
 | soundness | 160 |
 | miscompile | 121 |
 | run-vs-build | 88 |
@@ -86,7 +86,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | runtime | 125 |
 | effect | 86 |
 | resolver | 67 |
-| other | 61 |
+| other | 62 |
 | codegen | 22 |
 | autopar | 7 |
 | lexer | 3 |
@@ -123,7 +123,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-217 | 2026-12-02 | mir-llvm | low | A compiled `x.isqrt()` on an `i64` takes about 2.3x the time of the same `f64` root corrected by a step each way written in Kāra: kata 1925's bench takes 1.42 s with `isqrt` against 0.61 s hand-corrected (C 0.56 s), its correction always three 128-bit multiplies | — |
 | B-2026-12-02-218 | 2026-12-02 | parser+cli | low | A `collect::<T>()` that is the whole of an f-string hole (`f"{s.chars().rev().collect::<String>()}"`) gets the plain turbofish deletion, which leaves a `collect()` nothing fixes the type of: E0238 "cannot infer type parameter 'C'" with no fix, though the type was in the source until the fix removed it | — |
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
-| B-2026-12-03-13 | 2026-12-03 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks 1.40 s): the `?` error-trace bookkeeping adds a global-counter test per successful `?` (5 per guest instruction) and keeps the `alu` helper out of line | — |
 | B-2026-12-03-26 | 2026-12-03 | parser+typecheck | low | Rust's path spellings over a `String` path have no fix: `use std::path::Path;` is E0113 "unknown item `Path` in module `std.path`", and `env::temp_dir().join("x")` gets the Python-join message ("Kāra joins the list, `items.join(sep)`") instead of a path join | — |
 | B-2026-12-03-46 | 2026-12-03 | typecheck+mir | low | `Regex.split` returns `Vec[String]`, not regex.md's `impl Iterator[Item = Str]` of views into the text; the doc marks it **Not yet implemented** | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
@@ -155,6 +154,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-40 | 2026-12-04 | typecheck+mir | low | The built-in free functions (`assert`, `assert_eq`, `panic` and the rest) and the `stdin` readers and `stdout`/`stderr` `flush` are not function values: `let f: Fn(bool) with panics = assert;` is refused by the resolver, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 | B-2026-12-04-41 | 2026-12-04 | ownership | medium | A local binding named like a std function (`swap`, `replace`, `take`) is checked with that function's parameter modes: `let swap = |s: mut Slice[i64], i: i64, j: i64| s.swap(i, j); swap(mut m[..], 0, 2);` is E_CROSS_BORROW_CONFLICT, though a local always shadows | — |
 | B-2026-12-04-42 | 2026-12-04 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'s elements: after `dp[i] = nums[i] + if c { dp[0].max(0) } else { 0 }` (or the same `if let`) the E0200 says only "`max` expects an argument of type `i32`, got `i64`", with no fix | — |
+| B-2026-12-04-43 | 2026-12-04 | other | low | apps/cli/mini_make can miss a rebuild when an edit lands in the same millisecond as the object it should outdate: one mir-build corpus run printed 1679 bytes, not 1712, one `tr a-z A-Z < src/b.c > build/b.o` line short (inferred; the app, not the compiler) | — |
 
 ### Relocated
 
@@ -2591,6 +2591,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-10 | parser | medium | Rust's `{:?}` hole had no fix: `unreachable!("{:?} is not arithmetic", op)` with `op: Op` (derived Debug, no Display) could not be mended by `karac f… | dd609ce4a7 |
 | B-2026-12-03-11 | typecheck+mir | medium | `assert_eq(m.read_bytes(4, 4).unwrap(), [0x44, 0x33, 0x22, 0x11])` with a `Slice[u8]` left side was E0516 "`assert_eq` of two types is not lowered ye… | dd609ce4a7 |
 | B-2026-12-03-12 | parser | low | `matches!(\n op,\n Op::B \| Op::C\n)` over several lines mended to `match \n op {\n Op.B \| Op.C\n => true, _ => false }`, its line breaks kept at the… | dd609ce4a7 |
+| B-2026-12-03-13 | mir-llvm | medium | A plain `karac build` runs rv32's 120M-instruction guest 1.55x slower than `karac build --release` (1.93 s vs 1.25 s user; Rust with overflow checks… | 890b5b22dc |
 | B-2026-12-03-14 | mir-llvm | medium | Compiled, a task cancelled while it waits in `Pool.acquire` stays counted among the pool's waiters: with `max_waiters` reached, every later `acquire`… | 54d09dcbc7 |
 | B-2026-12-03-15 | typecheck | low | `a.min(b)` / `a.max(b)` on a `char`, `bool` or string was a bare E0236 "no method 'min' on type 'char'" with no hint and no fix, where the same call… | 33bd2705c9 |
 | B-2026-12-03-16 | ownership | low | A tuple, `Option` or `Result` whose parts all clone, moved and used again (E0500), was told it "has no `.clone()` — that exists only on `String`, RC… | eb67e9b926 |
