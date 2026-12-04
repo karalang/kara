@@ -6,7 +6,8 @@ handles copied between locals, Vecs and Map/SortedMap entries, closures that
 capture handles and outlive the block, weak locals that outlive or not, and a
 `shared enum` tree. Every node prints mk<id> when made and d<id> when its last
 strong holder goes, so the balance oracle checks each is freed exactly once;
-the ASan lane adds LeakSanitizer. Weak stores go through a local (B-2026-12-03-69)."""
+the ASan lane adds LeakSanitizer. Half the weak stores go in place through an
+index into `kids` (`a.kids[i].back = b`), refused until B-2026-12-03-69 was fixed."""
 import random, sys
 
 PRELUDE = """shared struct N {
@@ -77,7 +78,11 @@ class Gen:
                 a = r.choice(ns); self.e(ind, f"if let Some(k) = {a[0]}.kids.pop() {{ println(f\"pop {{k.id}} {{back_id(k)}}\"); }}")
             elif c == 8:
                 a, b = r.choice(ns), r.choice(ns)
-                self.e(ind, f"{b[0]}.back = {a[0]};")
+                if r.random() < 0.5:
+                    i = r.randint(0, 2)  # in place, through an index (B-2026-12-03-69, fixed 75a3daefab)
+                    self.e(ind, f"if {b[0]}.kids.len() > {i} {{ {b[0]}.kids[{i}].back = {a[0]}; }}")
+                else:
+                    self.e(ind, f"{b[0]}.back = {a[0]};")
             elif c == 9:
                 a = r.choice(ns)
                 self.e(ind, f"println(f\"{a[0]} {{back_id({a[0]})}} {{next_id({a[0]})}} {{chain_len({a[0]})}} {{kid_sum({a[0]})}} {{{a[0]}.kids.len()}}\");")

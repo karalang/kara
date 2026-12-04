@@ -17,7 +17,8 @@ line, whatever the stdout), mir-llvm-tsan (the same IR under ThreadSanitizer,
 fails the entry the same way; it needs `libkarac_runtime_tsan.a`, CLAUDE.md
 § Runtime archives; an entry whose meta.toml sets `tsan_skip` recurses deeper
 than TSan's 65,536-frame call stack and is skipped there), and mir-build (the same IR compiled ahead of time by
-`karac build`, then the binary run).
+`karac build`, then the binary run), and mir-build-release (`karac build --release`,
+the benches' configuration, auto-par on; `--env KARAC_THREADS=8` sets the pool).
 
 --filter matches a tag exactly or a substring of the entry path; repeat it to
 widen. --tag matches a tag only (`--tag par` without every path holding
@@ -79,7 +80,7 @@ def judge(entry: Path, corpus: Path, args) -> dict:
     base = {"name": rel, "class": meta.get("class", "unknown"), "tags": meta.get("tags", []),
             "model": meta.get("model_verdict", "(none)")}
     # A sanitizer lane runs the same IR as mir-llvm, so it runs wherever mir-llvm does.
-    listed = "mir-llvm" if backend == "mir-llvm-tsan" else backend
+    listed = {"mir-llvm-tsan": "mir-llvm", "mir-build-release": "mir-build"}.get(backend, backend)
     if meta.get("deferred"):
         return {**base, "verdict": "SKIP", "why": f"deferred: {meta['deferred']}", "ran": False, "deferred": True}
     if expect == "skip" or (meta.get("backends") and listed not in meta["backends"]):
@@ -120,7 +121,8 @@ def judge(entry: Path, corpus: Path, args) -> dict:
         return {**base, "verdict": "MREJ", "why": f"model: {meta.get('model_note', '')}", "ran": True}
     if BACKENDS.get(backend) is None:
         return {**base, "verdict": "SKIP", "why": f"backend {backend} not available yet", "ran": False}
-    env = {"KARAC_HASH_SEED": str(args.seed), **meta.get("env", {})}
+    env = {"KARAC_HASH_SEED": str(args.seed), **meta.get("env", {}),
+           **dict(kv.split("=", 1) for kv in getattr(args, "env", []))}
     orig = not mir and bool(meta.get("fixed_by_classify"))
     # An entry measured slower than the default (a large app on the
     # interpreter, a bench under a sanitizer) names its own `timeout`; the
@@ -241,6 +243,8 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=60.0)
     ap.add_argument("--seed", type=int, default=1, help="KARAC_HASH_SEED for every run")
     ap.add_argument("--quiet", action="store_true", help="print only FAIL lines and the summary")
+    ap.add_argument("--env", action="append", default=[], metavar="K=V",
+                    help="set K=V for every program (after the entry's own env), e.g. KARAC_THREADS=8; repeatable")
     args = ap.parse_args()
 
     corpus = Path(args.corpus)

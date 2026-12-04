@@ -46,6 +46,8 @@ def one(seed, karac, lanes, timeout):
             out.append({"kind": "missed-refusal", "step": "check", "want": exp["code"], "msg": msg})
         elif not exp["ok"] and exp["code"] not in so + se:
             out.append({"kind": "wrong-code", "step": "check", "want": exp["code"], "msg": msg})
+        elif not exp["ok"] and [x for x in exp.get("sites", []) if x not in so + se]:
+            out.append({"kind": "e0111-sites", "step": "check", "missing": [x for x in exp["sites"] if x not in so + se], "msg": msg})
         if exp.get("warn"):  # the re-exporting package's own check carries it
             rcl, sol, sel = sh([karac, "check"], str(Path(t) / "lib"), timeout)
             if exp["warn"] not in sol + sel:

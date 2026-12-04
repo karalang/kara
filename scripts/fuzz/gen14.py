@@ -137,6 +137,9 @@ class Gen:
                     lib_src_extra.append(f"pub import {dotted(m)}.{name} as re_{name};")
                     self.warn = "W0328"
                     if r.random() < 0.7 and self.violate("E0111", f"app imports lib's re-export of {vis or 'default'} {m}.{name}"):
+                        # B-2026-12-04-2: the E0111 names the re-export and the definition
+                        self.expect["sites"] = [f"`lib.re_{name}` re-exports `{name}` from `lib.{dotted(m)}`",
+                                                "lib/src/lib.kara", f"{m}.kara"]
                         self.imports.append(f"import lib.re_{name};")
                         self.uses.append((f"re_{name}()", val))
                 elif ok or self.violate("E0111", f"lib re-exports {vis or 'default'} {m}.{name} it cannot see"):
@@ -197,11 +200,19 @@ class Gen:
             self.uses.append(("which()", 1))
         # [link] on lib
         if r.random() < 0.25:
-            self.link = True
-            lib_src_extra.append('unsafe extern "C" { pure fn compressBound(n: u64) -> u64; }\npub fn bound(n: i64) -> i64 { unsafe { compressBound(n as u64) as i64 } }')
-            self.imports.append("import lib.bound;")
-            n = r.choice([0, 100, 5000, 1 << 20])
-            self.uses.append((f"bound({n})", n + (n >> 12) + (n >> 14) + (n >> 25) + 13))
+            self.link = r.choice(["z", "m"])
+            if self.link == "z":
+                lib_src_extra.append('unsafe extern "C" { pure fn compressBound(n: u64) -> u64; }\npub fn bound(n: i64) -> i64 { unsafe { compressBound(n as u64) as i64 } }')
+                self.imports.append("import lib.bound;")
+                n = r.choice([0, 100, 5000, 1 << 20])
+                self.uses.append((f"bound({n})", n + (n >> 12) + (n >> 14) + (n >> 25) + 13))
+            else:
+                # glibc's libm.so is a GNU ld script: `karac run` must follow it (B-2026-12-03-90)
+                lib_src_extra.append('unsafe extern "C" { pure fn lround(x: f64) -> i64; }\npub fn rnd(n: i64) -> i64 { unsafe { lround(n as f64 / 4.0) } }')
+                self.imports.append("import lib.rnd;")
+                n = r.choice([-10, -6, -2, 0, 2, 6, 9, 10, 1001])
+                q, rem = divmod(abs(n), 4)
+                self.uses.append((f"rnd({n})", (1 if n >= 0 else -1) * (q + (1 if rem >= 2 else 0))))
         return self.render(lib_src_extra)
 
     def reaches(self, x, y):
@@ -241,7 +252,7 @@ class Gen:
             files["tools/kara.toml"] = manifest("tools")
             files["tools/src/lib.kara"] = "pub fn which() -> i64 { 2 }\n"
         files["app/kara.toml"] = manifest("app", deps)
-        files["lib/kara.toml"] = manifest("lib", link='libs = ["z"]\n' if self.link else "")
+        files["lib/kara.toml"] = manifest("lib", link=f'libs = ["{self.link}"]\n' if self.link else "")
         main = list(dict.fromkeys(self.imports))
         main.append("struct Local { n: i64 }")
         main.append("fn main() {")

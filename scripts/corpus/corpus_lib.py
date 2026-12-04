@@ -38,6 +38,8 @@ BACKENDS = {
     "mir-llvm-asan": {"check": True, "run": ["__mir-llvm-asan"]},
     "mir-llvm-tsan": {"check": True, "run": ["__mir-llvm-tsan"], "env": {"KARAC_THREADS": "4"}},
     "mir-build": {"check": True, "build": ["build"]},
+    # The benches' configuration: `karac build --release` (auto-par is on by default).
+    "mir-build-release": {"check": True, "build": ["build", "--release"]},
 }
 
 
