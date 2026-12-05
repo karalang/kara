@@ -79,8 +79,17 @@ pub fn layout(tys: &TyInterner, t: Ty) -> Option<Layout> {
     layout_at(tys, t, 0)
 }
 
+/// How deep [`layout_at`] follows a type before taking it for a recursive
+/// value type. A legal type nests far deeper than the 64 this once was: each
+/// adapter of `v.iter().map(..).map(..)` wraps every earlier one, so 63 maps
+/// put the `collect`'s `ItemValues` 65 levels down, its layout came back
+/// `None`, and the built program sized that local one level short and called
+/// a null closure (B-2026-12-05-1). A chain is at most 1024 calls long
+/// (`MAX_EXPR_DEPTH`), about 2050 levels.
+const MAX_LAYOUT_DEPTH: u32 = 4096;
+
 fn layout_at(tys: &TyInterner, t: Ty, depth: u32) -> Option<Layout> {
-    if depth > 64 {
+    if depth > MAX_LAYOUT_DEPTH {
         return None;
     }
     let of = |t: Ty| layout_at(tys, t, depth + 1);
@@ -190,8 +199,11 @@ fn adt_body(tys: &TyInterner, t: Ty, depth: u32) -> Option<Layout> {
             })
             .collect()
     };
+    // A field with no layout leaves the struct with none, so a type nested
+    // past [`MAX_LAYOUT_DEPTH`] fails to build rather than being laid out
+    // short (B-2026-12-05-1).
     if !adt.is_enum {
-        return Some(record(ZST, variant(0).unwrap_or_default()));
+        return Some(record(ZST, variant(0)?));
     }
     let Some(tag) = enum_tag(tys, t) else {
         return Some(ZST);
