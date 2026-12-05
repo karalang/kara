@@ -14,8 +14,8 @@ import os
 import random
 import sys
 
-# GEN22_C_FLOATS=1 lets C write f64 buffers too, once the interpreter can pass them.
-C_FLOATS = os.environ.get("GEN22_C_FLOATS") == "1"
+# GEN22_C_FLOATS=0 keeps C away from f64 buffers (the interpreter passes them since B-2026-12-04-77).
+C_FLOATS = os.environ.get("GEN22_C_FLOATS") != "0"
 
 TYPES = {"u8": (1, lambda r: str(r.randint(0, 255))),
          "i32": (4, lambda r: str(r.randint(-1000, 1000))),
@@ -52,7 +52,7 @@ def gen(seed):
         for k in range(r.randint(1, 3)):
             op = r.choice(["write", "write", "memset", "memcpy"])
             if t == "f64" and not C_FLOATS:
-                op = "write"  # the interpreter cannot yet pass an f64 pointer to C
+                op = "write"
             if op == "write":
                 i = r.randrange(n)
                 lines.append(f"    unsafe {{ p{c}.offset({i}).write({val(r)}); }}")
