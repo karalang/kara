@@ -476,6 +476,10 @@ pub struct RefinementPred {
     pub expr: Expr,
 }
 
+/// [`TypeEnv::bound_cache`]: by the hash of a type and a trait's name, each
+/// type with that hash and its answer.
+type BoundCache = FxHashMap<(u64, String), Vec<(Type, bool)>>;
+
 pub struct TypeEnv {
     /// The `#[non_exhaustive]` enums the function being checked sees from
     /// outside their package: exhaustiveness treats them as open, so a match
@@ -686,6 +690,15 @@ pub struct TypeEnv {
     /// two `Vec`s; the legacy lowering has no `Vec` comparator for a
     /// `SortedMap` key or a `<` (B-2026-10-06-92).
     pub(super) vec_is_ord: bool,
+    /// [`Self::bound_satisfied`]'s answers for named types with no type
+    /// variable or parameter in them, by a hash of the type and the trait's
+    /// name. Each adapter of `v.iter().map(..).map(..)` nests every earlier
+    /// one, and resolving a method on it asks `I: Iterator` of the whole
+    /// tower again, cloning every level: N adapters checked in about N^3
+    /// (B-2026-12-03-86). Cleared when an impl is added and at each
+    /// function's entry, so nothing the env learns later is answered from
+    /// before it.
+    bound_cache: std::cell::RefCell<BoundCache>,
 }
 
 impl TypeEnv {
@@ -694,6 +707,7 @@ impl TypeEnv {
             inherent_self_params: FxHashMap::default(),
             open_enums: FxHashSet::default(),
             vec_is_ord: false,
+            bound_cache: Default::default(),
             structs: FxHashMap::default(),
             enums: FxHashMap::default(),
             user_type_decl_spans: FxHashMap::default(),
@@ -740,7 +754,13 @@ impl TypeEnv {
             self.impls_by_trait.entry(t).or_default().push(idx);
         }
         self.impls.push(imp);
+        self.bound_cache.get_mut().clear();
         idx
+    }
+
+    /// Forget every memoised bound answer ([`Self::bound_cache`]).
+    pub(super) fn clear_bound_cache(&mut self) {
+        self.bound_cache.get_mut().clear();
     }
 
     /// Look up the impl of `trait_name` for `target_type`. The match
@@ -1445,6 +1465,82 @@ impl TypeEnv {
     }
 
     pub(super) fn bound_satisfied(&self, ty: &Type, bound: &TraitBound) -> bool {
+        // Only the trait's name and the type decide the answer below, so a
+        // named type that holds no type variable or parameter is asked once
+        // (B-2026-12-03-86).
+        let (Type::Named { args, .. }, Some(trait_name)) = (ty, bound.path.last()) else {
+            return self.bound_satisfied_uncached(ty, bound);
+        };
+        // Anything not listed here is taken as open, so it is never cached.
+        fn open(t: &Type) -> bool {
+            match t {
+                Type::Int(_)
+                | Type::UInt(_)
+                | Type::Float(_)
+                | Type::Bool
+                | Type::Char
+                | Type::Str
+                | Type::Unit
+                | Type::Never
+                | Type::Shared(_) => false,
+                Type::Named { args, .. } | Type::Tuple(args) => args.iter().any(open),
+                Type::Ref(i)
+                | Type::MutRef(i)
+                | Type::Weak(i)
+                | Type::Rc(i)
+                | Type::Arc(i)
+                | Type::Pointer { inner: i, .. }
+                | Type::Slice { element: i, .. } => open(i),
+                Type::Array { element, size } => {
+                    !matches!(size, ConstArg::Literal(_)) || open(element)
+                }
+                Type::Function {
+                    params,
+                    return_type,
+                    ..
+                }
+                | Type::OnceFunction {
+                    params,
+                    return_type,
+                    ..
+                } => params.iter().any(open) || open(return_type),
+                _ => true,
+            }
+        }
+        if args.is_empty() || args.iter().any(open) {
+            return self.bound_satisfied_uncached(ty, bound);
+        }
+        let key = {
+            use std::fmt::Write;
+            struct Hw(rustc_hash::FxHasher);
+            impl Write for Hw {
+                fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                    std::hash::Hasher::write(&mut self.0, s.as_bytes());
+                    Ok(())
+                }
+            }
+            let mut h = Hw(rustc_hash::FxHasher::default());
+            let _ = write!(h, "{ty:?}");
+            (std::hash::Hasher::finish(&h.0), trait_name.clone())
+        };
+        if let Some(&(_, hit)) = self
+            .bound_cache
+            .borrow()
+            .get(&key)
+            .and_then(|v| v.iter().find(|(t, _)| t == ty))
+        {
+            return hit;
+        }
+        let answer = self.bound_satisfied_uncached(ty, bound);
+        self.bound_cache
+            .borrow_mut()
+            .entry(key)
+            .or_default()
+            .push((ty.clone(), answer));
+        answer
+    }
+
+    fn bound_satisfied_uncached(&self, ty: &Type, bound: &TraitBound) -> bool {
         let Some(trait_name) = bound.path.last() else {
             return false;
         };

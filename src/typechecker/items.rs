@@ -3361,6 +3361,9 @@ impl<'a> super::TypeChecker<'a> {
         // function's origin while their bodies are checked.
         let saved_fn_stdlib_origin = self.current_fn_stdlib_origin;
         self.current_fn_stdlib_origin = f.stdlib_origin;
+        // A bound answered for one function is asked again for the next
+        // (B-2026-12-03-86).
+        self.env.clear_bound_cache();
         let saved_open_enums = self.open_enums_for_current_fn();
 
         // Lint-level slice 4b — push this function's lint overrides
