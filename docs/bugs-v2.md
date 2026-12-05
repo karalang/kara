@@ -58,15 +58,15 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 876 |
-| false-positive | 463 |
+| diagnostics | 878 |
+| false-positive | 464 |
 | missing-feature | 306 |
 | perf | 229 |
 | other | 179 |
 | soundness | 161 |
-| miscompile | 124 |
+| miscompile | 125 |
 | run-vs-build | 90 |
-| crash | 80 |
+| crash | 81 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 9 |
@@ -76,12 +76,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1097 |
-| mir | 387 |
+| typecheck | 1101 |
+| mir | 388 |
 | mir-llvm | 379 |
 | cli | 360 |
 | parser | 194 |
-| ownership | 154 |
+| ownership | 155 |
 | interp | 132 |
 | runtime | 129 |
 | effect | 86 |
@@ -141,6 +141,10 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
 | B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13's `closures` family still checks in about O(N^1.6) after the borrow check's share went linear: 3200 `let ck = |y| y * K + a;` closures in one function take 8.2 s, now mostly in the typechecker's infer_expr and the ownership checker's classify_capture_body_uses | — |
+| B-2026-12-05-3 | 2026-12-04 | ownership | medium | An f-string whose part is a range view kept the view's borrow to the end of the scope: `let cut = f"{three[1..3]}"; let moved = three;` was refused E_SLICE_BORROW_CONFLICT, though the f-string formats a new `String` | — |
+| B-2026-12-05-4 | 2026-12-04 | typecheck | high | An array literal whose every element is a bare `collect()` (`[a.map(..).collect(), b.collect()]`) was refused with the MIR builder's internal "an expression whose type does not lower (UnsolvedParam(\"C\"))"; and an open tuple field or indexed element lent to a `ref X` parameter was typed `ref X`, so the interpreter stopped with "deref of non-reference" and AddressSanitizer aborted the compiled program | — |
+| B-2026-12-05-5 | 2026-12-04 | typecheck | low | `!p` on a borrowed integer (`p: ref i64` from `nums.iter()`) took the parser's fix to `not p` and then stopped at E0209 "unary 'not' requires 'bool', found 'ref i64'" with no fix; on a plain `i64` the follow-up fix writes `~p` | — |
+| B-2026-12-05-6 | 2026-12-04 | typecheck+mir | high | `need == [0; 4]` with `need: Array[i32, 4]` passed `karac check` and every backend stopped with "invalid MIR: binary operands of different types i32 and i64": a repeat literal compared with an array kept its literal's default `i64` | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 
 ### Relocated
@@ -2691,6 +2695,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-67 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, hold… | 7688360913 |
 | B-2026-12-04-76 | typecheck | medium | `nums.iter().enumerate().fold(None, \|span, (i, x)\| match span { None => Some((i, i)), Some((first, _)) => Some((first, i)) })` was refused E0128 (`No… | 1070dc810f |
 | B-2026-12-04-77 | interp | medium | The MIR interpreter refuses a pointer to `f64` or `f32` elements passed to an `extern "C"` function ("a pointer to f64 cannot cross to C yet"), plain… | 1503d5a474 |
+| B-2026-12-05-7 | typecheck | low | `(i as usize) ^ x` with `x: i64` was refused E0200 "cannot mix integer types 'i64' and 'usize' in a bitwise operation" with no machine fix, though th… | 95972d654b |
 | B-2026-12-05-1 | mir-llvm | high | A built `v.iter().map(..)...collect()` with 63 or more maps calls a null closure and segfaults (`karac run` reads past the vector) while the interpre… | 272192f48f |
 
 </details>
