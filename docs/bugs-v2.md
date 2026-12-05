@@ -61,10 +61,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 876 |
 | false-positive | 463 |
 | missing-feature | 306 |
-| perf | 228 |
+| perf | 229 |
 | other | 179 |
 | soundness | 161 |
-| miscompile | 123 |
+| miscompile | 124 |
 | run-vs-build | 90 |
 | crash | 80 |
 | codegen-gap | 54 |
@@ -77,8 +77,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | surface | total |
 |---|---|
 | typecheck | 1097 |
-| mir | 386 |
-| mir-llvm | 377 |
+| mir | 387 |
+| mir-llvm | 379 |
 | cli | 360 |
 | parser | 194 |
 | ownership | 154 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-04). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-05). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -121,7 +121,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-02-219 | 2026-12-02 | mir-llvm | low | `v.extend(w.iter())` onto a `Vec[i64]` from a `Vec[i64]` runs an item at a time, about 3.3x `v.extend_from_slice(w)` and 4.7x Rust's `extend` from a slice iterator, which copies the block: kata 1929's bench (clone then extend, 1000000 calls on 1000 numbers) takes 1.18 s against 0.36 s, Rust's 0.25 s and C's 0.25 s | — |
 | B-2026-12-03-57 | 2026-12-03 | typecheck | low | Arithmetic of unsuffixed integer literals inside a tuple element of a list literal is refused E0200 where its slot wants narrower integers: `let t: Vec[(u8, i32)] = [(2 + 3, 1 << 4)];`, while `[(5, 16)]` passes (remainder of B-2026-12-03-56) | — |
 | B-2026-12-03-85 | 2026-12-03 | mir-llvm | medium | `karac build` time grows about as N^4 in the holes of one f-string: `f"{a + 0} {a + 1} ... "` takes 0.55 s at 50 holes, 7.8 s at 100 and 35 s at 150 (plain build and --release alike), all in LLVM's loop strength reduction (IVUsers / ScalarEvolution) | — |
-| B-2026-12-03-86 | 2026-12-03 | typecheck | low | Type checking a chain of `.map(..)` adapters grows about as N^3: `v.iter().map(|x| x + 0)...map(..).collect()` checks in 0.48 s at 100 maps, 2.5 s at 200 and 18.9 s at 400 (build --release 3.8 s and 21.7 s at 100 and 200), in trait-bound solving over the nested IterMap types | — |
 | B-2026-12-03-89 | 2026-12-03 | mir-llvm | low | Building a chain of N generic functions each instantiated at 3 types grows about as N^2 in LLVM's inliner: 1600 `fn gk[T: Clone](x: T) -> T { g{k-1}(x) }` take 32 s to build (7.9 s at 800), and plain `karac build` costs the same as --release | — |
 | B-2026-12-04-3 | 2026-12-04 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = || 3; let r: i32 = f();` is refused E0200 ("implicit coercion from 'i64' to 'i32'") though design.md §8 (Literals) lets any later use in the body fix it | — |
 | B-2026-12-04-14 | 2026-12-04 | typecheck | low | A bare `collect()` as `i64.parse`'s argument (`i64.parse(text.chars().map(|_| first).collect())`) passes the check and stops at MIR with E0516 'an expression whose type does not lower (UnsolvedParam("C")) is not lowered yet' instead of saying what `collect` builds cannot be inferred | — |
@@ -142,6 +141,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
 | B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13's `closures` family still checks in about O(N^1.6) after the borrow check's share went linear: 3200 `let ck = |y| y * K + a;` closures in one function take 8.2 s, now mostly in the typechecker's infer_expr and the ownership checker's classify_capture_body_uses | — |
+| B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 
 ### Relocated
 
@@ -2642,6 +2642,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-82 | ownership | medium | `karac check` takes time exponential in block nesting depth: `fn main() { {{{ . | 8b1b8c704e |
 | B-2026-12-03-83 | typecheck | medium | A long enough chain of unannotated integer arithmetic in one function is refused with "karac could not work out a type here and reported no reason" (… | 7282c8116f |
 | B-2026-12-03-84 | typecheck | high | `karac check` dies of a stack overflow (SIGABRT, "thread has overflowed its stack") on a long left-associative chain: a sum of 2054 terms (`a + a + .. | 7282c8116f |
+| B-2026-12-03-86 | typecheck | low | Type checking a chain of `.map(..)` adapters grows about as N^3: `v.iter().map(\|x\| x + 0)...map(..).collect()` checks in 0.48 s at 100 maps, 2.5 s at… | 74f09dda03 |
 | B-2026-12-03-87 | mir | low | MIR lowering's note_escaping_lets scans the whole block once per `let`, so a function with N lets lowers in O(N^2): 1600 `let ck = \|y\| ..;` closures… | 7282c8116f |
 | B-2026-12-03-88 | mir-llvm | medium | The backend finds a body's first source line by scanning the whole body at every abort site (abort_site → own_body → body_start), so a function with… | 7282c8116f |
 | B-2026-12-03-90 | interp+mir-llvm | medium | `karac run` and `karac run --interp` cannot load a `[link]` library whose `lib<name>.so` is a GNU ld script, as glibc's `libm.so` is: `libs = ["m"]`… | 9445f6eb0e |
@@ -2690,6 +2691,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-67 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, hold… | 7688360913 |
 | B-2026-12-04-76 | typecheck | medium | `nums.iter().enumerate().fold(None, \|span, (i, x)\| match span { None => Some((i, i)), Some((first, _)) => Some((first, i)) })` was refused E0128 (`No… | 1070dc810f |
 | B-2026-12-04-77 | interp | medium | The MIR interpreter refuses a pointer to `f64` or `f32` elements passed to an `extern "C"` function ("a pointer to f64 cannot cross to C yet"), plain… | 1503d5a474 |
+| B-2026-12-05-1 | mir-llvm | high | A built `v.iter().map(..)...collect()` with 63 or more maps calls a null closure and segfaults (`karac run` reads past the vector) while the interpre… | 272192f48f |
 
 </details>
 
