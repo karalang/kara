@@ -58,15 +58,15 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 878 |
+| diagnostics | 879 |
 | false-positive | 464 |
-| missing-feature | 306 |
+| missing-feature | 307 |
 | perf | 229 |
 | other | 179 |
 | soundness | 161 |
 | miscompile | 125 |
 | run-vs-build | 90 |
-| crash | 81 |
+| crash | 82 |
 | codegen-gap | 54 |
 | use-after-free | 14 |
 | leak | 9 |
@@ -76,11 +76,11 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1101 |
-| mir | 388 |
+| typecheck | 1102 |
+| mir | 389 |
 | mir-llvm | 379 |
 | cli | 360 |
-| parser | 194 |
+| parser | 195 |
 | ownership | 155 |
 | interp | 132 |
 | runtime | 129 |
@@ -136,7 +136,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-65 | 2026-12-04 | mir-llvm+runtime | medium | A `RequestBuilder` never frees its runtime HTTP_BUILDERS entry unless it is sent over the real network: one sent through a `Network` provider (core semantics §14.12) or dropped unsent keeps its method, URL, headers and body until exit, because no v2 code calls karac_runtime_http_builder_free | — |
 | B-2026-12-04-66 | 2026-12-04 | mir-llvm+runtime | low | The Network-provider socket table only grows: every with_provider[Network] override appends an Extent and every socket a provider opens appends a slot, and neither is ever reused or removed, so a program that enters an override per request grows by about 0.5 KB per request (tcp_balancer: 7.4 MB live at 10k rounds) | — |
 | B-2026-12-04-70 | 2026-12-04 | typecheck+mir | low | The `stdin` readers (`stdin.read_line` and the rest) and `stdout.flush`/`stderr.flush` are not function values, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
-| B-2026-12-04-71 | 2026-12-04 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq + Debug](a: T, b: T)` checks clean for a `struct Foo` with neither impl, and the call runs | — |
 | B-2026-12-04-72 | 2026-12-04 | cli | medium | `karac doc --std` lists no methods on 130 of 152 type pages (Vec, Option, Map, Channel, Regex, Json, Duration, File...): only methods written `pub fn` render, and most of std writes its methods without `pub`; the same pages list fields no program can name (Pool.handle_id, PooledConnection.pool_handle_id and conn_id) | — |
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
 | B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
@@ -146,6 +145,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-5 | 2026-12-04 | typecheck | low | `!p` on a borrowed integer (`p: ref i64` from `nums.iter()`) took the parser's fix to `not p` and then stopped at E0209 "unary 'not' requires 'bool', found 'ref i64'" with no fix; on a plain `i64` the follow-up fix writes `~p` | — |
 | B-2026-12-05-6 | 2026-12-04 | typecheck+mir | high | `need == [0; 4]` with `need: Array[i32, 4]` passed `karac check` and every backend stopped with "invalid MIR: binary operands of different types i32 and i64": a repeat literal compared with an array kept its literal's default `i64` | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
+| B-2026-12-05-9 | 2026-12-05 | parser | low | `with ()` is refused as a type's effect argument, so `Pool[T, E, with ()]` does not parse and a pool whose factory performs nothing cannot say so, where a function type spells the empty set `with ()` | — |
 
 ### Relocated
 
@@ -2692,11 +2692,14 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-58 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = \|y\| y * K + a;` closures in one func… | 508b1819c3 |
 | B-2026-12-04-59 | interp | medium | The MIR interpreter dispatches every library native by name, so the hottest ones (`i64.max`/`min`/`abs`/`count_ones`, `char.len_utf8`, `Vec[T].len`,… | 3f8e56120b |
 | B-2026-12-04-63 | typecheck | medium | `s.chars().fold((0, None), \|(score, before), c\| { . | 957ea30cf9 |
+| B-2026-12-04-71 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq +… | 7db625b691 |
 | B-2026-12-04-67 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, hold… | 7688360913 |
 | B-2026-12-04-76 | typecheck | medium | `nums.iter().enumerate().fold(None, \|span, (i, x)\| match span { None => Some((i, i)), Some((first, _)) => Some((first, i)) })` was refused E0128 (`No… | 1070dc810f |
 | B-2026-12-04-77 | interp | medium | The MIR interpreter refuses a pointer to `f64` or `f32` elements passed to an `extern "C"` function ("a pointer to f64 cannot cross to C yet"), plain… | 1503d5a474 |
 | B-2026-12-05-7 | typecheck | low | `(i as usize) ^ x` with `x: i64` was refused E0200 "cannot mix integer types 'i64' and 'usize' in a bitwise operation" with no machine fix, though th… | 95972d654b |
 | B-2026-12-05-1 | mir-llvm | high | A built `v.iter().map(..)...collect()` with 63 or more maps calls a null closure and segfaults (`karac run` reads past the vector) while the interpre… | 272192f48f |
+| B-2026-12-05-8 | typecheck | low | A deque's `back_mut`, `front_mut` and `get_mut` had no machine-applicable rewrite to the deque's index place, where Vec's `last_mut`/`first_mut` get… | 173f5a31b2 |
+| B-2026-12-05-10 | mir | medium | `moduli.iter().map(\|m\| Vec.filled(m, 0))` crashed: a receiverless native called inside a closure got the closure's ref-to-number parameter as a refer… | ef82d8bd6e |
 
 </details>
 
