@@ -41,7 +41,12 @@ fn main() {
     let n = re("(?P<first>\\w+) (?P<last>\\w+)");
     println(f"rep named: {n.replace("ada lovelace", "$last, $first")} {n.replace("ada lovelace", "${last}_x $lastx|")}");
     println(f"rep longest: {g.replace("a1", "$1a")} {g.replace("a1", "${1}a")}");
-    println(f"split: {d.split("a1b22c")} {d.split("1a2")} {d.split("")} {re(",\\s*").split("x, y,z")}");
+    let sp1: Vec[Str] = d.split("a1b22c").collect();
+    let sp2: Vec[Str] = d.split("1a2").collect();
+    let sp3: Vec[Str] = d.split("").collect();
+    let comma = re(",\\s*");
+    let sp4: Vec[Str] = comma.split("x, y,z").collect();
+    println(f"split: {sp1} {sp2} {sp3} {sp4}");
     let c = re("(a)|b").captures("b").unwrap();
     println(f"captures: len={c.len()} g0={ms(c.get(0))} g1={ms(c.get(1))} g5={ms(c.get(5))} g-1={ms(c.get(-1))}");
     let c2 = re("(?<yr>\\d{4})-(?<mo>\\d{2})").captures("on 2026-11!").unwrap();

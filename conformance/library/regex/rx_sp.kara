@@ -4,7 +4,11 @@ fn main() {
     let v: Vec[Str] = e.split(",").collect();
     println(f"str split empty: {v.len()}");
     let r = Regex.compile(",").unwrap();
-    println(f"regex split empty: {r.split("").len()} {r.split(",").len()} {r.split("a").len()}");
+    let a: Vec[Str] = r.split("").collect();
+    let b: Vec[Str] = r.split(",").collect();
+    let c: Vec[Str] = r.split("a").collect();
+    println(f"regex split empty: {a.len()} {b.len()} {c.len()}");
     let r2 = Regex.compile("").unwrap();
-    println(f"empty pattern split: {r2.split("ab")}");
+    let parts: Vec[Str] = r2.split("ab").collect();
+    println(f"empty pattern split: {parts}");
 }
