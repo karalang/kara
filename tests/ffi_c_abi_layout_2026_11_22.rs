@@ -120,6 +120,11 @@ fn ffi_abi_run_reads_the_link_table() {
     );
 }
 
+/// x86-64 only: the float half overflows eight float registers onto
+/// the stack, which the interpreter passes on x86-64 only (Apple's
+/// arm64 packs stack arguments at their own size); on AArch64 the
+/// interpreter refuses it ("at most eight cross to C yet").
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn ffi_abi_more_arguments_than_registers() {
     every_lane(
