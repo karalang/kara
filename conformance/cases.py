@@ -84,8 +84,20 @@ def query_effects(text):
         doc = json.loads(p.stdout)
     except ValueError:
         return None, p.stdout + p.stderr
+    # A function's set is its declared clause when it has one (that is what
+    # callers are charged), else its inferred set; the union is the same
+    # thing, since a body may not exceed its clause.
+    def declared(f):
+        d = f["declared_effects"]
+        if isinstance(d, list):
+            return d
+        if isinstance(d, dict):  # polymorphic with a fixed part
+            return d.get("fixed", [])
+        return []  # null, or "polymorphic" with nothing fixed
+
     return {f["function"]: {e["verb"] + (f"({e['resource']})" if e["resource"] else "")
-                            for e in f["inferred_effects"]} for f in doc.get("functions", [])}, ""
+                            for e in f["inferred_effects"] + declared(f)}
+            for f in doc.get("functions", [])}, ""
 
 
 def check_effects(src, text, rep):
