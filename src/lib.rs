@@ -43,6 +43,7 @@ pub mod diagnostic_attrs_lint;
 pub mod diagnostic_class;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod doc;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod doc_std;
 pub mod dominator;
 pub mod edit_distance;
