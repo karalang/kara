@@ -3,11 +3,11 @@ fn load_data(path: String) -> String {
 }
 
 fn save_report(data: String) {
-    FileSystem.write("/tmp/kara-book-report.txt", data).unwrap();
+    FileSystem.write("kara-book-report.txt", data).unwrap();
     println("Saved.");
 }
 
 fn main() {
     save_report("x");
-    println(load_data("/tmp/kara-book-report.txt"));
+    println(load_data("kara-book-report.txt"));
 }

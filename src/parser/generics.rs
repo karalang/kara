@@ -870,8 +870,21 @@ impl super::Parser {
             // for `PathExpr::effect_args`; only a type path takes one.
             if self.at_kw("with") {
                 let at = self.current_span();
-                let vars = self.current_effect_vars().to_vec();
-                let list = self.parse_effect_list(&vars, false)?;
+                // `Pool[T, E, with ()]`: the spelled empty set, as on a
+                // function type, so a pool whose factory performs nothing
+                // can say so (B-2026-12-05-9).
+                let list = if self.at_empty_effect_clause() {
+                    self.advance(); // with
+                    self.advance(); // (
+                    self.advance(); // )
+                    EffectList {
+                        items: Vec::new(),
+                        span: self.span_from(&at),
+                    }
+                } else {
+                    let vars = self.current_effect_vars().to_vec();
+                    self.parse_effect_list(&vars, false)?
+                };
                 if effect_args_allowed {
                     self.pending_effect_args = Some(list);
                 } else {

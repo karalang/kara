@@ -321,18 +321,22 @@ def owner_of_raw(item, cfg):
 
 
 # The value an owner's effect parameter (`Pool[T, E, with F]`) takes: the
-# empty set, which a type argument spells by leaving it out.
+# empty set, which a type argument spells `with ()` (B-2026-12-05-9).
 NO_EFFECTS = "\0no-effects"
 
 
 def subst_types(t, subst):
     for k, v in subst.items():
         if v == NO_EFFECTS:
-            # `Pool[T, E, with F]` is `Pool[T, E]`; `with F suspends` is
-            # `with suspends`; a clause of `F` alone goes.
-            t = re.sub(rf",\s*with {re.escape(k)}(?=\s*\])", "", t)
+            # `Pool[T, E, with F]` is `Pool[T, E, with ()]` and
+            # `EventBus[with E]` is `EventBus[with ()]`; `with F suspends`
+            # is `with suspends`; a clause of `F` alone is `with ()`, so a
+            # function value the probe hands in is known to hold nothing
+            # and fits the spelled empty set.
+            t = re.sub(rf",\s*with {re.escape(k)}(?=\s*\])", ", with ()", t)
+            t = re.sub(rf"\[\s*with {re.escape(k)}(?=\s*\])", "[with ()", t)
             t = re.sub(rf"\bwith {re.escape(k)}\s+(?=[a-z(])", "with ", t)
-            t = re.sub(rf"\s*\bwith {re.escape(k)}(?![\w])", "", t)
+            t = re.sub(rf"\bwith {re.escape(k)}(?![\w])", "with ()", t)
             continue
         t = re.sub(rf"(?<![\w.]){re.escape(k)}(?![\w])", v, t)
     return t
@@ -348,6 +352,7 @@ def owner_subst(owner, cfg_subst):
         a = a.split(":")[0].strip().lstrip("=")
         if a.startswith("with "):
             subst[a[len("with "):].strip()] = NO_EFFECTS
+            keep.append("with ()")
             continue
         subst[a] = cfg_subst.get(a, DEFAULT_SUBST.get(a, "i64"))
         keep.append(subst[a])

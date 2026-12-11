@@ -680,6 +680,21 @@ impl<'a> super::TypeChecker<'a> {
         shadows.pop();
     }
 
+    /// The element type an aggregate literal's recorded type gives its
+    /// elements, for the borrow-slot test in `walk_capture_consume`.
+    fn aggregate_element_slot(&self, expr: &Expr) -> Option<Type> {
+        match self
+            .node_types
+            .get(&expr.id)
+            .map(|(t, _)| resolve_type_var_top(t, &self.env.substitutions))?
+        {
+            Type::Named { args, .. } if args.len() == 1 => Some(args[0].clone()),
+            Type::Array { element, .. } => Some((*element).clone()),
+            Type::Slice { element, .. } => Some((*element).clone()),
+            _ => None,
+        }
+    }
+
     fn walk_capture_consume(
         &self,
         expr: &Expr,
@@ -787,16 +802,32 @@ impl<'a> super::TypeChecker<'a> {
                 // where that closure's parameters borrow, as a `fn`'s
                 // signature does below. The local, not a same-named item,
                 // is what the call reaches (B-2026-10-14-23).
-                let local_fn = match &callee.kind {
+                let local_fn_params = match &callee.kind {
                     ExprKind::Identifier(n) => match outer.get(n.as_str()) {
                         Some(Type::Function { params, .. } | Type::OnceFunction { params, .. }) => {
-                            Some(params.iter().map(Self::is_borrow_param_type).collect())
+                            Some(params.clone())
                         }
                         _ => None,
                     },
                     _ => None,
                 };
+                let local_fn = local_fn_params
+                    .as_ref()
+                    .map(|params| params.iter().map(Self::is_borrow_param_type).collect());
                 let borrow_modes = local_fn.or_else(|| self.callee_borrow_positions(callee));
+                // The parameter types themselves, for a tuple argument
+                // whose elements lend into `ref` slots of the parameter's
+                // tuple type: the literal's own recorded type need not
+                // carry the borrows outside the strict check, so the
+                // signature is the authority (B-2026-12-04-61).
+                let param_types = local_fn_params.or_else(|| {
+                    let key = match &callee.kind {
+                        ExprKind::Identifier(name) => name.clone(),
+                        ExprKind::Path { segments, .. } => segments.join("."),
+                        _ => return None,
+                    };
+                    self.env.functions.get(&key).map(|sig| sig.params.clone())
+                });
                 for (i, arg) in args.iter().enumerate() {
                     let is_borrow = arg.mut_marker
                         || borrow_modes
@@ -809,7 +840,42 @@ impl<'a> super::TypeChecker<'a> {
                     } else {
                         CaptureWalkMode::Consuming
                     };
-                    self.walk_capture_consume(&arg.value, arg_mode, outer, shadows, reason);
+                    let tuple_slots = match (
+                        &arg.value.kind,
+                        param_types
+                            .as_ref()
+                            .and_then(|ps| ps.get(i))
+                            .map(|t| resolve_type_var_top(t, &self.env.substitutions)),
+                    ) {
+                        (ExprKind::Tuple(es), Some(Type::Tuple(ts))) if ts.len() == es.len() => {
+                            Some(ts)
+                        }
+                        (ExprKind::Tuple(es), Some(Type::Ref(inner) | Type::MutRef(inner))) if matches!(&*inner, Type::Tuple(ts) if ts.len() == es.len()) => {
+                            match &*inner {
+                                Type::Tuple(ts) => Some(ts.clone()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        _ => None,
+                    };
+                    match tuple_slots {
+                        Some(slots) => {
+                            let ExprKind::Tuple(es) = &arg.value.kind else {
+                                unreachable!()
+                            };
+                            for (e, slot) in es.iter().zip(slots.iter()) {
+                                let m = if matches!(slot, Type::Ref(_) | Type::MutRef(_)) {
+                                    CaptureWalkMode::Reading
+                                } else {
+                                    arg_mode
+                                };
+                                self.walk_capture_consume(e, m, outer, shadows, reason);
+                            }
+                        }
+                        None => {
+                            self.walk_capture_consume(&arg.value, arg_mode, outer, shadows, reason)
+                        }
+                    }
                 }
             }
             ExprKind::MethodCall {
@@ -1131,35 +1197,136 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
 
-            ExprKind::Tuple(es) | ExprKind::ArrayLiteral(es) => {
+            // An aggregate element whose slot is a borrow (`ref T` /
+            // `mut ref T` field, tuple element, collection element) lends
+            // its value, so a bare capture there is read, not consumed:
+            // the closure stays repeatable (B-2026-12-04-61).
+            ExprKind::Tuple(es) => {
+                let slots = match self
+                    .node_types
+                    .get(&expr.id)
+                    .map(|(t, _)| resolve_type_var_top(t, &self.env.substitutions))
+                {
+                    Some(Type::Tuple(ts)) if ts.len() == es.len() => ts,
+                    _ => Vec::new(),
+                };
+                for (i, e) in es.iter().enumerate() {
+                    let m = if slots
+                        .get(i)
+                        .is_some_and(|t| matches!(t, Type::Ref(_) | Type::MutRef(_)))
+                    {
+                        CaptureWalkMode::Reading
+                    } else {
+                        mode
+                    };
+                    self.walk_capture_consume(e, m, outer, shadows, reason);
+                }
+            }
+            ExprKind::ArrayLiteral(es) => {
+                let slot = self.aggregate_element_slot(expr);
+                let m = if matches!(slot, Some(Type::Ref(_)) | Some(Type::MutRef(_))) {
+                    CaptureWalkMode::Reading
+                } else {
+                    mode
+                };
                 for e in es {
-                    self.walk_capture_consume(e, mode, outer, shadows, reason);
+                    self.walk_capture_consume(e, m, outer, shadows, reason);
                 }
             }
             ExprKind::PrefixCollectionLiteral { items, .. } => {
+                let slot = self.aggregate_element_slot(expr);
+                let m = if matches!(slot, Some(Type::Ref(_)) | Some(Type::MutRef(_))) {
+                    CaptureWalkMode::Reading
+                } else {
+                    mode
+                };
                 for e in items {
-                    self.walk_capture_consume(e, mode, outer, shadows, reason);
+                    self.walk_capture_consume(e, m, outer, shadows, reason);
                 }
             }
             ExprKind::RepeatLiteral { value, count, .. } => {
-                self.walk_capture_consume(value, mode, outer, shadows, reason);
+                let slot = self.aggregate_element_slot(expr);
+                let m = if matches!(slot, Some(Type::Ref(_)) | Some(Type::MutRef(_))) {
+                    CaptureWalkMode::Reading
+                } else {
+                    mode
+                };
+                self.walk_capture_consume(value, m, outer, shadows, reason);
                 self.walk_capture_consume(count, CaptureWalkMode::Reading, outer, shadows, reason);
             }
             ExprKind::MapLiteral { entries, .. } => {
+                let (ks, vs) = match self
+                    .node_types
+                    .get(&expr.id)
+                    .map(|(t, _)| resolve_type_var_top(t, &self.env.substitutions))
+                {
+                    Some(Type::Named { args, .. }) if args.len() == 2 => {
+                        (Some(args[0].clone()), Some(args[1].clone()))
+                    }
+                    _ => (None, None),
+                };
                 for (k, v) in entries {
-                    self.walk_capture_consume(k, mode, outer, shadows, reason);
-                    self.walk_capture_consume(v, mode, outer, shadows, reason);
+                    let km = if matches!(ks, Some(Type::Ref(_)) | Some(Type::MutRef(_))) {
+                        CaptureWalkMode::Reading
+                    } else {
+                        mode
+                    };
+                    let vm = if matches!(vs, Some(Type::Ref(_)) | Some(Type::MutRef(_))) {
+                        CaptureWalkMode::Reading
+                    } else {
+                        mode
+                    };
+                    self.walk_capture_consume(k, km, outer, shadows, reason);
+                    self.walk_capture_consume(v, vm, outer, shadows, reason);
                 }
             }
-            ExprKind::StructLiteral { fields, spread, .. } => {
+            ExprKind::StructLiteral {
+                path,
+                fields,
+                spread,
+                ..
+            } => {
+                let info = path
+                    .last()
+                    .and_then(|n| self.env.structs.get(n.as_str()))
+                    .cloned();
+                let subs: HashMap<String, super::SubstValue> = match (
+                    &info,
+                    self.node_types
+                        .get(&expr.id)
+                        .map(|(t, _)| resolve_type_var_top(t, &self.env.substitutions)),
+                ) {
+                    (Some(info), Some(Type::Named { args, .. }))
+                        if !info.generic_params.is_empty()
+                            && info.generic_params.len() == args.len() =>
+                    {
+                        info.generic_params
+                            .iter()
+                            .cloned()
+                            .zip(args.into_iter().map(super::SubstValue::Type))
+                            .collect()
+                    }
+                    _ => HashMap::new(),
+                };
                 for f in fields {
-                    self.walk_capture_consume(
-                        &f.value,
-                        CaptureWalkMode::Consuming,
-                        outer,
-                        shadows,
-                        reason,
-                    );
+                    let slot = info.as_ref().and_then(|info| {
+                        info.fields
+                            .iter()
+                            .find(|(fname, _, _)| fname == &f.name)
+                            .map(|(_, ft, _)| {
+                                if subs.is_empty() {
+                                    ft.clone()
+                                } else {
+                                    super::inference::substitute_type_params(ft, &subs)
+                                }
+                            })
+                    });
+                    let m = if matches!(slot, Some(Type::Ref(_)) | Some(Type::MutRef(_))) {
+                        CaptureWalkMode::Reading
+                    } else {
+                        CaptureWalkMode::Consuming
+                    };
+                    self.walk_capture_consume(&f.value, m, outer, shadows, reason);
                 }
                 if let Some(s) = spread {
                     self.walk_capture_consume(

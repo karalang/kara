@@ -528,6 +528,30 @@ impl<'a> UseClassifier<'a> {
         matches!(ty, Some(Type::Ref(_)) | Some(Type::MutRef(_)))
     }
 
+    /// Walk one element of an aggregate literal (a struct field, a tuple
+    /// or collection element): a borrow-typed element is a lend of its
+    /// place, not a move of it, as the ownership walker's copy gate on a
+    /// `ref` type already has it. `H { log: l }` for `log: ref Vec[i64]`
+    /// inside a closure captured `l` by move without this, though the
+    /// same literal outside a closure borrows (B-2026-12-04-61).
+    fn walk_aggregate_element(&mut self, expr: &Expr, mode: Mode, slot: Option<&Type>) {
+        let lent = matches!(slot, Some(Type::Ref(_)) | Some(Type::MutRef(_)))
+            || self.is_borrow_typed_expr(expr);
+        let mode = if lent { Mode::Reading } else { mode };
+        self.walk_expr(expr, mode);
+    }
+
+    /// The element type an aggregate literal's recorded type gives its
+    /// elements (`Vec[ref T]`'s `ref T`), for [`Self::walk_aggregate_element`].
+    fn aggregate_element_type(&self, expr: &Expr) -> Option<Type> {
+        match self.tc.expr_type(expr)? {
+            Type::Named { args, .. } if args.len() == 1 => Some(args[0].clone()),
+            Type::Array { element, .. } => Some((**element).clone()),
+            Type::Slice { element, .. } => Some((**element).clone()),
+            _ => None,
+        }
+    }
+
     /// The local `value` a destructuring pattern takes `parts` out of
     /// ([`crate::ownership::core_pattern_parts`]): each moving part is a
     /// consume of its place and each `ref` part a read, so a later use of a
@@ -2080,14 +2104,29 @@ impl<'a> UseClassifier<'a> {
             // v2 core: a tuple or collection literal builds a value that
             // owns its elements, so it moves them in wherever it stands, a
             // borrowed argument or an operand included (B-2026-10-22-33).
-            ExprKind::Tuple(es) | ExprKind::ArrayLiteral(es) => {
+            ExprKind::Tuple(es) => {
                 let mode = if crate::ownership::core_rules() {
                     Mode::Consuming
                 } else {
                     mode
                 };
+                let slots = match self.tc.expr_type(expr) {
+                    Some(Type::Tuple(ts)) if ts.len() == es.len() => ts.clone(),
+                    _ => Vec::new(),
+                };
+                for (i, e) in es.iter().enumerate() {
+                    self.walk_aggregate_element(e, mode, slots.get(i));
+                }
+            }
+            ExprKind::ArrayLiteral(es) => {
+                let mode = if crate::ownership::core_rules() {
+                    Mode::Consuming
+                } else {
+                    mode
+                };
+                let slot = self.aggregate_element_type(expr);
                 for e in es {
-                    self.walk_expr(e, mode);
+                    self.walk_aggregate_element(e, mode, slot.as_ref());
                 }
             }
             ExprKind::PrefixCollectionLiteral { items, .. } => {
@@ -2096,23 +2135,73 @@ impl<'a> UseClassifier<'a> {
                 } else {
                     mode
                 };
+                let slot = self.aggregate_element_type(expr);
                 for e in items {
-                    self.walk_expr(e, mode);
+                    self.walk_aggregate_element(e, mode, slot.as_ref());
                 }
             }
             ExprKind::RepeatLiteral { value, count, .. } => {
-                self.walk_expr(value, mode);
+                let slot = self.aggregate_element_type(expr);
+                self.walk_aggregate_element(value, mode, slot.as_ref());
                 self.walk_expr(count, Mode::Reading);
             }
             ExprKind::MapLiteral { entries, .. } => {
+                let (ks, vs) = match self.tc.expr_type(expr) {
+                    Some(Type::Named { args, .. }) if args.len() == 2 => {
+                        (Some(args[0].clone()), Some(args[1].clone()))
+                    }
+                    _ => (None, None),
+                };
                 for (k, v) in entries {
-                    self.walk_expr(k, mode);
-                    self.walk_expr(v, mode);
+                    self.walk_aggregate_element(k, mode, ks.as_ref());
+                    self.walk_aggregate_element(v, mode, vs.as_ref());
                 }
             }
-            ExprKind::StructLiteral { fields, spread, .. } => {
+            ExprKind::StructLiteral {
+                path,
+                fields,
+                spread,
+                ..
+            } => {
+                // A field declared `ref T` / `mut ref T` lends its value:
+                // the declared type, at the literal's type arguments, is
+                // the slot (B-2026-12-04-61).
+                let info = path
+                    .last()
+                    .and_then(|n| self.tc.struct_info.get(n.as_str()))
+                    .cloned();
+                let subs: std::collections::HashMap<String, crate::typechecker::SubstValue> =
+                    match (&info, self.tc.expr_type(expr)) {
+                        (Some(info), Some(Type::Named { args, .. }))
+                            if !info.generic_params.is_empty()
+                                && info.generic_params.len() == args.len() =>
+                        {
+                            info.generic_params
+                                .iter()
+                                .cloned()
+                                .zip(
+                                    args.iter()
+                                        .cloned()
+                                        .map(crate::typechecker::SubstValue::Type),
+                                )
+                                .collect()
+                        }
+                        _ => std::collections::HashMap::new(),
+                    };
                 for f in fields {
-                    self.walk_expr(&f.value, Mode::Consuming);
+                    let slot = info.as_ref().and_then(|info| {
+                        info.fields
+                            .iter()
+                            .find(|(fname, _, _)| fname == &f.name)
+                            .map(|(_, ft, _)| {
+                                if subs.is_empty() {
+                                    ft.clone()
+                                } else {
+                                    crate::typechecker::inference::substitute_type_params(ft, &subs)
+                                }
+                            })
+                    });
+                    self.walk_aggregate_element(&f.value, Mode::Consuming, slot.as_ref());
                 }
                 if let Some(s) = spread {
                     self.walk_expr(s, Mode::Consuming);

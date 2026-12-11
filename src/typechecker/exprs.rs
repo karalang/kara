@@ -4682,7 +4682,14 @@ impl<'a> super::TypeChecker<'a> {
         // synthesis mode so integer handling is unchanged, and the returned
         // Tuple of per-element types still flows through the caller's
         // compatibility check so a genuine mismatch elsewhere reports.
-        if let (ExprKind::Tuple(elems), Type::Tuple(exp_elems)) = (&expr.kind, expected) {
+        // A tuple lent for a call against a borrowed tuple parameter
+        // (`p: (ref Vec[i64], i64)` under D5 is `ref (ref Vec[i64], i64)`)
+        // is checked elementwise against the tuple behind the borrow, so
+        // its recorded type carries the `ref` slots its elements lend
+        // into (B-2026-12-04-61).
+        if let (ExprKind::Tuple(elems), Type::Tuple(exp_elems)) =
+            (&expr.kind, Self::peel_borrow(expected))
+        {
             if !elems.is_empty() && elems.len() == exp_elems.len() {
                 // B-2026-10-06-73 — an EMPTY `Vec[]` / `vec![]` /
                 // `VecDeque[]` is the literal spelling of the same constructor
@@ -4751,9 +4758,13 @@ impl<'a> super::TypeChecker<'a> {
                 // slot too, so a `ref` to a `Copy` value is read into a value
                 // slot (`pairs.push((i, j))` with `j` an item of `v.iter()`).
                 let library = self.library_methods_from_source;
-                // B-2026-10-14-10 — under the strict check a place element
+                // B-2026-10-14-10 — under the strict check (and the MIR
+                // pipeline, which is the same core rules) a place element
                 // lent into a `ref` slot is checked against it too, as
                 // `let r: ref Node = c` is: `(c, 1)` into `(ref Node, i64)`.
+                // An indexed place is a place too: `(a[0], 2)` into
+                // `(ref i64, ref i64)` was refused where `(x, 2)` and
+                // `(a[0], b[0])` were accepted (B-2026-12-02-203).
                 let strict = self.cli_lint_overrides.strict_core;
                 let elem_needs_expected = |e: &Expr, slot: &Type| {
                     elem_is_inferred_ctor(e)
@@ -4774,11 +4785,14 @@ impl<'a> super::TypeChecker<'a> {
                                 e.kind,
                                 ExprKind::Identifier(_) | ExprKind::FieldAccess { .. }
                             ))
-                        || (strict
+                        || ((strict || library)
                             && matches!(slot, Type::Ref(_))
                             && matches!(
                                 e.kind,
-                                ExprKind::Identifier(_) | ExprKind::FieldAccess { .. }
+                                ExprKind::Identifier(_)
+                                    | ExprKind::FieldAccess { .. }
+                                    | ExprKind::Index { .. }
+                                    | ExprKind::TupleIndex { .. }
                             ))
                         // B-2026-10-14-19 — the library's `collect()` is
                         // generic in its target, which only the slot names.
@@ -4884,15 +4898,16 @@ impl<'a> super::TypeChecker<'a> {
                     // (`(Vec.new(), "x")` against `(Vec[i64], i64)`). On
                     // mismatch, fall through to the generic path, which
                     // re-infers and reports the standard expected/found error.
-                    if super::types::types_compatible(&result, expected) {
+                    let expected_tuple = Self::peel_borrow(expected);
+                    if super::types::types_compatible(&result, expected_tuple) {
                         self.record_expr_type(&expr.span, &result);
                         return result;
                     }
-                    if (strict && self.lends_into_tuple_slots(expected, &result))
-                        || (library && Self::views_into_slice_slots(expected, &result))
+                    if ((strict || library) && self.lends_into_tuple_slots(expected_tuple, &result))
+                        || (library && Self::views_into_slice_slots(expected_tuple, &result))
                     {
-                        self.record_expr_type(&expr.span, expected);
-                        return expected.clone();
+                        self.record_expr_type(&expr.span, expected_tuple);
+                        return expected_tuple.clone();
                     }
                 }
             }

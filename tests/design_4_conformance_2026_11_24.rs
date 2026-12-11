@@ -12,14 +12,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn package(files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "karac-design4-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-    ));
+    // A per-call counter, not a timestamp: parallel tests in one process
+    // on a coarse clock (macOS) landed in the same directory and read
+    // each other's files.
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("karac-design4-{}-{n}", std::process::id()));
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(
         dir.join("kara.toml"),

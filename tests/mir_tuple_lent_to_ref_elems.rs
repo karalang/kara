@@ -87,3 +87,24 @@ fn tuple_of_places_lent_to_a_closure_ref_tuple_parameter() {
         "11\n40\n9\n",
     );
 }
+
+#[test]
+fn tuple_of_an_indexed_place_beside_a_literal_lent_to_ref_elems() {
+    // B-2026-12-02-203: `(a[0], 2)` was refused where `(x, 2)` and
+    // `(a[0], b[0])` were accepted — the indexed place was not checked
+    // against its `ref` slot, so the literal beside it had no lend to
+    // ride on.
+    lanes(
+        "index-literal",
+        r#"fn g(p: (ref i64, ref i64)) -> i64 { let (x, y) = p; x + y }
+fn main() {
+    let a: Array[i64, 2] = [1, 2];
+    let x: i64 = 3;
+    println(g((x, 2)));
+    println(g((a[0], 2)));
+    println(g((2, a[1])));
+}
+"#,
+        "5\n3\n4\n",
+    );
+}

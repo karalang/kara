@@ -30142,19 +30142,23 @@ impl<'l, 'a> Bx<'l, 'a> {
     /// Whether the user function `d`'s parameter `i` takes its argument by
     /// value (not as a reference or a slice view).
     fn owned_param(&self, d: DefId, i: usize) -> bool {
-        self.lcx.fns.get(&d).is_some_and(|item| {
-            item.f.params.get(i).is_some_and(|p| {
-                self.lcx.node_types.get(&p.pattern.id).is_some_and(|&t| {
-                    // A slice parameter views its argument, and under D5 a
-                    // bare one borrows it.
-                    let t = self.param_mode_ty(p, t);
-                    !matches!(
-                        self.tys().tcx().kind(t),
-                        HK::Ref(_) | HK::MutRef(_) | HK::Slice { .. }
-                    )
-                })
-            })
+        self.param_ty(d, i).is_some_and(|t| {
+            !matches!(
+                self.tys().tcx().kind(t),
+                HK::Ref(_) | HK::MutRef(_) | HK::Slice { .. }
+            )
         })
+    }
+
+    /// The type of the user function `d`'s parameter `i`, as
+    /// [`Self::owned_param`] reads it.
+    fn param_ty(&self, d: DefId, i: usize) -> Option<Ty> {
+        let item = self.lcx.fns.get(&d)?;
+        let p = item.f.params.get(i)?;
+        let t = *self.lcx.node_types.get(&p.pattern.id)?;
+        // A slice parameter views its argument, and under D5 a bare one
+        // borrows it.
+        Some(self.param_mode_ty(p, t))
     }
 
     /// Whether the method call `e` (`object.method(..)`) may write its
@@ -30631,7 +30635,43 @@ impl<'l, 'a> Bx<'l, 'a> {
                     if a.mut_marker {
                         self.note_assigned(&a.value, caps);
                     }
-                    go(&a.value, owned, out);
+                    // A tuple argument's elements lend into the `ref`
+                    // slots of the parameter's tuple type, which the
+                    // literal's own recorded type need not carry
+                    // (B-2026-12-04-61).
+                    let param = def
+                        .and_then(|d| self.param_ty(d, i))
+                        .or_else(|| value_params.as_ref().and_then(|ps| ps.get(i).copied()));
+                    let tuple_slots = match (&a.value.kind, param) {
+                        (ExprKind::Tuple(es), Some(t)) => {
+                            let t = match self.tys().tcx().kind(t) {
+                                HK::Ref(inner) | HK::MutRef(inner) => inner,
+                                _ => t,
+                            };
+                            match self.tys().tcx().kind(t) {
+                                HK::Tuple(l) if self.tys().tcx().list(l).len() == es.len() => {
+                                    Some(self.tys().tcx().list(l))
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    match tuple_slots {
+                        Some(slots) => {
+                            let ExprKind::Tuple(es) = &a.value.kind else {
+                                unreachable!()
+                            };
+                            for (x, slot) in es.iter().zip(slots.iter()) {
+                                let lent = matches!(
+                                    self.tys().tcx().kind(*slot),
+                                    HK::Ref(_) | HK::MutRef(_)
+                                );
+                                go(x, owned && !lent, out);
+                            }
+                        }
+                        None => go(&a.value, owned, out),
+                    }
                 }
             }
             ExprKind::MethodCall {
@@ -30673,20 +30713,119 @@ impl<'l, 'a> Bx<'l, 'a> {
                     if a.mut_marker {
                         self.note_assigned(&a.value, caps);
                     }
-                    go(&a.value, owned, out);
+                    let tuple_slots = match (&a.value.kind, def.and_then(|d| self.param_ty(d, i))) {
+                        (ExprKind::Tuple(es), Some(t)) => {
+                            let t = match self.tys().tcx().kind(t) {
+                                HK::Ref(inner) | HK::MutRef(inner) => inner,
+                                _ => t,
+                            };
+                            match self.tys().tcx().kind(t) {
+                                HK::Tuple(l) if self.tys().tcx().list(l).len() == es.len() => {
+                                    Some(self.tys().tcx().list(l))
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    match tuple_slots {
+                        Some(slots) => {
+                            let ExprKind::Tuple(es) = &a.value.kind else {
+                                unreachable!()
+                            };
+                            for (x, slot) in es.iter().zip(slots.iter()) {
+                                let lent = matches!(
+                                    self.tys().tcx().kind(*slot),
+                                    HK::Ref(_) | HK::MutRef(_)
+                                );
+                                go(x, owned && !lent, out);
+                            }
+                        }
+                        None => go(&a.value, owned, out),
+                    }
                 }
             }
-            ExprKind::StructLiteral { fields, spread, .. } => {
+            ExprKind::StructLiteral {
+                path,
+                fields,
+                spread,
+                ..
+            } => {
+                // A field declared `ref T` / `mut ref T` lends its value,
+                // so a bare captured place there is borrowed, not moved
+                // (B-2026-12-04-61). The declared type comes from the
+                // checker's struct table, at the literal's type arguments:
+                // the MIR ADT for a user struct may not be registered yet
+                // when captures are classified.
+                let info = path
+                    .last()
+                    .and_then(|n| self.lcx.tc.struct_info.get(n.as_str()))
+                    .cloned();
+                let subs: std::collections::HashMap<String, crate::typechecker::SubstValue> =
+                    match (&info, self.lcx.tc.expr_type(e)) {
+                        (Some(info), Some(Type::Named { args, .. }))
+                            if !info.generic_params.is_empty()
+                                && info.generic_params.len() == args.len() =>
+                        {
+                            info.generic_params
+                                .iter()
+                                .cloned()
+                                .zip(
+                                    args.iter()
+                                        .cloned()
+                                        .map(crate::typechecker::SubstValue::Type),
+                                )
+                                .collect()
+                        }
+                        _ => std::collections::HashMap::new(),
+                    };
                 for f in fields {
-                    go(&f.value, true, out);
+                    let lent = info.as_ref().is_some_and(|info| {
+                        info.fields
+                            .iter()
+                            .find(|(fname, _, _)| fname == &f.name)
+                            .is_some_and(|(_, ft, _)| {
+                                let ft = if subs.is_empty() {
+                                    ft.clone()
+                                } else {
+                                    crate::typechecker::inference::substitute_type_params(ft, &subs)
+                                };
+                                matches!(ft, Type::Ref(_) | Type::MutRef(_))
+                            })
+                    });
+                    go(&f.value, !lent, out);
                 }
                 if let Some(s) = spread {
                     go(s, true, out);
                 }
             }
-            ExprKind::Tuple(es) | ExprKind::ArrayLiteral(es) => {
+            ExprKind::Tuple(es) => {
+                let tcx = self.tys().tcx();
+                let slots = match self.lcx.node_types.get(&e.id).map(|&t| tcx.kind(t)) {
+                    Some(HK::Tuple(l)) => tcx.list(l),
+                    _ => Vec::new(),
+                };
+                for (i, x) in es.iter().enumerate() {
+                    let lent = slots
+                        .get(i)
+                        .is_some_and(|&t| matches!(tcx.kind(t), HK::Ref(_) | HK::MutRef(_)));
+                    go(x, !lent, out);
+                }
+            }
+            ExprKind::ArrayLiteral(es) => {
+                let tcx = self.tys().tcx();
+                let elem = self
+                    .lcx
+                    .node_types
+                    .get(&e.id)
+                    .and_then(|&t| match tcx.kind(t) {
+                        HK::Array { elem, .. } | HK::Slice { elem, .. } => Some(elem),
+                        HK::Adt { args, .. } => tcx.list(args).first().copied(),
+                        _ => None,
+                    });
+                let lent = elem.is_some_and(|t| matches!(tcx.kind(t), HK::Ref(_) | HK::MutRef(_)));
                 for x in es {
-                    go(x, true, out);
+                    go(x, !lent, out);
                 }
             }
             ExprKind::Block(b) => self.mv_block(b, ctx, caps, out),

@@ -5275,20 +5275,32 @@ impl super::Parser {
         // deleting the list left it unsolved with no fix. The collection's
         // own `from_iter` names it in place (kata 2553, B-2026-12-04-13).
         // An argument of a plain function call keeps the delete: the
-        // function's parameter type is the target (kata 2861).
+        // function's parameter type is the target (kata 2861). A `collect`
+        // that is a whole statement is the same: nothing fixes what it
+        // builds, and an f-string hole formats any type, so
+        // `f"{it.collect::<String>()}"` (a statement in the hole's re-parse)
+        // lost its type to the delete too (kata 1927, B-2026-12-02-218).
         if let (true, Some(dot)) = (method == "collect", dot) {
-            let target = ty.as_deref().and_then(collect_target_type);
+            let target = ty
+                .as_deref()
+                .and_then(collect_target_type)
+                .or_else(|| self.turbofish_hole_collection(open, self.pos));
             if let Some(t) = target {
+                let whole_statement = self.call_is_a_whole_statement(receiver_start);
                 if self.check(&Token::LeftParen)
                     && matches!(self.peek_token_ref_at(1), Token::RightParen)
-                    && self.call_ends_a_method_argument(receiver_start)
+                    && (whole_statement || self.call_ends_a_method_argument(receiver_start))
                 {
                     let close = self.tokens[self.pos + 1].span;
+                    let why = if whole_statement {
+                        "nothing here fixes what this `collect` builds"
+                    } else {
+                        "a method's parameter does not fix what this `collect` builds"
+                    };
                     self.error_at(
                         &format!(
-                            "{what}; Kāra has no call-site type arguments, and a method's \
-                             parameter does not fix what this `collect` builds -- name the \
-                             collection before the call, as the receiver of its \
+                            "{what}; Kāra has no call-site type arguments, and {why} -- \
+                             name the collection before the call, as the receiver of its \
                              `from_iter`: `{t}.from_iter(it)`"
                         ),
                         start,
@@ -5411,6 +5423,32 @@ impl super::Parser {
             }
         }
         false
+    }
+
+    /// Whether the empty call at the cursor, on a receiver starting at
+    /// `receiver_start`, is a whole statement: a `{`, `;` or `}` just
+    /// before the receiver and a `;` just after the call. An f-string hole
+    /// is re-parsed as a statement, so a `collect` that is the whole of a
+    /// hole counts (B-2026-12-02-218); a `let` value, a `return`, an
+    /// assignment and a tail expression do not, as their type comes from
+    /// the binding, the signature or the expected type.
+    fn call_is_a_whole_statement(&self, receiver_start: usize) -> bool {
+        if !matches!(
+            self.tokens.get(self.pos + 2).map(|t| &t.token),
+            Some(Token::Semicolon)
+        ) {
+            return false;
+        }
+        self.tokens[..self.pos]
+            .iter()
+            .position(|t| t.span.offset == receiver_start)
+            .and_then(|i| i.checked_sub(1))
+            .is_some_and(|i| {
+                matches!(
+                    self.tokens[i].token,
+                    Token::LeftBrace | Token::Semicolon | Token::RightBrace
+                )
+            })
     }
 
     /// Whether the empty call at the cursor, on a receiver starting at

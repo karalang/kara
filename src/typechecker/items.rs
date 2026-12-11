@@ -8934,6 +8934,26 @@ impl<'a> super::TypeChecker<'a> {
             // bare unsolved parameter there (`f"{it.collect()}"`) is final
             // too; it used to reach the MIR builder as "does not lower".
             let (operands, bare): (Vec<&Expr>, bool) = match &e.kind {
+                // `i64.parse(it.collect())`: a number type's `parse` takes a
+                // `Str`, and a view parameter fixes nothing about what
+                // `collect` builds, so a bare unsolved parameter there is
+                // final; it reached the MIR builder as "does not lower"
+                // (B-2026-12-04-14). A plain function's `Str` parameter is
+                // the same, in the `Call` arm below.
+                ExprKind::MethodCall {
+                    object,
+                    method,
+                    args,
+                    ..
+                } if matches!(method.as_str(), "parse" | "from_str_radix")
+                    && matches!(&object.kind, ExprKind::Identifier(n)
+                        if matches!(n.as_str(),
+                            "i8" | "i16" | "i32" | "i64" | "i128" | "isize"
+                            | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+                            | "f32" | "f64")) =>
+                {
+                    (args.iter().map(|a| &a.value).collect(), true)
+                }
                 ExprKind::MethodCall { object, .. } => (vec![object.as_ref()], false),
                 ExprKind::Binary { op, left, right } if !matches!(op, BinOp::And | BinOp::Or) => {
                     (vec![left.as_ref(), right.as_ref()], true)
@@ -8970,7 +8990,7 @@ impl<'a> super::TypeChecker<'a> {
                     let Some(sig) = self.env.functions.get(n.as_str()) else {
                         return;
                     };
-                    if sig.generic_params.is_empty() || sig.params.len() != args.len() {
+                    if sig.params.len() != args.len() {
                         return;
                     }
                     let mentions = |t: &Type, p: &str| {
@@ -8983,29 +9003,48 @@ impl<'a> super::TypeChecker<'a> {
                             .collect();
                         find_unbound_type_param(t, &others).is_some()
                     };
-                    let lone = args
+                    let mut lone: Vec<&Expr> = args
                         .iter()
                         .zip(&sig.params)
-                        .enumerate()
-                        .filter(|(i, (_, pt))| {
-                            // A bare parameter borrows: `x: T` is a `ref T`.
-                            let pt = match pt {
-                                Type::Ref(inner) | Type::MutRef(inner) => inner.as_ref(),
-                                t => t,
-                            };
-                            let Type::TypeParam(p) = pt else {
-                                return false;
-                            };
-                            sig.generic_params.contains(p)
-                                && !mentions(&sig.return_type, p)
-                                && !sig
-                                    .params
-                                    .iter()
-                                    .enumerate()
-                                    .any(|(j, o)| j != *i && mentions(o, p))
+                        .filter(|(_, pt)| {
+                            // A `Str` parameter is a view: it fixes nothing
+                            // about what a `collect` argument builds
+                            // (B-2026-12-04-14).
+                            {
+                                let pt = match pt {
+                                    Type::Ref(inner) | Type::MutRef(inner) => inner.as_ref(),
+                                    t => t,
+                                };
+                                matches!(pt, Type::Str)
+                                    || matches!(pt, Type::Named { name, .. }
+                                        if matches!(name.as_str(), "Str" | "StringSlice"))
+                            }
                         })
-                        .map(|(_, (a, _))| &a.value)
+                        .map(|(a, _)| &a.value)
                         .collect();
+                    lone.extend(
+                        args.iter()
+                            .zip(&sig.params)
+                            .enumerate()
+                            .filter(|(i, (_, pt))| {
+                                // A bare parameter borrows: `x: T` is a `ref T`.
+                                let pt = match pt {
+                                    Type::Ref(inner) | Type::MutRef(inner) => inner.as_ref(),
+                                    t => t,
+                                };
+                                let Type::TypeParam(p) = pt else {
+                                    return false;
+                                };
+                                sig.generic_params.contains(p)
+                                    && !mentions(&sig.return_type, p)
+                                    && !sig
+                                        .params
+                                        .iter()
+                                        .enumerate()
+                                        .any(|(j, o)| j != *i && mentions(o, p))
+                            })
+                            .map(|(_, (a, _))| &a.value),
+                    );
                     (lone, true)
                 }
                 _ => return,
@@ -9017,18 +9056,90 @@ impl<'a> super::TypeChecker<'a> {
                 ) {
                     continue;
                 }
-                let Some(t) = self.expr_types.get(&SpanKey::from_span(&operand.span)) else {
-                    continue;
+                // By node, not span: a method call's span is its
+                // receiver's, so the span table can hold the receiver's
+                // type where the call's own result is the unsolved
+                // parameter (`show(text.chars().collect())`,
+                // B-2026-12-04-14).
+                let recorded = self
+                    .node_types
+                    .get(&operand.id)
+                    .map(|(t, _)| t)
+                    .or_else(|| self.expr_types.get(&SpanKey::from_span(&operand.span)));
+                let fallback = Type::TypeParam("C".to_string());
+                let t = match recorded {
+                    Some(Type::Ref(t) | Type::MutRef(t)) => t.as_ref(),
+                    Some(t) => t,
+                    None => &fallback,
                 };
-                let t = match t {
-                    Type::Ref(t) | Type::MutRef(t) => t.as_ref(),
-                    t => t,
-                };
-                if matches!(t, Type::Pointer { .. }) || bare != matches!(t, Type::TypeParam(_)) {
+                // A bare `collect` handed to a `Str` parameter: checked
+                // against the view, its recorded type can spell the slot
+                // (`Str`) or its receiver, never the unsolved `C` the MIR
+                // builder later refuses. The position itself is the
+                // evidence -- a view fixes nothing it builds
+                // (B-2026-12-04-14).
+                let collect_to_str = bare
+                    && matches!(&operand.kind, ExprKind::MethodCall { method, args, .. }
+                        if method == "collect" && args.is_empty())
+                    && match &e.kind {
+                        ExprKind::MethodCall {
+                            object: recv,
+                            method: m,
+                            ..
+                        } => {
+                            matches!(m.as_str(), "parse" | "from_str_radix")
+                                && matches!(&recv.kind, ExprKind::Identifier(_))
+                        }
+                        ExprKind::Call {
+                            callee,
+                            args: call_args,
+                            ..
+                        } => {
+                            matches!(&callee.kind, ExprKind::Identifier(n)
+                            if self.env.functions.get(n.as_str()).is_some_and(|sig| {
+                                call_args.iter().zip(&sig.params).any(|(a, pt)| {
+                                    std::ptr::eq(&a.value, operand)
+                                        && {
+                                            let pt = match pt {
+                                                Type::Ref(inner) | Type::MutRef(inner) => {
+                                                    inner.as_ref()
+                                                }
+                                                t => t,
+                                            };
+                                            matches!(pt, Type::Str)
+                                                || matches!(pt, Type::Named { name, .. }
+                                                    if matches!(
+                                                        name.as_str(),
+                                                        "Str" | "StringSlice"
+                                                    ))
+                                        }
+                                })
+                            }))
+                        }
+                        _ => false,
+                    };
+                if !collect_to_str
+                    && (recorded.is_none()
+                        || matches!(t, Type::Pointer { .. })
+                        || bare != matches!(t, Type::TypeParam(_)))
+                {
                     continue;
                 }
-                if let Some(name) = find_unbound_type_param(t, &in_scope) {
-                    found = Some((operand.span, name.to_string(), t.clone()));
+                let unsolved = if collect_to_str {
+                    Some("C")
+                } else {
+                    find_unbound_type_param(t, &in_scope)
+                };
+                if let Some(name) = unsolved {
+                    found = Some((
+                        operand.span,
+                        name.to_string(),
+                        if collect_to_str {
+                            Type::TypeParam("C".to_string())
+                        } else {
+                            t.clone()
+                        },
+                    ));
                     if let (
                         ExprKind::Binary {
                             op: BinOp::Eq | BinOp::NotEq,
@@ -9071,7 +9182,11 @@ impl<'a> super::TypeChecker<'a> {
                         }) {
                             let shown = type_display(&o);
                             from_iter = Some((
-                                shown.clone(),
+                                format!(
+                                    "a comparison does not fix what `collect` builds -- name \
+                                     the collection at the call, as the other side has it: \
+                                     `{shown}.from_iter(it)`"
+                                ),
                                 vec![
                                     crate::resolver::TextEdit {
                                         offset: object.span.offset,
@@ -9085,6 +9200,95 @@ impl<'a> super::TypeChecker<'a> {
                                     },
                                 ],
                             ));
+                        }
+                    }
+                    // A `collect` of `char`s handed to a `Str` parameter
+                    // (`i64.parse(it.collect())`, B-2026-12-04-14): the
+                    // collection it wants is a `String`, named at the call.
+                    if from_iter.is_none() {
+                        if let ExprKind::MethodCall {
+                            object,
+                            method,
+                            args,
+                            args_close_span,
+                            ..
+                        } = &operand.kind
+                        {
+                            let end = args_close_span.offset + args_close_span.length;
+                            let from = end.saturating_sub(".collect()".len());
+                            let whole = Span {
+                                length: end.saturating_sub(object.span.offset),
+                                ..object.span
+                            };
+                            let char_items = self
+                                .collect_items
+                                .get(&SpanKey::from_span(&whole))
+                                .is_some_and(|item| self.resolved_now(item) == Type::Char);
+                            let str_arg = match &e.kind {
+                                ExprKind::MethodCall {
+                                    object: recv,
+                                    method: m,
+                                    ..
+                                } => {
+                                    matches!(m.as_str(), "parse" | "from_str_radix")
+                                        && matches!(&recv.kind, ExprKind::Identifier(_))
+                                }
+                                ExprKind::Call {
+                                    callee,
+                                    args: call_args,
+                                    ..
+                                } => {
+                                    let ExprKind::Identifier(n) = &callee.kind else {
+                                        return;
+                                    };
+                                    let Some(sig) = self.env.functions.get(n.as_str()) else {
+                                        return;
+                                    };
+                                    call_args.iter().zip(&sig.params).any(|(a, pt)| {
+                                        std::ptr::eq(&a.value, operand) && {
+                                            let pt = match pt {
+                                                Type::Ref(inner) | Type::MutRef(inner) => {
+                                                    inner.as_ref()
+                                                }
+                                                t => t,
+                                            };
+                                            matches!(pt, Type::Str)
+                                                || matches!(pt, Type::Named { name, .. }
+                                                if matches!(
+                                                    name.as_str(),
+                                                    "Str" | "StringSlice"
+                                                ))
+                                        }
+                                    })
+                                }
+                                _ => false,
+                            };
+                            if str_arg
+                                && char_items
+                                && method == "collect"
+                                && args.is_empty()
+                                && from >= object.span.offset
+                                && end > from
+                            {
+                                from_iter = Some((
+                                    "a `Str` parameter does not fix what `collect` builds \
+                                     -- name the collection at the call: \
+                                     `String.from_iter(it)`"
+                                        .to_string(),
+                                    vec![
+                                        crate::resolver::TextEdit {
+                                            offset: object.span.offset,
+                                            length: 0,
+                                            replacement: "String.from_iter(".to_string(),
+                                        },
+                                        crate::resolver::TextEdit {
+                                            offset: from,
+                                            length: end - from,
+                                            replacement: ")".to_string(),
+                                        },
+                                    ],
+                                ));
+                            }
                         }
                     }
                     return;
@@ -9139,11 +9343,7 @@ impl<'a> super::TypeChecker<'a> {
                 format!(" of `{}`", type_display(&ty))
             };
             let advice = match &from_iter {
-                Some((t, _)) => format!(
-                    "a comparison does not fix what `collect` builds -- name the \
-                     collection at the call, as the other side has it: \
-                     `{t}.from_iter(it)`"
-                ),
+                Some((advice, _)) => advice.clone(),
                 None => "bind the result with a type annotation".to_string(),
             };
             self.type_error(

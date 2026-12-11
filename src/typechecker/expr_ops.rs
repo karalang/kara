@@ -5479,10 +5479,23 @@ impl<'a> super::TypeChecker<'a> {
         // with `s: Set[i64]`, `s == [1, 2]` a `Set`, and with `v: Vec[i32]`,
         // `v == [1, 2]` a `Vec[i32]` (B-2026-11-13-2).
         let list = |e: &Expr| matches!(&e.kind, ExprKind::ArrayLiteral(v) if !v.is_empty());
+        // A repeat literal takes the same path against an `Array`, so
+        // `need == [0; 4]` with `need: Array[i32, 4]` builds an
+        // `Array[i32, 4]` rather than keeping the literal's default `i64`
+        // and stopping every backend on mismatched MIR operands
+        // (B-2026-12-05-6). Against a `Vec` it is read as written, below.
+        let repeat = |e: &Expr| {
+            matches!(
+                &e.kind,
+                ExprKind::RepeatLiteral { type_name, .. }
+                    if type_name.as_deref().is_none_or(|n| n == "Array")
+            )
+        };
+        let lit = |e: &Expr| list(e) || repeat(e);
         let equality = matches!(op, BinOp::Eq | BinOp::NotEq);
-        let lit_side = if equality && list(right) && !list(left) && !empty(left) {
+        let lit_side = if equality && lit(right) && !lit(left) && !empty(left) {
             Some(false)
-        } else if equality && list(left) && !list(right) && !empty(right) {
+        } else if equality && lit(left) && !lit(right) && !empty(right) {
             Some(true)
         } else {
             None
@@ -5507,7 +5520,9 @@ impl<'a> super::TypeChecker<'a> {
             };
             let builds = match &want {
                 Type::Array { .. } => true,
-                Type::Named { name, args } => {
+                // A repeat literal against a `Vec` / `Set` is read as
+                // written (B-2026-12-05-6); only a list literal builds one.
+                Type::Named { name, args } if list(lit) => {
                     matches!(name.as_str(), "Vec" | "Set") && args.len() == 1
                 }
                 _ => false,
@@ -7348,6 +7363,19 @@ impl<'a> super::TypeChecker<'a> {
         if ty == Type::Error {
             return Type::Error;
         }
+        // A borrowed open literal (`p` from `[1, 2, 3].iter()`, a
+        // `ref ?T` whose variable is the elements' literal) reads as its
+        // value under the value operators, as a borrowed concrete scalar
+        // does below: peel the borrow so the literal handling sees it.
+        // Without this `~p`, `-p` and the `not p` fix all refuse the
+        // `ref i64` they display (B-2026-12-05-5).
+        if matches!(op, UnaryOp::Neg | UnaryOp::Not | UnaryOp::BitNot) {
+            if let Type::Ref(inner) | Type::MutRef(inner) = &ty {
+                if self.unbound_literal_var(inner).is_some() {
+                    ty = (**inner).clone();
+                }
+            }
+        }
         // A negated literal is still the literal's variable, and so is an
         // integer literal's complement (B-2026-11-07-3).
         if let Some((id, kind)) = self.unbound_literal_var(&ty) {
@@ -7379,7 +7407,9 @@ impl<'a> super::TypeChecker<'a> {
         // `*` keep the borrow: they are ABOUT it.
         let ty = match op {
             UnaryOp::Neg => deref_numeric_scalar(ty),
-            UnaryOp::Not => deref_bool_scalar(ty),
+            // `not` on a borrowed integer takes the `~` fix below, so its
+            // borrow is peeled as a borrowed bool's is (B-2026-12-05-5).
+            UnaryOp::Not => deref_integer_scalar(deref_bool_scalar(ty)),
             UnaryOp::BitNot => deref_integer_scalar(ty),
             _ => ty,
         };

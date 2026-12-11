@@ -1966,6 +1966,19 @@ impl<'a> super::OwnershipChecker<'a> {
                 for part in parts {
                     if let ParsedInterpolationPart::Expr(inner, _) = part {
                         self.check_expr_reading(inner, states, param_types, param_usage);
+                        // B-2026-12-05-3 — formatting a range view copies
+                        // its contents into the new `String`, so the view's
+                        // borrow ends with the hole, as it does at a
+                        // copy-out method call (B-2026-10-18-5). A view of
+                        // a view ends each step's borrow.
+                        let mut view = inner;
+                        while Self::is_range_view(view) {
+                            self.end_copied_out_slice_borrow(&SpanKey::from_span(&view.span));
+                            let ExprKind::Index { object, .. } = &view.kind else {
+                                break;
+                            };
+                            view = object;
+                        }
                     }
                 }
             }
