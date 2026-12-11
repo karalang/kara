@@ -10178,7 +10178,7 @@ impl<'a> super::TypeChecker<'a> {
                     // `Option[Vec[i64]]`.
                     if trait_name == "FromIterator" {
                         if let Some(message) =
-                            self.wrapped_collect_mismatch(type_name, &concrete, &want)
+                            self.wrapped_collect_mismatch(type_name, &concrete, &want, &d.span)
                         {
                             self.type_error(message, d.span, TypeErrorKind::TypeMismatch);
                             continue;
@@ -10579,7 +10579,25 @@ impl<'a> super::TypeChecker<'a> {
         type_name: &str,
         concrete: &Type,
         want: &[Type],
+        at: &Span,
     ) -> Option<String> {
+        // The items as the iterator yields them, where `collect` recorded
+        // them: a `ref` to a `Copy` payload inside a `Some` is read as the
+        // value when the bound's `want` is solved from the target, which
+        // would hide the mismatch this check exists for. The recorded item
+        // still spells it `Option[ref i64]`.
+        let real = self
+            .collect_items
+            .get(&SpanKey::from_span(at))
+            .map(|t| self.resolved_now(t));
+        let want_owned;
+        let want = match &real {
+            Some(item) => {
+                want_owned = vec![item.clone()];
+                &want_owned
+            }
+            None => want,
+        };
         let [first] = want else {
             return None;
         };

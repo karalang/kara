@@ -2271,6 +2271,14 @@ impl<'a> super::TypeChecker<'a> {
                 .map(|t| self.resolved_now(t))
                 .and_then(|t| self.library_iter_item_type(&t));
             if let Some(item) = item {
+                // `v.iter().map(|x| Some(x)).collect()` into an
+                // `Option[Vec[i64]]` is refused (iterators.md § collect):
+                // only the item is read as a value, not the `ref i64`
+                // inside the `Some`. Inference solves that payload from
+                // the collect target and reads the scalar as its value,
+                // so the recorded item spells the payload as the closure
+                // yields it, for the bound check to refuse.
+                let item = self.wrapped_ref_payload_item(object, item);
                 let end = args_close_span.offset + args_close_span.length;
                 let whole = Span {
                     length: end.saturating_sub(object.span.offset),
@@ -2373,6 +2381,80 @@ impl<'a> super::TypeChecker<'a> {
     /// It passed check and failed borrowck inside the library's body. A
     /// borrowed part of the key's tail that is a binding of the closure's
     /// parameter gets `.clone()` (B-2026-11-18-84).
+    /// The item a `collect` receiver yields when it is a `map` whose
+    /// closure tail wraps a borrowed `Copy` value in `Some` / `Ok` /
+    /// `Err`: the item with its payload spelled as that `ref`, whatever
+    /// inference later solves it to. Any other receiver keeps `item`.
+    fn wrapped_ref_payload_item(&self, object: &Expr, item: Type) -> Type {
+        let mut recv = object;
+        let closure = loop {
+            match &recv.kind {
+                ExprKind::MethodCall {
+                    object: inner,
+                    method,
+                    args,
+                    ..
+                } if method == "map" && args.len() == 1 => break &args[0].value,
+                ExprKind::MethodCall {
+                    object: inner,
+                    method,
+                    ..
+                } if matches!(
+                    method.as_str(),
+                    "filter" | "inspect" | "take" | "skip" | "rev"
+                ) =>
+                {
+                    recv = inner;
+                }
+                _ => return item,
+            }
+        };
+        let ExprKind::Closure { body, .. } = &closure.kind else {
+            return item;
+        };
+        let tail = match &body.kind {
+            ExprKind::Block(block) => match &block.final_expr {
+                Some(e) => e.as_ref(),
+                None => return item,
+            },
+            _ => body.as_ref(),
+        };
+        let ExprKind::Call { callee, args } = &tail.kind else {
+            return item;
+        };
+        let ExprKind::Identifier(ctor) = &callee.kind else {
+            return item;
+        };
+        let wrapper = match ctor.as_str() {
+            "Some" => "Option",
+            "Ok" | "Err" => "Result",
+            _ => return item,
+        };
+        if args.len() != 1 {
+            return item;
+        }
+        let Some(payload) = self
+            .expr_types
+            .get(&SpanKey::from_span(&args[0].value.span))
+            .map(|t| self.resolved_now(t))
+        else {
+            return item;
+        };
+        let (Type::Ref(inner) | Type::MutRef(inner)) = &payload else {
+            return item;
+        };
+        if !self.is_copy_type_during_check(inner) {
+            return item;
+        }
+        match item {
+            Type::Named { name, mut args } if name == wrapper && !args.is_empty() => {
+                args[0] = payload;
+                Type::Named { name, args }
+            }
+            other => other,
+        }
+    }
+
     fn check_key_borrows_item(&mut self, object: &Expr, method: &str, key: &Expr) {
         let Some(item) = self.library_iter_item(object) else {
             return;
