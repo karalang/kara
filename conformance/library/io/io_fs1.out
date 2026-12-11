@@ -75,4 +75,4 @@ d gone: true out/keep kept: true
 remove_dir_all nope: err[not found]
 write ro: ok
 chmod 0o444: ok
-write to ro: ok
+write to ro: err[permission denied]

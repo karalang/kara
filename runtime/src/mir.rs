@@ -3485,7 +3485,7 @@ pub(crate) fn panic_begins() -> bool {
 /// `usleep`, counted: `Instant` arithmetic, `park_timeout` and
 /// `thread::sleep` all reach std's panic hook, which a program that never
 /// panics must not link (tests/mir_panic_free_floor.rs).
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(target_family = "wasm"), not(windows)))]
 fn wait_for_the_first_panic() {
     extern "C" {
         fn usleep(us: u32) -> i32;
@@ -3493,6 +3493,19 @@ fn wait_for_the_first_panic() {
     for _ in 0..100 {
         // SAFETY: sleeps this thread; no memory is touched.
         unsafe { usleep(100_000) };
+    }
+}
+
+/// Windows has no `usleep`; `Sleep` is kernel32's, and reaches no std
+/// panic hook either.
+#[cfg(windows)]
+fn wait_for_the_first_panic() {
+    extern "system" {
+        fn Sleep(ms: u32);
+    }
+    for _ in 0..100 {
+        // SAFETY: sleeps this thread; no memory is touched.
+        unsafe { Sleep(100) };
     }
 }
 

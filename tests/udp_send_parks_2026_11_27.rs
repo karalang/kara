@@ -79,12 +79,15 @@ fn host_fills_a_udp_send_buffer() -> bool {
     false
 }
 
-// The ticker is spawned first and sleeps; main then sends 800 datagrams
-// of 60000 bytes, more than the default 208 KiB send buffer holds.
+// The ticker is spawned first and does not sleep: with one worker it can
+// only run when the burst parks, so `tick` before `sent` is the park
+// yielding, with no wake-up latency to race the burst's end (a 1 ms
+// ticker sleep lost that race on a fast runner). Main sends 800
+// datagrams of 60000 bytes, more than the default 208 KiB send buffer
+// holds.
 const BURST: &str = r#"
 import std.sync.{TaskGroup};
 fn ticker() {
-    sleep_ms(1);
     println("tick");
 }
 fn main() {
