@@ -98,6 +98,8 @@ fn prelude_shadow_names_the_rename_and_the_allow() {
     );
 }
 
+/// x86-64 only: AArch64 has native half precision, so no warning fires.
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn f16_emulation_moves_its_advice_to_help() {
     let src = "fn f(a: f16, b: f16) -> f16 { a * b - b }\nfn main() { }\n";

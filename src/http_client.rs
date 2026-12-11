@@ -636,11 +636,35 @@ where
                 format!("{url}: request failed: {e}")
             }
         })?;
+        // `max_buf_size` only refuses a head that fills the buffer before
+        // it ends; a head that arrives in one read larger than the limit
+        // parses whole (macOS loopback hands over 512 KiB at once), so
+        // the size limit is checked on the parsed head too, as for h2.
+        if let Some(over) = h1_head_limit_text(url, resp.headers()) {
+            return Err(over);
+        }
         http_collect_response(resp, url).await
     }
     .await;
     http_close_conn(sender, conn).await;
     fetched
+}
+
+/// The client's head-size limit on a parsed HTTP/1.1 response head: each
+/// field measured as its name and value plus the `: ` and CRLF around
+/// them. The field-count limit needs no second check: httparse refuses
+/// the 101st field however the bytes arrive.
+fn h1_head_limit_text(url: &str, headers: &hyper::HeaderMap) -> Option<String> {
+    let size: usize = headers
+        .iter()
+        .map(|(n, v)| n.as_str().len() + v.len() + 4)
+        .sum();
+    (size > MAX_RESPONSE_HEAD).then(|| {
+        format!(
+            "{url}: response head is larger than {} KiB",
+            MAX_RESPONSE_HEAD / 1024
+        )
+    })
 }
 
 /// The most header fields an HTTP/1.1 response head may carry, and the most

@@ -145,6 +145,7 @@ fn libm_whose_dev_file_is_an_ld_script_runs_on_the_jit_and_builds() {
 
 /// A search path's `lib<name>.so` that is an ld script naming the real
 /// object by a relative name opens that object from the script's directory.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_search_path_ld_script_opens_the_object_it_names() {
     let s = twice_packages("script", "twice");
@@ -166,6 +167,7 @@ fn a_search_path_ld_script_opens_the_object_it_names() {
 
 /// Only the versioned runtime name is present, as on a system without the
 /// library's development package (`libsqlite3.so.0`).
+#[cfg(target_os = "linux")]
 #[test]
 fn a_library_with_only_its_versioned_name_opens() {
     let s = twice_packages("versioned", "twice");
@@ -199,6 +201,11 @@ fn a_library_that_opens_nowhere_reports_every_attempt() {
         err.contains("cannot load the library `nosuch_kara_lib` that the dependency `lib`'s [link] table names"),
         "{err}"
     );
-    assert!(err.contains("libnosuch_kara_lib.so:"), "{err}");
-    assert!(err.contains("libnosuch_kara_lib.so.1:"), "{err}");
+    #[cfg(target_os = "macos")]
+    assert!(err.contains("libnosuch_kara_lib.dylib"), "{err}");
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert!(err.contains("libnosuch_kara_lib.so:"), "{err}");
+        assert!(err.contains("libnosuch_kara_lib.so.1:"), "{err}");
+    }
 }
