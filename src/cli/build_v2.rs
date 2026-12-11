@@ -771,7 +771,7 @@ fn build(
             crate::mir::lower::build_source_in_order_later(&source)
         });
     #[cfg(not(feature = "llvm"))]
-    let (warnings, head, _program_effects, inferred) = check();
+    let (warnings, head, program_effects, inferred) = check();
     // The terminal's summary, on stdout ahead of the `Effects:` line and
     // `Built:` (review-thread rulings 2026-11-23 and 2026-11-24).
     let inferred = inferred.filter(|_| output == OutputMode::Text);
@@ -904,6 +904,14 @@ fn build(
     if let Some(s) = &inferred {
         print!("{s}");
     }
+    // The program's effect summary is established by the check, so it
+    // prints here too; only `Built:` waits for a code generator.
+    #[cfg(not(feature = "llvm"))]
+    if output == OutputMode::Text {
+        if let Some(line) = effects_line(&program_effects) {
+            println!("{line}");
+        }
+    }
     #[cfg(not(feature = "llvm"))]
     if output == OutputMode::Jsonl {
         super::diag_json::close_held_stream(None, "");
@@ -997,7 +1005,6 @@ fn enforce_monomorphization_budget(
 /// The terminal effect summary of a build: `Effects: a, b` sorted by effect
 /// then resource, or `Effects: none`, from `program_effects`' JSON list;
 /// nothing when the set was not established (`null`).
-#[cfg(feature = "llvm")]
 fn effects_line(program_effects: &str) -> Option<String> {
     let mut list: Vec<String> =
         serde_json::from_str::<Option<Vec<String>>>(program_effects).ok()??;
