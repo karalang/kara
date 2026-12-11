@@ -269,9 +269,9 @@ impl super::Parser {
                             length: c.length,
                             replacement: String::new(),
                         });
-                        for k in first..=i + 2 {
-                            if matches!(self.tokens[k].token, Token::ColonColon) {
-                                self.tokens[k].token = Token::Dot;
+                        for tok in &mut self.tokens[first..=i + 2] {
+                            if matches!(tok.token, Token::ColonColon) {
+                                tok.token = Token::Dot;
                             }
                         }
                     }
