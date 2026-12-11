@@ -366,7 +366,11 @@ fn move_test_module(filename: &str, dry_run: bool) -> Option<String> {
         eprintln!("error: could not write {filename}: {e}");
         return None;
     }
-    println!("moved the test module of {filename} to {sibling}");
+    println!(
+        "moved the test module of {} to {}",
+        filename.replace('\\', "/"),
+        sibling.replace('\\', "/")
+    );
     Some(sibling)
 }
 

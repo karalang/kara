@@ -111,6 +111,7 @@ fn every_lane(main: &str, c: &str, want: &str) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(unix)]
 #[test]
 fn ffi_abi_run_reads_the_link_table() {
     every_lane(
@@ -124,7 +125,7 @@ fn ffi_abi_run_reads_the_link_table() {
 /// the stack, which the interpreter passes on x86-64 only (Apple's
 /// arm64 packs stack arguments at their own size); on AArch64 the
 /// interpreter refuses it ("at most eight cross to C yet").
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(target_arch = "x86_64", unix))]
 #[test]
 fn ffi_abi_more_arguments_than_registers() {
     every_lane(
@@ -191,6 +192,7 @@ fn ffi_abi_i128_and_sixteen_byte_aligned_structs() {
 /// stack whole, and the compiled call site carries `byval`, so its copy is
 /// filled (it reached C as zeros); B-2026-11-27-53: the interpreter's
 /// slots sit at the struct's alignment, which C reports back.
+#[cfg(unix)]
 #[test]
 fn ffi_abi_structs_on_the_stack_after_the_registers() {
     every_lane(

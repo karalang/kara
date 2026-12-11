@@ -117,6 +117,7 @@ fn twice_packages(tag: &str, name: &str) -> Scratch {
     )
 }
 
+#[cfg(unix)]
 #[test]
 fn libm_whose_dev_file_is_an_ld_script_runs_interpreted() {
     let s = libm_packages("libm-interp", "libs = [\"m\"]\n");
@@ -191,6 +192,7 @@ fn a_library_with_only_its_versioned_name_opens() {
 
 /// A library that opens nowhere names every file it tried and why, so the
 /// first reason (the one that usually matters) is not hidden by the last.
+#[cfg(unix)]
 #[test]
 fn a_library_that_opens_nowhere_reports_every_attempt() {
     let s = libm_packages("missing", "libs = [\"nosuch_kara_lib\"]\n");

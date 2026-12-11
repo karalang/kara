@@ -42,6 +42,7 @@ fn main() {
 }
 "#;
 
+#[cfg(unix)]
 #[test]
 fn a_float_pointee_crosses_to_c_on_the_interpreter() {
     let dir = std::env::temp_dir().join(format!("karac-ffi-float-{}", std::process::id()));

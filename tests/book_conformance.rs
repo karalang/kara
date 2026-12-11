@@ -297,8 +297,16 @@ fn book_cells_static_and_interpreted() {
         let mut mine = Vec::new();
         check_static(cell, &mut mine);
         check_explain(cell, &mut mine);
-        check_run(cell, &["run", "--interp"], &mut mine);
-        check_test(cell, &["test", "--interp"], &mut mine);
+        // An `extern "C"` call runs on the interpreter on Unix only;
+        // on Windows the ffi cells are judged compiled, not interpreted.
+        let ffi_cell = cell
+            .parent()
+            .and_then(|p| p.file_name())
+            .is_some_and(|n| n == "ffi");
+        if !(cfg!(windows) && ffi_cell) {
+            check_run(cell, &["run", "--interp"], &mut mine);
+            check_test(cell, &["test", "--interp"], &mut mine);
+        }
         settle(cell, mine, &mut fails);
     }
     assert!(fails.is_empty(), "{}", fails.join("\n\n"));

@@ -58,6 +58,7 @@ fn main() {
 }
 "#;
 
+#[cfg(unix)]
 #[test]
 fn a_byte_view_crosses_to_c_on_the_interpreter() {
     assert_eq!(run("__mir-run", "view", VIEW), "1\n2\n[1118481, 0, 7]\n");

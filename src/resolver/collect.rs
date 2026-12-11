@@ -2353,7 +2353,15 @@ impl<'a> super::Resolver<'a> {
                     let file_of = |path: &[String]| {
                         tree.graph
                             .lookup(path)
-                            .map(|id| tree.module(id).file.display().to_string())
+                            .map(|id| {
+                                tree.module(id)
+                                    .file
+                                    .display()
+                                    .to_string()
+                                    .replace('\\', "/")
+                                    .trim_start_matches("//?/")
+                                    .to_string()
+                            })
                             .unwrap_or_default()
                     };
                     let reexported = def_path != imp.path || def_name != item.name;

@@ -53,7 +53,11 @@ fn parity() {
             .current_dir(&work)
             .output();
         let cli = std::fs::read_to_string(&p).unwrap();
-        let uri = Uri::from_str(&format!("file://{}", p.display())).unwrap();
+        let uri = Uri::from_str(&format!(
+            "file:///{}",
+            p.display().to_string().replace('\\', "/")
+        ))
+        .unwrap();
         let mut ed = text.clone();
         let mut steps = 0;
         while steps < 40 {
@@ -138,7 +142,11 @@ fn first_pass() {
     for f in std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()) {
         let text = std::fs::read_to_string(&f).unwrap();
         let p = std::env::temp_dir().join("kara-parity-work/main.kara");
-        let uri = Uri::from_str(&format!("file://{}", p.display())).unwrap();
+        let uri = Uri::from_str(&format!(
+            "file:///{}",
+            p.display().to_string().replace('\\', "/")
+        ))
+        .unwrap();
         let acts = code_actions(
             &text,
             &uri,

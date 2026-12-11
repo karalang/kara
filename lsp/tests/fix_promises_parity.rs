@@ -15,7 +15,11 @@ use std::str::FromStr;
 /// The text the `source.fixAll` action leaves, or `source` when none is
 /// offered.
 fn fix_all(source: &str, path: &std::path::Path) -> String {
-    let uri = lsp_types::Uri::from_str(&format!("file://{}", path.display())).unwrap();
+    let uri = lsp_types::Uri::from_str(&format!(
+        "file:///{}",
+        path.display().to_string().replace('\\', "/")
+    ))
+    .unwrap();
     let acts = analysis::code_actions_only(
         source,
         &uri,
@@ -146,7 +150,11 @@ fn fix_all_answers_only_its_kind() {
     let p = dir.join("main.kara");
     let src = "fn main() {\n    let count: i64 = 1;\n    println(cout);\n}\n";
     std::fs::write(&p, src).unwrap();
-    let uri = lsp_types::Uri::from_str(&format!("file://{}", p.display())).unwrap();
+    let uri = lsp_types::Uri::from_str(&format!(
+        "file:///{}",
+        p.display().to_string().replace('\\', "/")
+    ))
+    .unwrap();
     let all = Range::new(Position::new(0, 0), Position::new(9, 0));
     let kinds = |only: Option<&[CodeActionKind]>| -> Vec<CodeActionKind> {
         analysis::code_actions_only(src, &uri, all, only)

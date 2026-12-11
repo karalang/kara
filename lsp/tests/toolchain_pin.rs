@@ -18,7 +18,11 @@ fn lsp_toolchain_pin_mismatch_is_a_warning_not_a_refusal() {
     let source = "fn main() { let x: i64 = true; }\n";
     std::fs::write(dir.join("src/main.kara"), source).unwrap();
     let main = std::fs::canonicalize(dir.join("src/main.kara")).unwrap();
-    let uri = Uri::from_str(&format!("file://{}", main.display())).unwrap();
+    let uri = Uri::from_str(&format!(
+        "file:///{}",
+        main.display().to_string().replace('\\', "/")
+    ))
+    .unwrap();
     let diags = diagnostics_for(source, &uri);
     let pin = diags
         .iter()
