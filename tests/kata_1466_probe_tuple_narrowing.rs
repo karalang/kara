@@ -6,6 +6,13 @@
 //! `i64` as an `i32` and found nothing. The needle's numbers are now
 //! checked against the key's slots as a pushed tuple's are, and the
 //! narrowing is refused as it is for a bare needle or `Vec.contains`.
+//!
+//! Since B-2026-12-04-23 the stack's own form is no longer a narrowing:
+//! `[0].to_vec()` leaves its literal open, `stack.push(next)` with
+//! `next: i32` fixes the stack as `Vec[i32]`, and the lookup is exact.
+//! Gowtham flipped that pin to acceptance with the correct result; a
+//! stack nothing fixes still defaults to `Vec[i64]` and its needle is
+//! still refused, as is every explicit `i64` needle below.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -48,10 +55,11 @@ fn check_and_run(tag: &str, src: &str) -> (bool, String, String) {
 
 const NARROW: &str = "implicit coercion from 'i64' to 'i32' would narrow";
 
-/// Kata 1466's form: a city popped from a `Vec[i64]` stack, looked up
-/// with an `i32` neighbour in a `Set[(i32, i32)]`.
+/// Kata 1466's form: a city from a `[0].to_vec()` stack the `i32` it
+/// pushes fixed as `Vec[i32]`, looked up with an `i32` neighbour in a
+/// `Set[(i32, i32)]`. No narrowing: the lookup is exact and finds it.
 #[test]
-fn a_set_lookup_by_a_tuple_refuses_a_narrowed_number() {
+fn a_set_lookup_by_a_tuple_of_the_stacks_fixed_number_checks() {
     let src = "fn main() {
     let mut given: Set[(i32, i32)] = Set.new();
     given.insert((0, 1));
@@ -62,7 +70,26 @@ fn a_set_lookup_by_a_tuple_refuses_a_narrowed_number() {
     println(f\"{given.contains((city, next))}\");
 }
 ";
-    let (ok, diags, _) = check_and_run("set", src);
+    let (ok, diags, out) = check_and_run("set", src);
+    assert!(ok, "expected a clean check, got:\n{diags}");
+    assert_eq!(out, "true\n");
+}
+
+/// The same stack with nothing fixing its literal defaults to
+/// `Vec[i64]`, and its needle into `Set[(i32, i32)]` is still the
+/// narrowing B-2026-11-26-85 refuses.
+#[test]
+fn a_set_lookup_by_a_tuple_refuses_a_defaulted_stacks_number() {
+    let src = "fn main() {
+    let mut given: Set[(i32, i32)] = Set.new();
+    given.insert((0, 1));
+    let stack = [0].to_vec();
+    let next: i32 = 1;
+    let city = stack[0];
+    println(f\"{given.contains((city, next))}\");
+}
+";
+    let (ok, diags, _) = check_and_run("defaulted", src);
     assert!(!ok, "check accepted a narrowed tuple needle:\n{diags}");
     assert!(diags.contains(NARROW), "{diags}");
     assert!(diags.contains("given.contains((city, next))"), "{diags}");

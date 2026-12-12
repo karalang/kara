@@ -41416,7 +41416,7 @@ fn test_ref_scalar_operator_peel_keeps_its_diagnostics() {
     let cases = [
         (
             "fn f(x: mut ref i64) -> bool { not x }\nfn main() { let mut n = 1; println(f(mut n)); }",
-            "unary 'not' requires 'bool', found 'mut ref i64'",
+            "unary 'not' requires 'bool', found 'i64'; the bitwise complement of an integer is `~`",
         ),
         (
             "fn f(b: mut ref bool) -> bool { -b }\nfn main() { let mut t = true; println(f(mut t)); }",

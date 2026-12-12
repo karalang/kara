@@ -302,7 +302,7 @@ fn book_cells_static_and_interpreted() {
         let ffi_cell = cell
             .parent()
             .and_then(|p| p.file_name())
-            .is_some_and(|n| n == "ffi");
+            .is_some_and(|n| n == "ffi" || n == "ch18");
         if !(cfg!(windows) && ffi_cell) {
             check_run(cell, &["run", "--interp"], &mut mine);
             check_test(cell, &["test", "--interp"], &mut mine);

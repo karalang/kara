@@ -155,7 +155,7 @@ pub(super) fn nested_empty_literal_needs_slot(e: &Expr, slot: &Type) -> bool {
     match (&e.kind, slot) {
         (ExprKind::ArrayLiteral(items), Type::Named { .. })
         | (ExprKind::PrefixCollectionLiteral { items, .. }, Type::Named { .. }) => {
-            items.is_empty() && expectation_is_concrete(slot)
+            items.is_empty() && expectation_seeds_call(slot)
         }
         (ExprKind::Tuple(items), Type::Tuple(slots)) if items.len() == slots.len() => items
             .iter()
@@ -408,6 +408,24 @@ fn slice_view_elements<'t>(param: &'t Type, arg: &'t Type) -> Option<(&'t Type, 
 /// `contains_type_param` from the types module. B-2026-08-05-25.
 pub(super) fn expectation_is_concrete(t: &Type) -> bool {
     !contains_type_var(t) && !contains_type_param(t)
+}
+
+/// An expectation solid enough to seed a generic call from even though
+/// it is not concrete: every variable it carries is an open literal's,
+/// which a later use fixes or the body end defaults (design.md §8
+/// Literals). `Some((1..4).collect())` checked against the sibling
+/// `Option[Vec[?lit]]` of `[Some(v.clone()), ..]` with
+/// `v = [1, 2].to_vec()` seeds `Some`'s payload to `Vec[?lit]`, so the
+/// collect binds its target to that and defaults with the literal,
+/// instead of stopping at an unsolved `C` (B-2026-12-04-23, kata 2673).
+pub(super) fn expectation_seeds_call(t: &Type) -> bool {
+    if contains_type_param(t) {
+        return false;
+    }
+    let mut ids = Vec::new();
+    type_var_ids(t, &mut ids);
+    ids.iter()
+        .all(|id| super::inference::literal_var_kind(*id).is_some())
 }
 
 /// B-2026-09-25-8 — the expectation a SIBLING branch gives a bare sequence
@@ -870,7 +888,16 @@ impl<'a> super::TypeChecker<'a> {
             }
             _ => return None,
         }
-        if !expectation_is_concrete(expected) {
+        // An empty literal against a slot carrying only an open
+        // literal's variable (`[]` beside `[1].to_vec()`, whose element
+        // is `?lit`) takes that slot as it takes a concrete one: the
+        // variable defaults with the sibling (B-2026-12-04-23).
+        let empty = match &expr.kind {
+            ExprKind::ArrayLiteral(items) => items.is_empty(),
+            ExprKind::PrefixCollectionLiteral { items, .. } => items.is_empty(),
+            _ => false,
+        };
+        if !expectation_is_concrete(expected) && !(empty && expectation_seeds_call(expected)) {
             return None;
         }
         fn is_scalar_numeric(t: &Type) -> bool {
@@ -6168,7 +6195,7 @@ impl<'a> super::TypeChecker<'a> {
         let rigid = |t: &Type| !contains_type_var(t) && !self.mentions_foreign_param(t);
         if seedable_call
             && *expected != Type::Error
-            && (expectation_is_concrete(expected) || rigid(expected))
+            && (expectation_seeds_call(expected) || rigid(expected))
         {
             self.pending_expected_call_return =
                 Some((SpanKey::from_span(&expr.span), expected.clone()));

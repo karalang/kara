@@ -1,0 +1,77 @@
+// LeetCode #1438: Longest Continuous Subarray With Absolute Diff Less
+// Than or Equal to Limit -- the ★ arm: a sliding window whose smallest
+// and largest values are kept at the fronts of two monotonic deques of
+// indices, one rising and one falling, so each index enters and leaves
+// each deque once. O(n)
+
+fn longest_subarray(nums: Vec[i32], limit: i32) -> i32 {
+    let mut inc: VecDeque[i64] = VecDeque.new();
+    let mut dec: VecDeque[i64] = VecDeque.new();
+    let mut left: i64 = 0;
+    let mut best: i64 = 0;
+    for right in 0..nums.len() {
+        while not inc.is_empty() and nums[inc[inc.len() - 1]] >= nums[right] {
+            inc.pop_back();
+        }
+        inc.push_back(right);
+        while not dec.is_empty() and nums[dec[dec.len() - 1]] <= nums[right] {
+            dec.pop_back();
+        }
+        dec.push_back(right);
+        while nums[dec[0]] - nums[inc[0]] > limit {
+            if dec[0] == left {
+                dec.pop_front();
+            }
+            if inc[0] == left {
+                inc.pop_front();
+            }
+            left += 1;
+        }
+        best = best.max(right - left + 1);
+    }
+    best as i32
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// n numbers from lo to hi
+fn drawn(n: i64, lo: i64, hi: i64, seed: mut ref i64) -> Vec[i32] {
+    (0..n).map(|_| (lo + next_random(mut seed) % (hi - lo + 1)) as i32).collect()
+}
+
+fn main() {
+    // LeetCode's three examples, and three more
+    let shown: Vec[String] = [
+        longest_subarray([8, 2, 4, 7], 4),
+        longest_subarray([10, 1, 2, 4, 7, 2], 5),
+        longest_subarray([4, 2, 2, 2, 4, 4, 2, 2], 0),
+        longest_subarray([1], 0),
+        longest_subarray([1, 1000000000], 1000000000),
+        longest_subarray([5, 5, 5], 0),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" "));
+    // the constraints' most: 100000 numbers drawn from 1 to 1000 at limit
+    // 500, all equal at limit 0, and drawn from 1 to 30000 at limit 0
+    let mut seed = 1438;
+    let big = drawn(100000, 1, 1000, mut seed);
+    let wide = drawn(100000, 1, 30000, mut seed);
+    let flat: Vec[i32] = (0..100000).map(|_| 7).collect();
+    println(f"100000 numbers: {longest_subarray(big, 500)} {longest_subarray(flat, 0)} {longest_subarray(wide, 0)}");
+    // 2000 random cases of 1 to 40 numbers from 1 to 20, limit 0 to 10
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _ in 0..2000 {
+        let n = 1 + next_random(mut seed) % 40;
+        let nums = drawn(n, 1, 20, mut seed);
+        let limit = (next_random(mut seed) % 11) as i32;
+        let best = longest_subarray(nums, limit);
+        total += best;
+        check = (check * 131 + best) % 1000000007;
+    }
+    println(f"2000 random cases: {total} in all, checksum {check}");
+}

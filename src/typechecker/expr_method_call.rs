@@ -3208,9 +3208,13 @@ impl<'a> super::TypeChecker<'a> {
             // `iter` too when the call is itself an adapter's receiver
             // (`[1, 2].iter().map(|x| *x)`), where its items are read
             // through the chain, as `let v = [1, 2]; v.iter().map(..)` reads
-            // them (B-2026-11-18-71).
+            // them (B-2026-11-18-71). And `to_vec`: `[0].to_vec()` is the
+            // list literal itself (design.md § Collection literals), so
+            // its numbers stay open for a later use to fix and default
+            // last, as `[0].into_iter()` and `Vec.filled(1, 0)` do
+            // (B-2026-12-04-23).
             None if matches!(object.kind, ExprKind::ArrayLiteral(_))
-                && (method == "into_iter"
+                && (matches!(method, "into_iter" | "to_vec")
                     || (method == "iter" && self.iter_literal_chain == Some(object.id))) =>
             {
                 let saved = self.open_collection_let.replace(object.id);

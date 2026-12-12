@@ -4,6 +4,11 @@
 //! reason and no edit, while `Vec.filled(1, 0)` gets "write that literal
 //! `0i32`". A list turned `.to_vec()` holds the same literals, so the
 //! first of them takes the suffix.
+//!
+//! Since B-2026-12-04-23 a later use that can fix the literals does:
+//! `take(example)` with `take(v: Vec[i32])` checks, no suffix needed.
+//! The stack form still refuses, because `seen[v]` reads `v` as an
+//! index before the tuple push can fix it, and keeps its suffix fix.
 
 use std::process::{Command, Stdio};
 
@@ -59,24 +64,10 @@ fn a_value_popped_from_a_to_vec_list_offers_the_first_literal_suffix() {
 }
 
 #[test]
-fn a_to_vec_list_passed_where_a_narrower_vec_is_wanted_offers_the_suffix() {
+fn a_to_vec_list_passed_where_a_narrower_vec_is_wanted_takes_its_number() {
     let src = "fn take(v: Vec[i32]) -> i64 {\n    v.len()\n}\n\nfn main() {\n    \
                let example = [1, 2].to_vec();\n    println(f\"{take(example)}\");\n}\n";
-    let (ok, diag, fixed) = karac("take", src, true);
-    assert!(!ok, "{diag}");
-    assert!(
-        diag.contains("because the literals it is written with took the default, since nothing before this use fixed their type"),
-        "{diag}"
-    );
-    assert!(
-        diag.contains("write the first of them with the suffix `i32`, which types them all"),
-        "{diag}"
-    );
-    assert!(
-        fixed.contains("let example = [1i32, 2].to_vec();"),
-        "{fixed}"
-    );
-    check_ok("take_fixed", &fixed);
+    check_ok("take", src);
 }
 
 #[test]
