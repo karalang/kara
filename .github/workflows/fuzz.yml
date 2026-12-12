@@ -75,13 +75,28 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install --locked cargo-fuzz
 
+      - name: Build ${{ matrix.target }}
+        env:
+          RUSTUP_TOOLCHAIN: nightly
+        run: cargo fuzz build ${{ matrix.target }}
+
+      # Split build from run and tee unbuffered: the combined
+      # `cargo fuzz run` step was SIGTERM'd (exit 143) right at
+      # build + max_total_time with all libFuzzer output lost, so a
+      # clean time-box expiry read as a failure with no evidence.
+      # timeout bounds the run at budget + 60s grace; exit 124 from
+      # timeout means libFuzzer ignored its own budget, which is a
+      # failure worth seeing, not a pass.
       - name: Fuzz ${{ matrix.target }}
         env:
           RUSTUP_TOOLCHAIN: nightly
+          BUDGET: ${{ github.event.inputs.libfuzzer_seconds || '300' }}
         run: |
-          cargo fuzz run ${{ matrix.target }} -- \
-            -max_total_time=${{ github.event.inputs.libfuzzer_seconds || '300' }} \
-            -print_final_stats=1
+          set -o pipefail
+          timeout --signal=TERM "$((BUDGET + 60))" \
+            cargo fuzz run ${{ matrix.target }} -- \
+            -max_total_time="$BUDGET" \
+            -print_final_stats=1 2>&1 | tee fuzz-${{ matrix.target }}.log
 
       - name: Upload crashing inputs
         if: failure()
