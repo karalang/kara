@@ -2487,7 +2487,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-100 | typecheck | low | The standard library has no temporary directory and no process id (Rust's `std::env::temp_dir()` and `std::process::id()`), so a library's file tests… | 3185d8ba13 |
 | B-2026-12-02-1 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` i… | 6f9dea4272 |
 | B-2026-12-02-201 | typecheck | low | A computed width in an f-string hole, `f"{low:0>{n}}"` (Rust's `{:0>width$}`), is refused as "unsupported type `{` (expected one of x, X, o, b, d)",… | 2cf9d89b9 |
-| B-2026-12-02-202 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; . | 31b07168 |
+| B-2026-12-02-202 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; . | 7e39643e |
 | B-2026-12-02-203 | typecheck | low | A tuple literal holding an indexed place beside a number literal, lent to a bare tuple parameter of `ref` elements (`g((a[0], 2))` for `p: (ref i64,… | 677bca7 |
 | B-2026-12-02-204 | typecheck | medium | Remainder of B-2026-11-22-3: a `fold` seed `(0, 0)` whose open literal the closure body settles before its tail, `let r: i64 = p; (x, r + q)` with `x… | 1345289f |
 | B-2026-12-02-2 | interp | medium | `Map.retain` / `Set.retain` with a predicate that suspends (it takes a `Mutex.lock`) is refused by the MIR interpreter with 'invalid MIR: main#resume… | 82664e9b3d |
@@ -2649,7 +2649,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-98 | typecheck+cli | high | A function type is displayed in the pre-D5 spelling: an `own` parameter bare and a borrowed one `ref T`, so hover shows `Fn(String) -> i64` for `fn t… | 6c5f1258b0 |
 | B-2026-12-04-1 | resolver | medium | A dependency's entry file (`lib.kara`) cannot import a `private` item of a top-level module in its own `src/`: the package's own `karac check` passes… | 9445f6eb0e |
 | B-2026-12-04-2 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the origina… | 9445f6eb0e |
-| B-2026-12-04-3 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = \|\| 3; let r: i32 = f();` is… | 31b07168 |
+| B-2026-12-04-3 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = \|\| 3; let r: i32 = f();` is… | 7e39643e |
 | B-2026-12-04-4 | effect | medium | UNDER-REPORT: `Pool.acquire` is charged only its factory's set, without `suspends`: a pool whose factory performs nothing gives `acquire` no atoms, t… | d3d54583fe |
 | B-2026-12-04-5 | cli | low | `karac query effects` lists a pub fn's declared atoms under `inferred_effects`: `pub fn p() with suspends { }` shows `suspends` as inferred, so a cla… | 317201f890 |
 | B-2026-12-04-6 | typecheck | low | `usize_outside_ffi` (W0327) judges only an `as usize` used as an index or bound by a `let`, and skips any program with an FFI surface or a written `u… | 11255db208 |
