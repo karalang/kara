@@ -41,3 +41,4 @@ bench = false
 lto = false
 codegen-units = 16
 debug = 0
+opt-level = 1

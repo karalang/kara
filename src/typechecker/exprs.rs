@@ -426,6 +426,11 @@ pub(super) fn expectation_is_concrete(t: &Type) -> bool {
 /// the target unsolved (B-2026-12-04-46). The head must be named: a
 /// bare variable or a signature parameter names no collection.
 pub(super) fn sibling_branch_expectation(t: &Type) -> bool {
+    // A concrete sibling (`Str`, the view an owned `String` branch reads
+    // as) names the target outright, whatever its head.
+    if expectation_is_concrete(t) {
+        return true;
+    }
     if contains_type_param(t) {
         return false;
     }
@@ -16232,7 +16237,10 @@ impl<'a> super::TypeChecker<'a> {
     /// `left[k].push(a)` with `a` a [`LiteralLet`]: remembered against
     /// `left`, so a value read back out of it names `a` (B-2026-11-09-15).
     pub(super) fn note_literal_push(&mut self, object: &Expr, method: &str, args: &[CallArg]) {
-        if !matches!(method, "push" | "push_back") || args.len() != 1 {
+        // A `Set`'s one-argument `insert` stores its element as a push
+        // does: `set.insert(i)` read back by `set.iter().sum()` names
+        // `i` (B-2026-12-02-202). A map's `insert` takes two.
+        if !matches!(method, "push" | "push_back" | "insert") || args.len() != 1 {
             return;
         }
         if let ExprKind::Tuple(xs) = &args[0].value.kind {
@@ -20674,7 +20682,10 @@ impl<'a> super::TypeChecker<'a> {
                     // fixes) is judged once the body is done, as
                     // arithmetic leaves it open (B-2026-12-02-210).
                     match resolve_type_var_top(&idx_ty, &self.env.substitutions) {
-                        Type::TypeVar(id) if inference::literal_var_kind(id).is_none() => {
+                        // An open literal is an integer in waiting; it
+                        // defaults at the body's end if nothing fixes it.
+                        Type::TypeVar(id) if inference::literal_var_kind(id).is_some() => {}
+                        Type::TypeVar(id) => {
                             self.deferred_index_vars.push((id, index.span));
                         }
                         _ => {
@@ -22051,10 +22062,10 @@ impl<'a> super::TypeChecker<'a> {
                 // (kata 1176, B-2026-11-16-211): Rust types it from that use. A block with a
                 // statement stays closed, since a statement may `return`
                 // a value the open literal would then conflict with.
-                let open_join = matches!(
-                    body.kind,
-                    ExprKind::Block(_) | ExprKind::If { .. } | ExprKind::Match { .. }
-                ) && Self::is_literal_tree(body, &Type::Int(IntSize::I64))
+                // A bare literal body too (`|| 3`): it defaults at the
+                // enclosing body's end, not where the closure is typed,
+                // so `let r: i32 = f()` fixes it (B-2026-12-04-3).
+                let open_join = Self::is_literal_tree(body, &Type::Int(IntSize::I64))
                     && Self::literal_tree_has_no_statements(body);
                 let body_ty = if open_join {
                     self.infer_expr_open(body)

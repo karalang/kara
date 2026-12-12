@@ -87,7 +87,8 @@ fn an_annotated_accumulator_of_another_type_is_still_refused() {
     // (B-2026-12-04-44) is for bare type-parameter call slots, and the
     // matching-expected case above peels via the solved slot.
     assert!(
-        !out.status.success() && stderr.contains("expected 'Option[String]', found 'Option[ref i64]'"),
+        !out.status.success()
+            && stderr.contains("expected 'Option[String]', found 'Option[ref i64]'"),
         "{stderr}"
     );
 }
