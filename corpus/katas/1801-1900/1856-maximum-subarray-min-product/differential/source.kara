@@ -1,0 +1,171 @@
+// LeetCode #1856 differential: the three arms (a0 monotonic stack, a1
+// divide and conquer, a2 brute) against the literal definition, over the
+// examples plus 1494 random cases.
+
+// LeetCode #1856: Maximum Subarray Min-Product -- the ★ arm: for each
+// index as the subarray minimum, a monotonic stack finds how far it can
+// stretch (previous strictly smaller, next smaller-or-equal), and prefix
+// sums price that whole span in O(1). O(n)
+
+fn max_sum_min_product_0(nums: Vec[i32]) -> i32 {
+    let n = nums.len();
+    let mut pre: Vec[i64] = [0];
+    for i in 0..n { pre.push(pre[i] + nums[i]); }
+    let mut left: Vec[i64] = (0..n).map(|_| -1).collect();
+    let mut right: Vec[i64] = (0..n).map(|_| n).collect();
+    let mut stack: Vec[i64] = Vec.new();
+    for i in 0..n {
+        while not stack.is_empty() and nums[stack[stack.len() - 1]] >= nums[i] {
+            stack.pop();
+        }
+        if not stack.is_empty() { left[i] = stack[stack.len() - 1]; }
+        stack.push(i);
+    }
+    stack.clear();
+    let mut i = n - 1;
+    while i >= 0 {
+        while not stack.is_empty() and nums[stack[stack.len() - 1]] > nums[i] {
+            stack.pop();
+        }
+        if not stack.is_empty() { right[i] = stack[stack.len() - 1]; }
+        stack.push(i);
+        i -= 1;
+    }
+    let mut best: i64 = 0;
+    for i in 0..n {
+        let cand = nums[i] * (pre[right[i]] - pre[left[i] + 1]);
+        if cand > best { best = cand; }
+    }
+    (best % 1000000007) as i32
+}
+
+
+// LeetCode #1856: Maximum Subarray Min-Product -- the Solution1 arm:
+// divide and conquer on the minimum: the best subarray either spans the
+// whole range (priced by its minimum via prefix sums) or lies strictly
+// left or right of the minimum's index.
+
+struct Solution1 {}
+
+fn solve_range(nums: ref Vec[i32], pre: ref Vec[i64], lo: i64, hi: i64) -> i64 {
+    if lo >= hi { return 0; }
+    let mut mi = lo;
+    for i in lo..hi {
+        // minimum, ties toward the centre so equal runs split evenly
+        let di = (2 * i - (lo + hi)).abs();
+        let dm = (2 * mi - (lo + hi)).abs();
+        if nums[i] < nums[mi] or (nums[i] == nums[mi] and di < dm) { mi = i; }
+    }
+    let whole = nums[mi] * (pre[hi] - pre[lo]);
+    whole.max(solve_range(nums, pre, lo, mi)).max(solve_range(nums, pre, mi + 1, hi))
+}
+
+impl Solution1 {
+    fn max_sum_min_product_1(nums: own Vec[i32]) -> i32 {
+        let mut pre: Vec[i64] = [0];
+        for i in 0..nums.len() { pre.push(pre[i] + nums[i]); }
+        (solve_range(nums, pre, 0, nums.len()) % 1000000007) as i32
+    }
+}
+
+fn max_sum_min_product_1(nums: Vec[i32]) -> i32 {
+    Solution1.max_sum_min_product_1(nums.clone())
+}
+
+
+// LeetCode #1856: Maximum Subarray Min-Product -- the brute arm: every
+// left edge, extend right tracking the running sum and minimum. O(n^2)
+
+fn max_sum_min_product_2(nums: Vec[i32]) -> i32 {
+    let n = nums.len();
+    let mut best: i64 = 0;
+    for i in 0..n {
+        let mut sum: i64 = 0;
+        let mut mn: i64 = nums[i];
+        for j in i..n {
+            sum += nums[j];
+            if nums[j] < mn { mn = nums[j]; }
+            if mn * sum > best { best = mn * sum; }
+        }
+    }
+    (best % 1000000007) as i32
+}
+
+
+// ---- literal definition + properties --------------------------------------
+// P1 each arm equals the literal O(n^2) definition (values small: no mod)
+// P2 answer >= largest singleton x*x
+// P3 answer <= max element * total sum
+// P4 appending an element never lowers the answer
+// P5 arms agree with each other
+// P6 answer positive
+
+fn literal(nums: ref Vec[i32]) -> i64 {
+    let mut best: i64 = 0;
+    for i in 0..nums.len() {
+        let mut sum: i64 = 0;
+        let mut mn: i64 = nums[i];
+        for j in i..nums.len() {
+            sum += nums[j];
+            if nums[j] < mn { mn = nums[j]; }
+            if mn * sum > best { best = mn * sum; }
+        }
+    }
+    best
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+fn expect(t: mut ref Tally, ok: bool) {
+    t.checks += 1;
+    if not ok { t.failures += 1; }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn(n: i64, lo: i64, hi: i64, seed: mut ref i64) -> Vec[i32] {
+    (0..n).map(|_| (lo + next_random(mut seed) % (hi - lo + 1)) as i32).collect()
+}
+
+fn check_case(t: mut ref Tally, nums: Vec[i32]) -> i64 {
+    let want = literal(nums);
+    let a0 = max_sum_min_product_0(nums) as i64;
+    let a1 = max_sum_min_product_1(nums) as i64;
+    let a2 = max_sum_min_product_2(nums) as i64;
+    expect(mut t, a0 == want and a1 == want and a2 == want);
+    let mut singleton: i64 = 0;
+    let mut mx: i64 = 0;
+    let mut total: i64 = 0;
+    for i in 0..nums.len() {
+        if nums[i] * nums[i] > singleton { singleton = nums[i] * nums[i]; }
+        if nums[i] > mx { mx = nums[i]; }
+        total += nums[i];
+    }
+    expect(mut t, want >= singleton);
+    expect(mut t, want <= mx * total);
+    let mut extended = nums.clone();
+    extended.push(7);
+    expect(mut t, literal(extended) >= want);
+    expect(mut t, a0 == a1 and a1 == a2);
+    expect(mut t, want > 0);
+    want
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut check: i64 = 0;
+    let fixed: Vec[Vec[i32]] = [[1, 2, 3, 2], [2, 3, 3, 1, 2], [3, 1, 5, 6, 4, 2], [5], [1, 1, 1], [4, 3, 2, 1]];
+    for i in 0..fixed.len() {
+        check = (check * 131 + check_case(mut t, fixed[i].clone())) % 1000000007;
+    }
+    let mut seed = 1856;
+    for _case in 0..1494 {
+        let n = 1 + next_random(mut seed) % 12;
+        let nums = drawn(n, 1, 10, mut seed);
+        check = (check * 131 + check_case(mut t, nums)) % 1000000007;
+    }
+    println(f"1500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

@@ -19,7 +19,8 @@
 //! - every other mention of `t` is a shared borrow `&t`, a `drop(t)` or a
 //!   storage marker, and no such borrow is made a `mut Slice` (a range view
 //!   passed `mut v[a..b]` borrows `v` shared and writes through the view,
-//!   B-2026-11-10-2).
+//!   B-2026-11-10-2) or a raw pointer (`ys.as_mut_ptr()` borrows `ys`
+//!   shared and writes through the pointer, B-2026-12-04-60).
 //!
 //! The writes become `goto`s and no-ops, each `&t` the static's borrow, and
 //! each `drop(t)` a `goto`. `KARAC_MIR_LITERAL_TABLES=0` turns it off.
@@ -129,7 +130,7 @@ fn only_call_into(body: &Body, l: Local) -> Option<(BasicBlock, &str, &[Operand]
 }
 
 /// Whether the borrow in `r` is handed to a call whose result is a
-/// `mut Slice`, a view written through.
+/// `mut Slice` or a raw pointer, a view or address written through.
 fn lent_to_mut_slice(body: &Body, tys: &super::ty::TyInterner, r: Local) -> bool {
     body.blocks.iter().any(|b| match &b.terminator.kind {
         TerminatorKind::Call {
@@ -140,6 +141,7 @@ fn lent_to_mut_slice(body: &Body, tys: &super::ty::TyInterner, r: Local) -> bool
                 && matches!(
                     tys.tcx().kind(body.local(destination.local).ty),
                     crate::ty::TyKind::Slice { mutable: true, .. }
+                        | crate::ty::TyKind::RawPtr { .. }
                 )
         }
         _ => false,
@@ -494,6 +496,24 @@ fn main() {
         assert!(calls(TABLES, "kept")
             .iter()
             .any(|c| c.ends_with(".from_array")));
+    }
+
+    #[test]
+    fn a_table_written_through_a_raw_pointer_stays_local() {
+        // B-2026-12-04-60: `as_mut_ptr` borrows the table shared, so
+        // promotion handed out a pointer into the constant static and
+        // the write was lost (or faulted) on the compiled lanes.
+        let src = "fn main() { let mut ys: Vec[u8] = [1, 2]; let q: *mut u8 = ys.as_mut_ptr(); unsafe { q.write(9) }; println(f\"{ys} {ys[0]}\"); }\n";
+        assert!(
+            calls(src, "main")
+                .iter()
+                .any(|c| c.ends_with(".from_array")),
+            "{:?}",
+            calls(src, "main")
+        );
+        let (out, code) = run_source(src).unwrap();
+        assert_eq!(out, "[9, 2] 9\n");
+        assert_eq!(code, Some(0));
     }
 
     #[test]
