@@ -1,0 +1,7 @@
+source = "LeetCode #1804, written in this repo 2026-12-11 (kara kata thread); no kara-katas entry yet"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["differential"]
+expected_from = "oracle"
+note = "expected.out is the differential's own verdict with 0 failures, matched on mir-interp 2026-12-11; the mirror (../mirror.py) gives the same checksum"

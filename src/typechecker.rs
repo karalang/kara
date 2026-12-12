@@ -4348,6 +4348,11 @@ pub struct TypeChecker<'a> {
     /// (`discharge_deferred_casts`, B-2026-12-04-63). The flag records
     /// whether an error was already reported when the cast was set aside.
     pub(super) deferred_casts: Vec<(types::TypeVarId, Type, Span, bool)>,
+    /// An index whose type is still an open inference variable
+    /// (`ans[q]` with `q` popped from an unannotated `Vec.new()` whose
+    /// element a later `push` fixes), judged at the end of `check`
+    /// (`discharge_deferred_index_vars`, B-2026-12-02-210).
+    pub(super) deferred_index_vars: Vec<(types::TypeVarId, Span)>,
     /// A `Secret[T].ct_eq` call's receiver type, judged at the end of
     /// `check` once `T` is settled (`discharge_deferred_ct_eq`): `ct_eq` is
     /// defined only for `Secret[String]` and `Secret[Vec[u8]]`.
@@ -5416,6 +5421,7 @@ impl<'a> TypeChecker<'a> {
             fold_seed_frames: Vec::new(),
             deferred_operand_vars: Vec::new(),
             deferred_casts: Vec::new(),
+            deferred_index_vars: Vec::new(),
             deferred_ct_eq: Vec::new(),
             unsolved_call_consts: Vec::new(),
             unsolved_array_lens: Vec::new(),
@@ -5974,6 +5980,7 @@ impl<'a> TypeChecker<'a> {
         self.report_pending_buf_sources();
         self.discharge_deferred_operand_vars();
         self.discharge_deferred_casts();
+        self.discharge_deferred_index_vars();
         self.discharge_deferred_ct_eq();
         self.report_unsolved_call_vars();
         self.report_open_receiver_calls();
@@ -8091,6 +8098,37 @@ impl<'a> TypeChecker<'a> {
                 }
                 from => self.check_cast_pair(&from, &to_ty, &span, None, None),
             }
+        }
+    }
+
+    /// The indices [`Self::deferred_index_vars`] set aside: one a later
+    /// use typed as an integer (or a range) is fine; one typed as
+    /// anything else, or still unknown, is the index error it would
+    /// have been where written (B-2026-12-02-210).
+    fn discharge_deferred_index_vars(&mut self) {
+        for (id, span) in std::mem::take(&mut self.deferred_index_vars) {
+            let ty = self.resolved_now(&Type::TypeVar(id));
+            let ty = match ty {
+                Type::Ref(inner) | Type::MutRef(inner) => *inner,
+                other => other,
+            };
+            let is_range = matches!(&ty, Type::Named { name, .. }
+                if matches!(name.as_str(), "Range" | "RangeInclusive" | "RangeFrom"
+                    | "RangeTo" | "RangeToInclusive" | "RangeFull"));
+            if types::is_integer(&ty) || is_range || ty == Type::Error {
+                continue;
+            }
+            if matches!(ty, Type::TypeVar(v) if inference::literal_var_kind(v).is_some()) {
+                continue;
+            }
+            self.type_error(
+                format!(
+                    "index must be an integer or range, found '{}'",
+                    type_display(&ty)
+                ),
+                span,
+                TypeErrorKind::TypeMismatch,
+            );
         }
     }
 

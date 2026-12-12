@@ -418,6 +418,28 @@ pub(super) fn expectation_is_concrete(t: &Type) -> bool {
 /// `v = [1, 2].to_vec()` seeds `Some`'s payload to `Vec[?lit]`, so the
 /// collect binds its target to that and defaults with the literal,
 /// instead of stopping at an unsolved `C` (B-2026-12-04-23, kata 2673).
+/// A sibling branch's type solid enough for a waiting `collect()` /
+/// `[]` tail to take, even while it still carries inference variables:
+/// `if c { Vec.new() } else { it.collect() }` is `Vec[?T]` on one side,
+/// and checking the collect against it binds its target to `Vec[?T]`,
+/// which an outer join then fixes (`Vec[String]`), instead of leaving
+/// the target unsolved (B-2026-12-04-46). The head must be named: a
+/// bare variable or a signature parameter names no collection.
+pub(super) fn sibling_branch_expectation(t: &Type) -> bool {
+    if contains_type_param(t) {
+        return false;
+    }
+    matches!(
+        t,
+        Type::Named { .. }
+            | Type::Tuple(_)
+            | Type::Array { .. }
+            | Type::Slice { .. }
+            | Type::Ref(_)
+            | Type::MutRef(_)
+    )
+}
+
 pub(super) fn expectation_seeds_call(t: &Type) -> bool {
     if contains_type_param(t) {
         return false;
@@ -4869,6 +4891,18 @@ impl<'a> super::TypeChecker<'a> {
                         // `[]`: `((1i8, []), 2u8)`.
                         || (matches!(e.kind, ExprKind::Tuple(_) | ExprKind::Call { .. })
                             && nested_empty_literal_needs_slot(e, slot))
+                        // Literal arithmetic in a narrower integer slot
+                        // takes the slot, as a bare literal does:
+                        // `[(2 + 3, 1 << 4)]` into `Vec[(u8, i32)]`
+                        // (B-2026-12-03-57).
+                        || (matches!(slot, Type::Int(_) | Type::UInt(_))
+                            && *slot != Type::Int(IntSize::I64)
+                            && Self::is_int_literal_operator_tree(e)
+                            && (matches!(e.kind, ExprKind::Binary { .. })
+                                || matches!(&e.kind, ExprKind::Unary {
+                                    op: UnaryOp::Neg,
+                                    operand,
+                                } if matches!(operand.kind, ExprKind::Binary { .. }))))
                 };
                 if elems
                     .iter()
@@ -17461,6 +17495,32 @@ impl<'a> super::TypeChecker<'a> {
                     names(left, out);
                     names(right, out);
                 }
+                // A join reads what its branches read:
+                // `nums[i] + if c { dp[0].max(0) } else { 0 }` stored
+                // back into `dp` is the fill's own element, so the
+                // fill-literal fix survives the store (B-2026-12-04-42).
+                ExprKind::If {
+                    then_block,
+                    else_branch,
+                    ..
+                } => {
+                    if let Some(t) = &then_block.final_expr {
+                        names(t, out);
+                    }
+                    if let Some(e) = else_branch {
+                        names(e, out);
+                    }
+                }
+                ExprKind::Match { arms, .. } => {
+                    for arm in arms {
+                        names(&arm.body, out);
+                    }
+                }
+                ExprKind::Block(b) => {
+                    if let Some(t) = &b.final_expr {
+                        names(t, out);
+                    }
+                }
                 // `(total - a).abs()`: a numeric method keeps its
                 // receiver's type. Not past a walk of a collection, whose
                 // `count()` or `len()` is no element of it.
@@ -20609,14 +20669,25 @@ impl<'a> super::TypeChecker<'a> {
                     if matches!(name.as_str(), "Range" | "RangeInclusive" | "RangeFrom"
                         | "RangeTo" | "RangeToInclusive" | "RangeFull"));
                 if !is_integer(&idx_ty) && !is_range_idx && idx_ty != Type::Error {
-                    self.type_error(
-                        format!(
-                            "index must be an integer or range, found '{}'",
-                            type_display(&idx_ty)
-                        ),
-                        index.span,
-                        TypeErrorKind::TypeMismatch,
-                    );
+                    // An index nothing has typed yet (`ans[q]`, `q` popped
+                    // from an unannotated `Vec.new()` a later `push`
+                    // fixes) is judged once the body is done, as
+                    // arithmetic leaves it open (B-2026-12-02-210).
+                    match resolve_type_var_top(&idx_ty, &self.env.substitutions) {
+                        Type::TypeVar(id) if inference::literal_var_kind(id).is_none() => {
+                            self.deferred_index_vars.push((id, index.span));
+                        }
+                        _ => {
+                            self.type_error(
+                                format!(
+                                    "index must be an integer or range, found '{}'",
+                                    type_display(&idx_ty)
+                                ),
+                                index.span,
+                                TypeErrorKind::TypeMismatch,
+                            );
+                        }
+                    }
                 }
                 if is_range_idx {
                     // String slicing: `s[a..b]` → a fresh `String` (a
@@ -21092,7 +21163,7 @@ impl<'a> super::TypeChecker<'a> {
                 });
                 let saved_open = then_tail.map(|t| self.open_literal_expr.replace(t.id));
                 let then_ty = match &early_else {
-                    Some(t) if *t != Type::Never && expectation_is_concrete(t) => {
+                    Some(t) if *t != Type::Never && sibling_branch_expectation(t) => {
                         self.check_block_against(then_block, t)
                     }
                     _ => self.infer_block(then_block),
@@ -21117,7 +21188,7 @@ impl<'a> super::TypeChecker<'a> {
                             if mir
                                 && tail_waits_for_sibling(else_expr)
                                 && then_ty != Type::Never
-                                && expectation_is_concrete(&then_ty) =>
+                                && sibling_branch_expectation(&then_ty) =>
                         {
                             self.check_expr(else_expr, &then_ty)
                         }

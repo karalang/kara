@@ -1,0 +1,131 @@
+// LeetCode #1804: Implement Trie II (Prefix Tree) -- the brute arm: a plain
+// list of every inserted word, duplicates kept. Counts scan the whole list;
+// erase removes one matching entry. O(words) per operation.
+
+struct Trie {
+    words: Vec[String],
+}
+
+impl Trie {
+    fn new() -> Trie {
+        Trie { words: Vec.new() }
+    }
+
+    fn insert(mut ref self, word: String) {
+        self.words.push(word.clone());
+    }
+
+    fn count_words_equal_to(self, word: String) -> i64 {
+        let mut n: i64 = 0;
+        for w in self.words {
+            if w == word { n += 1; }
+        }
+        n
+    }
+
+    fn count_words_starting_with(self, prefix: String) -> i64 {
+        let mut n: i64 = 0;
+        for w in self.words {
+            if w.starts_with(prefix) { n += 1; }
+        }
+        n
+    }
+
+    fn erase(mut ref self, word: String) {
+        for i in 0..self.words.len() {
+            if self.words[i] == word {
+                self.words[i] = self.words[self.words.len() - 1].clone();
+                self.words.pop();
+                return;
+            }
+        }
+    }
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+// a word of length 1..6 over the first `alpha` lowercase letters
+fn drawn_word(alpha: i64, seed: mut ref i64) -> String {
+    let letters: Vec[char] = "abcdefghijklmnopqrstuvwxyz".chars().collect();
+    let n = 1 + next_random(mut seed) % 6;
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push(letters[next_random(mut seed) % alpha]);
+    }
+    w
+}
+
+fn main() {
+    // LeetCode's example: insert apple, apple; count apple/app; erase apple;
+    // count apple/app again
+    let mut t = Trie.new();
+    t.insert("apple");
+    t.insert("apple");
+    let shown: Vec[String] = [
+        t.count_words_equal_to("apple"),
+        t.count_words_starting_with("app"),
+        t.count_words_equal_to("app"),
+    ].iter().map(|k| f"{k}").collect();
+    t.erase("apple");
+    let shown2: Vec[String] = [
+        t.count_words_equal_to("apple"),
+        t.count_words_starting_with("app"),
+    ].iter().map(|k| f"{k}").collect();
+    println(shown.join(" ") + " | " + shown2.join(" "));
+
+        // the same 20000 words drawn, the first 2000 inserted (linear scans)
+    let mut seed = 42;
+    let mut big = Trie.new();
+    let mut words: Vec[String] = Vec.new();
+    for _ in 0..20000 {
+        words.push(drawn_word(5, mut seed));
+    }
+    for i in 0..2000 {
+        big.insert(words[i]);
+    }
+    let mut total: i64 = 0;
+    for i in 0..2000 {
+        total += big.count_words_starting_with(words[i]);
+    }
+    for i in 0..1000 {
+        big.erase(words[i]);
+    }
+    println(f"first 2000 of 20000 words: prefix total {total}, left {big.count_words_starting_with("a") + big.count_words_starting_with("b") + big.count_words_starting_with("c") + big.count_words_starting_with("d") + big.count_words_starting_with("e")}");
+    // 2000 random operation sequences over a 3-letter alphabet, so words
+    // collide and share prefixes constantly; erase only words known present
+    let mut seed = 1804;
+    let mut check: i64 = 0;
+    let mut answers: i64 = 0;
+    for _case in 0..2000 {
+        let mut trie = Trie.new();
+        let mut present: Vec[String] = Vec.new();
+        for _op in 0..40 {
+            let kind = next_random(mut seed) % 4;
+            if kind == 0 or present.is_empty() {
+                let w = drawn_word(3, mut seed);
+                trie.insert(w);
+                present.push(w);
+            } else if kind == 1 {
+                let w = drawn_word(3, mut seed);
+                check = (check * 131 + trie.count_words_equal_to(w)) % 1000000007;
+                answers += 1;
+            } else if kind == 2 {
+                let w = drawn_word(3, mut seed);
+                check = (check * 131 + trie.count_words_starting_with(w)) % 1000000007;
+                answers += 1;
+            } else {
+                let idx = next_random(mut seed) % present.len();
+                let w = present[idx].clone();
+                trie.erase(w);
+                present[idx] = present[present.len() - 1].clone();
+                present.pop();
+            }
+        }
+    }
+    println(f"2000 random sequences: {answers} answers, checksum {check}");
+}

@@ -1,0 +1,296 @@
+// LeetCode #1804 differential: the three arms (a0 arena trie, a1 hash-map
+// counts, a2 linear-scan list) against the statement read literally, over
+// 800 random operation sequences on a 3-letter alphabet.
+
+// ---- arm a0: trie ----
+
+struct Trie0Node0 {
+    children: Map[char, i64],
+    pass: i64,
+    ends: i64,
+}
+
+struct Trie0 {
+    nodes: Vec[Trie0Node0],
+}
+
+impl Trie0 {
+    fn new() -> Trie0 {
+        let mut nodes: Vec[Trie0Node0] = Vec.new();
+        nodes.push(Trie0Node0 { children: Map.new(), pass: 0, ends: 0 });
+        Trie0 { nodes: nodes }
+    }
+
+    fn insert(mut ref self, word: String) {
+        let mut cur: i64 = 0;
+        self.nodes[cur].pass += 1;
+        for c in word.chars() {
+            let child = match self.nodes[cur].children.get(c) {
+                Some(v) => v,
+                None => {
+                    let idx = self.nodes.len();
+                    self.nodes.push(Trie0Node0 { children: Map.new(), pass: 0, ends: 0 });
+                    let _ = self.nodes[cur].children.insert(c, idx);
+                    idx
+                }
+            };
+            cur = child;
+            self.nodes[cur].pass += 1;
+        }
+        self.nodes[cur].ends += 1;
+    }
+
+    // Node reached by walking `s`, or -1 if an edge is missing.
+    fn walk(self, s: String) -> i64 {
+        let mut cur: i64 = 0;
+        for c in s.chars() {
+            match self.nodes[cur].children.get(c) {
+                Some(v) => { cur = v; }
+                None => { return -1; }
+            }
+        }
+        cur
+    }
+
+    fn count_words_equal_to(self, word: String) -> i64 {
+        let node = self.walk(word);
+        if node == -1 { return 0; }
+        self.nodes[node].ends
+    }
+
+    fn count_words_starting_with(self, prefix: String) -> i64 {
+        let node = self.walk(prefix);
+        if node == -1 { return 0; }
+        self.nodes[node].pass
+    }
+
+    fn erase(mut ref self, word: String) {
+        // LeetCode guarantees the word is present.
+        let mut cur: i64 = 0;
+        self.nodes[cur].pass -= 1;
+        for c in word.chars() {
+            cur = self.nodes[cur].children[c];
+            self.nodes[cur].pass -= 1;
+        }
+        self.nodes[cur].ends -= 1;
+    }
+}
+
+// ---- arm a1: trie_solution ----
+
+struct Trie1 {
+    words: Map[String, i64],
+    prefixes: Map[String, i64],
+}
+
+impl Trie1 {
+    fn new() -> Trie1 {
+        Trie1 { words: Map.new(), prefixes: Map.new() }
+    }
+
+    fn bump(map: mut ref Map[String, i64], key: String, delta: i64) {
+        let slot = map.entry(key.clone()).or_insert(0);
+        *slot += delta;
+    }
+
+    fn insert(mut ref self, word: String) {
+        Trie1.bump(mut self.words, word, 1);
+        let mut prefix = String.new();
+        for c in word.chars() {
+            prefix.push(c);
+            Trie1.bump(mut self.prefixes, prefix, 1);
+        }
+    }
+
+    fn count_words_equal_to(self, word: String) -> i64 {
+        self.words.get(word) ?? 0
+    }
+
+    fn count_words_starting_with(self, prefix: String) -> i64 {
+        self.prefixes.get(prefix) ?? 0
+    }
+
+    fn erase(mut ref self, word: String) {
+        Trie1.bump(mut self.words, word, -1);
+        let mut prefix = String.new();
+        for c in word.chars() {
+            prefix.push(c);
+            Trie1.bump(mut self.prefixes, prefix, -1);
+        }
+    }
+}
+
+// ---- arm a2: trie_brute ----
+
+struct Trie2 {
+    words: Vec[String],
+}
+
+impl Trie2 {
+    fn new() -> Trie2 {
+        Trie2 { words: Vec.new() }
+    }
+
+    fn insert(mut ref self, word: String) {
+        self.words.push(word.clone());
+    }
+
+    fn count_words_equal_to(self, word: String) -> i64 {
+        let mut n: i64 = 0;
+        for w in self.words {
+            if w == word { n += 1; }
+        }
+        n
+    }
+
+    fn count_words_starting_with(self, prefix: String) -> i64 {
+        let mut n: i64 = 0;
+        for w in self.words {
+            if w.starts_with(prefix) { n += 1; }
+        }
+        n
+    }
+
+    fn erase(mut ref self, word: String) {
+        for i in 0..self.words.len() {
+            if self.words[i] == word {
+                self.words[i] = self.words[self.words.len() - 1].clone();
+                self.words.pop();
+                return;
+            }
+        }
+    }
+}
+
+// ---- literal model and properties -----------------------------------------
+// The statement read literally: a list of the words currently inserted,
+// duplicates kept. P1 every arm's count equals the literal count; P2 equal
+// count never exceeds prefix count for the same string; P3 prefix counts of
+// "a", "b", "c" sum to the number of words present (alphabet is a..c); P4
+// insert then erase of a probe word restores its equal count; P5 prefix
+// count of a word is at least the equal count of any one-letter extension
+// present in the model; P6 the three arms agree with each other.
+
+struct Tally {
+    cases: i64,
+    checks: i64,
+    failures: i64,
+    check: i64,
+    by: Vec[i64],
+}
+
+fn expect(t: mut ref Tally, property: i64, ok: bool) {
+    t.checks += 1;
+    if not ok {
+        t.failures += 1;
+        t.by[property] += 1;
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_word(seed: mut ref i64) -> String {
+    let letters: Vec[char] = "abc".chars().collect();
+    let n = 1 + next_random(mut seed) % 5;
+    let mut w = String.new();
+    for _ in 0..n {
+        w.push(letters[next_random(mut seed) % 3]);
+    }
+    w
+}
+
+fn literal_equal(model: ref Vec[String], word: String) -> i64 {
+    let mut n: i64 = 0;
+    for w in model {
+        if w == word { n += 1; }
+    }
+    n
+}
+
+fn literal_prefix(model: ref Vec[String], prefix: String) -> i64 {
+    let mut n: i64 = 0;
+    for w in model {
+        if w.starts_with(prefix) { n += 1; }
+    }
+    n
+}
+
+fn main() {
+    let mut t = Tally { cases: 0, checks: 0, failures: 0, check: 0, by: [0, 0, 0, 0, 0, 0, 0] };
+    let mut seed = 18041;
+    for _case in 0..800 {
+        t.cases += 1;
+        let mut a0 = Trie0.new();
+        let mut a1 = Trie1.new();
+        let mut a2 = Trie2.new();
+        let mut model: Vec[String] = Vec.new();
+        for _op in 0..30 {
+            let kind = next_random(mut seed) % 4;
+            if kind == 0 or model.is_empty() {
+                let w = drawn_word(mut seed);
+                a0.insert(w);
+                a1.insert(w);
+                a2.insert(w);
+                model.push(w);
+            } else if kind == 3 {
+                let idx = next_random(mut seed) % model.len();
+                let w = model[idx].clone();
+                a0.erase(w);
+                a1.erase(w);
+                a2.erase(w);
+                model[idx] = model[model.len() - 1].clone();
+                model.pop();
+            } else {
+                let w = drawn_word(mut seed);
+                let eq0 = a0.count_words_equal_to(w);
+                let eq1 = a1.count_words_equal_to(w);
+                let eq2 = a2.count_words_equal_to(w);
+                let pr0 = a0.count_words_starting_with(w);
+                let pr1 = a1.count_words_starting_with(w);
+                let pr2 = a2.count_words_starting_with(w);
+                let leq = literal_equal(model, w);
+                let lpr = literal_prefix(model, w);
+                expect(mut t, 1, eq0 == leq and eq1 == leq and eq2 == leq);
+                expect(mut t, 1, pr0 == lpr and pr1 == lpr and pr2 == lpr);
+                expect(mut t, 2, eq0 <= pr0 and eq1 <= pr1 and eq2 <= pr2);
+                expect(mut t, 6, eq0 == eq1 and eq1 == eq2 and pr0 == pr1 and pr1 == pr2);
+                t.check = (t.check * 131 + eq0 * 7 + pr0) % 1000000007;
+            }
+        }
+        // P3: first-letter prefix counts partition the model
+        let total0 = a0.count_words_starting_with("a") + a0.count_words_starting_with("b") + a0.count_words_starting_with("c");
+        let total1 = a1.count_words_starting_with("a") + a1.count_words_starting_with("b") + a1.count_words_starting_with("c");
+        let total2 = a2.count_words_starting_with("a") + a2.count_words_starting_with("b") + a2.count_words_starting_with("c");
+        expect(mut t, 3, total0 == model.len() and total1 == model.len() and total2 == model.len());
+        // P5: prefix count covers each one-letter extension's equal count
+        let probe = drawn_word(mut seed);
+        for ext in ["a", "b", "c"] {
+            let longer = probe + ext;
+            expect(mut t, 5, a0.count_words_starting_with(probe) >= a0.count_words_equal_to(longer));
+        }
+        // P4: insert/erase roundtrip on a probe word, per arm
+        let before0 = a0.count_words_equal_to("cab");
+        a0.insert("cab");
+        expect(mut t, 4, a0.count_words_equal_to("cab") == before0 + 1);
+        a0.erase("cab");
+        expect(mut t, 4, a0.count_words_equal_to("cab") == before0);
+        let before1 = a1.count_words_equal_to("cab");
+        a1.insert("cab");
+        expect(mut t, 4, a1.count_words_equal_to("cab") == before1 + 1);
+        a1.erase("cab");
+        expect(mut t, 4, a1.count_words_equal_to("cab") == before1);
+        let before2 = a2.count_words_equal_to("cab");
+        a2.insert("cab");
+        expect(mut t, 4, a2.count_words_equal_to("cab") == before2 + 1);
+        a2.erase("cab");
+        expect(mut t, 4, a2.count_words_equal_to("cab") == before2);
+    }
+    println(f"{t.cases} cases: checksum {t.check}, {t.checks} checks over 3 arms: {t.failures} failures");
+    if t.failures > 0 {
+        let parts: Vec[String] = (1..7).filter(|p| t.by[p] > 0).map(|p| f"P{p} {t.by[p]}").collect();
+        println(f"failures by property: {parts.join(", ")}");
+    }
+}

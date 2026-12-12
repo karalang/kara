@@ -1,0 +1,7 @@
+source = "LeetCode #1804, written in this repo 2026-12-11 (kara kata thread); no kara-katas entry yet"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = []
+expected_from = "mirror"
+note = "expected.out is the Python mirror beside this kata (../mirror.py), which the arm matches on mir-interp 2026-12-11"
