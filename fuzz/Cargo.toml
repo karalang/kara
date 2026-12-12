@@ -33,3 +33,11 @@ path = "fuzz_targets/fuzz_pipeline.rs"
 test = false
 doc = false
 bench = false
+
+# The root package's release profile is fat-LTO + panic=abort for the
+# shipped binary; inheriting it made `cargo fuzz build` hang/OOM at
+# final link on CI (SIGTERM 143, jobs exceeding 30m in build).
+[profile.release]
+lto = false
+codegen-units = 16
+debug = 0
