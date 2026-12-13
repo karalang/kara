@@ -2687,7 +2687,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-57 | mir-llvm | medium | A `par` block left early by `?` sometimes drops the later branches' values in source order (drop 4 before drop 5) on the compiled backend; seen only… | 195d18b0d4 |
 | B-2026-12-04-58 | mir | low | gen13's `closures` family still checks in about O(N^1.85) after B-2026-12-03-87's per-let walk went: N `let ck = \|y\| y * K + a;` closures in one func… | 508b1819c3 |
 | B-2026-12-04-59 | interp | medium | The MIR interpreter dispatches every library native by name, so the hottest ones (`i64.max`/`min`/`abs`/`count_ones`, `char.len_utf8`, `Vec[T].len`,… | 3f8e56120b |
-| B-2026-12-04-60 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.wr… | 0dc9ab59 |
+| B-2026-12-04-60 | mir-llvm | high | On the compiled lanes, `as_mut_ptr()` of a `Vec` made from a list literal points at storage the Vec does not read: writes through it, by Kāra's `p.wr… | 290e9dd8 |
 | B-2026-12-04-61 | ownership+mir | medium | A closure that initializes a `ref` field from a bare captured binding (`\|\| H { log: l }` with `struct H { log: ref Vec[i64] }`) captures `l` by MOVE,… | 677bca7 |
 | B-2026-12-04-63 | typecheck | medium | `s.chars().fold((0, None), \|(score, before), c\| { . | 957ea30cf9 |
 | B-2026-12-04-71 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq +… | 7db625b691 |
