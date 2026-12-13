@@ -461,7 +461,12 @@ impl Parser {
             }
             c.expect("->")?;
             let ret = self.ty(c)?;
-            return Ok(self.tys.intern(TyKind::Fn { params, ret, kind }));
+            return Ok(self.tys.intern(TyKind::Fn {
+                params,
+                ret,
+                kind,
+                ref_captures: false,
+            }));
         }
         if c.eat("#") {
             let n = c.number()? as u32;

@@ -129,6 +129,7 @@ pub fn dropper_ty(tys: &TyInterner) -> Ty {
         params: vec![],
         ret: tys.unit(),
         kind: FnKind::Fn,
+        ref_captures: false,
     })
 }
 
@@ -598,10 +599,16 @@ impl Pass<'_, '_> {
             let q = push_local(b, tys.bool(), si);
             let m = push_local(b, tys.intern(TyKind::MutRef(ft)), si);
             let as_fn = match tys.kind(ft) {
-                TyKind::Fn { params, ret, .. } => tys.intern(TyKind::Fn {
+                TyKind::Fn {
+                    params,
+                    ret,
+                    ref_captures,
+                    ..
+                } => tys.intern(TyKind::Fn {
                     params,
                     ret,
                     kind: FnKind::Fn,
+                    ref_captures,
                 }),
                 _ => ft,
             };

@@ -154,10 +154,13 @@ impl<'a> super::TypeChecker<'a> {
                     .as_ref()
                     .map(|t| self.lower_type_expr_inner(t, generic_scope, false))
                     .unwrap_or(Type::Unit);
-                let cross_task = super::types::CrossTaskMark(crate::prelude::marks_cross_task_fn(
-                    self.program,
-                    &crate::resolver::SpanKey::from_span(&ty.span),
-                ));
+                let cross_task = super::types::CrossTaskMark(
+                    crate::prelude::marks_cross_task_fn(
+                        self.program,
+                        &crate::resolver::SpanKey::from_span(&ty.span),
+                    ),
+                    false,
+                );
                 if *is_once {
                     Type::OnceFunction {
                         params: param_types,
@@ -2074,7 +2077,7 @@ impl<'a> super::TypeChecker<'a> {
                 return_type,
                 cross_task,
             } => Type::Function {
-                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
                 params: params
                     .iter()
                     .map(|p| self.resolve_assoc_projections(p))
@@ -2086,7 +2089,7 @@ impl<'a> super::TypeChecker<'a> {
                 return_type,
                 cross_task,
             } => Type::OnceFunction {
-                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
                 params: params
                     .iter()
                     .map(|p| self.resolve_assoc_projections(p))

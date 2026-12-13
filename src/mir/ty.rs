@@ -298,6 +298,7 @@ pub enum TyKind {
         params: Vec<Ty>,
         ret: Ty,
         kind: FnKind,
+        ref_captures: bool,
     },
     /// `dyn Trait`: an owned pair of a heap block holding a value of some
     /// type implementing `trait_` and that type's method table (design.md
@@ -455,11 +456,17 @@ impl TyInterner {
                 def: d,
                 captures: tcx.intern_list(&caps),
             },
-            TyKind::Fn { params, ret, kind } => SharedKind::Fn {
+            TyKind::Fn {
+                params,
+                ret,
+                kind,
+                ref_captures,
+            } => SharedKind::Fn {
                 params: tcx.intern_list(&params),
                 ret,
                 once: kind == FnKind::OnceFn,
                 mutable: kind == FnKind::MutFn,
+                ref_captures,
             },
             TyKind::Dyn {
                 trait_,
@@ -577,7 +584,9 @@ impl TyInterner {
                 ret,
                 once,
                 mutable,
+                ref_captures,
             } => TyKind::Fn {
+                ref_captures,
                 params: tcx.list(params),
                 ret,
                 kind: if once {
@@ -721,7 +730,9 @@ impl TyInterner {
                 let parts: Vec<String> = caps.iter().map(|&t| self.display(t)).collect();
                 format!("closure#{}({})", d.0, parts.join(", "))
             }
-            TyKind::Fn { params, ret, kind } => {
+            TyKind::Fn {
+                params, ret, kind, ..
+            } => {
                 let parts: Vec<String> = params.iter().map(|&t| self.display(t)).collect();
                 format!(
                     "{}({}) -> {}",

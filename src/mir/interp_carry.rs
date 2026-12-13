@@ -765,7 +765,9 @@ impl<'a> Interp<'a> {
                 }
             }
             TyKind::Weak(s) => format!("weak {}", self.carry_ty(s)?),
-            TyKind::Fn { params, ret, kind } => {
+            TyKind::Fn {
+                params, ret, kind, ..
+            } => {
                 let ps: Option<Vec<String>> = params
                     .iter()
                     .map(|&t| match self.tys.kind(t) {

@@ -844,6 +844,20 @@ pub fn borrow_errors_in(
                         .filter(|p| **p == ProjElem::Deref)
                         .count()
                         + usize::from(view_of);
+                    // Ref-capture closure field (B-2026-12-02-206).
+                    if view && derefs == 1 && loan.place.local.index() == 1 {
+                        if let Ok(pt) = place_ty(body, tys, &loan.place) {
+                            if matches!(
+                                tys.kind(pt.ty),
+                                TyKind::Fn {
+                                    ref_captures: true,
+                                    ..
+                                }
+                            ) {
+                                continue;
+                            }
+                        }
+                    }
                     let owned = if derefs == 0 {
                         "this function owns"
                     } else if view && derefs == 1 && loan.place.local.index() == 1 {

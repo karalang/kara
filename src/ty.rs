@@ -126,6 +126,7 @@ pub enum TyKind {
         ret: Ty,
         once: bool,
         mutable: bool,
+        ref_captures: bool,
     },
     Ref(Ty),
     MutRef(Ty),
@@ -644,11 +645,13 @@ impl TyCtxt {
                 ret,
                 once,
                 mutable,
+                ref_captures,
             } => TyKind::Fn {
                 params: self.subst_list(params, args, const_args),
                 ret: self.subst(ret, args, const_args),
                 once,
                 mutable,
+                ref_captures,
             },
             TyKind::Array { elem, len } => TyKind::Array {
                 elem: self.subst(elem, args, const_args),
@@ -792,11 +795,13 @@ impl TyCtxt {
                 ret,
                 once,
                 mutable,
+                ref_captures,
             } => TyKind::Fn {
                 params: go_list(params),
                 ret: go(ret),
                 once,
                 mutable,
+                ref_captures,
             },
             TyKind::Array { elem, len } => TyKind::Array {
                 elem: go(elem),
@@ -884,6 +889,7 @@ impl TyCtxt {
                 ret,
                 once,
                 mutable,
+                ..
             } => format!(
                 "{}fn({}) -> {}",
                 if once {
@@ -1319,12 +1325,13 @@ impl TyCtxt {
             Type::Function {
                 params,
                 return_type,
-                ..
+                cross_task,
             } => TyKind::Fn {
                 params: lower_all(params)?,
                 ret: lower(return_type)?,
                 once: false,
                 mutable: false,
+                ref_captures: cross_task.1,
             },
             Type::OnceFunction {
                 params,
@@ -1335,6 +1342,7 @@ impl TyCtxt {
                 ret: lower(return_type)?,
                 once: true,
                 mutable: false,
+                ref_captures: false,
             },
             Type::Ref(inner) => self.ref_kind(lower(inner)?, false),
             Type::MutRef(inner) => self.ref_kind(lower(inner)?, true),

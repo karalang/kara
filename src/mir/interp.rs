@@ -6687,6 +6687,7 @@ impl<'a> Interp<'a> {
             params: vec![],
             ret: unit,
             kind: super::ty::FnKind::Fn,
+            ref_captures: false,
         });
         if matches!(v, Value::Erased { .. }) {
             self.drop_value(v, fn_ty)?;
@@ -18733,6 +18734,7 @@ impl<'a> Interp<'a> {
                     params: Vec::new(),
                     ret: held,
                     kind: crate::mir::ty::FnKind::Fn,
+                    ref_captures: false,
                 });
                 let n = match self.slot_ref(addr)? {
                     Value::Agg(fs) => fs.len(),

@@ -252,7 +252,8 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
             None => Type::Function {
-                cross_task: Default::default(),
+                // Capture-by-ref marker (B-2026-12-02-206).
+                cross_task: super::types::CrossTaskMark(false, true),
                 params: param_types,
                 return_type,
             },

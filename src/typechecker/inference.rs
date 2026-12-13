@@ -204,7 +204,7 @@ pub(crate) fn substitute_type_params(ty: &Type, subs: &HashMap<String, SubstValu
             return_type,
             cross_task,
         } => Type::Function {
-            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
             params: params
                 .iter()
                 .map(|p| substitute_type_params(p, subs))
@@ -216,7 +216,7 @@ pub(crate) fn substitute_type_params(ty: &Type, subs: &HashMap<String, SubstValu
             return_type,
             cross_task,
         } => Type::OnceFunction {
-            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
             params: params
                 .iter()
                 .map(|p| substitute_type_params(p, subs))
@@ -538,7 +538,7 @@ pub(super) fn instantiate_signature_with_fresh_vars(
                 return_type,
                 cross_task,
             } => Type::Function {
-                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
                 params: params
                     .iter()
                     .map(|p| substitute(p, name_to_id, name_to_const_id))
@@ -550,7 +550,7 @@ pub(super) fn instantiate_signature_with_fresh_vars(
                 return_type,
                 cross_task,
             } => Type::OnceFunction {
-                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
                 params: params
                     .iter()
                     .map(|p| substitute(p, name_to_id, name_to_const_id))
@@ -920,7 +920,7 @@ pub(super) fn resolve_type_vars(
             return_type,
             cross_task,
         } => Type::Function {
-            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
             params: params.iter().map(&recur).collect(),
             return_type: Box::new(recur(return_type)),
         },
@@ -929,7 +929,7 @@ pub(super) fn resolve_type_vars(
             return_type,
             cross_task,
         } => Type::OnceFunction {
-            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
             params: params.iter().map(&recur).collect(),
             return_type: Box::new(recur(return_type)),
         },

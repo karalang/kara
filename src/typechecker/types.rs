@@ -34,7 +34,7 @@ impl PartialEq for DynClause {
 /// is expected, and a value is checked where it is coerced into a marked
 /// slot (`fn_env_cross_task.rs`).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct CrossTaskMark(pub bool);
+pub struct CrossTaskMark(pub bool, pub bool);
 
 impl PartialEq for CrossTaskMark {
     fn eq(&self, _: &Self) -> bool {
@@ -1268,7 +1268,7 @@ pub(super) fn substitute_assoc_bindings_of(
             return_type,
             cross_task,
         } => Type::Function {
-            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
             params: params.iter().map(&go).collect(),
             return_type: Box::new(go(return_type)),
         },
@@ -1277,7 +1277,7 @@ pub(super) fn substitute_assoc_bindings_of(
             return_type,
             cross_task,
         } => Type::OnceFunction {
-            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+            cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
             params: params.iter().map(&go).collect(),
             return_type: Box::new(go(return_type)),
         },

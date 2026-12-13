@@ -3592,6 +3592,7 @@ impl<'a> Lcx<'a> {
                 ret,
                 once,
                 mutable,
+                ref_captures,
             } => HK::Fn {
                 params: {
                     let tys = list(self, params)?;
@@ -3600,6 +3601,7 @@ impl<'a> Lcx<'a> {
                 ret: self.convert(ret)?,
                 once,
                 mutable,
+                ref_captures,
             },
             HK::RawPtr { mutable, pointee } => HK::RawPtr {
                 mutable,

@@ -231,10 +231,16 @@ pub fn made_from(body_name: &str) -> &str {
 /// widened from `Fn` to `MutFn` or `OnceFn` keeps its taint.
 pub fn fn_key(tys: &TyInterner, t: Ty) -> Option<Ty> {
     match tys.kind(t) {
-        TyKind::Fn { params, ret, .. } => Some(tys.intern(TyKind::Fn {
+        TyKind::Fn {
+            params,
+            ret,
+            ref_captures,
+            ..
+        } => Some(tys.intern(TyKind::Fn {
             params,
             ret,
             kind: FnKind::Fn,
+            ref_captures,
         })),
         _ => None,
     }
@@ -354,6 +360,7 @@ fn poller_ty(tys: &TyInterner, polls: &mut BTreeMap<Ty, Ty>, t: Ty) -> Ty {
         params: vec![],
         ret: poll,
         kind: FnKind::MutFn,
+        ref_captures: false,
     })
 }
 

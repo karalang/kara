@@ -2779,7 +2779,7 @@ impl<'a> super::TypeChecker<'a> {
                 return_type,
                 cross_task,
             } => Type::Function {
-                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
                 params: params.into_iter().map(rec).collect(),
                 return_type: Box::new(rec(*return_type)),
             },
@@ -2788,7 +2788,7 @@ impl<'a> super::TypeChecker<'a> {
                 return_type,
                 cross_task,
             } => Type::OnceFunction {
-                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0),
+                cross_task: crate::typechecker::types::CrossTaskMark(cross_task.0, cross_task.1),
                 params: params.into_iter().map(rec).collect(),
                 return_type: Box::new(rec(*return_type)),
             },

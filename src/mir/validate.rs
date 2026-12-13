@@ -396,8 +396,18 @@ impl<'a> Validator<'a> {
                         (kind, self.tys.kind(from), self.tys.kind(*t)),
                         (
                             CastKind::Erase,
-                            TyKind::Fn { params: p, ret: r, kind: k },
-                            TyKind::Fn { params: q, ret: s, kind: l },
+                            TyKind::Fn {
+                                params: p,
+                                ret: r,
+                                kind: k,
+                                ..
+                            },
+                            TyKind::Fn {
+                                params: q,
+                                ret: s,
+                                kind: l,
+                                ..
+                            },
                         ) if p == q && r == s && k <= l
                     ) || (matches!(
                         kind,
@@ -578,7 +588,10 @@ impl Validator<'_> {
             TyKind::MutRef(t) => (t, FnKind::MutFn),
             _ => (fty, FnKind::OnceFn),
         };
-        let TyKind::Fn { params, ret, kind } = self.tys.kind(inner) else {
+        let TyKind::Fn {
+            params, ret, kind, ..
+        } = self.tys.kind(inner)
+        else {
             return;
         };
         if kind > how {
