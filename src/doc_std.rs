@@ -213,6 +213,29 @@ pub fn std_tree() -> ProgramTree {
             modules.entry(PRELUDE.to_string()).or_default().push(item);
         }
     }
+    // Library-source items supersede legacy baked ones of the same name:
+    // std.regex's pages come from source/regex.kara, which programs check
+    // against, not the legacy regex.kara (B-2026-12-04-73).
+    for (_, program) in library_programs() {
+        for item in &program.items {
+            let Some(name) = item_name(item) else {
+                continue;
+            };
+            if !is_program_name(name) {
+                continue;
+            }
+            let Some(module) = module_of(name) else {
+                continue;
+            };
+            let items = modules.entry(module.clone()).or_default();
+            if let Some(slot) = items.iter_mut().find(|i| item_name(i) == Some(name)) {
+                *slot = with_doc(item.clone());
+            } else {
+                home.entry(name.to_string()).or_insert(module);
+                items.push(with_doc(item.clone()));
+            }
+        }
+    }
     // Library-source impls (`impl[T] Vec[T]` in source/collections.kara)
     // are where most prelude methods live (B-2026-12-04-72).
     for (_, program) in library_programs() {
@@ -524,6 +547,10 @@ fn library_programs() -> &'static [(&'static str, crate::ast::Program)] {
         std::sync::LazyLock::new(|| {
             crate::prelude::LIBRARY_SOURCES
                 .iter()
+                .chain(std::iter::once(&(
+                    "source/regex.kara",
+                    include_str!("../runtime/stdlib/source/regex.kara"),
+                )))
                 .enumerate()
                 .map(|(i, (name, src))| {
                     (

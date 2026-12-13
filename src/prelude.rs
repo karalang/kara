@@ -2733,7 +2733,7 @@ pub const LIBRARY_GLOBAL_MODULES: &[(&[&str], &[&str], &[&str])] = &[
     // (`crate::library_imports`).
     (
         &["std", "regex"],
-        &["Regex", "Match", "Captures", "RegexError"],
+        &["Regex", "Match", "Captures", "RegexSplit", "RegexError"],
         &[],
     ),
     (&["std", "json"], &["Json", "JsonError"], &[]),
