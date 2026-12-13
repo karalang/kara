@@ -610,6 +610,7 @@ impl<'ctx> Cx<'ctx, '_> {
                     .and_then(|(_, args)| args.first().copied())
                     .ok_or("a LazyLock has no type argument")?;
                 let init = self.tys.intern(TyKind::Fn {
+                    ref_captures: false,
                     params: Vec::new(),
                     ret: held,
                     kind: crate::mir::ty::FnKind::Fn,
@@ -2883,6 +2884,7 @@ fn cells(o: own OnceLock[R], f: own Option[File], x: own Atomic[i64], q: own Vec
         let l = build_source(SRC).unwrap();
         let i64t = l.tys.int(crate::mir::ty::IntTy::I64);
         let f = l.tys.intern(TyKind::Fn {
+            ref_captures: false,
             params: vec![i64t],
             ret: i64t,
             kind: crate::mir::ty::FnKind::Fn,

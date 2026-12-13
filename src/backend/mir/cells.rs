@@ -570,6 +570,7 @@ impl<'ctx> Cx<'ctx, '_> {
                     return Ok(None);
                 };
                 let ft = self.tys.intern(TyKind::Fn {
+                    ref_captures: false,
                     params: Vec::new(),
                     ret: t,
                     kind: FnKind::Fn,

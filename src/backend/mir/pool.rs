@@ -44,6 +44,7 @@ impl<'ctx> Cx<'ctx, '_> {
                     _ => self.body_of_def(from)?.return_ty(),
                 };
                 let to = self.tys.intern(TyKind::Fn {
+                    ref_captures: false,
                     params: vec![],
                     ret: made,
                     kind: FnKind::Fn,
@@ -425,6 +426,7 @@ impl<'ctx> Cx<'ctx, '_> {
     fn check_ty(&self, el: Ty) -> Ty {
         let boolt = self.tys.intern(TyKind::Bool);
         self.tys.intern(TyKind::Fn {
+            ref_captures: false,
             params: vec![el],
             ret: boolt,
             kind: FnKind::Fn,
