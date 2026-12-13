@@ -20693,7 +20693,13 @@ impl<'a> super::TypeChecker<'a> {
                 // through the borrow (`preorder[cur]` with `cur: mut ref
                 // i64`) — same auto-deref arithmetic performs.
                 let idx_ty = match idx_ty {
-                    Type::Ref(inner) | Type::MutRef(inner) if is_integer(&inner) => *inner,
+                    Type::Ref(inner) | Type::MutRef(inner)
+                        if is_integer(&inner)
+                            || matches!(resolve_type_var_top(&inner, &self.env.substitutions),
+                                Type::TypeVar(id) if inference::literal_var_kind(id).is_some()) =>
+                    {
+                        *inner
+                    }
                     other => other,
                 };
                 let is_range_idx = matches!(&idx_ty, Type::Named { name, .. }
