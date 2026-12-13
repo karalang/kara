@@ -61,7 +61,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | diagnostics | 879 |
 | false-positive | 464 |
 | missing-feature | 307 |
-| perf | 232 |
+| perf | 233 |
 | other | 179 |
 | soundness | 161 |
 | miscompile | 125 |
@@ -78,12 +78,12 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1102 |
 | mir | 389 |
-| mir-llvm | 382 |
+| mir-llvm | 383 |
 | cli | 360 |
 | parser | 195 |
 | ownership | 155 |
 | interp | 132 |
-| runtime | 131 |
+| runtime | 132 |
 | effect | 86 |
 | resolver | 68 |
 | other | 62 |
@@ -123,7 +123,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-65 | 2026-12-04 | mir-llvm+runtime | medium | A `RequestBuilder` never frees its runtime HTTP_BUILDERS entry unless it is sent over the real network: one sent through a `Network` provider (core semantics §14.12) or dropped unsent keeps its method, URL, headers and body until exit, because no v2 code calls karac_runtime_http_builder_free | — |
 | B-2026-12-04-66 | 2026-12-04 | mir-llvm+runtime | low | The Network-provider socket table only grows: every with_provider[Network] override appends an Extent and every socket a provider opens appends a slot, and neither is ever reused or removed, so a program that enters an override per request grows by about 0.5 KB per request (tcp_balancer: 7.4 MB live at 10k rounds) | — |
 | B-2026-12-04-70 | 2026-12-04 | typecheck+mir | low | The `stdin` readers (`stdin.read_line` and the rest) and `stdout.flush`/`stderr.flush` are not function values, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
-| B-2026-12-04-72 | 2026-12-04 | cli | medium | `karac doc --std` lists no methods on 130 of 152 type pages (Vec, Option, Map, Channel, Regex, Json, Duration, File...): only methods written `pub fn` render, and most of std writes its methods without `pub`; the same pages list fields no program can name (Pool.handle_id, PooledConnection.pool_handle_id and conn_id) | — |
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
 | B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13's `closures` family still checks in about O(N^1.6) after the borrow check's share went linear: 3200 `let ck = |y| y * K + a;` closures in one function take 8.2 s, now mostly in the typechecker's infer_expr and the ownership checker's classify_capture_body_uses | — |
@@ -131,6 +130,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
 | B-2026-12-12-2 | 2026-12-12 | mir-llvm+runtime | low | SortedMap entry/first/last overhead (kata 1438): kara SortedMap arm 2.668s vs Rust BTreeMap 1.413s (~1.9x), deque arm at parity (0.737 vs 0.716) | — |
 | B-2026-12-12-3 | 2026-12-12 | mir-llvm | low | Recursive divide-and-conquer over a ref Vec param (kata 1856 D&C arm) runs about 1.7x Rust: kara 0.977s vs rust 0.569s, while the stack arm is fastest (kara 0.335 vs rust 0.502) | — |
+| B-2026-12-12-4 | 2026-12-12 | mir-llvm+runtime | low | VecDeque push_back/pop_front hot loop (kata 1871 BFS arm) runs about 1.54x Rust's VecDeque: kara 0.427s vs rust 0.278s | — |
 
 ### Relocated
 
@@ -2489,7 +2489,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-27-100 | typecheck | low | The standard library has no temporary directory and no process id (Rust's `std::env::temp_dir()` and `std::process::id()`), so a library's file tests… | 3185d8ba13 |
 | B-2026-12-02-1 | typecheck | low | `SortedSet` has no `floor`, `ceiling`, `lower` or `higher`, which `SortedMap` has (docs/library/collections.md): `s.floor(6)` on a `SortedSet[i64]` i… | 6f9dea4272 |
 | B-2026-12-02-201 | typecheck | low | A computed width in an f-string hole, `f"{low:0>{n}}"` (Rust's `{:0>width$}`), is refused as "unsupported type `{` (expected one of x, X, o, b, d)",… | 2cf9d89b9 |
-| B-2026-12-02-202 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; . | 7e39643e |
+| B-2026-12-02-202 | typecheck | low | A defaulted literal inserted into a `Set` and summed back as an `i32` tail (`let mut i = 1; . | 31b07168 |
 | B-2026-12-02-203 | typecheck | low | A tuple literal holding an indexed place beside a number literal, lent to a bare tuple parameter of `ref` elements (`g((a[0], 2))` for `p: (ref i64,… | 677bca7 |
 | B-2026-12-02-204 | typecheck | medium | Remainder of B-2026-11-22-3: a `fold` seed `(0, 0)` whose open literal the closure body settles before its tail, `let r: i64 = p; (x, r + q)` with `x… | 1345289f |
 | B-2026-12-02-2 | interp | medium | `Map.retain` / `Set.retain` with a predicate that suspends (it takes a `Mutex.lock`) is refused by the MIR interpreter with 'invalid MIR: main#resume… | 82664e9b3d |
@@ -2651,7 +2651,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-03-98 | typecheck+cli | high | A function type is displayed in the pre-D5 spelling: an `own` parameter bare and a borrowed one `ref T`, so hover shows `Fn(String) -> i64` for `fn t… | 6c5f1258b0 |
 | B-2026-12-04-1 | resolver | medium | A dependency's entry file (`lib.kara`) cannot import a `private` item of a top-level module in its own `src/`: the package's own `karac check` passes… | 9445f6eb0e |
 | B-2026-12-04-2 | resolver | low | `pub import` of a non-pub item gives no W0328 reexport_narrower_than_pub, and a dependent's import of that re-export is E0111 naming only the origina… | 9445f6eb0e |
-| B-2026-12-04-3 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = \|\| 3; let r: i32 = f();` is… | 7e39643e |
+| B-2026-12-04-3 | typecheck | medium | An open literal a closure returns is defaulted where the closure is typed, not at the end of the function body: `let f = \|\| 3; let r: i32 = f();` is… | 31b07168 |
 | B-2026-12-04-4 | effect | medium | UNDER-REPORT: `Pool.acquire` is charged only its factory's set, without `suspends`: a pool whose factory performs nothing gives `acquire` no atoms, t… | d3d54583fe |
 | B-2026-12-04-5 | cli | low | `karac query effects` lists a pub fn's declared atoms under `inferred_effects`: `pub fn p() with suspends { }` shows `suspends` as inferred, so a cla… | 317201f890 |
 | B-2026-12-04-6 | typecheck | low | `usize_outside_ffi` (W0327) judges only an `as usize` used as an index or bound by a `let`, and skips any program with an FFI surface or a written `u… | 11255db208 |
@@ -2692,10 +2692,11 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-63 | typecheck | medium | `s.chars().fold((0, None), \|(score, before), c\| { . | 957ea30cf9 |
 | B-2026-12-04-71 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq +… | 7db625b691 |
 | B-2026-12-04-67 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, hold… | 7688360913 |
+| B-2026-12-04-72 | cli | medium | `karac doc --std` lists no methods on 130 of 152 type pages (Vec, Option, Map, Channel, Regex, Json, Duration, File...): only methods written `pub fn… | 57355950 |
 | B-2026-12-04-76 | typecheck | medium | `nums.iter().enumerate().fold(None, \|span, (i, x)\| match span { None => Some((i, i)), Some((first, _)) => Some((first, i)) })` was refused E0128 (`No… | 1070dc810f |
 | B-2026-12-04-77 | interp | medium | The MIR interpreter refuses a pointer to `f64` or `f32` elements passed to an `extern "C"` function ("a pointer to f64 cannot cross to C yet"), plain… | 1503d5a474 |
 | B-2026-12-05-3 | ownership | medium | An f-string whose part is a range view kept the view's borrow to the end of the scope: `let cut = f"{three[1..3]}"; let moved = three;` was refused E… | 677bca7 |
-| B-2026-12-05-4 | typecheck | high | An array literal whose every element is a bare `collect()` (`[a.map(..).collect(), b.collect()]`) was refused with the MIR builder's internal "an exp… | b35591ac |
+| B-2026-12-05-4 | typecheck | high | An array literal whose every element is a bare `collect()` (`[a.map(..).collect(), b.collect()]`) was refused with the MIR builder's internal "an exp… | 801d2129 |
 | B-2026-12-05-5 | typecheck | low | `!p` on a borrowed integer (`p: ref i64` from `nums.iter()`) took the parser's fix to `not p` and then stopped at E0209 "unary 'not' requires 'bool',… | 677bca7 |
 | B-2026-12-05-6 | typecheck+mir | high | `need == [0; 4]` with `need: Array[i32, 4]` passed `karac check` and every backend stopped with "invalid MIR: binary operands of different types i32… | 677bca7 |
 | B-2026-12-05-7 | typecheck | low | `(i as usize) ^ x` with `x: i64` was refused E0200 "cannot mix integer types 'i64' and 'usize' in a bitwise operation" with no machine fix, though th… | 95972d654b |
