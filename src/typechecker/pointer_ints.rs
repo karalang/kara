@@ -267,7 +267,9 @@ impl<'a> super::TypeChecker<'a> {
             .values()
             .copied()
             // Synthetic spans (library parse offsets) are not written code.
-            .filter(|s| (s.offset as u64) < (1u64 << 48) && library.is_none_or(|start| s.offset < start))
+            .filter(|s| {
+                (s.offset as u64) < (1u64 << 48) && library.is_none_or(|start| s.offset < start)
+            })
             .collect();
         let floor_fns: std::collections::HashSet<Option<(usize, usize)>> = floor_calls
             .iter()
