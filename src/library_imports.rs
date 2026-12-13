@@ -124,7 +124,10 @@ pub const IMPORT_REQUIRED_MODULES: &[(&str, &[&str])] = &[
             "ExitStatus",
         ],
     ),
-    ("std.regex", &["Regex", "Match", "Captures", "RegexSplit", "RegexError"]),
+    (
+        "std.regex",
+        &["Regex", "Match", "Captures", "RegexSplit", "RegexError"],
+    ),
     ("std.json", &["Json", "JsonError"]),
     // deferred.md § std.cli: `import std.cli`. The row types the parser
     // stores (`ArgEntry`, `FlagEntry`, `ParsedValue`) are its items too, so
