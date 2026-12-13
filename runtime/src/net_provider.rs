@@ -40,17 +40,28 @@ struct Extent {
     accept: usize,
     shutdown: usize,
     live: bool,
+    /// Sockets still naming this extent; its slot is reused only at zero
+    /// once dead (B-2026-12-04-66).
+    sockets: usize,
 }
 
 struct Table {
-    extents: Vec<Extent>,
-    /// By the socket's index: its extent and the provider's own id.
-    sockets: Vec<Option<(usize, i64)>>,
+    extents: Vec<Option<Extent>>,
+    free_extents: Vec<usize>,
+    /// By the socket's index: its extent, the provider's own id, and the
+    /// slot's generation, which the descriptor carries so a stale one
+    /// cannot name a reused slot.
+    sockets: Vec<Option<(usize, i64, u32)>>,
+    free_sockets: Vec<usize>,
+    generations: Vec<u32>,
 }
 
 static TABLE: Mutex<Table> = Mutex::new(Table {
     extents: Vec::new(),
+    free_extents: Vec::new(),
     sockets: Vec::new(),
+    free_sockets: Vec::new(),
+    generations: Vec::new(),
 });
 
 fn table() -> std::sync::MutexGuard<'static, Table> {
@@ -63,7 +74,21 @@ pub(crate) fn is_provided(fd: i64) -> bool {
 }
 
 fn index(fd: i64) -> usize {
-    (-2 - fd) as usize
+    ((-2 - fd) & 0xffff_ffff) as usize
+}
+
+fn generation(fd: i64) -> u32 {
+    ((-2 - fd) >> 32) as u32
+}
+
+/// The live socket `fd` names, if its generation still matches.
+fn socket(t: &Table, fd: i64) -> Option<(usize, i64)> {
+    t.sockets
+        .get(index(fd))
+        .copied()
+        .flatten()
+        .filter(|(_, _, g)| *g == generation(fd))
+        .map(|(extent, h, _)| (extent, h))
 }
 
 /// A slice view as compiled code passes one: the pointer, then the length.
@@ -86,7 +111,7 @@ pub extern "C" fn karac_mir_net_enter(
     shutdown: usize,
 ) -> i64 {
     let mut t = table();
-    t.extents.push(Extent {
+    let extent = Extent {
         provider: provider as u64,
         close,
         read,
@@ -94,22 +119,46 @@ pub extern "C" fn karac_mir_net_enter(
         accept,
         shutdown,
         live: true,
-    });
-    t.extents.len() as i64 - 1
+        sockets: 0,
+    };
+    if let Some(i) = t.free_extents.pop() {
+        t.extents[i] = Some(extent);
+        i as i64
+    } else {
+        t.extents.push(Some(extent));
+        t.extents.len() as i64 - 1
+    }
 }
 
 /// Ends the override `id` registered: its sockets fail from now on.
 #[no_mangle]
 pub extern "C" fn karac_mir_net_exit(id: i64) {
     let mut t = table();
-    if let Some(x) = usize::try_from(id).ok().and_then(|i| t.extents.get_mut(i)) {
-        x.live = false;
+    if let Ok(i) = usize::try_from(id) {
+        if let Some(Some(x)) = t.extents.get_mut(i) {
+            x.live = false;
+            if x.sockets == 0 {
+                t.extents[i] = None;
+                t.free_extents.push(i);
+            }
+        }
     }
 }
 
 fn adopt(t: &mut Table, extent: usize, h: i64) -> i64 {
-    t.sockets.push(Some((extent, h)));
-    -1 - t.sockets.len() as i64
+    if let Some(Some(x)) = t.extents.get_mut(extent) {
+        x.sockets += 1;
+    }
+    let i = if let Some(i) = t.free_sockets.pop() {
+        t.generations[i] = t.generations[i].wrapping_add(1);
+        t.sockets[i] = Some((extent, h, t.generations[i]));
+        i
+    } else {
+        t.sockets.push(Some((extent, h, 0)));
+        t.generations.push(0);
+        t.sockets.len() - 1
+    };
+    -2 - ((t.generations[i] as i64) << 32) - i as i64
 }
 
 /// The descriptor of the socket `h` the provider at `provider` returned
@@ -117,11 +166,10 @@ fn adopt(t: &mut Table, extent: usize, h: i64) -> i64 {
 #[no_mangle]
 pub extern "C" fn karac_mir_net_adopt(provider: *mut u8, h: i64) -> i64 {
     let mut t = table();
-    let Some(extent) = t
-        .extents
-        .iter()
-        .rposition(|x| x.live && x.provider == provider as u64)
-    else {
+    let Some(extent) = t.extents.iter().rposition(|x| {
+        x.as_ref()
+            .is_some_and(|x| x.live && x.provider == provider as u64)
+    }) else {
         crate::fatal::write_stderr(
             b"error: a Network provider opened a socket outside its override\n",
         );
@@ -139,11 +187,7 @@ pub extern "C" fn karac_mir_net_adopt(provider: *mut u8, h: i64) -> i64 {
 pub(crate) fn other(op: i32, fd: i64, timeout_set: bool, ms: i64) -> Result<(), i32> {
     let live = {
         let t = table();
-        t.sockets
-            .get(index(fd))
-            .copied()
-            .flatten()
-            .is_some_and(|(extent, _)| t.extents[extent].live)
+        socket(&t, fd).is_some_and(|(extent, _)| t.extents[extent].as_ref().is_some_and(|x| x.live))
     };
     match op {
         _ if !live => Err(PROVIDER_UNAVAILABLE),
@@ -164,11 +208,8 @@ pub(crate) fn other(op: i32, fd: i64, timeout_set: bool, ms: i64) -> Result<(), 
 pub(crate) unsafe fn tcp(op: i32, fd: i64, ptr: *mut u8, len: i64, value: *mut i64) -> i32 {
     let route = {
         let t = table();
-        t.sockets
-            .get(index(fd))
-            .copied()
-            .flatten()
-            .map(|(extent, h)| (extent, h, &t.extents[extent]))
+        socket(&t, fd)
+            .and_then(|(extent, h)| t.extents[extent].as_ref().map(|x| (extent, h, x)))
             .filter(|(_, _, x)| x.live)
             .map(|(extent, h, x)| (extent, h, x.provider, x.read, x.write, x.accept, x.shutdown))
     };
@@ -249,14 +290,21 @@ pub(crate) unsafe fn tcp(op: i32, fd: i64, ptr: *mut u8, len: i64, value: *mut i
 pub(crate) fn close(fd: i64) {
     let call = {
         let mut t = table();
-        let Some(slot) = t.sockets.get_mut(index(fd)) else {
+        let Some((extent, h)) = socket(&t, fd) else {
             return;
         };
-        let Some((extent, h)) = slot.take() else {
+        t.sockets[index(fd)] = None;
+        t.free_sockets.push(index(fd));
+        let Some(x) = t.extents[extent].as_mut() else {
             return;
         };
-        let x = &t.extents[extent];
-        x.live.then_some((x.provider, x.close, h))
+        x.sockets -= 1;
+        let call = x.live.then_some((x.provider, x.close, h));
+        if !x.live && x.sockets == 0 {
+            t.extents[extent] = None;
+            t.free_extents.push(extent);
+        }
+        call
     };
     let Some((provider, close, h)) = call else {
         return;

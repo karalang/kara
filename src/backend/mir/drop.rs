@@ -409,6 +409,35 @@ impl<'ctx> Cx<'ctx, '_> {
                 if NOOP_DROPS.contains(&lib.as_str()) {
                     return Ok(());
                 }
+                // A client `Response` / `HttpError` forgets its runtime
+                // side-table entries as it drops (B-2026-12-04-64).
+                if name == "Response" || name == "HttpError" {
+                    let field = if name == "Response" {
+                        "body"
+                    } else {
+                        "message"
+                    };
+                    if let Some(k) = self.tys.adt(a).variants[0]
+                        .fields
+                        .iter()
+                        .position(|(n, _)| n == field)
+                    {
+                        let off = self.field_offset(ty, None, k as u32)?;
+                        let src = self.offset(p, off)?;
+                        let body = self.load_ptr(src)?;
+                        let n = self.load_len(self.offset(src, 8)?)?;
+                        let f = self.extern_fn(
+                            "karac_runtime_http_mir_forget",
+                            self.llcx.void_type().fn_type(
+                                &[self.ptr_ty().into(), self.llcx.i64_type().into()],
+                                false,
+                            ),
+                        );
+                        self.builder
+                            .build_call(f, &[body.into(), n.into()], "")
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
                 if lib == "Secret" {
                     // secret.md § Clone, drop and zeroize: the inner
                     // buffer's bytes are overwritten before it is freed.

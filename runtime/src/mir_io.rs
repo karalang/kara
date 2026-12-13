@@ -1455,7 +1455,9 @@ pub unsafe extern "C" fn karac_runtime_http_client_mir_send(
     }
     if ok {
         if let Ok(mut t) = MIR_RESPONSE_HEADERS.lock() {
-            t.insert(s.ptr as usize, headers);
+            if let Some(old) = t.insert(s.ptr as usize, headers) {
+                crate::karac_runtime_http_response_headers_free(old);
+            }
         }
     } else if st < 0 {
         let n = usize::try_from(body_len).unwrap_or(0);
@@ -1471,7 +1473,7 @@ pub unsafe extern "C" fn karac_runtime_http_client_mir_send(
         // SAFETY: `s` is the message's fresh buffer of `s.len` bytes.
         let message = unsafe { buf_bytes(s.ptr, s.len) }.to_vec();
         if let Ok(mut t) = MIR_ERROR_RESPONSES.lock() {
-            t.insert(
+            if let Some(old) = t.insert(
                 s.ptr as usize,
                 MirErrorResponse {
                     message,
@@ -1479,7 +1481,9 @@ pub unsafe extern "C" fn karac_runtime_http_client_mir_send(
                     headers,
                     body: kept,
                 },
-            );
+            ) {
+                crate::karac_runtime_http_response_headers_free(old.headers);
+            }
         }
     }
     // SAFETY: the caller's contract.
@@ -1488,6 +1492,41 @@ pub unsafe extern "C" fn karac_runtime_http_client_mir_send(
         out.write(s);
     }
     i32::from(ok)
+}
+
+/// A `Response` or `HttpError` dropping: forget the side-table entries
+/// its body/message buffer keys, freeing the header handle, so a request
+/// loop does not grow without bound (B-2026-12-04-64). Entries whose
+/// kept text no longer matches are another value's and stay.
+///
+/// # Safety
+/// `body` describes `len` readable bytes (or is null with a zero length).
+#[no_mangle]
+pub unsafe extern "C" fn karac_runtime_http_mir_forget(body: *const u8, len: u64) {
+    // SAFETY: the caller's contract.
+    let now = unsafe { buf_bytes(body, len as usize) };
+    if let Ok(mut t) = MIR_RESPONSE_RAW.lock() {
+        if t.get(&(body as usize))
+            .is_some_and(|(text, _)| text.as_slice() == now)
+        {
+            t.remove(&(body as usize));
+        }
+    }
+    if let Ok(mut t) = MIR_ERROR_RESPONSES.lock() {
+        if t.get(&(body as usize))
+            .is_some_and(|e| e.message.as_slice() == now)
+        {
+            if let Some(old) = t.remove(&(body as usize)) {
+                crate::karac_runtime_http_response_headers_free(old.headers);
+            }
+        }
+    }
+    #[cfg(feature = "tls")]
+    if let Ok(mut t) = MIR_RESPONSE_HEADERS.lock() {
+        if let Some(h) = t.remove(&(body as usize)) {
+            crate::karac_runtime_http_response_headers_free(h);
+        }
+    }
 }
 
 /// The runtime's header handle for the `Response` whose body's buffer is
