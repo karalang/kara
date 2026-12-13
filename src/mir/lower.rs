@@ -5344,7 +5344,15 @@ impl<'l, 'a> Bx<'l, 'a> {
         // An erased value behind a reference goes in as `|x| f(x)` too (see
         // `erase_operand`), even into a slot of its own type: it cannot be
         // moved out (B-2026-11-19-103).
-        (ot != t || through)
+        // A ref_captures marker alone is not a kind change (206 pool).
+        let same_fn = matches!(
+            (tcx.kind(ot), tcx.kind(t)),
+            (
+                HK::Fn { params: p1, ret: r1, once: o1, mutable: m1, .. },
+                HK::Fn { params: p2, ret: r2, once: o2, mutable: m2, .. }
+            ) if p1 == p2 && r1 == r2 && o1 == o2 && m1 == m2
+        );
+        ((ot != t && !same_fn) || through)
             && matches!(
                 tcx.kind(ot),
                 HK::Closure { .. } | HK::FnDef { .. } | HK::Fn { .. }

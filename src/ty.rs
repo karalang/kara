@@ -419,6 +419,43 @@ impl TyCtxt {
     /// Intern a type. Structurally equal kinds return the same handle.
     pub fn intern(&self, kind: TyKind) -> Ty {
         let mut t = self.tables.borrow_mut();
+        // ref_captures is a borrowck marker, not type identity: one Fn
+        // type per signature, upgraded to marked when a closure literal
+        // of that signature is seen (B-2026-12-02-206 pool regression).
+        if let TyKind::Fn {
+            params,
+            ret,
+            once,
+            mutable,
+            ref_captures,
+        } = kind
+        {
+            let plain = TyKind::Fn {
+                params,
+                ret,
+                once,
+                mutable,
+                ref_captures: false,
+            };
+            let marked = TyKind::Fn {
+                params,
+                ret,
+                once,
+                mutable,
+                ref_captures: true,
+            };
+            if let Some(&ty) = t.kind_ids.get(&marked) {
+                return ty;
+            }
+            if let Some(&ty) = t.kind_ids.get(&plain) {
+                if ref_captures {
+                    t.kind_ids.remove(&plain);
+                    t.kinds[ty.0 as usize] = marked;
+                    t.kind_ids.insert(marked, ty);
+                }
+                return ty;
+            }
+        }
         if let Some(&ty) = t.kind_ids.get(&kind) {
             return ty;
         }
