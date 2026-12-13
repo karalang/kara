@@ -118,13 +118,11 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | A compiled `SortedSet[(i64, i64)]` still takes about 2x the same keys packed into one `i64` and about 2.3x Rust's `BTreeSet` after the in-place compare: 16-byte entries fill twice the leaves, so the leaf bisect and the inserts' memmove miss D1 more, and the pair compare costs more instructions per step | — |
 | B-2026-12-04-70 | 2026-12-04 | typecheck+mir | low | The `stdin` readers (`stdin.read_line` and the rest) and `stdout.flush`/`stderr.flush` are not function values, and `stdin.read_line` named as a value types as a silent error, where design.md § Function values makes each an ordinary function value | — |
 | B-2026-12-04-73 | 2026-12-04 | cli | low | `karac doc --std` renders std.regex from the legacy runtime/stdlib/regex.kara, not the runtime/stdlib/source/regex.kara that programs check against: no `Captures` or `RegexSplit` page, and `Regex` shows only `pattern`, without `names` or any doc comment | — |
-| B-2026-12-04-74 | 2026-12-04 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usize` type, though the 2026-12-03 ruling is per value: a cast whose value never reaches an extern parameter, a pointer API or a `c_*` place should be judged | — |
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13's `closures` family still checks in about O(N^1.6) after the borrow check's share went linear: 3200 `let ck = |y| y * K + a;` closures in one function take 8.2 s, now mostly in the typechecker's infer_expr and the ownership checker's classify_capture_body_uses | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
 | B-2026-12-12-2 | 2026-12-12 | mir-llvm+runtime | low | SortedMap entry/first/last overhead (kata 1438): kara SortedMap arm 2.668s vs Rust BTreeMap 1.413s (~1.9x), deque arm at parity (0.737 vs 0.716) | — |
-| B-2026-12-12-3 | 2026-12-12 | mir-llvm | low | Recursive divide-and-conquer over a ref Vec param (kata 1856 D&C arm) runs about 1.7x Rust: kara 0.977s vs rust 0.569s, while the stack arm is fastest (kara 0.335 vs rust 0.502) | — |
-| B-2026-12-12-4 | 2026-12-12 | mir-llvm+runtime | low | VecDeque push_back/pop_front hot loop (kata 1871 BFS arm) runs about 1.54x Rust's VecDeque: kara 0.427s vs rust 0.278s | — |
+| B-2026-12-12-3 | 2026-12-12 | mir-llvm | low | Scan-loop abs/max codegen (kata 1856 D&C arm; profile 2026-12-13: not recursion/ref-Vec) runs about 1.7x Rust: kara 0.977s vs rust 0.569s, while the stack arm is fastest (kara 0.335 vs rust 0.502) | — |
 
 ### Relocated
 
@@ -2693,6 +2691,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-71 | typecheck+mir | medium | A generic function named as a value is instantiated without checking its bounds: `let a: Fn(Foo, Foo) with panics = eqq;` for `fn eqq[T: PartialEq +… | 7db625b691 |
 | B-2026-12-04-67 | typecheck | medium | An unannotated collection first filled with a tuple holding a `for` item of `Copy` elements, `free.push((w, i))` with `w` from `servers.iter()`, hold… | 7688360913 |
 | B-2026-12-04-72 | cli | medium | `karac doc --std` lists no methods on 130 of 152 type pages (Vec, Option, Map, Channel, Regex, Json, Duration, File...): only methods written `pub fn… | 57355950 |
+| B-2026-12-04-74 | typecheck | low | `usize_outside_ffi` (W0327) still skips any program with an FFI surface (an `extern` item, a `#[repr]` struct, a raw pointer type) or a written `usiz… | 09aa82a04 |
 | B-2026-12-04-76 | typecheck | medium | `nums.iter().enumerate().fold(None, \|span, (i, x)\| match span { None => Some((i, i)), Some((first, _)) => Some((first, i)) })` was refused E0128 (`No… | 1070dc810f |
 | B-2026-12-04-77 | interp | medium | The MIR interpreter refuses a pointer to `f64` or `f32` elements passed to an `extern "C"` function ("a pointer to f64 cannot cross to C yet"), plain… | 1503d5a474 |
 | B-2026-12-05-3 | ownership | medium | An f-string whose part is a range view kept the view's borrow to the end of the scope: `let cut = f"{three[1..3]}"; let moved = three;` was refused E… | 677bca7 |
@@ -2704,6 +2703,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-8 | typecheck | low | A deque's `back_mut`, `front_mut` and `get_mut` had no machine-applicable rewrite to the deque's index place, where Vec's `last_mut`/`first_mut` get… | 173f5a31b2 |
 | B-2026-12-05-9 | parser | low | `with ()` is refused as a type's effect argument, so `Pool[T, E, with ()]` does not parse and a pool whose factory performs nothing cannot say so, wh… | 677bca7 |
 | B-2026-12-05-10 | mir | medium | `moduli.iter().map(\|m\| Vec.filled(m, 0))` crashed: a receiverless native called inside a closure got the closure's ref-to-number parameter as a refer… | ef82d8bd6e |
+| B-2026-12-12-4 | mir-llvm+runtime | low | VecDeque push_back/pop_front hot loop (kata 1871 BFS arm) runs about 1.54x Rust's VecDeque: kara 0.427s vs rust 0.278s | NOT REPRODUCED / no gap (profile 2026-12-13): VecDeque push… |
 
 </details>
 
