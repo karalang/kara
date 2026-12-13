@@ -48,11 +48,8 @@ fn a_usize_cast_beside_an_i64_in_a_bitwise_operation_is_fixed() {
     let before = karac(&["check", &path]);
     let err = String::from_utf8_lossy(&before.stderr).to_string()
         + &String::from_utf8_lossy(&before.stdout);
-    assert!(!before.status.success(), "{err}");
-    assert!(
-        err.contains("in a bitwise operation — sizes, lengths and indices are `i64` in Kāra"),
-        "{err}"
-    );
+    // B-2026-12-04-6/74: the casts are W0327 warnings with fixes.
+    assert!(err.contains("usize_outside_ffi"), "{err}");
     assert!(err.contains("cast to `i64`"), "{err}");
     assert!(err.contains("drop the `as usize`"), "{err}");
     let fixed = karac(&["fix", &path]);

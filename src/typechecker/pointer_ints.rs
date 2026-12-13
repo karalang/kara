@@ -244,7 +244,7 @@ impl<'a> super::TypeChecker<'a> {
     /// an index are left to a pass that retypes them together.
     fn lint_usize_outside_ffi(&mut self, floor_calls: &[usize]) {
         let lets = std::mem::take(&mut self.usize_cast_lets);
-        if lets.is_empty() || self.compiling_stdlib {
+        if self.compiling_stdlib {
             return;
         }
         let ffi = self.program.items.iter().any(|item| match item {
@@ -255,18 +255,42 @@ impl<'a> super::TypeChecker<'a> {
             .expr_types
             .values()
             .any(|t| matches!(t, Type::Pointer { .. }));
-        // A program that writes a `usize` type of its own (a parameter, a
-        // field, an annotation) feeds its casts into it: changing a cast
-        // alone would only part the two, and the mixing pass above retypes
-        // them together once they meet an `i64` (kata 1519's template,
-        // B-2026-11-08-49).
         let library = self.program.library_start;
-        let written = self
+        if ffi {
+            return;
+        }
+        // A written `usize` type of the program's own is linted with its
+        // casts, all retyped to `i64` in one pass (B-2026-12-04-74): a
+        // `Vec[usize]` nothing mixes with was silent before.
+        let written: Vec<Span> = self
             .written_pointer_ints
             .values()
-            .any(|s| library.is_none_or(|start| s.offset < start));
-        if ffi || written {
-            return;
+            .copied()
+            .filter(|s| library.is_none_or(|start| s.offset < start))
+            .collect();
+        let floor_fns: std::collections::HashSet<Option<(usize, usize)>> = floor_calls
+            .iter()
+            .map(|&offset| self.function_span_at(offset))
+            .collect();
+        for span in written {
+            // A floor call's `usize` keeps its floor (kata 1219).
+            if floor_fns.contains(&self.function_span_at(span.offset)) {
+                continue;
+            }
+            let scope = vec![self.lint_overrides_at(span.offset)];
+            let outer = std::mem::replace(&mut self.lint_override_stack, scope);
+            self.type_lint_warning_with_fix(
+                "this `usize` or `isize` type is a pointer-sized integer, and `usize` and                  `isize` are for FFI signatures: Kāra writes sizes, lengths, counts and                  indices as `i64` (design.md §5), so write `i64` here"
+                    .to_string(),
+                span,
+                TypeErrorKind::TypeMismatch,
+                "usize_outside_ffi",
+                Some(super::FixIt {
+                    span,
+                    replacement: "i64".to_string(),
+                }),
+            );
+            self.lint_override_stack = outer;
         }
         let mut held: std::collections::HashSet<Option<(usize, usize)>> = floor_calls
             .iter()
