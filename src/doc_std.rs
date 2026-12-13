@@ -213,10 +213,59 @@ pub fn std_tree() -> ProgramTree {
             modules.entry(PRELUDE.to_string()).or_default().push(item);
         }
     }
+    // Library-source impls (`impl[T] Vec[T]` in source/collections.kara)
+    // are where most prelude methods live (B-2026-12-04-72).
+    for (_, program) in library_programs() {
+        for item in &program.items {
+            if impl_target(item).is_some() {
+                impls.push(item.clone());
+            }
+        }
+    }
     // An impl goes beside its type, so the type's page lists its methods.
     for imp in impls {
-        if let Some(module) = impl_target(&imp).and_then(|t| home.get(t)) {
-            modules.get_mut(module).expect("home module").push(imp);
+        // Beside every page of the type: `Duration` is defined by both
+        // std.time and std.web.time, and both pages list its methods.
+        let Some(target) = impl_target(&imp).map(str::to_string) else {
+            continue;
+        };
+        let mut placed = false;
+        for items in modules.values_mut() {
+            if items.iter().any(|i| item_name(i) == Some(&target)) {
+                items.push(imp.clone());
+                placed = true;
+            }
+        }
+        if !placed {
+            if let Some(module) = home.get(&target) {
+                modules.get_mut(module).expect("home module").push(imp);
+            }
+        }
+    }
+
+    // Built-in-only methods (`Vec.push`, `Map.insert`) have no source
+    // impl to list; name them on the type's page (B-2026-12-04-72).
+    for items in modules.values_mut() {
+        for item in items.iter_mut() {
+            let (name, doc) = match item {
+                Item::StructDef(s) => (s.name.clone(), &mut s.doc_comment),
+                Item::EnumDef(e) => (e.name.clone(), &mut e.doc_comment),
+                _ => continue,
+            };
+            if !matches!(
+                name.as_str(),
+                "Vec" | "Map" | "Set" | "SortedMap" | "SortedSet"
+            ) {
+                continue;
+            }
+            let mut table = String::from("\n\n## Built-in methods\n\n");
+            for m in builtin_methods(&name) {
+                table.push_str(&format!("- `{m}`\n"));
+            }
+            match doc {
+                Some(d) => d.push_str(&table),
+                None => *doc = Some(table),
+            }
         }
     }
 
@@ -423,6 +472,11 @@ pub fn builtin_methods(name: &str) -> Vec<String> {
             .chain(tc::SLICE_MUTATING_METHODS)
             .copied()
             .collect(),
+        "Vec" => tc::VEC_METHOD_NAMES.to_vec(),
+        "Map" => tc::MAP_BUILTIN_METHODS.to_vec(),
+        "Set" => tc::SET_BUILTIN_METHODS.to_vec(),
+        "SortedMap" => tc::SORTED_MAP_BUILTIN_METHODS.to_vec(),
+        "SortedSet" => tc::SORTED_SET_BUILTIN_METHODS.to_vec(),
         _ => Vec::new(),
     };
     let source = BUILTIN_TYPES
@@ -581,6 +635,7 @@ pub fn build_std_docs(output_dir: &Path) -> Result<DocBuildResult, DocBuildError
         None,
         &DocOptions {
             public_only: false,
+            callable_surface: true,
             use_note: Some(Box::new(use_note)),
             tables: Some(std_tables()),
         },
@@ -668,6 +723,23 @@ mod tests {
         }
         // A building method is not offered on the read-only view.
         assert!(!page("Str").contains("| `push_str` |"));
+    }
+
+    #[test]
+    fn std_pages_list_callable_methods_and_only_pub_fields() {
+        // B-2026-12-04-72: most std methods are written without `pub`
+        // yet callable; private fields are not nameable.
+        let dir = std::env::temp_dir().join(format!("kara-doc-std-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        build_std_docs(&dir).expect("std docs");
+        let vec = std::fs::read_to_string(dir.join("prelude/Vec.html")).expect("Vec page");
+        assert!(vec.contains("Methods") && vec.contains("push"), "Vec page");
+        let pool = std::fs::read_to_string(dir.join("std/pool/Pool.html")).expect("Pool page");
+        assert!(
+            !pool.contains("handle_id"),
+            "Pool page lists a private field"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

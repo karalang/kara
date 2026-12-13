@@ -231,6 +231,10 @@ pub fn build_docs(
 pub struct DocOptions {
     /// Only `pub` items and fields: a library package's surface.
     pub public_only: bool,
+    /// The standard library's surface: its methods are callable without
+    /// `pub`, so list them all, but only `pub` fields can be named
+    /// (B-2026-12-04-72).
+    pub callable_surface: bool,
     /// How a program brings an item in, shown under its signature: the
     /// `import` line, or that the prelude already has it. Given the item's
     /// module and name.
@@ -248,6 +252,7 @@ pub fn build_docs_with(
     opts: &DocOptions,
 ) -> Result<DocBuildResult, DocBuildError> {
     let public_only = opts.public_only;
+    let callable_surface = opts.callable_surface;
     let mut result = DocBuildResult::default();
 
     create_dir_all(output_dir)?;
@@ -366,6 +371,7 @@ pub fn build_docs_with(
                             &page_dir,
                             output_dir,
                             public_only,
+                            callable_surface,
                             &|ty: &str, f: &Function| {
                                 effect_clause(f, &format!("{ty}.{}", f.name), &module.path, effects)
                             },
@@ -908,6 +914,7 @@ fn render_signature(
 /// A struct or enum page also lists the public methods of the `impl`
 /// blocks in its module and the traits it implements there; a trait page
 /// lists its associated types and methods (B-2026-11-08-34).
+#[allow(clippy::too_many_arguments)]
 fn render_item_extras(
     d: Documentable<'_>,
     module_items: &[Item],
@@ -915,6 +922,7 @@ fn render_item_extras(
     page_dir: &Path,
     doc_root: &Path,
     public_only: bool,
+    callable_surface: bool,
     // The effect clause for a method of the named type (B-2026-11-24-5).
     method_clause: &dyn Fn(&str, &Function) -> String,
 ) -> String {
@@ -930,15 +938,21 @@ fn render_item_extras(
     };
     match item {
         Item::StructDef(s) => {
-            render_struct_extras(s, link_table, page_dir, doc_root, public_only)
-                + &render_impl_extras(
-                    &s.name,
-                    module_items,
-                    link_table,
-                    page_dir,
-                    doc_root,
-                    &|f: &Function| method_clause(&s.name, f),
-                )
+            render_struct_extras(
+                s,
+                link_table,
+                page_dir,
+                doc_root,
+                public_only || callable_surface,
+            ) + &render_impl_extras(
+                &s.name,
+                module_items,
+                link_table,
+                page_dir,
+                doc_root,
+                callable_surface,
+                &|f: &Function| method_clause(&s.name, f),
+            )
         }
         Item::EnumDef(e) => {
             render_enum_extras(e, link_table, page_dir, doc_root)
@@ -948,6 +962,7 @@ fn render_item_extras(
                     link_table,
                     page_dir,
                     doc_root,
+                    callable_surface,
                     &|f: &Function| method_clause(&e.name, f),
                 )
         }
@@ -1002,16 +1017,24 @@ fn render_impl_extras(
     link_table: &HashMap<String, String>,
     page_dir: &Path,
     doc_root: &Path,
+    callable_surface: bool,
     method_effects: &dyn Fn(&Function) -> String,
 ) -> String {
     let impls = impls_for(module_items, name);
     let mut out = String::new();
+    let mut seen = std::collections::HashSet::new();
     let methods: Vec<&Function> = impls
         .iter()
         .filter(|imp| imp.trait_name.is_none())
         .flat_map(|imp| imp.items.iter())
         .filter_map(|it| match it {
-            ImplItem::Method(f) if f.is_pub => Some(&**f),
+            ImplItem::Method(f)
+                if (callable_surface || f.is_pub)
+                    && !(callable_surface && f.name.starts_with("__"))
+                    && seen.insert(f.name.clone()) =>
+            {
+                Some(&**f)
+            }
             _ => None,
         })
         .collect();

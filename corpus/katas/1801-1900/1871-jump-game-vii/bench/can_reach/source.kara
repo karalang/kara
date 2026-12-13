@@ -1,0 +1,47 @@
+// LeetCode #1871: Jump Game VII -- the ★ arm: reachable[i] if s[i] is
+// '0' and some reachable j sits in [i-maxJump, i-minJump]; prefix sums
+// of reachable answer that window query in O(1). O(n)
+
+fn can_reach(s: String, min_jump: i32, max_jump: i32) -> bool {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    if chars[n - 1] == '1' { return false; }
+    let mut pre: Vec[i64] = [0];
+    for i in 0..n {
+        let mut reach = i == 0;
+        if i > 0 and chars[i] == '0' {
+            let lo = (i - max_jump).max(0);
+            let hi = i - min_jump;
+            if hi >= lo and pre[hi + 1] - pre[lo] > 0 {
+                reach = true;
+            }
+        }
+        pre.push(pre[i] + if reach { 1 } else { 0 });
+        if i == n - 1 { return reach; }
+    }
+    false
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_string(n: i64, one_pct: i64, seed: mut ref i64) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for _i in 0..n {
+        parts.push(if next_random(mut seed) % 100 < one_pct { "1" } else { "0" });
+    }
+    parts.join("")
+}
+
+fn main() {
+    let mut seed = 1871;
+    let mut check: i64 = 0;
+    for _w in 0..200 {
+        let s = drawn_string(100000, 30, mut seed);
+        let got: i64 = if can_reach(s, 2, 1000) { 1 } else { 0 };
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"200 strings of 100000 chars: checksum {check}");
+}

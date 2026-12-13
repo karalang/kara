@@ -1,0 +1,61 @@
+// LeetCode #1871: Jump Game VII -- the Solution arm: BFS over
+// reachable positions; a monotone sweep pointer marks each index at
+// most once when it first falls inside some reachable window.
+
+struct Solution {}
+
+impl Solution {
+    pub fn can_reach(s: own String, min_jump: i32, max_jump: i32) -> bool {
+        let chars: Vec[char] = s.chars().collect();
+        let n = chars.len();
+        if chars[n - 1] == '1' { return false; }
+        let mut reach: Vec[bool] = (0..n).map(|_| false).collect();
+        reach[0] = true;
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        queue.push_back(0);
+        let mut swept: i64 = 0;
+        while not queue.is_empty() {
+            let i = queue.pop_front().unwrap();
+            let lo = (i + min_jump).max(swept);
+            let hi = (i + max_jump).min(n - 1);
+            let mut j = lo;
+            while j <= hi {
+                if chars[j] == '0' and not reach[j] {
+                    reach[j] = true;
+                    queue.push_back(j);
+                }
+                j += 1;
+            }
+            if hi + 1 > swept { swept = hi + 1; }
+        }
+        reach[n - 1]
+    }
+}
+
+fn can_reach_solution(s: String, min_jump: i32, max_jump: i32) -> bool {
+    Solution.can_reach(s.clone(), min_jump, max_jump)
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_string(n: i64, one_pct: i64, seed: mut ref i64) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for _i in 0..n {
+        parts.push(if next_random(mut seed) % 100 < one_pct { "1" } else { "0" });
+    }
+    parts.join("")
+}
+
+fn main() {
+    let mut seed = 1871;
+    let mut check: i64 = 0;
+    for _w in 0..200 {
+        let s = drawn_string(100000, 30, mut seed);
+        let got: i64 = if can_reach_solution(s, 2, 1000) { 1 } else { 0 };
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"200 strings of 100000 chars: checksum {check}");
+}

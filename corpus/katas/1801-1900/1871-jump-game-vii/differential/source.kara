@@ -1,0 +1,163 @@
+// LeetCode #1871 differential: the three arms (a0 prefix sums, a1 BFS
+// sweep, a2 window scan) against the literal DP, 2000 random cases.
+
+// LeetCode #1871: Jump Game VII -- the ★ arm: reachable[i] if s[i] is
+// '0' and some reachable j sits in [i-maxJump, i-minJump]; prefix sums
+// of reachable answer that window query in O(1). O(n)
+
+fn can_reach_0(s: String, min_jump: i32, max_jump: i32) -> bool {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    if chars[n - 1] == '1' { return false; }
+    let mut pre: Vec[i64] = [0];
+    for i in 0..n {
+        let mut reach = i == 0;
+        if i > 0 and chars[i] == '0' {
+            let lo = (i - max_jump).max(0);
+            let hi = i - min_jump;
+            if hi >= lo and pre[hi + 1] - pre[lo] > 0 {
+                reach = true;
+            }
+        }
+        pre.push(pre[i] + if reach { 1 } else { 0 });
+        if i == n - 1 { return reach; }
+    }
+    false
+}
+
+
+// LeetCode #1871: Jump Game VII -- the Solution1 arm: BFS over
+// reachable positions; a monotone sweep pointer marks each index at
+// most once when it first falls inside some reachable window.
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn can_reach_1(s: own String, min_jump: i32, max_jump: i32) -> bool {
+        let chars: Vec[char] = s.chars().collect();
+        let n = chars.len();
+        if chars[n - 1] == '1' { return false; }
+        let mut reach: Vec[bool] = (0..n).map(|_| false).collect();
+        reach[0] = true;
+        let mut queue: VecDeque[i64] = VecDeque.new();
+        queue.push_back(0);
+        let mut swept: i64 = 0;
+        while not queue.is_empty() {
+            let i = queue.pop_front().unwrap();
+            let lo = (i + min_jump).max(swept);
+            let hi = (i + max_jump).min(n - 1);
+            let mut j = lo;
+            while j <= hi {
+                if chars[j] == '0' and not reach[j] {
+                    reach[j] = true;
+                    queue.push_back(j);
+                }
+                j += 1;
+            }
+            if hi + 1 > swept { swept = hi + 1; }
+        }
+        reach[n - 1]
+    }
+}
+
+fn can_reach_1(s: String, min_jump: i32, max_jump: i32) -> bool {
+    Solution1.can_reach_1(s.clone(), min_jump, max_jump)
+}
+
+
+// LeetCode #1871: Jump Game VII -- the brute arm: for each position,
+// scan the whole jump window backwards for a reachable predecessor.
+// O(n * (maxJump - minJump))
+
+fn can_reach_2(s: String, min_jump: i32, max_jump: i32) -> bool {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    if chars[n - 1] == '1' { return false; }
+    let mut reach: Vec[bool] = (0..n).map(|_| false).collect();
+    reach[0] = true;
+    for i in 1..n {
+        if chars[i] == '0' {
+            let lo = (i - max_jump).max(0);
+            let hi = i - min_jump;
+            let mut j = lo;
+            while j <= hi {
+                if reach[j] { reach[i] = true; }
+                j += 1;
+            }
+        }
+    }
+    reach[n - 1]
+}
+
+
+// ---- literal definition + properties --------------------------------------
+// P1 each arm equals the literal window-scan DP
+// P2 last char '1' implies false
+// P3 widening maxJump never loses reachability
+// P4 all-zero string with minJump 1 is reachable
+// P5 arms agree with each other
+// P6 single "0" is reachable
+
+fn literal(s: String, min_jump: i32, max_jump: i32) -> bool {
+    let chars: Vec[char] = s.chars().collect();
+    let n = chars.len();
+    if chars[n - 1] == '1' { return false; }
+    let mut reach: Vec[bool] = (0..n).map(|_| false).collect();
+    reach[0] = true;
+    for i in 1..n {
+        if chars[i] == '0' {
+            let lo = (i - max_jump).max(0);
+            let hi = i - min_jump;
+            let mut j = lo;
+            while j <= hi {
+                if reach[j] { reach[i] = true; }
+                j += 1;
+            }
+        }
+    }
+    reach[n - 1]
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+fn expect(t: mut ref Tally, ok: bool) {
+    t.checks += 1;
+    if not ok { t.failures += 1; }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn_string(n: i64, one_pct: i64, seed: mut ref i64) -> String {
+    let mut parts: Vec[String] = Vec.new();
+    for _i in 0..n {
+        parts.push(if next_random(mut seed) % 100 < one_pct { "1" } else { "0" });
+    }
+    parts.join("")
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut check: i64 = 0;
+    let mut seed = 1871;
+    for _case in 0..2000 {
+        let n = 1 + next_random(mut seed) % 30;
+        let s = if n == 1 { "0" } else { f"0{drawn_string(n - 1, 40, mut seed)}" };
+        let mn = (1 + next_random(mut seed) % 5) as i32;
+        let mx = mn + (next_random(mut seed) % 5) as i32;
+        let want = literal(s, mn, mx);
+        let g0 = can_reach_0(s, mn, mx);
+        let g1 = can_reach_1(s, mn, mx);
+        let g2 = can_reach_2(s, mn, mx);
+        expect(mut t, g0 == want and g1 == want and g2 == want);
+        expect(mut t, not can_reach_0(f"{s}1", mn, mx));
+        expect(mut t, not want or can_reach_0(s, mn, mx + 3));
+        expect(mut t, can_reach_0(drawn_string(n, 0, mut seed), 1, 1));
+        expect(mut t, g0 == g1 and g1 == g2);
+        expect(mut t, can_reach_0("0", 1, 1));
+        check = (check * 131 + if want { 1 } else { 0 }) % 1000000007;
+    }
+    println(f"2000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
