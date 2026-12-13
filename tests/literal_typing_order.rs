@@ -157,18 +157,11 @@ const PUSHED: &str = "fn main() {\n    \
 
 #[test]
 fn pushed_tuple_literal_is_named_and_fixed() {
+    // B-2026-12-04-24 (pin flipped, Gowtham's call): indexing reads
+    // `color` without settling it, so the later push fixes it `i32`.
     let (out, _) = run(&["check"], PUSHED);
-    let t = text(&out);
-    assert!(!out.status.success(), "{t}");
-    assert!(
-        t.contains("`color` is an 'i64' because the literal it is bound to took the default")
-            && t.contains("write that literal `0i32`"),
-        "{t}"
-    );
-    let (out, fixed) = run(&["fix"], PUSHED);
     assert!(out.status.success(), "{}", text(&out));
-    assert!(fixed.contains("graph[a].push((b, 0i32));"), "{fixed}");
-    let (out, _) = run(&["__mir-run"], &fixed);
+    let (out, _) = run(&["__mir-run"], PUSHED);
     assert!(out.status.success(), "{}", text(&out));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "2 1 0\n");
 }

@@ -7,8 +7,8 @@
 //!
 //! Since B-2026-12-04-23 a later use that can fix the literals does:
 //! `take(example)` with `take(v: Vec[i32])` checks, no suffix needed.
-//! The stack form still refuses, because `seen[v]` reads `v` as an
-//! index before the tuple push can fix it, and keeps its suffix fix.
+//! Since B-2026-12-04-24 the stack form checks too: `seen[v]` reads
+//! `v` as an index without settling it, so the tuple push fixes it.
 
 use std::process::{Command, Stdio};
 
@@ -46,21 +46,8 @@ const STACK: &str = "fn main() {\n    let mut level: Vec[(i32, i32)] = Vec.new()
 
 #[test]
 fn a_value_popped_from_a_to_vec_list_offers_the_first_literal_suffix() {
-    let (ok, diag, fixed) = karac("stack", STACK, true);
-    assert!(!ok, "{diag}");
-    assert!(
-        diag.contains("the elements of `stack` are 'i64' because the literals it is written with took the default"),
-        "{diag}"
-    );
-    assert!(
-        diag.contains("write the first of them with the suffix `i32`"),
-        "{diag}"
-    );
-    assert!(
-        fixed.contains("let mut stack = [0i32].to_vec();"),
-        "{fixed}"
-    );
-    check_ok("stack_fixed", &fixed);
+    // B-2026-12-04-24: the index read no longer settles `v`.
+    check_ok("stack", STACK);
 }
 
 #[test]

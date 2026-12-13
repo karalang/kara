@@ -5,11 +5,15 @@
 //! interpreter refuses a growth, which has no initialized slots to show.
 
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static SEQ: AtomicUsize = AtomicUsize::new(0);
 
 fn karac(src: &str, cmd: &str) -> (bool, String) {
     let dir = std::env::temp_dir().join(format!(
-        "karac-vec-set-len-{cmd}-{}-{}",
+        "karac-vec-set-len-{cmd}-{}-{}-{}",
         std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())

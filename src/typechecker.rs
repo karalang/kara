@@ -4016,6 +4016,9 @@ pub struct TypeChecker<'a> {
     /// closure) are checked, a read of one does not settle it, so the
     /// result's use fixes it (design.md §8 Literals, B-2026-11-11-61).
     pub(super) held_open_literals: Vec<TypeVarId>,
+    /// Closure parameter names of the bodies being checked: an index by
+    /// one settles as before (B-2026-12-04-24 rework).
+    pub(super) closure_param_stack: Vec<Vec<String>>,
     /// Unannotated closure parameters' fresh variables in the body being
     /// checked, and the literals an operator made them share, held open
     /// until the body ends (design.md §8 Type variables, B-2026-11-24-15).
@@ -5329,6 +5332,7 @@ impl<'a> TypeChecker<'a> {
             deferred_literal_compares: Vec::new(),
             open_literal_expr: None,
             held_open_literals: Vec::new(),
+            closure_param_stack: Vec::new(),
             open_closure_param_vars: std::collections::HashSet::new(),
             open_closure_param_literals: Vec::new(),
             open_tuple_literal: None,

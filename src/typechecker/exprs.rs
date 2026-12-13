@@ -5769,7 +5769,9 @@ impl<'a> super::TypeChecker<'a> {
                 };
                 let parses_before = self.untargeted_parses.len();
                 let errors_before = self.errors.len();
+                self.closure_param_stack.push(closure_param_names.clone());
                 let mut body_ty = self.check_expr(body, &ret_now);
+                self.closure_param_stack.pop();
                 let lent_tail =
                     self.explain_lent_closure_tail(params, body, expected_ret, errors_before);
                 for id in opened_values {
@@ -5861,6 +5863,7 @@ impl<'a> super::TypeChecker<'a> {
                         body_ty = peeled;
                     }
                 }
+                self.closure_param_stack.pop();
                 let collected = self
                     .closure_return_types
                     .pop()
@@ -20330,7 +20333,27 @@ impl<'a> super::TypeChecker<'a> {
                     self.pending_cast_expected
                         .push((SpanKey::from_span(&index.span), Type::Int(IntSize::I64)));
                 }
-                let mut idx_ty = self.infer_expr(index);
+                // An index reads its value and fixes nothing: an open
+                // literal name stays open for a later use to fix
+                // (B-2026-12-04-24).
+                let open_index = match &index.kind {
+                    ExprKind::Identifier(n) => {
+                        self.local_scope
+                            .lookup(n)
+                            .and_then(|t| self.unbound_literal_var(Self::peel_borrow(t)))
+                            .is_some_and(|(id, _)| !self.literal_held_open(id))
+                            && !self
+                                .closure_param_stack
+                                .iter()
+                                .any(|names| names.iter().any(|p| p == n))
+                    }
+                    _ => false,
+                };
+                let mut idx_ty = if open_index {
+                    self.infer_expr_open(index)
+                } else {
+                    self.infer_expr(index)
+                };
                 // A literal a generic call holds open (a `fold` seed read in
                 // its closure) is decided where it indexes, as where a
                 // method is called on it: a position is an `i64`
@@ -22067,6 +22090,7 @@ impl<'a> super::TypeChecker<'a> {
                 // so `let r: i32 = f()` fixes it (B-2026-12-04-3).
                 let open_join = Self::is_literal_tree(body, &Type::Int(IntSize::I64))
                     && Self::literal_tree_has_no_statements(body);
+                self.closure_param_stack.push(closure_param_names.clone());
                 let body_ty = if open_join {
                     self.infer_expr_open(body)
                 } else {
