@@ -273,7 +273,17 @@ impl<'ctx> Cx<'ctx, '_> {
             }
         };
         let f = self.module.add_function(&name, ty, Some(Linkage::Internal));
-        if matches!(s, Shim::GrowByOne { .. } | Shim::StrReserve) {
+        // The int-format shims stay out of line too: an f-string inlines
+        // one loop per hole otherwise, each carrying the running offset,
+        // and LSR grows as N^4 in the holes (B-2026-12-03-85).
+        if matches!(
+            s,
+            Shim::GrowByOne { .. }
+                | Shim::StrReserve
+                | Shim::IntLen { .. }
+                | Shim::IntWrite { .. }
+                | Shim::StringOfInt { .. }
+        ) {
             for a in ["noinline", "cold"] {
                 let k = Attribute::get_named_enum_kind_id(a);
                 f.add_attribute(
