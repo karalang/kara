@@ -4353,6 +4353,10 @@ pub struct TypeChecker<'a> {
     /// element a later `push` fixes), judged at the end of `check`
     /// (`discharge_deferred_index_vars`, B-2026-12-02-210).
     pub(super) deferred_index_vars: Vec<(types::TypeVarId, Span)>,
+    /// An array literal whose every element is a bare `collect()`: the
+    /// shared element variable and the elements, bound at the end of
+    /// `check` once a later use fixes the variable (B-2026-12-05-4).
+    pub(super) deferred_collect_arrays: Vec<(types::TypeVarId, Vec<Expr>)>,
     /// A `Secret[T].ct_eq` call's receiver type, judged at the end of
     /// `check` once `T` is settled (`discharge_deferred_ct_eq`): `ct_eq` is
     /// defined only for `Secret[String]` and `Secret[Vec[u8]]`.
@@ -5422,6 +5426,7 @@ impl<'a> TypeChecker<'a> {
             deferred_operand_vars: Vec::new(),
             deferred_casts: Vec::new(),
             deferred_index_vars: Vec::new(),
+            deferred_collect_arrays: Vec::new(),
             deferred_ct_eq: Vec::new(),
             unsolved_call_consts: Vec::new(),
             unsolved_array_lens: Vec::new(),
@@ -5981,6 +5986,7 @@ impl<'a> TypeChecker<'a> {
         self.discharge_deferred_operand_vars();
         self.discharge_deferred_casts();
         self.discharge_deferred_index_vars();
+        self.discharge_deferred_collect_arrays();
         self.discharge_deferred_ct_eq();
         self.report_unsolved_call_vars();
         self.report_open_receiver_calls();
@@ -8129,6 +8135,29 @@ impl<'a> TypeChecker<'a> {
                 span,
                 TypeErrorKind::TypeMismatch,
             );
+        }
+    }
+
+    /// Bind each all-`collect()` array element's `C` to what a later use
+    /// fixed the shared element variable to (B-2026-12-05-4).
+    fn discharge_deferred_collect_arrays(&mut self) {
+        for (id, elements) in std::mem::take(&mut self.deferred_collect_arrays) {
+            let ty = self.resolved_now(&Type::TypeVar(id));
+            if matches!(ty, Type::TypeVar(_) | Type::Error) {
+                continue;
+            }
+            for e in &elements {
+                if e.id.is_dummy() {
+                    continue;
+                }
+                self.node_call_subs
+                    .entry(e.id)
+                    .or_default()
+                    .entry("C".to_string())
+                    .or_insert_with(|| ty.clone());
+                self.record_node_type(e.id, &ty);
+                self.record_expr_type(&e.span, &ty);
+            }
         }
     }
 

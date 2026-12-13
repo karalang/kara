@@ -1,0 +1,178 @@
+// LeetCode #1483 differential: the three arms (a0 binary lifting, a1
+// sqrt jumps, a2 parent climb) against the literal climb, over 500
+// random trees x 20 queries.
+
+// LeetCode #1483: Kth Ancestor of a Tree Node -- the ★ arm: binary
+// lifting. up[j][i] is the 2^j-th ancestor of i (or -1), built level by
+// level; a query walks the bits of k. O((n + q) log n)
+
+struct TreeAncestor0 {
+    up: Vec[Vec[i32]],
+    log: i64,
+}
+
+impl TreeAncestor0 {
+    pub fn new(n: i32, parent: own Vec[i32]) -> TreeAncestor0 {
+        let mut log: i64 = 1;
+        while (1 << log) <= n { log += 1; }
+        let mut up: Vec[Vec[i32]] = [parent];
+        for j in 1..log {
+            let prev = up[j - 1].clone();
+            let mut level: Vec[i32] = Vec.new();
+            for i in 0..n {
+                let mid = prev[i];
+                level.push(if mid == -1 { -1 } else { prev[mid] });
+            }
+            up.push(level);
+        }
+        TreeAncestor0 { up: up, log: log }
+    }
+
+    pub fn get_kth_ancestor(self, node: i32, k: i32) -> i32 {
+        let mut cur = node;
+        let mut kk = k;
+        let mut bit: i64 = 0;
+        while kk > 0 and cur != -1 {
+            if kk % 2 == 1 {
+                cur = if bit < self.log { self.up[bit][cur] } else { -1 };
+            }
+            kk /= 2;
+            bit += 1;
+        }
+        cur
+    }
+}
+
+
+// LeetCode #1483: Kth Ancestor of a Tree Node -- the Solution arm:
+// sqrt decomposition. jump[i] is the ancestor BLOCK steps above i (or
+// -1); a query takes whole jumps then climbs the remainder. Preprocess
+// O(n * BLOCK) worst case, query O(k / BLOCK + BLOCK).
+
+struct TreeAncestor1 {
+    parent: Vec[i32],
+    jump: Vec[i32],
+}
+
+impl TreeAncestor1 {
+    pub fn new(n: i32, parent: own Vec[i32]) -> TreeAncestor1 {
+        let mut jump: Vec[i32] = Vec.new();
+        for i in 0..n {
+            let mut cur = i;
+            let mut steps = 350;
+            while steps > 0 and cur != -1 {
+                cur = parent[cur];
+                steps -= 1;
+            }
+            jump.push(cur);
+        }
+        TreeAncestor1 { parent: parent, jump: jump }
+    }
+
+    pub fn get_kth_ancestor(self, node: i32, k: i32) -> i32 {
+        let mut cur = node;
+        let mut kk = k;
+        while kk >= 350 and cur != -1 {
+            cur = self.jump[cur];
+            kk -= 350;
+        }
+        while kk > 0 and cur != -1 {
+            cur = self.parent[cur];
+            kk -= 1;
+        }
+        cur
+    }
+}
+
+
+// LeetCode #1483: Kth Ancestor of a Tree Node -- the brute arm: store
+// the parent array, climb k steps per query. O(k) per query.
+
+struct TreeAncestor2 {
+    parent: Vec[i32],
+}
+
+impl TreeAncestor2 {
+    pub fn new(n: i32, parent: own Vec[i32]) -> TreeAncestor2 {
+        TreeAncestor2 { parent: parent }
+    }
+
+    pub fn get_kth_ancestor(self, node: i32, k: i32) -> i32 {
+        let mut cur = node;
+        let mut kk = k;
+        while kk > 0 and cur != -1 {
+            cur = self.parent[cur];
+            kk -= 1;
+        }
+        cur
+    }
+}
+
+
+// ---- literal definition + properties --------------------------------------
+// P1 each arm equals the literal parent-climb
+// P2 k = 0 returns the node itself
+// P3 splitting k = a + b composes
+// P4 answer is -1 or a node with smaller depth (index here is not depth,
+//    so: answer -1 or reachable, checked via P1/P3) -- instead: k beyond
+//    n always gives -1
+// P5 arms agree with each other
+// P6 root's ancestors are all -1 for k >= 1
+
+fn literal(parent: ref Vec[i32], node: i32, k: i32) -> i32 {
+    let mut cur = node;
+    let mut kk = k;
+    while kk > 0 and cur != -1 {
+        cur = parent[cur];
+        kk -= 1;
+    }
+    cur
+}
+
+struct Tally { checks: i64, failures: i64 }
+
+fn expect(t: mut ref Tally, ok: bool) {
+    t.checks += 1;
+    if not ok { t.failures += 1; }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut check: i64 = 0;
+    let mut cases: i64 = 0;
+    let mut seed = 1483;
+    for _tree in 0..500 {
+        let n = 1 + next_random(mut seed) % 30;
+        let mut parent: Vec[i32] = [-1];
+        for i in 1..n {
+            parent.push((next_random(mut seed) % i) as i32);
+        }
+        let a0 = TreeAncestor0.new(n as i32, parent.clone());
+        let a1 = TreeAncestor1.new(n as i32, parent.clone());
+        let a2 = TreeAncestor2.new(n as i32, parent.clone());
+        for _q in 0..20 {
+            let node = (next_random(mut seed) % n) as i32;
+            let k = (next_random(mut seed) % 35) as i32;
+            let want = literal(parent, node, k);
+            let g0 = a0.get_kth_ancestor(node, k);
+            let g1 = a1.get_kth_ancestor(node, k);
+            let g2 = a2.get_kth_ancestor(node, k);
+            expect(mut t, g0 == want and g1 == want and g2 == want);
+            expect(mut t, a0.get_kth_ancestor(node, 0) == node);
+            let mid = a0.get_kth_ancestor(node, k / 2);
+            let composed = if mid == -1 { -1 } else { a0.get_kth_ancestor(mid, k - k / 2) };
+            expect(mut t, composed == want);
+            expect(mut t, a0.get_kth_ancestor(node, (n + 5) as i32) == -1);
+            expect(mut t, g0 == g1 and g1 == g2);
+            expect(mut t, a0.get_kth_ancestor(0, 1) == -1);
+            check = (check * 131 + want + 1) % 1000000007;
+            cases += 1;
+        }
+    }
+    println(f"{cases} cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

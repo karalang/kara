@@ -23305,6 +23305,25 @@ impl<'a> super::TypeChecker<'a> {
                         name: "Vec".to_string(),
                         args: vec![elem],
                     }
+                } else if elements.len() > 1 && elements.iter().all(tail_waits_for_sibling) {
+                    // Every element waits (`[a.map(f).collect(),
+                    // b.map(g).collect()]`): they still share one element
+                    // type, so a later use fixing it fixes every collect
+                    // (B-2026-12-05-4). Inferring each alone left the
+                    // others' `C` unsolved at lowering.
+                    for e in elements {
+                        self.infer_expr(e);
+                    }
+                    let var = self.env.fresh_type_var();
+                    if let Type::TypeVar(id) = var {
+                        self.deferred_collect_arrays.push((id, elements.to_vec()));
+                    }
+                    let elem = var;
+                    self.record_collection_literal(expr, "Vec", elements);
+                    Type::Named {
+                        name: "Vec".to_string(),
+                        args: vec![elem],
+                    }
                 } else if let Some(lead) = elements
                     .iter()
                     .position(|e| !(tail_waits_for_sibling(e) || holds_empty_list(e)))
