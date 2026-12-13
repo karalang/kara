@@ -2585,6 +2585,12 @@ fn sorted_set_eq[T: Ord](a: ref SortedSet[T], b: ref SortedSet[T]) -> bool {
 
 // An iterator's `ref` items to a `Copy` element are copied out
 // (`d.extend(v.iter())`), as `ItemValues` reads them; other items move.
+// `v.extend(w.iter())`: the remaining slice extends in one go
+// (B-2026-12-02-219), as `extend_from_slice` does.
+fn vec_extend_slice_iter[T](v: mut ref Vec[T], items: own SliceIter[T]) {
+    v.extend_from_slice(items.s[items.front..items.back]);
+}
+
 fn vec_extend_iter[T, I: Iterator](v: mut ref Vec[T], items: own I) {
     let mut it = items;
     while let Some(x) = it.next() {

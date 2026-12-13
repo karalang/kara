@@ -32738,6 +32738,11 @@ impl<'l, 'a> Bx<'l, 'a> {
                 };
                 (helper, sargs.to_vec())
             }
+            // `v.extend(w.iter())` extends from the remaining slice
+            // (B-2026-12-02-219).
+            HK::Adt { def, .. } if !deque && self.lcx.def_name(def) == "SliceIter" => {
+                ("vec_extend_slice_iter", vec![elem])
+            }
             // A type that is `IntoIterator` and no iterator (B-2026-10-20-32).
             HK::Adt { def, .. } if self.only_into_iterator(def) => {
                 let helper = if deque {

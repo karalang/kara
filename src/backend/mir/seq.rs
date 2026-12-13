@@ -3337,6 +3337,19 @@ impl<'ctx> Cx<'ctx, '_> {
         el: Ty,
     ) -> R<()> {
         let size = self.layout(el)?.size;
+        // A trivially copied element clones as one block
+        // (B-2026-12-02-219).
+        if !self.tys.needs_drop(el) {
+            let bytes = self
+                .builder
+                .build_int_mul(n, self.i64(size), "")
+                .map_err(e)?;
+            return self
+                .builder
+                .build_memcpy(dst, 1, src, 1, bytes)
+                .map(|_| ())
+                .map_err(e);
+        }
         self.count_loop(n, |cx, i| {
             let d = cx.elem_ptr(dst, i, size)?;
             let s = cx.elem_ptr(src, i, size)?;
