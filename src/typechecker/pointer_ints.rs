@@ -280,7 +280,7 @@ impl<'a> super::TypeChecker<'a> {
             let scope = vec![self.lint_overrides_at(span.offset)];
             let outer = std::mem::replace(&mut self.lint_override_stack, scope);
             self.type_lint_warning_with_fix(
-                "this `usize` or `isize` type is a pointer-sized integer, and `usize` and                  `isize` are for FFI signatures: Kāra writes sizes, lengths, counts and                  indices as `i64` (design.md §5), so write `i64` here"
+                "this `usize` or `isize` type is a pointer-sized integer, and `usize` and `isize` are for FFI signatures: Kāra writes sizes, lengths, counts and indices as `i64` (design.md §5), so write `i64` here"
                     .to_string(),
                 span,
                 TypeErrorKind::TypeMismatch,
