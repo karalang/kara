@@ -1505,6 +1505,28 @@ fn method_value_stderr_println(s: Str) {
     eprintln(s)
 }
 
+// The streams' `flush` and `stdin`'s readers as values
+// (B-2026-12-04-70), through the aliases as a program writes them.
+fn method_value_stdout_flush() {
+    stdout.flush()
+}
+
+fn method_value_stderr_flush() {
+    stderr.flush()
+}
+
+fn method_value_stdin_read_line() -> Result[String, IoError] {
+    stdin.read_line()
+}
+
+fn method_value_stdin_read_to_string() -> Result[String, IoError] {
+    stdin.read_to_string()
+}
+
+fn method_value_stdin_lines() -> StdinLines {
+    stdin.lines()
+}
+
 // The built-in free functions named as values (B-2026-12-04-40): the
 // resolver takes `assert` in value position to `method_value__assert`.
 

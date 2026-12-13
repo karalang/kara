@@ -285,6 +285,33 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     return Some(sig.return_type);
                 }
+                // A program's own `Stdout`/`Stdin`/`Stderr` type hides the
+                // baked resource impl from library code; the stream
+                // surface is fixed, so type it directly (B-2026-12-04-70).
+                let stream_ret = match (resource, method) {
+                    ("Stdout" | "Stderr", "print" | "println" | "flush") => Some(Type::Unit),
+                    ("Stdin", "read_line" | "read_to_string") => Some(Type::Named {
+                        name: "Result".to_string(),
+                        args: vec![
+                            Type::Str,
+                            Type::Named {
+                                name: "IoError".to_string(),
+                                args: Vec::new(),
+                            },
+                        ],
+                    }),
+                    ("Stdin", "lines") => Some(Type::Named {
+                        name: "StdinLines".to_string(),
+                        args: Vec::new(),
+                    }),
+                    _ => None,
+                };
+                if let Some(ret) = stream_ret {
+                    for arg in args {
+                        self.infer_expr(&arg.value);
+                    }
+                    return Some(ret);
+                }
                 // B-2026-10-14-55: the library declares every method an
                 // ambient resource has, so any other name is a typo, not a
                 // call to type later.
