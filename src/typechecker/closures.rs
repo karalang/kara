@@ -40,6 +40,64 @@ impl<'a> super::TypeChecker<'a> {
         out
     }
 
+    /// Snapshot only bindings named in `body` (B-2026-12-04-75): flattening
+    /// every live local per closure is quadratic in a long function.
+    pub(super) fn snapshot_for(&self, body: &Expr) -> HashMap<String, Type> {
+        use crate::index_disjoint::{for_each_child_public, Child};
+        fn walk_expr(e: &Expr, names: &mut HashSet<String>) {
+            match &e.kind {
+                ExprKind::Identifier(n) => {
+                    names.insert(n.clone());
+                }
+                ExprKind::SelfValue => {
+                    names.insert("self".to_string());
+                }
+                _ => {}
+            }
+            for_each_child_public(e, &mut |c| match c {
+                Child::Expr(x) => walk_expr(x, names),
+                Child::Block(b) => walk_block(b, names),
+            });
+        }
+        fn walk_block(b: &Block, names: &mut HashSet<String>) {
+            for st in &b.stmts {
+                match &st.kind {
+                    StmtKind::Let { value, .. } => walk_expr(value, names),
+                    StmtKind::LetElse {
+                        value, else_block, ..
+                    } => {
+                        walk_expr(value, names);
+                        walk_block(else_block, names);
+                    }
+                    StmtKind::Defer { body } | StmtKind::ErrDefer { body, .. } => {
+                        walk_block(body, names)
+                    }
+                    StmtKind::Expr(e) => walk_expr(e, names),
+                    StmtKind::Assign { target, value }
+                    | StmtKind::CompoundAssign { target, value, .. } => {
+                        walk_expr(target, names);
+                        walk_expr(value, names);
+                    }
+                    StmtKind::MultiAssign { targets, values } => {
+                        for x in targets.iter().chain(values) {
+                            walk_expr(x, names);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(e) = &b.final_expr {
+                walk_expr(e, names);
+            }
+        }
+        let mut names = HashSet::new();
+        walk_expr(body, &mut names);
+        names
+            .iter()
+            .filter_map(|n| self.local_scope.lookup(n).map(|t| (n.clone(), t.clone())))
+            .collect()
+    }
+
     /// A `shared` / `par` struct or enum handle, or an `Rc` / `Arc`: a read
     /// copies the handle and counts it (core-semantics §6.1).
     pub(super) fn is_shared_handle(&self, ty: &Type) -> bool {

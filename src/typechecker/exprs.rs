@@ -5636,7 +5636,7 @@ impl<'a> super::TypeChecker<'a> {
                 // is `Type::Function` and the body promotes the closure to
                 // `OnceFunction`, the trailing `check_assignable` correctly
                 // rejects the cross-pair (Step 1's identity-only subtyping).
-                let outer_bindings = self.flatten_local_scope_snapshot();
+                let outer_bindings = self.snapshot_for(body);
                 let closure_param_names: Vec<String> = params
                     .iter()
                     .flat_map(|p| p.pattern.binding_names())
@@ -22006,7 +22006,7 @@ impl<'a> super::TypeChecker<'a> {
                 // Snapshot the OUTER local scope before pushing the closure's
                 // own param scope so the body walker can identify which
                 // identifiers refer to outer bindings (captures).
-                let outer_bindings = self.flatten_local_scope_snapshot();
+                let outer_bindings = self.snapshot_for(body);
                 let closure_param_names: Vec<String> = params
                     .iter()
                     .flat_map(|p| p.pattern.binding_names())

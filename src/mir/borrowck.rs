@@ -379,11 +379,7 @@ impl Origins {
         // quadratic in the live count (B-2026-12-04-75).
         let mut all: Vec<u32> = Vec::new();
         for l in live {
-            all.extend(
-                self.get(*l).0.iter().filter(|li| {
-                    only.is_none_or(|o| o.contains(&loans[**li as usize].place.local))
-                }),
-            );
+            all.extend_from_slice(&self.get(*l).0);
         }
         all.sort_unstable();
         all.dedup();
@@ -397,13 +393,16 @@ impl Origins {
                 continue;
             }
             for held in self.get(place.local).iter() {
-                if only.is_some_and(|o| !o.contains(&loans[held].place.local)) {
-                    continue;
-                }
                 if out.insert(held) {
                     work.push(held);
                 }
             }
+        }
+        // Filter last: expansion must pass through holder locals whose
+        // own loan place is not accessed (borrowed-holder regression).
+        if let Some(only) = only {
+            out.0
+                .retain(|li| only.contains(&loans[*li as usize].place.local));
         }
         out
     }

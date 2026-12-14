@@ -61,7 +61,15 @@ impl<'a> super::TypeChecker<'a> {
         let mut floors = std::mem::take(&mut self.usize_floor_calls);
         let mut seen_floor = std::collections::HashSet::new();
         floors.retain(|f| seen_floor.insert(f.2.offset));
-        if !self.pointer_int_mixed {
+        // An `as usize` cast feeding an index mixes with the `i64` indices
+        // the library gives (fix promise s05), even if no type meeting
+        // noted it.
+        let index_cast = self.usize_cast_lets.iter().any(|e| {
+            self.program
+                .index_casts
+                .contains(&crate::resolver::SpanKey::from_span(&e.span))
+        });
+        if !self.pointer_int_mixed && !index_cast {
             // `usize` alone is legitimate (kata 1057/1060/1061/1172/1220);
             // only a program mixing it with `i64` gets the i64 fixes.
             self.unsigned_floor_errors(floors, false);
