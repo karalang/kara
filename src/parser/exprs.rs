@@ -1463,6 +1463,11 @@ impl super::Parser {
         if base.span.offset + base.span.length > pair.offset {
             return;
         }
+        // Error recovery can hand back an exponent whose span starts before
+        // the stars (fuzz_parser crash 2026-12-14); no exact edit then.
+        if exponent.span.offset < pair.offset + pair.length {
+            return;
+        }
         let mut edits = Vec::new();
         if literal_base {
             edits.push(crate::resolver::TextEdit {

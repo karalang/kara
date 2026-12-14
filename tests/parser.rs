@@ -16942,3 +16942,11 @@ fn range_from_before_a_loop_body() {
         value.kind
     );
 }
+
+#[test]
+fn power_operator_error_recovery_exponent_does_not_panic() {
+    // fuzz_parser crash 2026-12-14: exponent span before the stars
+    // underflowed the fix-edit length.
+    let src = "z**0/Qv?!\u{2}v?!\u{2}:Q*g?f/f0/f!\u{2}v*/fe:NQ*eN/*";
+    let _ = parse(src);
+}
