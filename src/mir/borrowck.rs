@@ -375,25 +375,28 @@ impl Origins {
     /// that holds `mut ref o` reads `o` through it, whether or not the
     /// `Lend` itself is used again (B-2026-10-24-5).
     fn live_loans(&self, live: &[Local], loans: &[Loan], only: Option<&[Local]>) -> LoanSet {
-        // Collect then sort: unioning each live local's set in turn is
-        // quadratic in the live count (B-2026-12-04-75).
+        // Stamp dedup: sorting all live loans per access is quadratic
+        // (B-2026-12-04-75). Only the filtered result is sorted.
+        let mut seen = vec![false; loans.len()];
         let mut all: Vec<u32> = Vec::new();
         for l in live {
-            all.extend_from_slice(&self.get(*l).0);
+            for &li in &self.get(*l).0 {
+                if !seen[li as usize] {
+                    seen[li as usize] = true;
+                    all.push(li);
+                }
+            }
         }
-        all.sort_unstable();
-        all.dedup();
-        let mut out = LoanSet(all);
-        let mut work: Vec<usize> = out.iter().collect();
+        let mut work: Vec<usize> = all.iter().map(|&li| li as usize).collect();
         while let Some(li) = work.pop() {
             let place = &loans[li].place;
-            // A reborrow through `r` (`&(*r).f`) already holds `r`'s loans
-            // itself: `transfer` adds them at the `Ref`.
             if place.projection.contains(&ProjElem::Deref) {
                 continue;
             }
             for held in self.get(place.local).iter() {
-                if out.insert(held) {
+                if !seen[held] {
+                    seen[held] = true;
+                    all.push(held as u32);
                     work.push(held);
                 }
             }
@@ -401,10 +404,10 @@ impl Origins {
         // Filter last: expansion must pass through holder locals whose
         // own loan place is not accessed (borrowed-holder regression).
         if let Some(only) = only {
-            out.0
-                .retain(|li| only.contains(&loans[*li as usize].place.local));
+            all.retain(|li| only.contains(&loans[*li as usize].place.local));
         }
-        out
+        all.sort_unstable();
+        LoanSet(all)
     }
 }
 
