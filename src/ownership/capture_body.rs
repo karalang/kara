@@ -47,10 +47,8 @@ impl<'a> super::OwnershipChecker<'a> {
         body: &Expr,
         pre_live: &[String],
     ) -> HashMap<String, CaptureBodyUsage> {
-        let mut usage: HashMap<String, CaptureBodyUsage> = pre_live
-            .iter()
-            .map(|n| (n.clone(), CaptureBodyUsage::default()))
-            .collect();
+        let _ = pre_live;
+        let mut usage: HashMap<String, CaptureBodyUsage> = HashMap::new();
         self.walk_capture_body_expr(body, &mut usage);
         usage
     }
@@ -58,13 +56,13 @@ impl<'a> super::OwnershipChecker<'a> {
     fn walk_capture_body_expr(&self, expr: &Expr, usage: &mut HashMap<String, CaptureBodyUsage>) {
         match &expr.kind {
             ExprKind::Identifier(n) => {
-                if let Some(u) = usage.get_mut(n) {
-                    u.referenced = true;
-                }
+                let u = usage.entry(n.to_string()).or_default();
+                u.referenced = true;
             }
             ExprKind::MethodCall { object, args, .. } => {
                 if let Some(root) = Self::root_identifier(object) {
-                    if let Some(u) = usage.get_mut(&root) {
+                    {
+                        let u = usage.entry(root.clone()).or_default();
                         u.referenced = true;
                         if self.method_call_receiver_is_mut_ref(expr) {
                             u.mutated = true;
@@ -75,7 +73,8 @@ impl<'a> super::OwnershipChecker<'a> {
                 for arg in args {
                     if arg.mut_marker {
                         if let Some(root) = Self::root_identifier(&arg.value) {
-                            if let Some(u) = usage.get_mut(&root) {
+                            {
+                                let u = usage.entry(root.clone()).or_default();
                                 u.mutated = true;
                             }
                         }
@@ -88,7 +87,8 @@ impl<'a> super::OwnershipChecker<'a> {
                 for arg in args {
                     if arg.mut_marker {
                         if let Some(root) = Self::root_identifier(&arg.value) {
-                            if let Some(u) = usage.get_mut(&root) {
+                            {
+                                let u = usage.entry(root.clone()).or_default();
                                 u.mutated = true;
                             }
                         }
@@ -272,7 +272,8 @@ impl<'a> super::OwnershipChecker<'a> {
             }
             StmtKind::Assign { target, value } => {
                 if let Some(root) = Self::root_identifier(target) {
-                    if let Some(u) = usage.get_mut(&root) {
+                    {
+                        let u = usage.entry(root.clone()).or_default();
                         u.mutated = true;
                     }
                 }
@@ -281,7 +282,8 @@ impl<'a> super::OwnershipChecker<'a> {
             }
             StmtKind::CompoundAssign { target, value, .. } => {
                 if let Some(root) = Self::root_identifier(target) {
-                    if let Some(u) = usage.get_mut(&root) {
+                    {
+                        let u = usage.entry(root.clone()).or_default();
                         u.mutated = true;
                     }
                 }

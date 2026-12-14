@@ -1602,7 +1602,16 @@ impl<'a> super::OwnershipChecker<'a> {
                     .cloned()
                     .unwrap_or_default();
                 let mut captures: Vec<(String, OwnershipMode)> = Vec::new();
-                for name in &pre_live {
+                let pre_live_set: HashSet<&str> = pre_live.iter().map(String::as_str).collect();
+                let capture_names: Vec<String> = captures_usage
+                    .keys()
+                    .chain(captured_consumes.keys())
+                    .filter(|n| pre_live_set.contains(n.as_str()))
+                    .cloned()
+                    .collect::<HashSet<_>>()
+                    .into_iter()
+                    .collect();
+                for name in &capture_names {
                     if closure_param_set.contains(name) {
                         continue;
                     }
@@ -1651,7 +1660,7 @@ impl<'a> super::OwnershipChecker<'a> {
                 // modes; slice 3 will pass the mode-tagged set to the
                 // borrow checker so outer-scope sibling-path access
                 // is permitted.
-                let path_pre_live: Vec<String> = pre_live
+                let path_pre_live: Vec<String> = capture_names
                     .iter()
                     .filter(|name| !closure_param_set.contains(*name))
                     .cloned()
@@ -1792,7 +1801,7 @@ impl<'a> super::OwnershipChecker<'a> {
                         }
                     }
                 }
-                for name in pre_live {
+                for name in capture_names {
                     // Phase-7-codegen.md line 45 — closure-param
                     // shadowing filter. The classifier walks the body
                     // and tags Consume identifier-leaves by name; if
