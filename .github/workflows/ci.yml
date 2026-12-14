@@ -1390,3 +1390,46 @@ jobs:
       # instead of a surprise `cargo fmt` churn commit.
       - name: Formatting delta vs. the pinned toolchain
         run: cargo fmt --all -- --check
+
+  # Short front-end fuzz smoke (2026-12-14): the scheduled Fuzz workflow
+  # found a parser panic hours after the code landed; 60s per target here
+  # catches the easy crashes on the push that introduces them. The long
+  # scheduled fuzz (300s/target + drop soundness) remains the deep search.
+  fuzz-smoke:
+    name: Fuzz smoke (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz_lexer, fuzz_parser, fuzz_pipeline]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nightly toolchain
+        uses: dtolnay/rust-toolchain@nightly
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+      - name: Install cargo-fuzz
+        run: cargo install --locked cargo-fuzz
+      - name: Build ${{ matrix.target }}
+        env:
+          RUSTUP_TOOLCHAIN: nightly
+        run: cargo fuzz build ${{ matrix.target }}
+      - name: Fuzz ${{ matrix.target }} (60s)
+        env:
+          RUSTUP_TOOLCHAIN: nightly
+          BUDGET: "60"
+        run: |
+          set -o pipefail
+          timeout --signal=TERM "$((BUDGET + 60))" \
+            cargo fuzz run ${{ matrix.target }} -- \
+            -max_total_time="$BUDGET" \
+            -print_final_stats=1 2>&1 | tee fuzz-${{ matrix.target }}.log
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.target }}-artifacts
+          path: fuzz/artifacts
+          if-no-files-found: ignore
+          retention-days: 30
