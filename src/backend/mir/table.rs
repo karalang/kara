@@ -128,16 +128,18 @@ impl<'ctx> Cx<'ctx, '_> {
         let null = self.ptr_ty().const_null();
         let ptr = |f: inkwell::values::FunctionValue<'ctx>| f.as_global_value().as_pointer_value();
         if t.sorted {
-            // An `i64` key's order is the runtime's own, which a table
+            // A scalar key's order is the runtime's own, which a table
             // recognizes by its address and compares in place rather than
-            // calling (B-2026-11-24-41).
-            if matches!(self.tys.kind(t.key), TyKind::Int(IntTy::I64))
-                && self.own_order(t.key) == KeyOp::Cmp
-            {
-                let p = self.ptr_ty();
-                let ft = self.llcx.i32_type().fn_type(&[p.into(), p.into()], false);
-                let f = self.extern_fn("karac_mir_cmp_i64", ft);
-                return [null, null, ptr(f)];
+            // calling (B-2026-11-24-41 for `i64`; every scalar width
+            // since the collection-op profile found an `i32` key through
+            // its glue ~1.5x slower on entry alone).
+            if self.own_order(t.key) == KeyOp::Cmp {
+                if let Some(name) = self.scalar_cmp(t.key) {
+                    let p = self.ptr_ty();
+                    let ft = self.llcx.i32_type().fn_type(&[p.into(), p.into()], false);
+                    let f = self.extern_fn(name, ft);
+                    return [null, null, ptr(f)];
+                }
             }
             // So is a tuple of two or three `i64`s laid out one after
             // another, compared in place lexicographically, as its derived
@@ -161,6 +163,229 @@ impl<'ctx> Cx<'ctx, '_> {
                 null,
             ]
         }
+    }
+
+    /// The runtime's in-place order for a scalar key
+    /// (`karac_mir_cmp_i32` and kin), if `key` is one: an integer of at
+    /// most 64 bits, a `char` (a `u32`), or a `bool` (a `u8`).
+    fn scalar_cmp(&self, key: Ty) -> Option<&'static str> {
+        Some(match self.tys.kind(key) {
+            TyKind::Bool => "karac_mir_cmp_u8",
+            TyKind::Char => "karac_mir_cmp_u32",
+            TyKind::Int(it) => match (it.bits(), it.signed()) {
+                (8, true) => "karac_mir_cmp_i8",
+                (16, true) => "karac_mir_cmp_i16",
+                (32, true) => "karac_mir_cmp_i32",
+                (64, true) => "karac_mir_cmp_i64",
+                (8, false) => "karac_mir_cmp_u8",
+                (16, false) => "karac_mir_cmp_u16",
+                (32, false) => "karac_mir_cmp_u32",
+                (64, false) => "karac_mir_cmp_u64",
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+
+    /// A scalar key's width and signedness, as the runtime's
+    /// `cmp_scalar` reads them: `(bytes, signed)`.
+    fn scalar_shape(&self, key: Ty) -> Option<(u32, bool)> {
+        Some(match self.tys.kind(key) {
+            TyKind::Bool => (1, false),
+            TyKind::Char => (4, false),
+            TyKind::Int(it) if it.bits() <= 64 => (it.bits() / 8, it.signed()),
+            _ => return None,
+        })
+    }
+
+    /// The scalar key at `p` widened to an order-preserving `i64`, as
+    /// the runtime's `scalar_key` widens it (a `u64` flips its top bit).
+    fn load_scalar_key(
+        &self,
+        p: PointerValue<'ctx>,
+        bytes: u32,
+        signed: bool,
+    ) -> R<IntValue<'ctx>> {
+        let it = self.int_ty(bytes * 8);
+        let v = self
+            .builder
+            .build_load(it, p, "")
+            .map_err(e)?
+            .into_int_value();
+        let i64t = self.llcx.i64_type();
+        let v = if bytes == 8 {
+            v
+        } else if signed {
+            self.builder.build_int_s_extend(v, i64t, "").map_err(e)?
+        } else {
+            self.builder.build_int_z_extend(v, i64t, "").map_err(e)?
+        };
+        if bytes == 8 && !signed {
+            self.builder
+                .build_xor(v, i64t.const_int(1 << 63, false), "")
+                .map_err(e)
+        } else {
+            Ok(v)
+        }
+    }
+
+    /// The entry for the scalar `key` in the sorted table `h`, bisected
+    /// here over its dense array, or null where there is none: `None`
+    /// where the table outgrew the array (its `buf` is null) and the
+    /// runtime must search its tree. A sorted table's entries are
+    /// contiguous and hole-free, so the array is the search space
+    /// (the collection-op profile: a runtime call per lookup, entry,
+    /// first and last was the remaining ~2.3x against `BTreeMap` at
+    /// dense sizes, where the tree layout was already 1.22x).
+    fn dense_lookup(
+        &mut self,
+        h: PointerValue<'ctx>,
+        key: PointerValue<'ctx>,
+        t: Table,
+    ) -> R<Option<PointerValue<'ctx>>> {
+        let Some((bytes, signed)) = self.scalar_shape(t.key) else {
+            return Ok(None);
+        };
+        if self.own_order(t.key) != KeyOp::Cmp {
+            return Ok(None);
+        }
+        let f = self.cur_fn()?;
+        let (dense, tree, done) = (
+            self.llcx.append_basic_block(f, "sorted.dense"),
+            self.llcx.append_basic_block(f, "sorted.tree"),
+            self.llcx.append_basic_block(f, "sorted.found"),
+        );
+        // A table never inserted into has no header yet: the runtime
+        // answers null for it, as for a tree.
+        let head = self.llcx.append_basic_block(f, "sorted.head");
+        let live = self.builder.build_is_not_null(h, "").map_err(e)?;
+        self.builder
+            .build_conditional_branch(live, head, tree)
+            .map_err(e)?;
+        self.builder.position_at_end(head);
+        let buf = self.map_ptr_word(h, 0)?;
+        let array = self.builder.build_is_not_null(buf, "").map_err(e)?;
+        self.builder
+            .build_conditional_branch(array, dense, tree)
+            .map_err(e)?;
+        // The tree: the runtime searches it, as before.
+        self.builder.position_at_end(tree);
+        let [hf, ef, cf] = self.glue_ptrs(t);
+        let args: [BasicMetadataValueEnum<'ctx>; 5] =
+            [h.into(), key.into(), hf.into(), ef.into(), cf.into()];
+        let tys = self.arg_tys(&args);
+        let rf = self.extern_fn("karac_mir_map_lookup", self.ptr_ty().fn_type(&tys, false));
+        let call = self.builder.build_call(rf, &args, "").map_err(e)?;
+        if self.plain_key(t.key) && t.hasher.is_none() {
+            self.read_only(call);
+        }
+        let far = call
+            .try_as_basic_value()
+            .unwrap_basic()
+            .into_pointer_value();
+        self.builder.build_unconditional_branch(done).map_err(e)?;
+        // The dense array: bisect it here.
+        self.builder.position_at_end(dense);
+        let want = self.load_scalar_key(key, bytes, signed)?;
+        let es = self.map_word(h, 1)?;
+        let n = self.map_word(h, 2)?;
+        let (head, body, miss) = (
+            self.llcx.append_basic_block(f, "sorted.bisect"),
+            self.llcx.append_basic_block(f, "sorted.step"),
+            self.llcx.append_basic_block(f, "sorted.miss"),
+        );
+        self.builder.build_unconditional_branch(head).map_err(e)?;
+        self.builder.position_at_end(head);
+        let lo = self
+            .builder
+            .build_phi(self.llcx.i64_type(), "")
+            .map_err(e)?;
+        let hi = self
+            .builder
+            .build_phi(self.llcx.i64_type(), "")
+            .map_err(e)?;
+        lo.add_incoming(&[(&self.i64(0), dense)]);
+        hi.add_incoming(&[(&n, dense)]);
+        let (lo_v, hi_v) = (
+            lo.as_basic_value().into_int_value(),
+            hi.as_basic_value().into_int_value(),
+        );
+        let live = self
+            .builder
+            .build_int_compare(IntPredicate::ULT, lo_v, hi_v, "")
+            .map_err(e)?;
+        self.builder
+            .build_conditional_branch(live, body, miss)
+            .map_err(e)?;
+        self.builder.position_at_end(body);
+        let span = self.builder.build_int_sub(hi_v, lo_v, "").map_err(e)?;
+        let half = self
+            .builder
+            .build_right_shift(span, self.i64(1), false, "")
+            .map_err(e)?;
+        let mid = self.builder.build_int_add(lo_v, half, "").map_err(e)?;
+        let off = self.builder.build_int_mul(mid, es, "").map_err(e)?;
+        // SAFETY of the pointer: `mid` is below the slot count.
+        let at = unsafe {
+            self.builder
+                .build_in_bounds_gep(self.llcx.i8_type(), buf, &[off], "")
+        }
+        .map_err(e)?;
+        let got = self.load_scalar_key(at, bytes, signed)?;
+        let less = self
+            .builder
+            .build_int_compare(IntPredicate::SLT, got, want, "")
+            .map_err(e)?;
+        let next = self
+            .builder
+            .build_int_add(mid, self.i64(1), "")
+            .map_err(e)?;
+        let lo_next = self.builder.build_select(less, next, lo_v, "").map_err(e)?;
+        let hi_next = self.builder.build_select(less, hi_v, mid, "").map_err(e)?;
+        lo.add_incoming(&[(&lo_next.into_int_value(), body)]);
+        hi.add_incoming(&[(&hi_next.into_int_value(), body)]);
+        self.builder.build_unconditional_branch(head).map_err(e)?;
+        self.builder.position_at_end(miss);
+        // `lo` is where the key would go: the entry there, if it is the
+        // key's, else null.
+        let in_range = self
+            .builder
+            .build_int_compare(IntPredicate::ULT, lo_v, n, "")
+            .map_err(e)?;
+        let (check, out) = (
+            self.llcx.append_basic_block(f, "sorted.check"),
+            self.llcx.append_basic_block(f, "sorted.out"),
+        );
+        self.builder
+            .build_conditional_branch(in_range, check, out)
+            .map_err(e)?;
+        self.builder.position_at_end(check);
+        let off = self.builder.build_int_mul(lo_v, es, "").map_err(e)?;
+        // SAFETY of the pointer: `lo` is below the slot count here.
+        let at = unsafe {
+            self.builder
+                .build_in_bounds_gep(self.llcx.i8_type(), buf, &[off], "")
+        }
+        .map_err(e)?;
+        let got = self.load_scalar_key(at, bytes, signed)?;
+        let same = self
+            .builder
+            .build_int_compare(IntPredicate::EQ, got, want, "")
+            .map_err(e)?;
+        let null = self.ptr_ty().const_null();
+        let near = self.builder.build_select(same, at, null, "").map_err(e)?;
+        self.builder.build_unconditional_branch(out).map_err(e)?;
+        self.builder.position_at_end(out);
+        let near_phi = self.builder.build_phi(self.ptr_ty(), "").map_err(e)?;
+        near_phi.add_incoming(&[(&null, miss), (&near.into_pointer_value(), check)]);
+        self.builder.build_unconditional_branch(done).map_err(e)?;
+        self.builder.position_at_end(done);
+        let phi = self.builder.build_phi(self.ptr_ty(), "").map_err(e)?;
+        phi.add_incoming(&[
+            (&far, tree),
+            (&near_phi.as_basic_value().into_pointer_value(), out),
+        ]);
+        Ok(Some(phi.as_basic_value().into_pointer_value()))
     }
 
     /// The runtime's in-place order for a key of two or three `i64`s at
@@ -270,6 +495,11 @@ impl<'ctx> Cx<'ctx, '_> {
         Option<IntValue<'ctx>>,
         Option<IntValue<'ctx>>,
     )> {
+        if t.sorted {
+            if let Some(at) = self.dense_lookup(h, key, t)? {
+                return Ok((at, None, None));
+            }
+        }
         let [hf, ef, cf] = self.glue_ptrs(t);
         let (args, hv): (Vec<BasicMetadataValueEnum<'ctx>>, _) = if t.sorted {
             (
@@ -1778,6 +2008,47 @@ impl<'ctx> Cx<'ctx, '_> {
         t: Table,
         op: u64,
     ) -> R<IntValue<'ctx>> {
+        // First and last of a sorted table still in its dense array are
+        // its ends: no runtime call (see `dense_lookup`).
+        if t.sorted && op <= 1 {
+            let f = self.cur_fn()?;
+            let (dense, tree, done) = (
+                self.llcx.append_basic_block(f, "pick.dense"),
+                self.llcx.append_basic_block(f, "pick.tree"),
+                self.llcx.append_basic_block(f, "pick.done"),
+            );
+            let head = self.llcx.append_basic_block(f, "pick.head");
+            let live = self.builder.build_is_not_null(h, "").map_err(e)?;
+            self.builder
+                .build_conditional_branch(live, head, tree)
+                .map_err(e)?;
+            self.builder.position_at_end(head);
+            let buf = self.map_ptr_word(h, 0)?;
+            let array = self.builder.build_is_not_null(buf, "").map_err(e)?;
+            self.builder
+                .build_conditional_branch(array, dense, tree)
+                .map_err(e)?;
+            self.builder.position_at_end(dense);
+            let n = self.map_word(h, 2)?;
+            let empty = self.is_zero(n)?;
+            let last = self.builder.build_int_sub(n, self.i64(1), "").map_err(e)?;
+            let end = if op == 0 { self.i64(0) } else { last };
+            let near = self
+                .builder
+                .build_select(empty, self.i64(u64::MAX), end, "")
+                .map_err(e)?;
+            self.builder.build_unconditional_branch(done).map_err(e)?;
+            self.builder.position_at_end(tree);
+            let far = self.pick_op(h, key, t, self.i64(op))?;
+            self.builder.build_unconditional_branch(done).map_err(e)?;
+            self.builder.position_at_end(done);
+            let phi = self
+                .builder
+                .build_phi(self.llcx.i64_type(), "")
+                .map_err(e)?;
+            phi.add_incoming(&[(&near.into_int_value(), dense), (&far, tree)]);
+            return Ok(phi.as_basic_value().into_int_value());
+        }
         let op = self.i64(op);
         self.pick_op(h, key, t, op)
     }
@@ -1790,8 +2061,16 @@ impl<'ctx> Cx<'ctx, '_> {
         t: Table,
         op: IntValue<'ctx>,
     ) -> R<IntValue<'ctx>> {
-        let cmp = self.key_fn(self.own_order(t.key), t.key);
-        let cmp = cmp.as_global_value().as_pointer_value();
+        // Through `glue_ptrs`, so a sorted scalar key picks with the
+        // runtime's in-place order; a hashed table's pick compares with
+        // the key's own glue as before.
+        let cmp = if t.sorted {
+            self.glue_ptrs(t)[2]
+        } else {
+            self.key_fn(self.own_order(t.key), t.key)
+                .as_global_value()
+                .as_pointer_value()
+        };
         let sorted = self.llcx.bool_type().const_int(u64::from(t.sorted), false);
         self.mrt_i64(
             "map_pick",

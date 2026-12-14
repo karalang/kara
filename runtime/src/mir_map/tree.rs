@@ -255,9 +255,10 @@ pub(super) struct Tree {
     lcap: usize,
     es: usize,
     cmp: CmpFn,
-    /// `cmp` is [`super::karac_mir_cmp_i64`]: keys are compared here,
-    /// with no call through `cmp` (B-2026-11-24-41).
-    i64_keys: bool,
+    /// `cmp` is a `karac_mir_cmp_*` scalar order: keys are compared
+    /// here, widened to an order-preserving `i64`, with no call through
+    /// `cmp` (B-2026-11-24-41).
+    scalar: Option<(u8, bool)>,
     /// The number of `i64`s a key holds when `cmp` is
     /// [`super::karac_mir_cmp_i64x2`] or `x3` and keys are compared here
     /// lexicographically, else 0 (B-2026-12-02-214).
@@ -300,7 +301,7 @@ impl Tree {
                 lcap,
                 es,
                 cmp,
-                i64_keys: super::is_cmp_i64(cmp),
+                scalar: super::cmp_scalar(cmp),
                 i64s: super::cmp_i64s(cmp),
                 leaves: LeanVec::new(),
                 free_ids: LeanVec::new(),
@@ -452,8 +453,8 @@ impl Tree {
                     e.cast::<i64>().read_unaligned(),
                     e.add(8).cast::<i64>().read_unaligned(),
                 )
-            } else if self.i64_keys {
-                (entry(l, self.es, 0).cast::<i64>().read_unaligned(), 0)
+            } else if let Some((bytes, signed)) = self.scalar {
+                (super::scalar_key(entry(l, self.es, 0), bytes, signed), 0)
             } else {
                 (0, 0)
             }
@@ -475,18 +476,19 @@ impl Tree {
         }
     }
 
-    /// `cmp(a, b)`, read in place for `i64` keys and tuples of them.
+    /// `cmp(a, b)`, read in place for scalar keys and tuples of `i64`s.
     ///
     /// # Safety
     /// `a` and `b` are keys of the table's type.
     #[inline(always)]
     unsafe fn order(&self, a: *const u8, b: *const u8) -> i32 {
-        if self.i64_keys {
-            // SAFETY: the caller's contract: each is an `i64` at offset 0.
+        if let Some((bytes, signed)) = self.scalar {
+            // SAFETY: the caller's contract: each is a scalar key at
+            // offset 0.
             let (x, y) = unsafe {
                 (
-                    a.cast::<i64>().read_unaligned(),
-                    b.cast::<i64>().read_unaligned(),
+                    super::scalar_key(a, bytes, signed),
+                    super::scalar_key(b, bytes, signed),
                 )
             };
             (x > y) as i32 - (x < y) as i32
@@ -505,11 +507,11 @@ impl Tree {
     /// # Safety
     /// `p` is a live inner node; `key` a key of the table's type.
     unsafe fn kid_for(&self, p: *const Inner, key: *const u8) -> usize {
-        if self.i64_keys {
+        if let Some((bytes, signed)) = self.scalar {
             // SAFETY: the caller's contract; `keys` holds each child's
-            // first key but the first's, which this never reads.
+            // first key (widened) but the first's, which this never reads.
             unsafe {
-                let k = key.cast::<i64>().read_unaligned();
+                let k = super::scalar_key(key, bytes, signed);
                 let p = &*p;
                 let keys = p.keys.0.as_ptr();
                 // Halving with no branch on the comparison: the last child
@@ -601,15 +603,15 @@ impl Tree {
     /// # Safety
     /// `l` is a live leaf; `key` a key of the table's type.
     unsafe fn bisect(&self, l: *mut Leaf, key: *const u8) -> Result<usize, usize> {
-        if self.i64_keys {
-            // SAFETY: the caller's contract; each entry's key is an `i64`
+        if let Some((bytes, signed)) = self.scalar {
+            // SAFETY: the caller's contract; each entry's key is a scalar
             // at offset 0, and every index read is below the leaf's length.
             unsafe {
-                let (k, n, es) = (key.cast::<i64>().read_unaligned(), (*l).len, self.es);
+                let (k, n, es) = (super::scalar_key(key, bytes, signed), (*l).len, self.es);
                 if n == 0 {
                     return Err(0);
                 }
-                let at = |i: usize| entry(l, es, i).cast::<i64>().read_unaligned();
+                let at = |i: usize| super::scalar_key(entry(l, es, i), bytes, signed);
                 // Past either end, as in `kid_for`.
                 if at(n - 1) < k {
                     return Err(n);

@@ -882,9 +882,85 @@ pub unsafe extern "C" fn karac_mir_cmp_i64(a: *const u8, b: *const u8) -> i32 {
     (x > y) as i32 - (x < y) as i32
 }
 
-/// Whether `cmp` is [`karac_mir_cmp_i64`].
-fn is_cmp_i64(cmp: CmpFn) -> bool {
-    std::ptr::eq(cmp as *const (), karac_mir_cmp_i64 as *const ())
+macro_rules! scalar_cmp {
+    ($name:ident, $ty:ty) => {
+        /// The order of two scalar keys of this width: the glue compiled
+        /// code passes for a sorted table keyed by one, recognized by its
+        /// address and compared in place, as `i64` keys are
+        /// (B-2026-11-24-41, extended to every scalar width by the
+        /// collection-op profile: an `i32` key through its glue cost
+        /// ~1.5x on entry alone).
+        ///
+        /// # Safety
+        /// `a` and `b` each point at a key of this type.
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(a: *const u8, b: *const u8) -> i32 {
+            // SAFETY: the caller's contract.
+            let (x, y) = unsafe {
+                (
+                    a.cast::<$ty>().read_unaligned(),
+                    b.cast::<$ty>().read_unaligned(),
+                )
+            };
+            (x > y) as i32 - (x < y) as i32
+        }
+    };
+}
+scalar_cmp!(karac_mir_cmp_i8, i8);
+scalar_cmp!(karac_mir_cmp_i16, i16);
+scalar_cmp!(karac_mir_cmp_i32, i32);
+scalar_cmp!(karac_mir_cmp_u8, u8);
+scalar_cmp!(karac_mir_cmp_u16, u16);
+scalar_cmp!(karac_mir_cmp_u32, u32);
+scalar_cmp!(karac_mir_cmp_u64, u64);
+
+/// The width and signedness of a scalar key compared in place by `cmp`:
+/// `(bytes, signed)` for the `karac_mir_cmp_*` scalar orders, `i64`
+/// included, else `None`.
+pub(super) fn cmp_scalar(cmp: CmpFn) -> Option<(u8, bool)> {
+    let p = cmp as *const ();
+    if std::ptr::eq(p, karac_mir_cmp_i8 as *const ()) {
+        Some((1, true))
+    } else if std::ptr::eq(p, karac_mir_cmp_i16 as *const ()) {
+        Some((2, true))
+    } else if std::ptr::eq(p, karac_mir_cmp_i32 as *const ()) {
+        Some((4, true))
+    } else if std::ptr::eq(p, karac_mir_cmp_i64 as *const ()) {
+        Some((8, true))
+    } else if std::ptr::eq(p, karac_mir_cmp_u8 as *const ()) {
+        Some((1, false))
+    } else if std::ptr::eq(p, karac_mir_cmp_u16 as *const ()) {
+        Some((2, false))
+    } else if std::ptr::eq(p, karac_mir_cmp_u32 as *const ()) {
+        Some((4, false))
+    } else if std::ptr::eq(p, karac_mir_cmp_u64 as *const ()) {
+        Some((8, false))
+    } else {
+        None
+    }
+}
+
+/// A scalar key as an `i64` whose order is the key's: sign-extended when
+/// signed, zero-extended when not, with the top bit flipped for a `u64`
+/// so its order survives the cast.
+///
+/// # Safety
+/// `p` points at a scalar key of `bytes` bytes.
+#[inline(always)]
+pub(super) unsafe fn scalar_key(p: *const u8, bytes: u8, signed: bool) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe {
+        match (bytes, signed) {
+            (1, true) => p.cast::<i8>().read_unaligned() as i64,
+            (2, true) => p.cast::<i16>().read_unaligned() as i64,
+            (4, true) => p.cast::<i32>().read_unaligned() as i64,
+            (8, true) => p.cast::<i64>().read_unaligned(),
+            (1, false) => p.read_unaligned() as i64,
+            (2, false) => p.cast::<u16>().read_unaligned() as i64,
+            (4, false) => p.cast::<u32>().read_unaligned() as i64,
+            _ => (p.cast::<u64>().read_unaligned() ^ (1u64 << 63)) as i64,
+        }
+    }
 }
 
 /// The order of two keys that are `n` `i64`s at offsets 0, 8, ..:
@@ -934,7 +1010,7 @@ pub unsafe extern "C" fn karac_mir_cmp_i64x3(a: *const u8, b: *const u8) -> i32 
 
 /// The number of `i64`s a key compared in place by `cmp` holds: 2 or 3
 /// for [`karac_mir_cmp_i64x2`] and [`karac_mir_cmp_i64x3`], else 0 (an
-/// `i64` key has [`is_cmp_i64`] and its own paths).
+/// scalar key has [`cmp_scalar`] and its own paths).
 fn cmp_i64s(cmp: CmpFn) -> usize {
     if std::ptr::eq(cmp as *const (), karac_mir_cmp_i64x2 as *const ()) {
         2
@@ -952,16 +1028,22 @@ unsafe fn search(m: &MirMap, key: *const u8, cmp: CmpFn) -> Result<usize, usize>
         // SAFETY: the caller's contract.
         return unsafe { t.find(key) }.0;
     }
-    let i64_keys = is_cmp_i64(cmp);
+    let scalar = cmp_scalar(cmp);
     let words = cmp_i64s(cmp);
     let (mut lo, mut hi) = (0, m.len());
     while lo < hi {
         let mid = (lo + hi) / 2;
         // SAFETY: the caller's contract; a sorted array has no holes, so
         // its indices are its slots.
-        let o = if i64_keys {
-            // SAFETY: as above; both are `i64` keys.
-            unsafe { karac_mir_cmp_i64(m.slot_ptr(mid), key) }
+        let o = if let Some((bytes, signed)) = scalar {
+            // SAFETY: as above; both are scalar keys of this width.
+            let (x, y) = unsafe {
+                (
+                    scalar_key(m.slot_ptr(mid), bytes, signed),
+                    scalar_key(key, bytes, signed),
+                )
+            };
+            (x > y) as i32 - (x < y) as i32
         } else if words > 0 {
             // SAFETY: as above; both are keys of `words` `i64`s.
             unsafe { order_i64s(m.slot_ptr(mid), key, words) }
