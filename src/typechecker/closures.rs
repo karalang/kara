@@ -42,6 +42,7 @@ impl<'a> super::TypeChecker<'a> {
 
     /// Snapshot only bindings named in `body` (B-2026-12-04-75): flattening
     /// every live local per closure is quadratic in a long function.
+    #[allow(dead_code)]
     pub(super) fn snapshot_for(&self, body: &Expr) -> HashMap<String, Type> {
         use crate::index_disjoint::{for_each_child_public, Child};
         fn walk_expr(e: &Expr, names: &mut HashSet<String>) {

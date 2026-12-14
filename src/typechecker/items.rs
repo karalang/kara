@@ -13991,6 +13991,7 @@ impl<'a> super::TypeChecker<'a> {
                 value,
             } => {
                 if ty.is_none() && matches!(value.kind, ExprKind::Cast { .. }) {
+                    self.usize_let_cast_spans.insert(value.span.offset);
                     self.usize_cast_lets.push(value.clone());
                 }
                 // `let g: MutFn() = ...`: E0235 names the slot as written
@@ -14041,6 +14042,7 @@ impl<'a> super::TypeChecker<'a> {
                             if matches!(part.kind, ExprKind::Cast { .. })
                                 && matches!(name.kind, PatternKind::Binding(_))
                             {
+                                self.usize_let_cast_spans.insert(part.span.offset);
                                 self.usize_cast_lets.push(part.clone());
                             }
                         }

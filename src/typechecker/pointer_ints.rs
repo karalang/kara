@@ -61,18 +61,12 @@ impl<'a> super::TypeChecker<'a> {
         let mut floors = std::mem::take(&mut self.usize_floor_calls);
         let mut seen_floor = std::collections::HashSet::new();
         floors.retain(|f| seen_floor.insert(f.2.offset));
-        // An `as usize` cast feeding an index mixes with the `i64` indices
-        // the library gives (fix promise s05), even if no type meeting
-        // noted it.
-        let index_cast = self.usize_cast_lets.iter().any(|e| {
-            self.program
-                .index_casts
-                .contains(&crate::resolver::SpanKey::from_span(&e.span))
-        });
-        if !self.pointer_int_mixed && !index_cast {
+        if !self.pointer_int_mixed {
             // `usize` alone is legitimate (kata 1057/1060/1061/1172/1220);
             // only a program mixing it with `i64` gets the i64 fixes.
+            let floor_calls: Vec<usize> = floors.iter().map(|f| f.3.offset).collect();
             self.unsigned_floor_errors(floors, false);
+            self.lint_usize_outside_ffi(&floor_calls);
             return;
         }
         let errors_before = self.errors.len();
@@ -284,7 +278,11 @@ impl<'a> super::TypeChecker<'a> {
             .iter()
             .map(|&offset| self.function_span_at(offset))
             .collect();
-        for span in written {
+        let mixed = self.pointer_int_mixed;
+        if !written.is_empty() && !mixed {
+            return;
+        }
+        for span in written.into_iter().filter(|_| mixed) {
             // A floor call's `usize` keeps its floor (kata 1219).
             if floor_fns.contains(&self.function_span_at(span.offset)) {
                 continue;
@@ -426,18 +424,28 @@ impl<'a> super::TypeChecker<'a> {
             return;
         };
         let key = crate::resolver::SpanKey::from_span(&e.span);
-        if self.program.index_casts.contains(&key) {
-            if let Some(edits) = self.narrow_usize_cast_removal(e) {
+        {
+            let whole = self.usize_let_cast_spans.contains(&e.span.offset);
+            let removal = if !whole || self.program.index_casts.contains(&key) {
+                self.narrow_usize_cast_removal(e)
+            } else {
+                None
+            };
+            if let Some(edits) = removal {
                 // An allowed warning carries no edit for `karac fix`.
                 if self.effective_lint_level("usize_outside_ffi") != crate::lints::LintLevel::Allow
                 {
                     self.error_fix_diffs.insert(key, edits);
                 }
                 self.type_lint_warning(
-                    format!(
-                        "{lead}, and the index takes the `i64` this value widens to by \
-                         itself, so drop the `as {word}`"
-                    ),
+                    if self.program.index_casts.contains(&key) {
+                        format!(
+                            "{lead}, and the index takes the `i64` this value widens to by \
+                             itself, so drop the `as {word}`"
+                        )
+                    } else {
+                        format!("{lead}, so cast to `i64`")
+                    },
                     e.span,
                     TypeErrorKind::TypeMismatch,
                     "usize_outside_ffi",

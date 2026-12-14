@@ -3507,6 +3507,7 @@ pub struct TypeChecker<'a> {
     /// `usize` types become `i64`, a cast left behind feeds a `usize` into
     /// them (B-2026-11-08-49).
     pub(super) usize_cast_lets: Vec<Expr>,
+    pub(super) usize_let_cast_spans: std::collections::HashSet<usize>,
     /// The lint scope (`#[allow]` / `#[deny]` frames) each `as usize` /
     /// `as isize` cast was checked under, keyed by the cast's span:
     /// `usize_outside_ffi` is decided after every item is checked, when the
@@ -5235,6 +5236,7 @@ impl<'a> TypeChecker<'a> {
             duration_unit_args: std::collections::HashSet::new(),
             timeout_ms_args: std::collections::HashSet::new(),
             usize_cast_lets: Vec::new(),
+            usize_let_cast_spans: Default::default(),
             usize_cast_lint_scopes: Default::default(),
             usize_floor_calls: Vec::new(),
             last_mut_writes: Default::default(),

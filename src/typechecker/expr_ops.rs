@@ -184,6 +184,13 @@ impl super::TypeChecker<'_> {
                 replacement: text.clone(),
             }]);
         }
+        if let Some(&closed) = self
+            .program
+            .cast_operand_ends
+            .get(&SpanKey::from_span(&e.span))
+        {
+            return (to > closed).then(|| vec![edit(closed, to - closed)]);
+        }
         if let Some(from) = appended_cast_end_offset(inner) {
             return (to > from).then(|| vec![edit(from, to - from)]);
         }
