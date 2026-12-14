@@ -118,7 +118,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13 closures family checks superlinearly: MIR borrow live_loans fixed 2026-12-13 (debug N=800 18.5s->3.15s); remainder is typechecker + ownership per-closure O(live) scans (N=1600 typecheck 4.1s, ownership+mir 7.0s) | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
-| B-2026-12-12-2 | 2026-12-12 | mir-llvm+runtime | low | SortedMap entry/first/last overhead (kata 1438): kara SortedMap arm 2.668s vs Rust BTreeMap 1.413s (~1.9x), deque arm at parity (0.737 vs 0.716) | — |
+| B-2026-12-12-2 | 2026-12-12 | mir-llvm+runtime | low | SortedMap insert/remove overhead remainder (kata 1438): dense lookup/first/last inlined 353b05a, entry insert/remove still runtime calls | — |
 | B-2026-12-12-3 | 2026-12-12 | mir-llvm | low | Scan-loop bounds-check branches block LLVM abs sinking (kata 1856): tie-only-abs kara 0.519s beats rust 0.550s; not abs/max lowering, not recursion | — |
 
 ### Relocated
