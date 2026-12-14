@@ -374,11 +374,20 @@ impl Origins {
     /// local holds while a borrow of it is live: a reference to a `Lend`
     /// that holds `mut ref o` reads `o` through it, whether or not the
     /// `Lend` itself is used again (B-2026-10-24-5).
-    fn live_loans(&self, live: &[Local], loans: &[Loan]) -> LoanSet {
-        let mut out = LoanSet::default();
+    fn live_loans(&self, live: &[Local], loans: &[Loan], only: Option<&[Local]>) -> LoanSet {
+        // Collect then sort: unioning each live local's set in turn is
+        // quadratic in the live count (B-2026-12-04-75).
+        let mut all: Vec<u32> = Vec::new();
         for l in live {
-            out.union(self.get(*l));
+            all.extend(
+                self.get(*l).0.iter().filter(|li| {
+                    only.is_none_or(|o| o.contains(&loans[**li as usize].place.local))
+                }),
+            );
         }
+        all.sort_unstable();
+        all.dedup();
+        let mut out = LoanSet(all);
         let mut work: Vec<usize> = out.iter().collect();
         while let Some(li) = work.pop() {
             let place = &loans[li].place;
@@ -388,6 +397,9 @@ impl Origins {
                 continue;
             }
             for held in self.get(place.local).iter() {
+                if only.is_some_and(|o| !o.contains(&loans[held].place.local)) {
+                    continue;
+                }
                 if out.insert(held) {
                     work.push(held);
                 }
@@ -669,7 +681,11 @@ pub fn borrow_errors_in(
             let live_loans = if accesses.is_empty() {
                 LoanSet::default()
             } else {
-                o.live_loans(live, &loans)
+                o.live_loans(
+                    live,
+                    &loans,
+                    Some(&accesses.iter().map(|(p, _)| p.local).collect::<Vec<_>>()),
+                )
             };
             for (place, access) in accesses {
                 for li in live_loans.iter() {
@@ -1116,7 +1132,7 @@ pub(super) fn loan_liveness(
         let mut points = Vec::with_capacity(n + 1);
         for (si, live) in live_before.iter().enumerate() {
             let mut point = vec![false; loans.len()];
-            for li in o.live_loans(live, &loans).iter() {
+            for li in o.live_loans(live, &loans, None).iter() {
                 point[li] = true;
             }
             points.push(point);
@@ -3740,10 +3756,15 @@ fn terminator_use_def_with(
 
 /// `live` goes from after a statement to before it.
 fn transfer_live(live: &mut Vec<Local>, uses: &[Local], defs: &[Local]) {
-    live.retain(|l| !defs.contains(l));
+    // Sorted live set: binary-search membership (B-2026-12-04-75).
+    for d in defs {
+        if let Ok(i) = live.binary_search(d) {
+            live.remove(i);
+        }
+    }
     for u in uses {
-        if !live.contains(u) {
-            live.push(*u);
+        if let Err(i) = live.binary_search(u) {
+            live.insert(i, *u);
         }
     }
 }

@@ -62,9 +62,9 @@ impl<'a> super::TypeChecker<'a> {
         let mut seen_floor = std::collections::HashSet::new();
         floors.retain(|f| seen_floor.insert(f.2.offset));
         if !self.pointer_int_mixed {
-            let floor_calls: Vec<usize> = floors.iter().map(|f| f.3.offset).collect();
+            // `usize` alone is legitimate (kata 1057/1060/1061/1172/1220);
+            // only a program mixing it with `i64` gets the i64 fixes.
             self.unsigned_floor_errors(floors, false);
-            self.lint_usize_outside_ffi(&floor_calls);
             return;
         }
         let errors_before = self.errors.len();
@@ -242,6 +242,7 @@ impl<'a> super::TypeChecker<'a> {
     /// meet, or a `usize` floor call, whose stop at 0 the `i64` loses
     /// (`c.saturating_sub(k)`, kata 2370). Such a function's casts outside
     /// an index are left to a pass that retypes them together.
+    #[allow(dead_code)]
     fn lint_usize_outside_ffi(&mut self, floor_calls: &[usize]) {
         let lets = std::mem::take(&mut self.usize_cast_lets);
         if self.compiling_stdlib {
@@ -361,6 +362,7 @@ impl<'a> super::TypeChecker<'a> {
 
     /// The function or method holding `offset`, as (offset, length); `None`
     /// outside any, which then stands for all such code together.
+    #[allow(dead_code)]
     fn function_span_at(&self, offset: usize) -> Option<(usize, usize)> {
         let within = |s: &Span| s.offset <= offset && offset < s.offset + s.length;
         for item in &self.program.items {
@@ -386,6 +388,7 @@ impl<'a> super::TypeChecker<'a> {
 
     /// The lint levels the item holding `offset` sets: a function's, or an
     /// impl block's and then its method's.
+    #[allow(dead_code)]
     fn lint_overrides_at(&self, offset: usize) -> Vec<crate::lints::LintLevelOverride> {
         let within = |s: &Span| s.offset <= offset && offset < s.offset + s.length;
         for item in &self.program.items {
@@ -409,6 +412,7 @@ impl<'a> super::TypeChecker<'a> {
     }
 
     /// One cast's warning and fix, under the levels already pushed.
+    #[allow(dead_code)]
     fn warn_usize_cast(&mut self, e: &Expr, word: &str, lead: &str) {
         let ExprKind::Cast { ty, .. } = &e.kind else {
             return;
