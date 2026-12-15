@@ -45,13 +45,13 @@ impl<'a> super::TypeChecker<'a> {
     #[allow(dead_code)]
     pub(super) fn snapshot_for(&self, body: &Expr) -> HashMap<String, Type> {
         use crate::index_disjoint::{for_each_child_public, Child};
-        fn walk_expr(e: &Expr, names: &mut HashSet<String>) {
+        fn walk_expr<'a>(e: &'a Expr, names: &mut HashSet<&'a str>) {
             match &e.kind {
                 ExprKind::Identifier(n) => {
-                    names.insert(n.clone());
+                    names.insert(n.as_str());
                 }
                 ExprKind::SelfValue => {
-                    names.insert("self".to_string());
+                    names.insert("self");
                 }
                 _ => {}
             }
@@ -60,7 +60,7 @@ impl<'a> super::TypeChecker<'a> {
                 Child::Block(b) => walk_block(b, names),
             });
         }
-        fn walk_block(b: &Block, names: &mut HashSet<String>) {
+        fn walk_block<'a>(b: &'a Block, names: &mut HashSet<&'a str>) {
             for st in &b.stmts {
                 match &st.kind {
                     StmtKind::Let { value, .. } => walk_expr(value, names),
@@ -95,7 +95,11 @@ impl<'a> super::TypeChecker<'a> {
         walk_expr(body, &mut names);
         names
             .iter()
-            .filter_map(|n| self.local_scope.lookup(n).map(|t| (n.clone(), t.clone())))
+            .filter_map(|n| {
+                self.local_scope
+                    .lookup(n)
+                    .map(|t| (n.to_string(), t.clone()))
+            })
             .collect()
     }
 
