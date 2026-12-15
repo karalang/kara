@@ -374,15 +374,29 @@ impl Origins {
     /// local holds while a borrow of it is live: a reference to a `Lend`
     /// that holds `mut ref o` reads `o` through it, whether or not the
     /// `Lend` itself is used again (B-2026-10-24-5).
-    fn live_loans(&self, live: &[Local], loans: &[Loan], only: Option<&[Local]>) -> LoanSet {
+    fn live_loans(
+        &self,
+        live: &[Local],
+        loans: &[Loan],
+        only: Option<&[Local]>,
+        seen: &mut (Vec<u32>, u32),
+    ) -> LoanSet {
         // Stamp dedup: sorting all live loans per access is quadratic
         // (B-2026-12-04-75). Only the filtered result is sorted.
-        let mut seen = vec![false; loans.len()];
+        if seen.0.len() < loans.len() {
+            seen.0.resize(loans.len(), 0);
+        }
+        if seen.1 == u32::MAX {
+            seen.0.iter_mut().for_each(|g| *g = 0);
+            seen.1 = 0;
+        }
+        seen.1 += 1;
+        let gen = seen.1;
         let mut all: Vec<u32> = Vec::new();
         for l in live {
             for &li in &self.get(*l).0 {
-                if !seen[li as usize] {
-                    seen[li as usize] = true;
+                if seen.0[li as usize] != gen {
+                    seen.0[li as usize] = gen;
                     all.push(li);
                 }
             }
@@ -394,8 +408,8 @@ impl Origins {
                 continue;
             }
             for held in self.get(place.local).iter() {
-                if !seen[held] {
-                    seen[held] = true;
+                if seen.0[held] != gen {
+                    seen.0[held] = gen;
                     all.push(held as u32);
                     work.push(held);
                 }
@@ -654,6 +668,7 @@ pub fn borrow_errors_in(
     let view_param =
         |l: usize| (1..=body.arg_count.min(64)).contains(&l) && view_params >> (l - 1) & 1 != 0;
 
+    let mut seen: (Vec<u32>, u32) = (Vec::new(), 0);
     for (bi, block) in body.blocks.iter().enumerate() {
         let Some(mut o) = origins[bi].clone() else {
             continue; // unreachable
@@ -687,6 +702,7 @@ pub fn borrow_errors_in(
                     live,
                     &loans,
                     Some(&accesses.iter().map(|(p, _)| p.local).collect::<Vec<_>>()),
+                    &mut seen,
                 )
             };
             for (place, access) in accesses {
@@ -1131,10 +1147,11 @@ pub(super) fn loan_liveness(
             transfer_live(&mut live, &u, &d);
             live_before[si] = live.clone();
         }
+        let mut seen: (Vec<u32>, u32) = (Vec::new(), 0);
         let mut points = Vec::with_capacity(n + 1);
         for (si, live) in live_before.iter().enumerate() {
             let mut point = vec![false; loans.len()];
-            for li in o.live_loans(live, &loans, None).iter() {
+            for li in o.live_loans(live, &loans, None, &mut seen).iter() {
                 point[li] = true;
             }
             points.push(point);
