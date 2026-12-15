@@ -1450,11 +1450,26 @@ impl<'a> super::OwnershipChecker<'a> {
                 // the body consumed and retag them as ClosureCapture moves.
                 // This is what routes "consume inside closure body + outer
                 // use" to RC trigger 2 instead of a use-after-move error.
-                let pre_live: Vec<String> = states
-                    .iter()
-                    .filter(|(_, s)| matches!(s, ValueState::Live))
-                    .map(|(n, _)| n.clone())
+                // Only names the body references can be captures;
+                // cloning every live binding per closure is quadratic
+                // (B-2026-12-04-75).
+                let mut pre_live: Vec<String> = self
+                    .classify_capture_body_uses(body, &[])
+                    .keys()
+                    .filter(|n| matches!(states.get(*n), Some(ValueState::Live)))
+                    .cloned()
                     .collect();
+                if let Some(consumes) = self.current_classification.as_ref().and_then(|c| {
+                    c.closure_capture_consumes
+                        .get(&SpanKey::from_span(&expr.span))
+                }) {
+                    for n in consumes.keys() {
+                        if matches!(states.get(n), Some(ValueState::Live)) && !pre_live.contains(n)
+                        {
+                            pre_live.push(n.clone());
+                        }
+                    }
+                }
 
                 // Round 12.23 — Closure ownership Step 1: bind closure
                 // parameters into `states` / `param_usage` for the
