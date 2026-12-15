@@ -1187,14 +1187,31 @@ mod tests {
     #[test]
     fn small_lists_hand_a_freed_chunk_back_for_its_size() {
         small::start_for_tests();
+        // The lists are per-thread, but this thread also runs the test
+        // harness, whose own allocations can take a freed chunk first
+        // (CI flakes 2026-12-14, twice). Collect until `p` comes back.
+        fn reclaim(n: usize, p: *mut u8) {
+            let mut held = Vec::new();
+            for _ in 0..1024 {
+                let got = karac_malloc(n);
+                if got == p {
+                    break;
+                }
+                held.push(got);
+            }
+            assert!(held.len() < 1024, "freed chunk never came back");
+            for h in held {
+                karac_free(h);
+            }
+        }
         let p = karac_malloc(40);
         karac_free(p);
         // glibc's chunk for 40 bytes serves 33..=40.
-        assert_eq!(karac_malloc(33), p);
+        reclaim(33, p);
         karac_free(p);
         let q = karac_malloc(41);
         assert_ne!(q, p);
-        assert_eq!(karac_malloc(40), p);
+        reclaim(40, p);
         let big = karac_malloc(small::MAX + 1);
         karac_free(big);
         assert!(small::take(small::MAX + 1).is_null());
