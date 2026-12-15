@@ -210,3 +210,14 @@ fn derive_default_synthesizes_inherent_default_impl() {
     assert!(default_fn.params.is_empty(), "default() takes no params");
     assert!(default_fn.self_param.is_none(), "default() is associated");
 }
+
+#[test]
+fn fuzz_pipeline_multi_assign_resolves_after_prepare() {
+    // fuzz_pipeline crash 2026-12-15: resolve hit MultiAssign
+    // unreachable because the fuzz target skipped pre-resolve desugar.
+    let mut parsed = karac::parse("fn f() { let (a, b) = (1, 2); (v, w) = (a, b); }");
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let _ = karac::prepare_for_resolve(&mut parsed.program);
+    let resolved = karac::resolve(&parsed.program);
+    assert_eq!(resolved.errors.len(), 2, "{:?}", resolved.errors);
+}
