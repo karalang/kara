@@ -1187,36 +1187,39 @@ mod tests {
     #[test]
     fn small_lists_hand_a_freed_chunk_back_for_its_size() {
         small::start_for_tests();
-        // The lists are per-thread, but this thread also runs the test
-        // harness, whose own allocations can take a freed chunk first
-        // (CI flakes 2026-12-14, twice). Collect until `p` comes back.
-        fn reclaim(n: usize, p: *mut u8) {
-            let mut held = Vec::new();
-            for _ in 0..1024 {
-                let got = karac_malloc(n);
-                if got == p {
-                    break;
-                }
-                held.push(got);
+        // Drain this size class first: a reused harness thread can carry
+        // a full list (KEEP chunks) from earlier tests, and then
+        // `karac_free(p)` hands `p` to libc instead of the list, where
+        // tcache/fastbin consolidation can keep the exact chunk from
+        // ever coming back (CI flakes 2026-12-14, 2026-12-16; collecting
+        // mallocs until `p` returned was not enough). With the class
+        // drained, `p` lands at the list head and `take` is exact:
+        // harness allocations use libc malloc, not these lists, so
+        // nothing can steal it in between.
+        let mut drained = Vec::with_capacity(128);
+        loop {
+            let c = small::take(40);
+            if c.is_null() {
+                break;
             }
-            assert!(held.len() < 1024, "freed chunk never came back");
-            for h in held {
-                karac_free(h);
-            }
+            drained.push(c);
         }
         let p = karac_malloc(40);
         karac_free(p);
         // glibc's chunk for 40 bytes serves 33..=40.
-        reclaim(33, p);
+        assert_eq!(small::take(33), p);
         karac_free(p);
         let q = karac_malloc(41);
         assert_ne!(q, p);
-        reclaim(40, p);
+        assert_eq!(small::take(40), p);
         let big = karac_malloc(small::MAX + 1);
         karac_free(big);
         assert!(small::take(small::MAX + 1).is_null());
         karac_free(p);
         karac_free(q);
+        for c in drained {
+            karac_free(c);
+        }
     }
 
     /// A small resize keeps the old chunk on the lists for the next request
