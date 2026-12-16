@@ -75,6 +75,8 @@ struct Walk<'t, 'a> {
     /// Bindings in scope, innermost last, with where each came from. A
     /// shadowing binding is pushed as `Owned`.
     scopes: Vec<Vec<Binding>>,
+    /// Name -> binding positions, innermost last (B-2026-12-04-75).
+    scope_index: FxHashMap<String, Vec<(usize, usize)>>,
     /// The function's receiver is `ref self`.
     self_read_only: bool,
     /// The edit that makes a `ref self` receiver `mut ref self`.
@@ -392,6 +394,7 @@ impl<'a> TypeChecker<'a> {
             node_types,
             self_modes: &self_modes,
             scopes: Vec::new(),
+            scope_index: FxHashMap::default(),
             self_read_only: false,
             self_fix: None,
             errors: Vec::new(),
@@ -489,6 +492,10 @@ impl<'a> TypeChecker<'a> {
                         .map(move |n| (n, origin, fix.clone()))
                 })
                 .collect()];
+            w.scope_index.clear();
+            for (j, (n, _, _)) in w.scopes[0].iter().enumerate() {
+                w.scope_index.entry(n.clone()).or_default().push((0, j));
+            }
             w.borrowed.clear();
             w.place_seen.clear();
             w.dead_after.clear();
@@ -855,7 +862,7 @@ impl Walk<'_, '_> {
     }
 
     fn block_inner(&mut self, b: &Block) {
-        self.scopes.push(Vec::new());
+        self.push_scope();
         let lets = self.ref_lets.len();
         let mut held = Vec::new();
         for (i, s) in b.stmts.iter().enumerate() {
@@ -867,7 +874,7 @@ impl Walk<'_, '_> {
         }
         self.release(&held);
         self.ref_lets.truncate(lets);
-        self.scopes.pop();
+        self.pop_scope();
         let depth = self.scopes.len();
         self.mut_closure_locals.retain(|((i, _), _)| *i < depth);
         self.immutable_mut_closure_locals
@@ -907,8 +914,12 @@ impl Walk<'_, '_> {
                 }
             })
             .collect();
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.extend(names);
+        for binding in names {
+            let name = binding.0.clone();
+            if let Some(scope) = self.scopes.last_mut() {
+                scope.push(binding);
+                self.index_binding(&name);
+            }
         }
     }
 
@@ -940,12 +951,8 @@ impl Walk<'_, '_> {
         if name == "self" {
             return Some(Root::SelfValue);
         }
-        for (i, scope) in self.scopes.iter().enumerate().rev() {
-            if let Some(j) = scope.iter().rposition(|(n, _, _)| n == name) {
-                return Some(Root::Local(i, j));
-            }
-        }
-        None
+        let &(i, j) = self.scope_index.get(name)?.last()?;
+        Some(Root::Local(i, j))
     }
 
     /// A place's root binding and its projection steps, and whether a step
@@ -1298,11 +1305,32 @@ impl Walk<'_, '_> {
         self.read_conflicts.push((place.span, message));
     }
 
+    fn push_scope(&mut self) {
+        self.scopes.push(Vec::new());
+    }
+
+    fn pop_scope(&mut self) {
+        if let Some(scope) = self.scopes.pop() {
+            for (n, _, _) in scope.iter().rev() {
+                if let Some(v) = self.scope_index.get_mut(n) {
+                    v.pop();
+                }
+            }
+        }
+    }
+
+    fn index_binding(&mut self, name: &str) {
+        let i = self.scopes.len() - 1;
+        let j = self.scopes[i].len() - 1;
+        self.scope_index
+            .entry(name.to_string())
+            .or_default()
+            .push((i, j));
+    }
+
     fn lookup(&self, name: &str) -> Option<&Binding> {
-        self.scopes
-            .iter()
-            .rev()
-            .find_map(|s| s.iter().rev().find(|(n, _, _)| n == name))
+        let &(i, j) = self.scope_index.get(name)?.last()?;
+        self.scopes.get(i)?.get(j)
     }
 
     /// Whether `e` is a `Copy` value, or a reference to one.
@@ -1511,6 +1539,7 @@ impl Walk<'_, '_> {
             StmtKind::LetUninit { name, .. } => {
                 if let Some(scope) = self.scopes.last_mut() {
                     scope.push((name.clone(), Origin::Owned, None));
+                    self.index_binding(name);
                 }
             }
             StmtKind::Defer { body } | StmtKind::ErrDefer { body, .. } => self.block(body),
@@ -1755,7 +1784,7 @@ impl Walk<'_, '_> {
                     });
                     self.borrowed.push(b);
                 }
-                self.scopes.push(Vec::new());
+                self.push_scope();
                 self.for_item_scopes.push(self.scopes.len() - 1);
                 let walks = self.owned_walks.len();
                 if matches!(origin, Origin::ForElem) {
@@ -1810,7 +1839,7 @@ impl Walk<'_, '_> {
                 self.block(body);
                 self.owned_walks.truncate(walks);
                 self.for_item_scopes.pop();
-                self.scopes.pop();
+                self.pop_scope();
                 self.borrowed.truncate(before);
                 return;
             }
@@ -1829,7 +1858,7 @@ impl Walk<'_, '_> {
                     );
                     let keys = self.hold(held);
                     self.note_pattern_read_only(&arm.pattern, scrutinee);
-                    self.scopes.push(Vec::new());
+                    self.push_scope();
                     self.bind(&arm.pattern, Origin::Owned, None);
                     self.note_pattern_mut_fns(&arm.pattern, scrutinee, &arm.body);
                     self.branches.push((e.span.offset, i + 1));
@@ -1838,7 +1867,7 @@ impl Walk<'_, '_> {
                     }
                     self.expr(&arm.body);
                     self.branches.pop();
-                    self.scopes.pop();
+                    self.pop_scope();
                     self.release(&keys);
                 }
                 return;
@@ -1870,13 +1899,13 @@ impl Walk<'_, '_> {
                 let held = self.ref_binding_borrows(pattern, value, &[], &[then_block]);
                 let keys = self.hold(held);
                 self.note_pattern_read_only(pattern, value);
-                self.scopes.push(Vec::new());
+                self.push_scope();
                 self.bind(pattern, Origin::Owned, None);
                 self.note_pattern_mut_fns_in_block(pattern, value, then_block);
                 self.branches.push((e.span.offset, 1));
                 self.block(then_block);
                 self.branches.pop();
-                self.scopes.pop();
+                self.pop_scope();
                 self.release(&keys);
                 if let Some(x) = else_branch {
                     self.branches.push((e.span.offset, 2));
@@ -1896,11 +1925,11 @@ impl Walk<'_, '_> {
                 let held = self.ref_binding_borrows(pattern, value, &[], &[body]);
                 let keys = self.hold(held);
                 self.note_pattern_read_only(pattern, value);
-                self.scopes.push(Vec::new());
+                self.push_scope();
                 self.bind(pattern, Origin::Owned, None);
                 self.note_pattern_mut_fns_in_block(pattern, value, body);
                 self.block(body);
-                self.scopes.pop();
+                self.pop_scope();
                 self.release(&keys);
                 return;
             }
@@ -1930,7 +1959,7 @@ impl Walk<'_, '_> {
                     ));
                 }
                 self.closures.push((self.scopes.len(), None));
-                self.scopes.push(Vec::new());
+                self.push_scope();
                 for p in params {
                     let own_fix = match (&p.ty, &p.pattern.kind) {
                         // A tuple pattern borrows through its one type too
@@ -1958,7 +1987,7 @@ impl Walk<'_, '_> {
                     }
                 }
                 self.expr(body);
-                self.scopes.pop();
+                self.pop_scope();
                 // A closure that also moves a capture out is an `OnceFn`
                 // (§9.6), called once through any binding: its writes do not
                 // make it a `MutFn` (B-2026-11-19-85).
