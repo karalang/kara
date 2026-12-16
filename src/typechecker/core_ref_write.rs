@@ -2285,9 +2285,10 @@ impl Walk<'_, '_> {
     fn is_for_item(&self, name: &str) -> bool {
         matches!(self.origin_of(name), Origin::ForElem)
             && self
-                .scopes
-                .iter()
-                .rposition(|s| s.iter().any(|(n, _, _)| n == name))
+                .scope_index
+                .get(name)
+                .and_then(|v| v.last())
+                .map(|&(i, _)| i)
                 .is_some_and(|i| self.for_item_scopes.contains(&i))
     }
 
@@ -2406,9 +2407,10 @@ impl Walk<'_, '_> {
         };
         // A local of the same name shadows the parameter.
         let innermost = self
-            .scopes
-            .iter()
-            .rposition(|s| s.iter().any(|(n, _, _)| n == name));
+            .scope_index
+            .get(name)
+            .and_then(|v| v.last())
+            .map(|&(i, _)| i);
         if innermost != Some(0) {
             return;
         }
@@ -2731,9 +2733,10 @@ impl Walk<'_, '_> {
             0
         } else {
             match self
-                .scopes
-                .iter()
-                .rposition(|s| s.iter().any(|(n, _, _)| n == root))
+                .scope_index
+                .get(root)
+                .and_then(|v| v.last())
+                .map(|&(i, _)| i)
             {
                 Some(i) => i,
                 None => return,
