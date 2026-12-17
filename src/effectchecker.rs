@@ -97,10 +97,9 @@ impl std::fmt::Display for Effect {
 pub(crate) fn declared_admits(declared: &HashSet<Effect>, effect: &Effect) -> bool {
     declared.contains(effect)
         || (effect.verb == EffectVerbKind::Suspends
-            && declared.contains(&Effect {
-                verb: EffectVerbKind::Blocks,
-                resource: effect.resource.clone(),
-            }))
+            && declared
+                .iter()
+                .any(|d| d.verb == EffectVerbKind::Blocks && d.resource == effect.resource))
 }
 
 /// The resource an effect of the every-effect set names: "any value of the
