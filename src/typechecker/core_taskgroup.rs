@@ -109,6 +109,7 @@ struct Walk<'t, 'a> {
     node_types: &'t FxHashMap<crate::ids::NodeId, (Type, u32)>,
     self_modes: &'t FxHashMap<String, SelfParam>,
     scopes: Vec<Vec<(String, Decl)>>,
+    scope_index: FxHashMap<String, Vec<(usize, usize)>>,
     /// Each declaration's span, by its offset.
     decl_spans: FxHashMap<usize, Span>,
     /// Each open group's index, with the scope depth it was declared at.
@@ -168,6 +169,7 @@ impl<'a> TypeChecker<'a> {
                     .flat_map(|p| p.pattern.binding_names())
                     .map(|n| (n, Decl { offset: 0 }))
                     .collect()],
+                scope_index: FxHashMap::default(),
                 decl_spans: FxHashMap::default(),
                 open_groups: Vec::new(),
                 groups: Vec::new(),
@@ -178,6 +180,7 @@ impl<'a> TypeChecker<'a> {
                 moved: Vec::new(),
                 loop_depth: 0,
             };
+            w.rebuild_index();
             w.block(&f.body);
             w.finish();
             errors.extend(w.errors);
@@ -198,17 +201,48 @@ impl<'a> TypeChecker<'a> {
 }
 
 impl Walk<'_, '_> {
+    fn rebuild_index(&mut self) {
+        self.scope_index.clear();
+        for (i, scope) in self.scopes.iter().enumerate() {
+            for (j, (n, _)) in scope.iter().enumerate() {
+                self.scope_index.entry(n.clone()).or_default().push((i, j));
+            }
+        }
+    }
+
+    fn push_scope(&mut self, scope: Vec<(String, Decl)>) {
+        let i = self.scopes.len();
+        for (j, (n, _)) in scope.iter().enumerate() {
+            self.scope_index.entry(n.clone()).or_default().push((i, j));
+        }
+        self.scopes.push(scope);
+    }
+
+    fn pop_scope(&mut self) {
+        if let Some(scope) = self.scopes.pop() {
+            for (n, _) in scope.iter().rev() {
+                if let Some(v) = self.scope_index.get_mut(n) {
+                    v.pop();
+                }
+            }
+        }
+    }
+
     fn lookup(&self, name: &str) -> Option<Decl> {
-        self.scopes
-            .iter()
-            .rev()
-            .find_map(|s| s.iter().rev().find(|(n, _)| n == name).map(|(_, d)| *d))
+        let &(i, j) = self.scope_index.get(name)?.last()?;
+        self.scopes.get(i)?.get(j).map(|(_, d)| *d)
     }
 
     fn declare(&mut self, name: String, span: Span) {
         self.decl_spans.insert(span.offset, span);
-        if let Some(s) = self.scopes.last_mut() {
-            s.push((
+        if !self.scopes.is_empty() {
+            let i = self.scopes.len() - 1;
+            let j = self.scopes[i].len();
+            self.scope_index
+                .entry(name.clone())
+                .or_default()
+                .push((i, j));
+            self.scopes[i].push((
                 name,
                 Decl {
                     offset: span.offset,
@@ -220,16 +254,16 @@ impl Walk<'_, '_> {
     /// Walk `inner` with `pattern`'s bindings declared in a scope of their
     /// own.
     fn bound(&mut self, pattern: &Pattern, inner: impl FnOnce(&mut Self)) {
-        self.scopes.push(Vec::new());
+        self.push_scope(Vec::new());
         for (n, at) in pattern.binding_name_spans() {
             self.declare(n, at);
         }
         inner(self);
-        self.scopes.pop();
+        self.pop_scope();
     }
 
     fn block(&mut self, b: &Block) {
-        self.scopes.push(Vec::new());
+        self.push_scope(Vec::new());
         let depth = self.scopes.len();
         for s in &b.stmts {
             self.stmt(s);
@@ -246,7 +280,7 @@ impl Walk<'_, '_> {
             self.groups[g].end = end;
             self.open_groups.pop();
         }
-        self.scopes.pop();
+        self.pop_scope();
     }
 
     /// `TaskGroup.new()`, or `TaskGroup.isolating()` (§11.12), whose group
@@ -429,7 +463,7 @@ impl Walk<'_, '_> {
                 }
             }
             ExprKind::Closure { params, body, .. } => {
-                self.scopes.push(
+                self.push_scope(
                     params
                         .iter()
                         .flat_map(|p| p.pattern.binding_names())
@@ -437,7 +471,7 @@ impl Walk<'_, '_> {
                         .collect(),
                 );
                 self.expr(body);
-                self.scopes.pop();
+                self.pop_scope();
             }
             ExprKind::Block(b) => self.block(b),
             // A pattern's bindings are places of their own, declared where
@@ -593,6 +627,7 @@ impl Walk<'_, '_> {
                 );
                 sc
             },
+            scope_index: FxHashMap::default(),
             decl_spans: FxHashMap::default(),
             // The groups open here stay open for the whole task body, so a
             // task spawned from inside this one into the same group is
@@ -608,6 +643,7 @@ impl Walk<'_, '_> {
             moved: Vec::new(),
             loop_depth: 0,
         };
+        inner.rebuild_index();
         inner.expr(body);
         inner.finish();
         self.errors.append(&mut inner.errors);

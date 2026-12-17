@@ -479,6 +479,9 @@ pub fn check_borrows(
 /// Whether blocks `a` and `b` lie in two different branches of one `par`
 /// region of `body`.
 fn in_sibling_branches(body: &Body, a: usize, b: usize) -> bool {
+    if body.par_regions.is_empty() {
+        return false;
+    }
     let (a, b) = (BasicBlock(a as u32), BasicBlock(b as u32));
     body.par_regions.iter().any(|r| {
         let of = |x| r.branches.iter().position(|br| br.contains(&x));
