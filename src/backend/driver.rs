@@ -820,7 +820,7 @@ pub(crate) fn link_executable_impl(
         // can say why something survives dead-stripping (B-2026-10-30-37).
         let link_args = std::env::var("KARAC_LINK_ARGS").unwrap_or_default();
         cmd.args(link_args.split_whitespace());
-        let output = cmd.output().map_err(|e| linker_spawn_error("cc", &e))?;
+        let output = run_linker(&cmd).map_err(|e| linker_spawn_error("cc", &e))?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1470,7 +1470,7 @@ fn link_shared_library_unix(
     } else if cfg!(target_os = "linux") {
         cmd.arg("-Wl,--gc-sections");
     }
-    let output = cmd.output().map_err(|e| linker_spawn_error("cc", &e))?;
+    let output = run_linker(&cmd).map_err(|e| linker_spawn_error("cc", &e))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!(
@@ -1480,6 +1480,43 @@ fn link_shared_library_unix(
         ));
     }
     Ok(())
+}
+
+/// Run a linker command, retrying only when the linker itself dies by
+/// signal (GNU ld signal 7 / bus error under disk pressure in parallel
+/// CI linking). Real link errors (undefined symbols etc.) fail at once.
+fn run_linker(cmd: &std::process::Command) -> std::io::Result<std::process::Output> {
+    let mut last = None;
+    for attempt in 0..3 {
+        let mut c = std::process::Command::new(cmd.get_program());
+        c.args(cmd.get_args());
+        for (k, v) in cmd.get_envs() {
+            match v {
+                Some(v) => {
+                    c.env(k, v);
+                }
+                None => {
+                    c.env_remove(k);
+                }
+            }
+        }
+        if let Some(d) = cmd.get_current_dir() {
+            c.current_dir(d);
+        }
+        let out = c.output()?;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let linker_crashed = stderr.contains("ld terminated with signal")
+            || stderr.contains("Bus error")
+            || stderr.contains("collect2: fatal error");
+        if out.status.success() || !linker_crashed {
+            return Ok(out);
+        }
+        last = Some(out);
+        if attempt < 2 {
+            std::thread::sleep(std::time::Duration::from_secs(2 << attempt));
+        }
+    }
+    Ok(last.unwrap())
 }
 
 /// The error for a linker `program` that could not be started: when it
