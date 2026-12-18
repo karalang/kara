@@ -25,16 +25,12 @@ import os, pathlib, subprocess, sys
 # typechecker dominates shard 3 (79m ubuntu with parser+mir_build and
 # ~380 small targets); lib/doc bundle is most of shard 0's excess over
 # shard 1 (41m vs 16m). Revisit when a shard's measured time drifts.
-WEIGHTS = {
-    "typechecker": 50,
-    "parser": 10,
-    "mir_build": 6,
-}
-LIB_DOC_WEIGHT = 24
+WEIGHTS = {"typechecker":110,"cli":300,"ownership":150,"parser":80,"mir_build":60,"core_strict_check":60,"effectchecker":60}
+LIB_DOC_WEIGHT = 240
 
 
 def weight(p):
-    return WEIGHTS.get(p.stem, p.stat().st_size / 250000)
+    return WEIGHTS.get(p.stem, 1 + p.stat().st_size / 50000)  # per-target compile base + size
 
 
 def assign(n):
