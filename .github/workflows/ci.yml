@@ -14,7 +14,7 @@ on:
   # revisit: a daily run covered ~200 commits and let a red sit ~19 h).
   # :17 past the hour, off the :00 spike.
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 10,22 * * *"
   workflow_dispatch:
 
 env:
@@ -65,8 +65,14 @@ jobs:
           - { os: ubuntu-latest, shard: 1 }
           - { os: ubuntu-latest, shard: 2 }
           - { os: ubuntu-latest, shard: 3 }
-          - { os: macos-latest, shard: all }
-          - { os: windows-latest, shard: all }
+          - { os: macos-latest, shard: 0 }
+          - { os: macos-latest, shard: 1 }
+          - { os: macos-latest, shard: 2 }
+          - { os: macos-latest, shard: 3 }
+          - { os: windows-latest, shard: 0 }
+          - { os: windows-latest, shard: 1 }
+          - { os: windows-latest, shard: 2 }
+          - { os: windows-latest, shard: 3 }
     # About 650 test binaries link here. With full debuginfo they outgrew the
     # ubuntu runner's free disk, and `cargo test --all` died at link with
     # `ld terminated with signal 7 [Bus error]` (CLAUDE.md: a red gate with no
@@ -105,8 +111,12 @@ jobs:
         run: cargo test --all --no-fail-fast
 
       - name: Run tests (shard ${{ matrix.shard }}/4)
-        if: matrix.shard != 'all'
+        if: matrix.shard != 'all' && runner.os != 'Windows'
         run: python3 scripts/test-shard.py ${{ matrix.shard }} 4
+
+      - name: Run tests (shard ${{ matrix.shard }}/4, Windows)
+        if: matrix.shard != 'all' && runner.os == 'Windows'
+        run: python scripts/test-shard.py ${{ matrix.shard }} 4
 
   lint:
     name: Lint
