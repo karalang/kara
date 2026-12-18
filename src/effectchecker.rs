@@ -226,13 +226,9 @@ impl EffectSet {
     /// walks, so its findings come out the same on every run
     /// (B-2026-11-24-23). `effect_set` is a hash set.
     fn effects_in_order(&self) -> Vec<Effect> {
-        let mut out: Vec<Effect> = Vec::new();
-        for e in &self.effects {
-            if !out.contains(&e.effect) {
-                out.push(e.effect.clone());
-            }
-        }
+        let mut out: Vec<Effect> = self.effects.iter().map(|e| e.effect.clone()).collect();
         out.sort_by_cached_key(|e| e.to_string());
+        out.dedup();
         out
     }
 

@@ -1152,11 +1152,10 @@ fn module_top_level_names_for_id(tree: &ProgramTree, id: ModuleId) -> Vec<String
                 // the re-exporter's public surface. Submodule re-exports
                 // are filtered out — they are module paths, not items.
                 for ii in &imp.items {
-                    let bound = ii.alias.clone().unwrap_or_else(|| ii.name.clone());
                     let mut full = imp.path.clone();
                     full.push(ii.name.clone());
                     if tree.graph.lookup(&full).is_none() {
-                        names.push(bound);
+                        names.push(ii.alias.clone().unwrap_or_else(|| ii.name.clone()));
                     }
                 }
             }
