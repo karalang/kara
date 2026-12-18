@@ -14,7 +14,8 @@ on:
   # revisit: a daily run covered ~200 commits and let a red sit ~19 h).
   # :17 past the hour, off the :00 spike.
   schedule:
-    - cron: "17 10,22 * * *"
+    - cron: "17 10 * * *"
+    - cron: "17 22 * * *"
   workflow_dispatch:
 
 env:
@@ -53,6 +54,8 @@ concurrency:
 
 jobs:
   test:
+    # macOS once daily (10:17 UTC schedule) + manual dispatch: 10x billing, $0 budget
+    if: matrix.os != 'macos-latest' || github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
     name: Test (${{ matrix.os }}${{ matrix.shard != 'all' && format(' shard {0}/4', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
