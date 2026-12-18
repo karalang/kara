@@ -54,8 +54,6 @@ concurrency:
 
 jobs:
   test:
-    # macOS once daily (10:17 UTC schedule) + manual dispatch: 10x billing, $0 budget
-    if: matrix.os != 'macos-latest' || github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
     name: Test (${{ matrix.os }}${{ matrix.shard != 'all' && format(' shard {0}/4', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -68,10 +66,6 @@ jobs:
           - { os: ubuntu-latest, shard: 1 }
           - { os: ubuntu-latest, shard: 2 }
           - { os: ubuntu-latest, shard: 3 }
-          - { os: macos-latest, shard: 0 }
-          - { os: macos-latest, shard: 1 }
-          - { os: macos-latest, shard: 2 }
-          - { os: macos-latest, shard: 3 }
           - { os: windows-latest, shard: 0 }
           - { os: windows-latest, shard: 1 }
           - { os: windows-latest, shard: 2 }
@@ -113,6 +107,69 @@ jobs:
         run: cargo build --all
 
       # Two steps, not a shell `if`: windows-latest runs steps in
+      # PowerShell by default, where bash test syntax is a parse error.
+      - name: Run tests
+        if: matrix.shard == 'all'
+        run: cargo test --all --no-fail-fast
+
+      - name: Run tests (shard ${{ matrix.shard }}/4)
+        if: matrix.shard != 'all' && runner.os != 'Windows'
+        run: python3 scripts/test-shard.py ${{ matrix.shard }} 4
+
+      - name: Run tests (shard ${{ matrix.shard }}/4, Windows)
+        if: matrix.shard != 'all' && runner.os == 'Windows'
+        run: python scripts/test-shard.py ${{ matrix.shard }} 4
+
+  test-macos:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
+    name: Test (${{ matrix.os }}${{ matrix.shard != 'all' && format(' shard {0}/4', matrix.shard) || '' }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu sharded x4 (2026-12-17): test run was 1h59m of a 2h05m
+          # job, build only 3m. macOS/Windows stay single until proven.
+          - { os: macos-latest, shard: 0 }
+          - { os: macos-latest, shard: 1 }
+          - { os: macos-latest, shard: 2 }
+          - { os: macos-latest, shard: 3 }
+    # About 650 test binaries link here. With full debuginfo they outgrew the
+    # ubuntu runner's free disk, and `cargo test --all` died at link with
+    # `ld terminated with signal 7 [Bus error]` (CLAUDE.md: a red gate with no
+    # named test is a full disk). Line tables keep a failing test's backtrace
+    # readable at a fraction of the size. Job-wide, so the Build step's
+    # artifacts are the ones the test step reuses.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The ubuntu image ships toolsets this job never uses (.NET, Android,
+      # GHC, CodeQL), about 25 GB of the disk the test binaries need.
+      - name: Free disk (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      # Per-shard key: the 4 shards per OS compile different test
+      # binaries, so a shared key makes them overwrite each other's
+      # cache and restore a sibling shard's partial target dir.
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: test-${{ matrix.os }}-${{ matrix.shard }}
+
+      - name: Build
+        run: cargo build --all
+
       # PowerShell by default, where bash test syntax is a parse error.
       - name: Run tests
         if: matrix.shard == 'all'
