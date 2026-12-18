@@ -12,7 +12,8 @@ mine = [t for t in targets if int(hashlib.md5(t.encode()).hexdigest(), 16) % n =
 print(f"shard {i}/{n}: {len(mine)} of {len(targets)} integration targets", flush=True)
 rc = 0
 if i == 0:
-    rc |= subprocess.run(["cargo", "test", "--workspace", "--lib", "--bins", "--doc", "--no-fail-fast"]).returncode
+    rc |= subprocess.run(["cargo", "test", "--workspace", "--lib", "--bins", "--no-fail-fast"]).returncode
+    rc |= subprocess.run(["cargo", "test", "--workspace", "--doc", "--no-fail-fast"]).returncode
 args = ["cargo", "test", "--no-fail-fast"]
 for t in mine:
     args += ["--test", t]
