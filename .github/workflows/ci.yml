@@ -98,8 +98,13 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      # Per-shard key: the 4 shards per OS compile different test
+      # binaries, so a shared key makes them overwrite each other's
+      # cache and restore a sibling shard's partial target dir.
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          key: test-${{ matrix.os }}-${{ matrix.shard }}
 
       - name: Build
         run: cargo build --all
