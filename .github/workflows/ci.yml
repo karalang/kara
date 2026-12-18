@@ -98,13 +98,15 @@ jobs:
       - name: Build
         run: cargo build --all
 
+      # Two steps, not a shell `if`: windows-latest runs steps in
+      # PowerShell by default, where bash test syntax is a parse error.
       - name: Run tests
-        run: |
-          if [ "${{ matrix.shard }}" = "all" ]; then
-            cargo test --all --no-fail-fast
-          else
-            python3 scripts/test-shard.py ${{ matrix.shard }} 4
-          fi
+        if: matrix.shard == 'all'
+        run: cargo test --all --no-fail-fast
+
+      - name: Run tests (shard ${{ matrix.shard }}/4)
+        if: matrix.shard != 'all'
+        run: python3 scripts/test-shard.py ${{ matrix.shard }} 4
 
   lint:
     name: Lint
