@@ -378,7 +378,7 @@ impl Origins {
         &self,
         live: &[Local],
         loans: &[Loan],
-        only: Option<&[Local]>,
+        only: Option<&[(Place, Access)]>,
         seen: &mut (Vec<u32>, u32),
     ) -> LoanSet {
         // Stamp dedup: sorting all live loans per access is quadratic
@@ -418,7 +418,22 @@ impl Origins {
         // Filter last: expansion must pass through holder locals whose
         // own loan place is not accessed (borrowed-holder regression).
         if let Some(only) = only {
-            all.retain(|li| only.contains(&loans[*li as usize].place.local));
+            // Only loans that can conflict with an access on their local:
+            // a shared loan never conflicts with a read or shared borrow
+            // (`conflicts`), and enumerating every live shared loan per
+            // read is quadratic in live closures (B-2026-12-04-75).
+            all.retain(|li| {
+                let loan = &loans[*li as usize];
+                only.iter().any(|(place, access)| {
+                    place.local == loan.place.local
+                        && match loan.kind {
+                            BorrowKind::Mut => true,
+                            BorrowKind::Shared => {
+                                !matches!(access, Access::Read | Access::Borrow(BorrowKind::Shared))
+                            }
+                        }
+                })
+            });
         }
         all.sort_unstable();
         LoanSet(all)
@@ -672,6 +687,18 @@ pub fn borrow_errors_in(
         |l: usize| (1..=body.arg_count.min(64)).contains(&l) && view_params >> (l - 1) & 1 != 0;
 
     let mut seen: (Vec<u32>, u32) = (Vec::new(), 0);
+    // Which locals have a mut / shared loan anywhere in the body, so a
+    // statement whose accesses cannot conflict with any loan skips the
+    // live-loan scan entirely (B-2026-12-04-75).
+    let mut loan_kinds: std::collections::HashMap<Local, (bool, bool)> =
+        std::collections::HashMap::new();
+    for loan in &loans {
+        let e = loan_kinds.entry(loan.place.local).or_default();
+        match loan.kind {
+            BorrowKind::Mut => e.0 = true,
+            BorrowKind::Shared => e.1 = true,
+        }
+    }
     for (bi, block) in body.blocks.iter().enumerate() {
         let Some(mut o) = origins[bi].clone() else {
             continue; // unreachable
@@ -698,15 +725,22 @@ pub fn borrow_errors_in(
             } else {
                 terminator_accesses(&block.terminator.kind)
             };
-            let live_loans = if accesses.is_empty() {
+            let may_conflict = accesses.iter().any(|(place, access)| {
+                loan_kinds
+                    .get(&place.local)
+                    .is_some_and(|(has_mut, has_shared)| {
+                        *has_mut
+                            || (*has_shared
+                                && !matches!(
+                                    access,
+                                    Access::Read | Access::Borrow(BorrowKind::Shared)
+                                ))
+                    })
+            });
+            let live_loans = if !may_conflict {
                 LoanSet::default()
             } else {
-                o.live_loans(
-                    live,
-                    &loans,
-                    Some(&accesses.iter().map(|(p, _)| p.local).collect::<Vec<_>>()),
-                    &mut seen,
-                )
+                o.live_loans(live, &loans, Some(&accesses), &mut seen)
             };
             for (place, access) in accesses {
                 for li in live_loans.iter() {
