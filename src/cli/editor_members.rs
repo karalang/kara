@@ -236,7 +236,11 @@ impl Nav {
                         }
                     }
                 } else if !pattern
-                    && (self.decls.inherent.contains(&(owner.clone(), name.clone()))
+                    && (self
+                        .decls
+                        .inherent
+                        .iter()
+                        .any(|(o, n)| o == owner && n == name)
                         || self
                             .decls
                             .traits
@@ -245,7 +249,8 @@ impl Nav {
                         || self
                             .decls
                             .trait_impls
-                            .contains_key(&(owner.clone(), name.clone())))
+                            .keys()
+                            .any(|(o, n)| o == owner && n == name))
                 {
                     if let Some(at) = last_word(self.text, span, name) {
                         let key = self.decls.method_key(owner, name);

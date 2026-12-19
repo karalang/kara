@@ -2316,7 +2316,12 @@ impl Fx<'_> {
     fn src(&self, r: &str) -> Result<Place, String> {
         self.env
             .get(r)
-            .and_then(|b| self.hidden.get(&(r.to_string(), *b)))
+            .and_then(|b| {
+                self.hidden
+                    .iter()
+                    .find(|((n, bb), _)| n == r && bb == b)
+                    .map(|(_, v)| v)
+            })
             .cloned()
             .ok_or_else(|| {
                 format!(

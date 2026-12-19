@@ -986,7 +986,12 @@ fn undeclared(nav: &Nav, found: &FoundCall) -> Option<(SignatureHelp, bool)> {
         let table = library_methods();
         let listed = std::iter::once(head.as_str())
             .chain(also.iter().copied())
-            .find_map(|t| table.get(&(t.to_string(), method.clone())));
+            .find_map(|t| {
+                table
+                    .iter()
+                    .find(|((tt, m), _)| tt == t && m == method)
+                    .map(|(_, v)| v)
+            });
         // core-types.md § Parsing: every number type's `parse`.
         if is_primitive(&head) && method == "parse" && head != "bool" && head != "char" {
             return render_text(
@@ -1018,11 +1023,15 @@ fn undeclared(nav: &Nav, found: &FoundCall) -> Option<(SignatureHelp, bool)> {
             // `Vec.new()`, `String.with_capacity(n)`: a builtin type's
             // function, as the library reference lists it.
             if let [.., ty, f] = segments.as_slice() {
-                let listed = library_methods().get(&(ty.clone(), f.clone())).or_else(|| {
-                    (ty.starts_with(|c: char| c.is_ascii_lowercase()) && !is_primitive(ty))
-                        .then(|| library_sigs().functions.get(f))
-                        .flatten()
-                });
+                let listed = library_methods()
+                    .iter()
+                    .find(|((t, ff), _)| t == ty && ff == f)
+                    .map(|(_, v)| v)
+                    .or_else(|| {
+                        (ty.starts_with(|c: char| c.is_ascii_lowercase()) && !is_primitive(ty))
+                            .then(|| library_sigs().functions.get(f))
+                            .flatten()
+                    });
                 if let Some((sig, notes)) = listed {
                     let doc = (!notes.is_empty()).then(|| notes.clone());
                     return render_text(sig, doc, false);
