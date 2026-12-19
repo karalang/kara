@@ -2790,7 +2790,7 @@ fn target_type_name(ty: &Type, op: &BinOp, tc: &TypeCheckResult) -> Option<Strin
         };
         if trait_names
             .iter()
-            .any(|t| tc.trait_impls.contains(&(t.to_string(), name.clone())))
+            .any(|t| tc.trait_impls.iter().any(|(tr, n)| tr == *t && n == name))
         {
             return Some(name.clone());
         }

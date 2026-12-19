@@ -3752,7 +3752,12 @@ impl<'a> Lcx<'a> {
         }
         let (bound, projs) = match by_trait {
             Some((bound, projs)) => (bound, Some(projs)),
-            None => match tc.impl_assoc_types.get(&(name.clone(), assoc.clone())) {
+            None => match tc
+                .impl_assoc_types
+                .iter()
+                .find(|((n, a), _)| n == &name && a == &assoc)
+                .map(|(_, v)| v)
+            {
                 Some(bound) => (bound, None),
                 None => return Err(format!("`{name}.{assoc}`, which no impl binds")),
             },
