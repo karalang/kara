@@ -532,7 +532,7 @@ pub(crate) fn stores_beside_value_calls(
                     let name = path.last().map(String::as_str).unwrap_or_default();
                     if fields
                         .iter()
-                        .any(|f| slots.contains(&(name.to_string(), f.name.clone())))
+                        .any(|f| slots.iter().any(|(n, fn_)| n == name && fn_ == &f.name))
                     {
                         out.insert(e.id);
                     }
@@ -718,7 +718,8 @@ impl TraitImpls {
             || self.open_types.contains(head)
             || self
                 .pairs
-                .contains(&(head.to_string(), trait_name.to_string()))
+                .iter()
+                .any(|(t, tr)| t == head && tr == trait_name)
     }
 }
 
