@@ -82,7 +82,7 @@ fn host_fills_a_udp_send_buffer() -> bool {
 // The ticker is spawned first and does not sleep: with one worker it can
 // only run when the burst parks, so `tick` before `sent` is the park
 // yielding, with no wake-up latency to race the burst's end (a 1 ms
-// ticker sleep lost that race on a fast runner). Main sends 800
+// ticker sleep lost that race on a fast runner). Main sends 8000
 // datagrams of 60000 bytes, more than the default 208 KiB send buffer
 // holds.
 const BURST: &str = r#"
@@ -98,7 +98,7 @@ fn main() {
     let chunk: Vec[u8] = Vec.filled(60000, 7u8);
     let mut sent = 0;
     let mut i = 0;
-    while i < 800 {
+    while i < 8000 {
         match s.send_to(chunk.as_slice(), "192.0.2.1:9".to_string()) {
             Ok(n) => sent += n,
             Err(_) => {
@@ -115,7 +115,7 @@ fn main() {
 
 /// With one worker, the ticker runs while the burst waits for room, so it
 /// prints before the burst ends. Before the fix it printed after: `burst`,
-/// `sent 48000000`, `tick`.
+/// `sent 480000000`, `tick`.
 #[test]
 fn a_udp_send_into_a_full_buffer_parks_and_lets_another_task_run() {
     if !host_fills_a_udp_send_buffer() {
@@ -154,7 +154,7 @@ fn a_udp_send_into_a_full_buffer_parks_and_lets_another_task_run() {
         );
         assert_eq!(
             String::from_utf8(out.stdout).unwrap(),
-            "burst\ntick\nsent 48000000\n"
+            "burst\ntick\nsent 480000000\n"
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -184,7 +184,7 @@ fn a_udp_burst_through_the_readiness_check_sends_every_datagram_interpreted() {
         .map(str::to_string)
         .collect();
     lines.sort();
-    assert_eq!(lines, ["burst", "sent 48000000", "tick"]);
+    assert_eq!(lines, ["burst", "sent 480000000", "tick"]);
 }
 
 /// A bad address is still `send_to`'s to report: the readiness check sends

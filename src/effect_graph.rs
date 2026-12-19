@@ -160,8 +160,9 @@ pub(crate) fn declared_roots_of(
         .find_map(|te| match &te.origin {
             crate::effectchecker::EffectOrigin::Direct(span) => effects
                 .declared_roots
-                .get(&(span.offset, effect.clone()))
-                .cloned(),
+                .iter()
+                .find(|((o, e), _)| *o == span.offset && e == effect)
+                .map(|(_, v)| v.clone()),
             _ => None,
         })
         .unwrap_or_default()
@@ -194,7 +195,11 @@ pub(crate) fn function_effects_json(
         }
         inferred_roots
             .get(function)
-            .and_then(|m| m.get(&(effect_verb_str(&e.verb).to_string(), e.resource.clone())))
+            .and_then(|m| {
+                m.iter()
+                    .find(|((v, r), _)| v == effect_verb_str(&e.verb) && r == &e.resource)
+                    .map(|(_, v)| v)
+            })
             .cloned()
             .unwrap_or_default()
     };

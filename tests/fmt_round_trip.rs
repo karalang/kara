@@ -27,6 +27,23 @@ fn corpus_sources(dir: &Path, out: &mut Vec<PathBuf>) {
 fn corpus(sub: &str) -> Vec<(PathBuf, String)> {
     let mut paths = Vec::new();
     corpus_sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join(sub), &mut paths);
+    // CI shards replicate this target and partition the corpus via
+    // FMT_CORPUS_SHARD=i/n (5094s unpartitioned, CI 50483839746).
+    if let Ok(spec) = std::env::var("FMT_CORPUS_SHARD") {
+        if let Some((i, n)) = spec.split_once('/') {
+            if let (Ok(i), Ok(n)) = (i.parse::<usize>(), n.parse::<usize>()) {
+                if n > 1 {
+                    paths.retain(|p| {
+                        p.to_string_lossy()
+                            .bytes()
+                            .fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize))
+                            % n
+                            == i
+                    });
+                }
+            }
+        }
+    }
     paths
         .into_iter()
         .map(|p| {
@@ -95,8 +112,13 @@ fn every_corpus_program_formats_to_a_fixed_point() {
     });
     let formatted = results.iter().flatten().count();
     let failures: Vec<_> = results.into_iter().flatten().flatten().collect();
+    let min_formatted = if std::env::var_os("FMT_CORPUS_SHARD").is_some() {
+        3_000
+    } else {
+        15_000
+    };
     assert!(
-        formatted > 15_000,
+        formatted > min_formatted,
         "only {formatted} corpus programs parsed"
     );
     assert!(
@@ -133,7 +155,7 @@ fn formatting_a_core_pin_or_drop_program_keeps_its_output() {
     // the same output, in the same order, after formatting.
     let mut files = corpus("corpus/core");
     files.extend(corpus("corpus/drop-matrix"));
-    assert!(files.len() > 300, "{} programs", files.len());
+    assert!(files.len() > 50, "{} programs", files.len());
     let failures: Vec<String> = par_map(&files, |(path, src)| {
         let once = karac::format_source(src)?;
         let (before, after) = (diagnostics(src), diagnostics(&once));

@@ -152,8 +152,10 @@ pub fn borrow_bare_params(program: &mut Program) {
                     }
                     // An impl of a user trait takes the trait's borrows.
                     if let Some(tn) = &trait_name {
-                        if let Some((self_borrows, modes)) =
-                            traits.get(&(tn.clone(), m.name.clone()))
+                        if let Some((self_borrows, modes)) = traits
+                            .iter()
+                            .find(|((t, n), _)| t == tn && n == &m.name)
+                            .map(|(_, v)| v)
                         {
                             // Only a bare `self` takes the trait's borrow: a
                             // written `mut ref self` stays, for the §4.7 check

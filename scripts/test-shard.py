@@ -25,12 +25,18 @@ import os, pathlib, subprocess, sys
 # typechecker dominates shard 3 (79m ubuntu with parser+mir_build and
 # ~380 small targets); lib/doc bundle is most of shard 0's excess over
 # shard 1 (41m vs 16m). Revisit when a shard's measured time drifts.
-WEIGHTS = {"typechecker":110,"cli":300,"ownership":150,"parser":80,"mir_build":60,"core_strict_check":60,"effectchecker":180,"resolver":600,"concurrency":200,"http_server":150,"mir_io":450,"doc":300}
-LIB_DOC_WEIGHT = 400
+# Measured execution seconds, CI 50483839746 (fb574a5) Ubuntu shards.
+# fmt_round_trip alone was 5094s; it is replicated on every shard with
+# FMT_CORPUS_SHARD=i/n partitioning its corpus, so its per-shard weight
+# is 5094/n (set in assign). Other >20s targets verbatim from that run;
+# remaining targets averaged (8115-5764)/1581 ~= 1.5s.
+WEIGHTS = {"fmt_round_trip":5094,"docs_conformance":101,"rv32_mend_rows_2026_12_03":90,"litesql_mend_rows_2026_12_02":81,"book_conformance":70,"search_mend_rows_2026_12_03":66,"diagnostics_corpus":65,"http_hardening_2026_11_17":62,"doc_std_2026_12_02":51,"design_pins":40,"doc_std_builtin":23,"cancel_inside_cleanup":21}
+LIB_DOC_WEIGHT = 660  # 183s execution + ~477s extra lib/doc compile
+REPLICATED = {"fmt_round_trip"}
 
 
 def weight(p):
-    return WEIGHTS.get(p.stem, 1 + p.stat().st_size / 50000)  # per-target compile base + size
+    return WEIGHTS.get(p.stem, 1.5)
 
 
 def assign(n):
@@ -41,7 +47,11 @@ def assign(n):
     # lib/doc is the second-heaviest item; place it before the fillers
     # so LPT balances around it instead of stacking it on a full shard.
     lib_doc_shard = None
-    items = [(LIB_DOC_WEIGHT, None)] + [(weight(p), p) for p in targets]
+    items = [(LIB_DOC_WEIGHT, None)] + [(weight(p) / n if p.stem in REPLICATED else weight(p), p) for p in targets if p.stem not in REPLICATED]
+    for p in targets:
+        if p.stem in REPLICATED:
+            for shard in shards: shard.append(p.stem)
+            loads = [x + weight(p) / n for x in loads]
     items.sort(key=lambda it: -it[0])
     for w, p in items:
         i = min(range(n), key=lambda j: loads[j])
@@ -65,6 +75,7 @@ def main():
         print("\n".join(mine))
         return 0
     rc = 0
+    os.environ["FMT_CORPUS_SHARD"] = f"{i}/{n}"
     if i == lib_doc_shard:
         rc |= subprocess.run(["cargo", "test", "--workspace", "--lib",
                               "--bins", "--no-fail-fast"]).returncode
