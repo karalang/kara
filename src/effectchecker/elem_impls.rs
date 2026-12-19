@@ -267,7 +267,7 @@ impl ElemImplIndex {
         for &name in decls.keys() {
             let mut row: [ImplReach; TRAITS] = Default::default();
             for tr in ElemTrait::ALL {
-                if index.written.contains(&(name.to_string(), tr)) {
+                if index.written.iter().any(|(n, t)| n == name && *t == tr) {
                     row[tr as usize]
                         .keys
                         .push(format!("{name}.{}", tr.method()));
@@ -281,14 +281,17 @@ impl ElemImplIndex {
             let mut changed = false;
             for (&name, decl) in &decls {
                 for tr in ElemTrait::ALL {
-                    if index.written.contains(&(name.to_string(), tr)) {
+                    if index.written.iter().any(|(n, t)| n == name && *t == tr) {
                         continue;
                     }
                     let walks = if decl.derived.contains(tr.trait_name()) {
                         Some(tr)
                     } else if tr == ElemTrait::PartialOrd
                         && (decl.derived.contains("Ord")
-                            || index.written.contains(&(name.to_string(), ElemTrait::Ord)))
+                            || index
+                                .written
+                                .iter()
+                                .any(|(n, t)| n == name && *t == ElemTrait::Ord))
                     {
                         // `<` on a type with `Ord` alone runs its `cmp`.
                         None
