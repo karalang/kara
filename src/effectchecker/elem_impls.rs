@@ -184,14 +184,12 @@ impl ElemImplIndex {
             if let Some(tr) = ElemTrait::of_method(method) {
                 index.written.insert((target.clone(), tr));
             }
-            let hashes = ["BuildHasher", "Hasher"]
-                .iter()
-                .any(|t| {
-                    typed
-                        .trait_impls
-                        .iter()
-                        .any(|(tr, tg)| tr == *t && tg == target)
-                });
+            let hashes = ["BuildHasher", "Hasher"].iter().any(|t| {
+                typed
+                    .trait_impls
+                    .iter()
+                    .any(|(tr, tg)| tr == *t && tg == target)
+            });
             if hashes {
                 index
                     .hasher_methods

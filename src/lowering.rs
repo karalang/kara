@@ -1073,6 +1073,12 @@ pub fn lower_program(program: &mut Program, tc: &TypeCheckResult) {
     // derives.rs that lets `impl Ord` count toward the Ord bound:
     // without it, no sort_by_key call would ever reach codegen with a
     // user-impl-Ord struct key.
+    let ord_types: std::collections::HashSet<&str> = tc
+        .trait_impls
+        .iter()
+        .filter(|(tr, _)| tr == "Ord")
+        .map(|(_, n)| n.as_str())
+        .collect();
     program.user_ord_typed_exprs = tc
         .expr_types
         .iter()
@@ -1082,10 +1088,7 @@ pub fn lower_program(program: &mut Program, tc: &TypeCheckResult) {
                 Type::Shared(name) => name,
                 _ => return None,
             };
-            if tc
-                .trait_impls
-                .contains(&("Ord".to_string(), name.to_string()))
-            {
+            if ord_types.contains(name.as_str()) {
                 Some(((k.0, k.1), format!("{}.cmp", name)))
             } else {
                 None
@@ -2836,7 +2839,8 @@ fn ordering_dispatch_comparator(ty: &Type, target: &str, tc: &TypeCheckResult) -
     }
     let provides = |m: &str| {
         tc.trait_impl_methods
-            .contains(&(target.to_string(), m.to_string()))
+            .iter()
+            .any(|(t, mm)| t == target && mm == m)
     };
     // The legacy direct form is taken only when the impl supplies ALL FOUR
     // methods. With a partial set the operators would split across two
