@@ -699,14 +699,14 @@ impl Spec<'_> {
         rest.remove(r);
         self.reach_all(&rest, &mut seen);
         self.reach_all(&outer, &mut seen);
-        if seen.contains(&(r.to_string(), b)) {
+        if seen.iter().any(|(n, bb)| n == r && *bb == b) {
             let mut outer = outer;
             if let Some(old) = env.get(r) {
                 outer.insert(r.to_string(), *old);
             }
             let o = self.intern(outer);
             b = Binding::Bound(pt, o);
-            if seen.contains(&(r.to_string(), b)) {
+            if seen.iter().any(|(n, bb)| n == r && *bb == b) {
                 return Err(format!(
                     "providers: two bindings of `{r}` to `{}` under the same providers are \
                      both reachable here, which specialisation cannot tell apart",
@@ -1804,7 +1804,10 @@ impl Spec<'_> {
                 for used in self.needs.get(method).into_iter().flat_map(|n| n.keys()) {
                     if used == R
                         || !here.contains(used)
-                        || self.handle_refused.contains(&(t, used.clone()))
+                        || self
+                            .handle_refused
+                            .iter()
+                            .any(|(tt, u)| *tt == t && u == used)
                     {
                         continue;
                     }

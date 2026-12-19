@@ -51,13 +51,15 @@ impl Decls {
         {
             return format!("m:{ty}.{method}");
         }
-        if self
-            .inherent
-            .contains(&(ty.to_string(), method.to_string()))
-        {
+        if self.inherent.iter().any(|(t, m)| t == ty && m == method) {
             return format!("m:{ty}.{method}");
         }
-        if let Some(t) = self.trait_impls.get(&(ty.to_string(), method.to_string())) {
+        if let Some(t) = self
+            .trait_impls
+            .iter()
+            .find(|((t, m), _)| t == ty && m == method)
+            .map(|(_, v)| v)
+        {
             return format!("m:{t}.{method}");
         }
         // A generic receiver (`t.go()` with `t: T`, `T: Tr`): the one trait
