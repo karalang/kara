@@ -186,7 +186,12 @@ impl ElemImplIndex {
             }
             let hashes = ["BuildHasher", "Hasher"]
                 .iter()
-                .any(|t| typed.trait_impls.contains(&(t.to_string(), target.clone())));
+                .any(|t| {
+                    typed
+                        .trait_impls
+                        .iter()
+                        .any(|(tr, tg)| tr == *t && tg == target)
+                });
             if hashes {
                 index
                     .hasher_methods

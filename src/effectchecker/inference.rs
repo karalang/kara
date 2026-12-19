@@ -2883,7 +2883,8 @@ impl<'a> super::EffectChecker<'a> {
                     });
                     if self
                         .clause_slots
-                        .contains(&(name.to_string(), f.name.clone()))
+                        .iter()
+                        .any(|(n, fn_)| n == name && fn_ == &f.name)
                         && !self.kept_stores.contains(&expr.id)
                         && !var_slot
                     {
