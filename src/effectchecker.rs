@@ -2298,7 +2298,8 @@ impl<'a> EffectChecker<'a> {
             Some(t)
                 if self
                     .apart_methods
-                    .contains(&(type_name.to_string(), method.to_string())) =>
+                    .iter()
+                    .any(|(t, m)| t == type_name && m == method) =>
             {
                 self.interner
                     .dotted_str(type_name, &format!("{method}#{t}"))
@@ -3394,7 +3395,12 @@ impl<'a> EffectChecker<'a> {
                 return true;
             };
             let via = e.message[..at].rsplit(" (via ").next().unwrap_or("");
-            seen.insert((e.span.offset, via.to_string()))
+            if seen.iter().any(|(o, v)| *o == e.span.offset && v == via) {
+                false
+            } else {
+                seen.insert((e.span.offset, via.to_string()));
+                true
+            }
         });
         self.check_call_site_subtyping();
         self.check_remaining_dyn_coercions();
