@@ -16,7 +16,7 @@ use crate::token::Span;
 
 use super::inference::{
     expr_as_type_expr, is_literal_const_arg_expr, resolve_type_var_top, resolve_type_vars,
-    substitute_type_params,
+    resolve_var_compressing, substitute_type_params,
 };
 use super::types::{type_display, ConstArg, DimArg, IntSize, SubstValue, Type, UIntSize};
 use super::{FixIt, TypeErrorKind};
@@ -4085,8 +4085,13 @@ impl<'a> super::TypeChecker<'a> {
                 // B-2026-11-24-15). Before, the literal was settled to `i64`
                 // here, and `let y: i32 = f(2)` was a narrowing.
                 for (param, arg) in params.iter().zip(args.iter()) {
-                    if let Type::TypeVar(id) = resolve_type_var_top(param, &self.env.substitutions)
-                    {
+                    let param_top = match param {
+                        Type::TypeVar(pid) => {
+                            resolve_var_compressing(*pid, &mut self.env.substitutions)
+                        }
+                        _ => resolve_type_var_top(param, &self.env.substitutions),
+                    };
+                    if let Type::TypeVar(id) = param_top {
                         if super::inference::literal_var_kind(id).is_some() {
                             continue;
                         }

@@ -28,7 +28,7 @@ use crate::resolver::SpanKey;
 use crate::token::Span;
 
 use super::env::{FunctionSig, ImplInfo};
-use super::inference::{resolve_type_var_top, resolve_type_vars};
+use super::inference::{compress_vars_in, resolve_type_var_top, resolve_type_vars};
 use super::types::{
     float_width_rank, impl_args_match, is_integer, is_numeric, is_prelude_type_or_module_name,
     is_string_concat_operand, strip_refinement, type_display, types_compatible, ConstArg, DimArg,
@@ -986,6 +986,7 @@ impl<'a> super::TypeChecker<'a> {
         // 'Vec[?T]'`. Genuinely-unresolved vars stay vars (empty id_to_name), so
         // this never over-resolves. Surfaced by examples/tangle/doubly_linked.kara.
         if let Some(ty) = self.local_scope.lookup(name).cloned() {
+            compress_vars_in(&ty, &mut self.env.substitutions);
             return resolve_type_vars(
                 &ty,
                 &self.env.substitutions,

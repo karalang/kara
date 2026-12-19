@@ -998,6 +998,42 @@ pub(super) fn resolve_var_compressing(
 /// Resolve only the top-level `Type::TypeVar(id)` chain — leaves
 /// nested TypeVars in compound types untouched. Used by `unify_types`
 /// to peel one level of indirection before structurally comparing.
+/// Compress the substitution chain of every variable in `ty`
+/// (B-2026-12-04-75): resolving a closure's type at each call otherwise
+/// walks a literal-variable chain linked through every earlier call.
+pub(super) fn compress_vars_in(ty: &Type, substitutions: &mut FxHashMap<TypeVarId, Type>) {
+    match ty {
+        Type::TypeVar(id) => {
+            resolve_var_compressing(*id, substitutions);
+        }
+        Type::Tuple(es) => es.iter().for_each(|e| compress_vars_in(e, substitutions)),
+        Type::Array { element, .. } => compress_vars_in(element, substitutions),
+        Type::Slice { element, .. } => compress_vars_in(element, substitutions),
+        Type::Ref(inner) | Type::MutRef(inner) | Type::Weak(inner) => {
+            compress_vars_in(inner, substitutions)
+        }
+        Type::Pointer { inner, .. } => compress_vars_in(inner, substitutions),
+        Type::Refinement { base, .. } => compress_vars_in(base, substitutions),
+        Type::Named { args, .. } => args.iter().for_each(|a| compress_vars_in(a, substitutions)),
+        Type::Function {
+            params,
+            return_type,
+            ..
+        }
+        | Type::OnceFunction {
+            params,
+            return_type,
+            ..
+        } => {
+            params
+                .iter()
+                .for_each(|p| compress_vars_in(p, substitutions));
+            compress_vars_in(return_type, substitutions);
+        }
+        _ => {}
+    }
+}
+
 pub(super) fn resolve_type_var_top(ty: &Type, substitutions: &FxHashMap<TypeVarId, Type>) -> Type {
     match ty {
         Type::TypeVar(_) => {
@@ -1339,6 +1375,13 @@ fn unify_type_var(
     substitutions: &mut FxHashMap<TypeVarId, Type>,
     const_substitutions: &mut FxHashMap<ConstVarId, ConstArg>,
 ) -> bool {
+    // Compress both chains first: repeated calls against one closure
+    // link a literal-variable chain through every call, and resolving
+    // it from the head each time is quadratic (B-2026-12-04-75).
+    resolve_var_compressing(id, substitutions);
+    if let Type::TypeVar(o) = other {
+        resolve_var_compressing(*o, substitutions);
+    }
     let other = resolve_type_var_top(other, substitutions);
     if other == Type::TypeVar(id) {
         return true;
