@@ -402,8 +402,9 @@ impl<'a> super::EffectChecker<'a> {
         self.trait_closure(&v.trait_name).iter().find_map(|t| {
             let method_key = self.interner.get(&format!("{t}.{method}"))?;
             self.dyn_clause_keys
-                .get(&(text.clone(), method_key))
-                .copied()
+                .iter()
+                .find(|((t, m), _)| t == &text && *m == method_key)
+                .map(|(_, v)| *v)
         })
     }
 

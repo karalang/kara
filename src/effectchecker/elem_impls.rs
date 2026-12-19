@@ -346,7 +346,7 @@ impl ElemImplIndex {
                 if let Some(row) = self.by_name.get(name) {
                     out.merge(&row[tr as usize]);
                 }
-                if !self.written.contains(&(name.clone(), tr)) {
+                if !self.written.iter().any(|(n, t)| n == name && *t == tr) {
                     for a in args {
                         self.collect(a, tr, out);
                     }

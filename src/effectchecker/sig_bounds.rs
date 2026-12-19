@@ -325,7 +325,13 @@ impl<'a> super::EffectChecker<'a> {
                 .map(|(_, t)| t.clone());
         }
         let (head, _) = type_head(ty)?;
-        let &(id, te) = self.sig.assoc.get(&(head, assoc.to_string()))?.first()?;
+        let &(id, te) = self
+            .sig
+            .assoc
+            .iter()
+            .find(|((h, a), _)| *h == head && a == assoc)
+            .map(|(_, v)| v)?
+            .first()?;
         let bind = self.bind_impl(self.sig.entries[id].imp, ty);
         self.lower_type_expr(te, &bind, Some(ty), depth + 1)
     }
