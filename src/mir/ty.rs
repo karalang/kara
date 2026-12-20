@@ -365,6 +365,10 @@ pub enum IntrinsicTy {
 #[derive(Default)]
 pub struct TyInterner {
     tcx: TyCtxt,
+    /// Display strings by type, cleared whenever an ADT registration
+    /// bumps the generation: naming a deep adapter tower per function
+    /// is quadratic in the chain (B-2026-12-05-2).
+    display_cache: std::cell::RefCell<(u64, rustc_hash::FxHashMap<Ty, std::rc::Rc<str>>)>,
 }
 
 impl std::fmt::Debug for TyInterner {
@@ -380,7 +384,10 @@ impl TyInterner {
 
     /// Build MIR over an existing context, such as typed HIR's.
     pub fn from_tcx(tcx: TyCtxt) -> Self {
-        TyInterner { tcx }
+        TyInterner {
+            tcx,
+            display_cache: Default::default(),
+        }
     }
 
     /// The shared context underneath.
@@ -671,6 +678,26 @@ impl TyInterner {
 
     /// The MIR text form of `t`.
     pub fn display(&self, t: Ty) -> String {
+        let generation = self.tcx.adt_generation();
+        {
+            let mut cache = self.display_cache.borrow_mut();
+            if cache.0 != generation {
+                cache.0 = generation;
+                cache.1.clear();
+            }
+            if let Some(hit) = cache.1.get(&t) {
+                return hit.to_string();
+            }
+        }
+        let rendered = self.display_uncached(t);
+        self.display_cache
+            .borrow_mut()
+            .1
+            .insert(t, rendered.as_str().into());
+        rendered
+    }
+
+    fn display_uncached(&self, t: Ty) -> String {
         match self.kind(t) {
             TyKind::Bool => "bool".into(),
             TyKind::Char => "char".into(),

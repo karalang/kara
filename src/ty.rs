@@ -348,6 +348,10 @@ pub struct TyCtxt {
     /// The C tag of each C-like enum declared `#[repr(intN)]` or
     /// `#[repr(C)]` ([`CTag`]).
     c_tags: RefCell<FxHashMap<DefId, std::rc::Rc<CTag>>>,
+    /// Bumped on every ADT registration: a type's display name can
+    /// change when a definition is replaced, so display caches key
+    /// on this (B-2026-12-05-2).
+    adt_generation: std::cell::Cell<u64>,
 }
 
 /// How a C-like enum declared `#[repr(intN)]` or `#[repr(C)]` sits in
@@ -387,6 +391,7 @@ impl TyCtxt {
             trait_rpits: RefCell::new(FxHashMap::default()),
             projs: RefCell::new(FxHashMap::default()),
             c_tags: RefCell::new(FxHashMap::default()),
+            adt_generation: std::cell::Cell::new(0),
         }
     }
 
@@ -996,9 +1001,15 @@ impl TyCtxt {
     /// Register the definition of an ADT. A second registration of the
     /// same `def` replaces the first.
     pub fn add_adt_def(&self, adt: AdtDef) {
+        self.adt_generation.set(self.adt_generation.get() + 1);
         self.adts
             .borrow_mut()
             .insert(adt.def, std::rc::Rc::new(adt));
+    }
+
+    /// How many ADT registrations have happened (see `adt_generation`).
+    pub fn adt_generation(&self) -> u64 {
+        self.adt_generation.get()
     }
 
     /// The registered definition of `def`, if any.
