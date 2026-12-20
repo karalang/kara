@@ -97,6 +97,16 @@ pub fn compute_dominators(cfg: &Cfg) -> DominatorTree {
     let entry = cfg.entry;
 
     let (rpo, rpo_index) = reverse_postorder(cfg);
+    // Predecessors once: `cfg.predecessors(b)` scans every block, and
+    // asking per block made this quadratic (B-2026-12-04-75).
+    let mut preds: Vec<Vec<BlockId>> = vec![Vec::new(); n];
+    for b in &cfg.blocks {
+        for &s in &b.successors {
+            if preds[s].last() != Some(&b.id) {
+                preds[s].push(b.id);
+            }
+        }
+    }
 
     // `idom_raw[b] = UNDEFINED` until assigned. Convert to `Option` at
     // the end for the public API.
@@ -111,10 +121,10 @@ pub fn compute_dominators(cfg: &Cfg) -> DominatorTree {
             if b == entry {
                 continue;
             }
-            let preds = cfg.predecessors(b);
+            let preds = &preds[b];
             // Find the first predecessor that already has an idom.
             let mut new_idom = UNDEFINED;
-            for &p in &preds {
+            for &p in preds {
                 if idom_raw[p] != UNDEFINED {
                     new_idom = p;
                     break;
@@ -125,7 +135,7 @@ pub fn compute_dominators(cfg: &Cfg) -> DominatorTree {
                 continue;
             }
             // Intersect with every other already-processed predecessor.
-            for &p in &preds {
+            for &p in preds {
                 if p == new_idom {
                     continue;
                 }
