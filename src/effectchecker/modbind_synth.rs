@@ -1387,25 +1387,11 @@ struct ModBindingSynthWalker<'a> {
     /// `ExprKind` is a compile error here rather than a silently unwalked
     /// path that leaks an effect.
     fn_value_refs: &'a FxHashSet<Symbol>,
-    shadow: Vec<ShadowEntry>,
+    shadow: Vec<String>,
     /// Live count per shadowed name: `is_shadowed` scanning the stack
     /// per identifier is quadratic in a long function (B-2026-12-04-75).
     shadow_counts: FxHashMap<String, Vec<Option<Symbol>>>,
     calls: Vec<(Symbol, Span)>,
-}
-
-/// One local name in scope, plus — when the name was bound by a `let`
-/// whose value was nothing but a mention of an effect-carrying free
-/// function — the symbol of that function (B-2026-08-23-11).
-///
-/// The alias rides the SHADOW STACK rather than a side map because the
-/// two need identical scoping, and a flat map would misfire on exactly
-/// the case the stack already gets right: an inner `let f = 5` must hide
-/// an outer `let f = save`, so alias lookup is innermost-wins
-/// (`fn_alias` scans in reverse) while `is_shadowed` stays any-match.
-struct ShadowEntry {
-    name: String,
-    fn_alias: Option<Symbol>,
 }
 
 impl<'a> ModBindingSynthWalker<'a> {
@@ -1429,34 +1415,28 @@ impl<'a> ModBindingSynthWalker<'a> {
             .entry(name.clone())
             .or_default()
             .push(None);
-        self.shadow.push(ShadowEntry {
-            name,
-            fn_alias: None,
-        });
+        self.shadow.push(name);
     }
 
     fn truncate_shadow(&mut self, saved: usize) {
-        for e in self.shadow.drain(saved..) {
-            if let Some(v) = self.shadow_counts.get_mut(&e.name) {
+        for name in self.shadow.drain(saved..) {
+            if let Some(v) = self.shadow_counts.get_mut(&name) {
                 v.pop();
                 if v.is_empty() {
-                    self.shadow_counts.remove(&e.name);
+                    self.shadow_counts.remove(&name);
                 }
             }
         }
     }
 
     /// `push_shadow` for a binding that aliases a free function
-    /// (`let f = save;`). See [`ShadowEntry::fn_alias`].
+    /// (`let f = save;`).
     fn push_shadow_fn_alias(&mut self, name: String, target: Symbol) {
         self.shadow_counts
             .entry(name.clone())
             .or_default()
             .push(Some(target));
-        self.shadow.push(ShadowEntry {
-            name,
-            fn_alias: Some(target),
-        });
+        self.shadow.push(name);
     }
 
     fn is_shadowed(&self, name: &str) -> bool {
