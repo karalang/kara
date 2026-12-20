@@ -1,0 +1,7 @@
+source = "LeetCode #2962, written in this repo 2026-12-20 (kara kata thread); no kara-katas entry yet"
+dedup_of = []
+expect = "stdout"
+exit = 0
+tags = ["bench"]
+expected_from = "mirror"
+note = "50 windows of 200000 numbers 1..100, k 20, seed 2962; checksum from the Python mirror beside this kata (../mirror.py)"

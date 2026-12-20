@@ -1,0 +1,50 @@
+// LeetCode #2962: Count Subarrays Where Max Element Appears at Least
+// K Times -- the brute arm: every left end, scan right counting maxes.
+// O(n^2)
+
+fn count_subarrays_brute(nums: Vec[i32], k: i32) -> i64 {
+    let n = nums.len();
+    let mut mx = nums[0];
+    for v in nums { if v > mx { mx = v; } }
+    let mut ans: i64 = 0;
+    for l in 0..n {
+        let mut cnt: i64 = 0;
+        for r in l..n {
+            if nums[r] == mx { cnt += 1; }
+            if cnt >= k { ans += 1; }
+        }
+    }
+    ans
+}
+
+// ---- test harness ---------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn(n: i64, hi: i64, seed: mut ref i64) -> Vec[i32] {
+    let mut out: Vec[i32] = Vec.new();
+    for _i in 0..n { out.push((next_random(mut seed) % hi + 1) as i32); }
+    out
+}
+
+fn main() {
+    println(f"{count_subarrays_brute([1, 3, 2, 3, 3], 2)} {count_subarrays_brute([1, 4, 2, 1], 3)} {count_subarrays_brute([1], 1)} {count_subarrays_brute([2, 2, 2], 2)}");
+    let mut seed = 42;
+    let big = drawn(3000, 100, mut seed);
+    println(f"3000 numbers: {count_subarrays_brute(big, 10)}");
+    let mut seed = 2962;
+    let mut check: i64 = 0;
+    let mut total: i64 = 0;
+    for _case in 0..2000 {
+        let n = next_random(mut seed) % 30 + 1;
+        let nums = drawn(n, 5, mut seed);
+        let k = (next_random(mut seed) % 4 + 1) as i32;
+        let got = count_subarrays_brute(nums, k);
+        total += got;
+        check = (check * 131 + got) % 1000000007;
+    }
+    println(f"2000 random cases: total {total}, checksum {check}");
+}
