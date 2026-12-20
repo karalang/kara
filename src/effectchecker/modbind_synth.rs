@@ -1388,6 +1388,9 @@ struct ModBindingSynthWalker<'a> {
     /// path that leaks an effect.
     fn_value_refs: &'a FxHashSet<Symbol>,
     shadow: Vec<ShadowEntry>,
+    /// Live count per shadowed name: `is_shadowed` scanning the stack
+    /// per identifier is quadratic in a long function (B-2026-12-04-75).
+    shadow_counts: FxHashMap<String, Vec<Option<Symbol>>>,
     calls: Vec<(Symbol, Span)>,
 }
 
@@ -1416,20 +1419,40 @@ impl<'a> ModBindingSynthWalker<'a> {
             interner,
             fn_value_refs,
             shadow: Vec::new(),
+            shadow_counts: FxHashMap::default(),
             calls: Vec::new(),
         }
     }
 
     fn push_shadow(&mut self, name: String) {
+        self.shadow_counts
+            .entry(name.clone())
+            .or_default()
+            .push(None);
         self.shadow.push(ShadowEntry {
             name,
             fn_alias: None,
         });
     }
 
+    fn truncate_shadow(&mut self, saved: usize) {
+        for e in self.shadow.drain(saved..) {
+            if let Some(v) = self.shadow_counts.get_mut(&e.name) {
+                v.pop();
+                if v.is_empty() {
+                    self.shadow_counts.remove(&e.name);
+                }
+            }
+        }
+    }
+
     /// `push_shadow` for a binding that aliases a free function
     /// (`let f = save;`). See [`ShadowEntry::fn_alias`].
     fn push_shadow_fn_alias(&mut self, name: String, target: Symbol) {
+        self.shadow_counts
+            .entry(name.clone())
+            .or_default()
+            .push(Some(target));
         self.shadow.push(ShadowEntry {
             name,
             fn_alias: Some(target),
@@ -1437,18 +1460,17 @@ impl<'a> ModBindingSynthWalker<'a> {
     }
 
     fn is_shadowed(&self, name: &str) -> bool {
-        self.shadow.iter().any(|e| e.name == name)
+        self.shadow_counts.contains_key(name)
     }
 
     /// The free function `name` aliases, if the innermost binding of that
     /// name is a function alias. Innermost-wins: an inner `let f = 5`
     /// shadowing an outer `let f = save` must answer `None`, not `save`.
     fn fn_alias(&self, name: &str) -> Option<Symbol> {
-        self.shadow
-            .iter()
-            .rev()
-            .find(|e| e.name == name)
-            .and_then(|e| e.fn_alias)
+        self.shadow_counts
+            .get(name)
+            .and_then(|v| v.last().copied())
+            .flatten()
     }
 
     /// Non-inserting probe: binding names were interned at
@@ -1594,7 +1616,7 @@ impl<'a> ModBindingSynthWalker<'a> {
         if let Some(ref e) = block.final_expr {
             self.walk_expr(e);
         }
-        self.shadow.truncate(saved);
+        self.truncate_shadow(saved);
     }
 
     fn walk_stmt(&mut self, stmt: &Stmt) {
@@ -1784,7 +1806,7 @@ impl<'a> ModBindingSynthWalker<'a> {
                     self.push_shadow(n);
                 }
                 self.walk_block(then_block);
-                self.shadow.truncate(saved);
+                self.truncate_shadow(saved);
                 if let Some(e) = else_branch {
                     self.walk_expr(e);
                 }
@@ -1800,7 +1822,7 @@ impl<'a> ModBindingSynthWalker<'a> {
                         self.walk_expr(g);
                     }
                     self.walk_expr(&arm.body);
-                    self.shadow.truncate(saved);
+                    self.truncate_shadow(saved);
                 }
             }
             ExprKind::While {
@@ -1821,7 +1843,7 @@ impl<'a> ModBindingSynthWalker<'a> {
                     self.push_shadow(n);
                 }
                 self.walk_block(body);
-                self.shadow.truncate(saved);
+                self.truncate_shadow(saved);
             }
             ExprKind::For {
                 pattern,
@@ -1835,7 +1857,7 @@ impl<'a> ModBindingSynthWalker<'a> {
                     self.push_shadow(n);
                 }
                 self.walk_block(body);
-                self.shadow.truncate(saved);
+                self.truncate_shadow(saved);
             }
             ExprKind::Loop { body, .. }
             | ExprKind::Unsafe(body)
@@ -1856,7 +1878,7 @@ impl<'a> ModBindingSynthWalker<'a> {
                     }
                 }
                 self.walk_expr(body);
-                self.shadow.truncate(saved);
+                self.truncate_shadow(saved);
             }
             ExprKind::Return(Some(inner)) => self.walk_expr(inner),
             ExprKind::Break {
