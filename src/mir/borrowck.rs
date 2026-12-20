@@ -137,6 +137,37 @@ impl LoanSet {
 
 static NO_LOANS: LoanSet = LoanSet(Vec::new());
 
+/// The loans in scope at a point, as a bitset: a sorted `LoanSet` cloned
+/// and unioned per block is quadratic in loans (B-2026-12-04-75).
+#[derive(Clone, Default)]
+struct ScopeSet(Vec<u64>);
+
+impl ScopeSet {
+    fn new(nloans: usize) -> Self {
+        ScopeSet(vec![0; nloans.div_ceil(64)])
+    }
+    fn insert(&mut self, li: usize) {
+        self.0[li / 64] |= 1 << (li % 64);
+    }
+    fn remove(&mut self, li: usize) {
+        self.0[li / 64] &= !(1 << (li % 64));
+    }
+    fn contains(&self, li: usize) -> bool {
+        self.0.get(li / 64).is_some_and(|w| w >> (li % 64) & 1 != 0)
+    }
+    fn is_empty(&self) -> bool {
+        self.0.iter().all(|&w| w == 0)
+    }
+    fn union(&mut self, other: &ScopeSet) -> bool {
+        let mut grew = false;
+        for (a, b) in self.0.iter_mut().zip(&other.0) {
+            grew |= *a | b != *a;
+            *a |= b;
+        }
+        grew
+    }
+}
+
 /// Per local, the loans its value may hold; only the locals that hold any
 /// are kept, so a state costs what it holds, not locals times loans
 /// (B-2026-10-15-57).
@@ -659,6 +690,7 @@ pub fn borrow_errors_in(
     };
     let origins = origins_dataflow(&cx, entry);
     let scopes = scope_dataflow(body, &loans);
+    let through = through_loans_by_local(&loans);
     let by_site: std::collections::HashMap<(usize, usize), usize> =
         loans.iter().enumerate().map(|(li, l)| (l.at, li)).collect();
     // An `impl Trait` value's drop is a use of what it borrows: the hidden
@@ -745,7 +777,7 @@ pub fn borrow_errors_in(
             for (place, access) in accesses {
                 for li in live_loans.iter() {
                     let loan = &loans[li];
-                    if loan.at == at || !in_scope.0.contains(&(li as u32)) {
+                    if loan.at == at || !in_scope.contains(li) {
                         continue;
                     }
                     // Two branches of one `par` run as tasks of one group,
@@ -896,7 +928,7 @@ pub fn borrow_errors_in(
                 cx.transfer(&mut o, &block.statements[si].kind, at);
                 scope_transfer(
                     &mut in_scope,
-                    &loans,
+                    &through,
                     &by_site,
                     &block.statements[si].kind,
                     at,
@@ -3678,24 +3710,38 @@ fn origins_dataflow(cx: &Cx, entry: Origins) -> Vec<Option<Origins>> {
 /// through `r`'s own loans (§5.3, "A borrow through a reference is not a
 /// borrow of the reference"; B-2026-11-09-45). Rust's NLL kills the same
 /// loans. A loan out of scope conflicts with nothing.
-fn scope_dataflow(body: &Body, loans: &[Loan]) -> Vec<Option<LoanSet>> {
-    let mut states: Vec<Option<LoanSet>> = vec![None; body.blocks.len()];
+/// Loans reached through a reference, by the local they are reached
+/// through: `kill_through`'s index, so it does not scan every loan per
+/// assignment (B-2026-12-04-75).
+fn through_loans_by_local(loans: &[Loan]) -> std::collections::HashMap<Local, Vec<usize>> {
+    let mut out: std::collections::HashMap<Local, Vec<usize>> = std::collections::HashMap::new();
+    for (li, l) in loans.iter().enumerate() {
+        if l.through_mut_ref || l.through_shared_ref {
+            out.entry(l.place.local).or_default().push(li);
+        }
+    }
+    out
+}
+
+fn scope_dataflow(body: &Body, loans: &[Loan]) -> Vec<Option<ScopeSet>> {
+    let mut states: Vec<Option<ScopeSet>> = vec![None; body.blocks.len()];
     if body.blocks.is_empty() {
         return states;
     }
-    states[0] = Some(LoanSet::default());
+    states[0] = Some(ScopeSet::new(loans.len()));
     let at: std::collections::HashMap<(usize, usize), usize> =
         loans.iter().enumerate().map(|(li, l)| (l.at, li)).collect();
+    let through = through_loans_by_local(loans);
     let mut work = Worklist::new(body);
     work.push(0);
     while let Some(bi) = work.pop() {
         let mut o = states[bi].clone().expect("queued blocks have a state");
         let block = &body.blocks[bi];
         for (si, st) in block.statements.iter().enumerate() {
-            scope_transfer(&mut o, loans, &at, &st.kind, (bi, si));
+            scope_transfer(&mut o, &through, &at, &st.kind, (bi, si));
         }
         if let TerminatorKind::Call { destination, .. } = &block.terminator.kind {
-            kill_through(&mut o, loans, destination);
+            kill_through(&mut o, &through, destination);
         }
         for s in block.terminator.kind.successors() {
             let si = s.index();
@@ -3716,8 +3762,8 @@ fn scope_dataflow(body: &Body, loans: &[Loan]) -> Vec<Option<LoanSet>> {
 
 /// Moves `in_scope` past statement `s` at `at` ([`scope_dataflow`]).
 fn scope_transfer(
-    in_scope: &mut LoanSet,
-    loans: &[Loan],
+    in_scope: &mut ScopeSet,
+    through: &std::collections::HashMap<Local, Vec<usize>>,
     by_site: &std::collections::HashMap<(usize, usize), usize>,
     s: &StatementKind,
     at: (usize, usize),
@@ -3728,20 +3774,25 @@ fn scope_transfer(
                 in_scope.insert(li);
             }
         }
-        kill_through(in_scope, loans, dest);
+        kill_through(in_scope, through, dest);
     }
 }
 
 /// Takes out of `in_scope` the loans reached through `*dest` when `dest`
 /// is a whole local.
-fn kill_through(in_scope: &mut LoanSet, loans: &[Loan], dest: &Place) {
+fn kill_through(
+    in_scope: &mut ScopeSet,
+    through: &std::collections::HashMap<Local, Vec<usize>>,
+    dest: &Place,
+) {
     if !dest.projection.is_empty() || in_scope.is_empty() {
         return;
     }
-    in_scope.0.retain(|&li| {
-        let l = &loans[li as usize];
-        !((l.through_mut_ref || l.through_shared_ref) && l.place.local == dest.local)
-    });
+    if let Some(lis) = through.get(&dest.local) {
+        for &li in lis {
+            in_scope.remove(li);
+        }
+    }
 }
 
 // ---- liveness ----

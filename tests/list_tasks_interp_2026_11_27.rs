@@ -29,7 +29,7 @@ const SHOW: &str = "import std.runtime.{TaskInfo, WaitTarget}; fn show(ts: Vec[T
 
 fn waiting_tasks_src() -> String {
     format!(
-        "import std.runtime.{{TaskInfo, WaitTarget}}; import std.sync.{{Receiver, Sender, TaskGroup}}; import std.runtime;\nimport std.time.{{Duration, sleep}};\n{SHOW}fn main() {{\n    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);\n    let g = TaskGroup.new();\n    let h = g.spawn(|| rx.recv());\n    let h2 = g.spawn(|| {{ sleep(Duration.ms(500)); 7 }});\n    sleep(Duration.ms(50));\n    show(runtime.list_tasks());\n    let _ = tx.send(1);\n    let _ = h.join();\n    let _ = h2.join();\n}}\n"
+        "import std.runtime.{{TaskInfo, WaitTarget}}; import std.sync.{{Receiver, Sender, TaskGroup}}; import std.runtime;\nimport std.time.{{Duration, sleep}};\n{SHOW}fn main() {{\n    let (tx, rx): (Sender[i64], Receiver[i64]) = channel(1);\n    let g = TaskGroup.new();\n    let h = g.spawn(|| rx.recv());\n    let h2 = g.spawn(|| {{ sleep(Duration.ms(5000)); 7 }});\n    sleep(Duration.ms(500));\n    show(runtime.list_tasks());\n    let _ = tx.send(1);\n    let _ = h.join();\n    let _ = h2.join();\n}}\n"
     )
 }
 
