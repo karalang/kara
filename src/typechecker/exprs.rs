@@ -515,6 +515,83 @@ pub(super) fn contains_type_var(t: &Type) -> bool {
     }
 }
 
+/// `t` read through solved variables at the top only, without cloning
+/// the whole type: resolving a deep adapter tower to inspect its head
+/// is quadratic in the chain (B-2026-12-05-2).
+pub(super) fn resolved_top<'a>(
+    t: &'a Type,
+    substitutions: &'a FxHashMap<TypeVarId, Type>,
+) -> &'a Type {
+    let mut t = t;
+    let mut seen = FxHashSet::default();
+    while let Type::TypeVar(id) = t {
+        if !seen.insert(*id) {
+            break;
+        }
+        match substitutions.get(id) {
+            Some(next) => t = next,
+            None => break,
+        }
+    }
+    t
+}
+
+/// [`type_var_ids`] of `t` read through solved variables, without
+/// cloning the resolved type (B-2026-12-05-2).
+pub(super) fn resolved_var_ids(
+    t: &Type,
+    substitutions: &FxHashMap<TypeVarId, Type>,
+    out: &mut Vec<TypeVarId>,
+) {
+    fn walk(
+        t: &Type,
+        substitutions: &FxHashMap<TypeVarId, Type>,
+        seen: &mut FxHashSet<TypeVarId>,
+        out: &mut Vec<TypeVarId>,
+    ) {
+        match t {
+            Type::TypeVar(id) => match substitutions.get(id) {
+                Some(next) if seen.insert(*id) => {
+                    walk(next, substitutions, seen, out);
+                    seen.remove(id);
+                }
+                Some(_) => {}
+                None => out.push(*id),
+            },
+            Type::Named { args, .. } => args.iter().for_each(|a| walk(a, substitutions, seen, out)),
+            Type::Ref(i) | Type::MutRef(i) => walk(i, substitutions, seen, out),
+            Type::Pointer { inner, .. } => walk(inner, substitutions, seen, out),
+            Type::Tuple(ts) => ts.iter().for_each(|a| walk(a, substitutions, seen, out)),
+            Type::Array { element, .. } | Type::Slice { element, .. } => {
+                walk(element, substitutions, seen, out)
+            }
+            Type::Function {
+                params,
+                return_type,
+                ..
+            }
+            | Type::OnceFunction {
+                params,
+                return_type,
+                ..
+            } => {
+                params
+                    .iter()
+                    .for_each(|a| walk(a, substitutions, seen, out));
+                walk(return_type, substitutions, seen, out);
+            }
+            Type::Dyn { args, assoc, .. } => {
+                args.iter().for_each(|a| walk(a, substitutions, seen, out));
+                assoc
+                    .iter()
+                    .for_each(|(_, a)| walk(a, substitutions, seen, out));
+            }
+            _ => {}
+        }
+    }
+    walk(t, substitutions, &mut FxHashSet::default(), out);
+}
+
 /// Every inference variable `t` names, in the shapes `contains_type_var`
 /// walks.
 pub(super) fn type_var_ids(t: &Type, out: &mut Vec<TypeVarId>) {

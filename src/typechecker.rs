@@ -10477,12 +10477,12 @@ impl<'a> TypeChecker<'a> {
         // (`for k in [0, 1, 3].iter()`) handed to a by-value number slot is
         // read as a `Copy` value there, so the slot fixes the literal as it
         // would the value itself (`g(k)` with `k: i32`; kata 2090).
-        if let Type::Ref(inner) = self.resolved_now(found) {
-            if let Type::TypeVar(id) = *inner {
+        if let Type::Ref(inner) = exprs::resolved_top(found, &self.env.substitutions) {
+            if let Type::TypeVar(id) = exprs::resolved_top(inner, &self.env.substitutions) {
                 let want = self.resolved_now(expected);
-                if let Some(kind) = inference::literal_var_kind(id) {
+                if let Some(kind) = inference::literal_var_kind(*id) {
                     if types::is_numeric(&want) && inference::literal_takes(kind, &want) {
-                        self.env.substitutions.insert(id, want.clone());
+                        self.env.substitutions.insert(*id, want.clone());
                         return self.check_assignable(expected, &Type::Ref(Box::new(want)), span);
                     }
                 }
@@ -10496,9 +10496,9 @@ impl<'a> TypeChecker<'a> {
         if let Type::Slice {
             element,
             mutable: false,
-        } = self.resolved_now(expected)
+        } = exprs::resolved_top(expected, &self.env.substitutions)
         {
-            if let Type::TypeVar(id) = *element {
+            if let Type::TypeVar(id) = exprs::resolved_top(element, &self.env.substitutions) {
                 let peeled = match self.resolved_now(found) {
                     Type::Ref(inner) | Type::MutRef(inner) => *inner,
                     t => t,
@@ -10510,13 +10510,13 @@ impl<'a> TypeChecker<'a> {
                     Type::Array { element, .. } | Type::Slice { element, .. } => Some(*element),
                     _ => None,
                 };
-                if let (Some(kind), Some(given)) = (inference::literal_var_kind(id), given) {
+                if let (Some(kind), Some(given)) = (inference::literal_var_kind(*id), given) {
                     let same_open = matches!(&given, Type::TypeVar(g)
-                        if *g != id && inference::literal_var_kind(*g) == Some(kind));
+                        if *g != *id && inference::literal_var_kind(*g) == Some(kind));
                     if same_open
                         || types::is_numeric(&given) && inference::literal_takes(kind, &given)
                     {
-                        self.env.substitutions.insert(id, given);
+                        self.env.substitutions.insert(*id, given);
                         let expected = self.resolved_now(expected);
                         return self.check_assignable(&expected, found, span);
                     }
@@ -10530,7 +10530,7 @@ impl<'a> TypeChecker<'a> {
         // So is one inside the value's type (a closure's `OnceFn() -> ?` for
         // `spawn`'s `OnceFn() -> T`).
         let mut ids = Vec::new();
-        exprs::type_var_ids(&self.resolved_now(found), &mut ids);
+        exprs::resolved_var_ids(found, &self.env.substitutions, &mut ids);
         // So is a literal a generic call holds open (a `scan` state), in a
         // slot that still names the callee's other parameters (the
         // closure's `Option[(StateV, OutV)]`): read through what is solved,

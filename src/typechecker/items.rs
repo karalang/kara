@@ -12992,15 +12992,21 @@ impl<'a> super::TypeChecker<'a> {
         let Some(recv) = self.expr_types.get(&SpanKey::from_span(&object.span)) else {
             return;
         };
-        let recv = self.resolved_now(&recv.clone());
+        // Head only: resolving the whole receiver clones a deep
+        // adapter tower per method call (B-2026-12-05-2).
+        let recv = super::exprs::resolved_top(recv, &self.env.substitutions);
         let recv = match recv {
-            Type::Ref(t) | Type::MutRef(t) => *t,
+            Type::Ref(t) | Type::MutRef(t) => {
+                super::exprs::resolved_top(t, &self.env.substitutions)
+            }
             t => t,
         };
-        let Type::Named { name, args: targs } = &recv else {
+        let Type::Named { name, args: targs } = recv else {
             return;
         };
         let slots = Self::core_stored_arg_slots(name, method, targs, args.len());
+        let recv_display = (!slots.is_empty()).then(|| type_display(recv));
+        let is_map = name.starts_with("Map") || name.starts_with("SortedMap");
         for (i, elem) in slots {
             let elem = self.resolved_now(&elem);
             if !self.core_is_view(&elem) {
@@ -13037,11 +13043,7 @@ impl<'a> super::TypeChecker<'a> {
                 Some(place) => format!("store a view of `{place}` instead (`let w = ref {place};` before the statement, then `{method}` `w`)"),
                 None => "bind the value to a variable that outlives the collection, and store a view of that".to_string(),
             };
-            let what = if name.starts_with("Map") || name.starts_with("SortedMap") {
-                "entries"
-            } else {
-                "elements"
-            };
+            let what = if is_map { "entries" } else { "elements" };
             self.type_error(
                 format!(
                     "a reference to a temporary outlives its statement (core-semantics.md \
@@ -13050,7 +13052,7 @@ impl<'a> super::TypeChecker<'a> {
                      and there is no temporary lifetime extension\n\
                      help: {first}, or let the collection own its {what} (a `{owned}` \
                      element)",
-                    recv = type_display(&recv),
+                    recv = recv_display.as_deref().unwrap_or_default(),
                     elem = type_display(&elem),
                     owned = match &elem {
                         Type::Ref(t) | Type::MutRef(t) => type_display(t),
@@ -13105,12 +13107,16 @@ impl<'a> super::TypeChecker<'a> {
         let Some(recv) = self.expr_types.get(&SpanKey::from_span(&object.span)) else {
             return;
         };
-        let recv = self.resolved_now(&recv.clone());
+        // Head only: resolving the whole receiver clones a deep
+        // adapter tower per method call (B-2026-12-05-2).
+        let recv = super::exprs::resolved_top(recv, &self.env.substitutions);
         let recv = match recv {
-            Type::Ref(t) | Type::MutRef(t) => *t,
+            Type::Ref(t) | Type::MutRef(t) => {
+                super::exprs::resolved_top(t, &self.env.substitutions)
+            }
             t => t,
         };
-        let Type::Named { name, args: targs } = &recv else {
+        let Type::Named { name, args: targs } = recv else {
             return;
         };
         let slots = match (name.as_str(), method, targs.as_slice(), args.len()) {
