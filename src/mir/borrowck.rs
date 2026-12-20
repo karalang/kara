@@ -737,16 +737,42 @@ pub fn borrow_errors_in(
         };
         let mut in_scope = scopes[bi].clone().unwrap_or_default();
         // Liveness before each statement, walking back from the block end.
+        // Bits over locals: a Vec<Local> clone + insert/remove per
+        // statement is quadratic in a long function (B-2026-12-04-75).
         let n = block.statements.len();
+        let nl = body.locals.len().max(
+            live_out[bi]
+                .iter()
+                .map(|l| l.index() + 1)
+                .max()
+                .unwrap_or(0),
+        );
+        let w = nl.div_ceil(64).max(1);
         let mut live_before = vec![Vec::new(); n + 1];
-        let mut live = live_out[bi].clone();
+        let mut live = vec![0u64; w];
+        for l in &live_out[bi] {
+            live[l.index() / 64] |= 1u64 << (l.index() % 64);
+        }
+        let transfer = |live: &mut Vec<u64>, uses: &[Local], defs: &[Local]| {
+            for d in defs {
+                if d.index() / 64 < live.len() {
+                    live[d.index() / 64] &= !(1u64 << (d.index() % 64));
+                }
+            }
+            for u in uses {
+                if u.index() / 64 >= live.len() {
+                    live.resize(u.index() / 64 + 1, 0);
+                }
+                live[u.index() / 64] |= 1u64 << (u.index() % 64);
+            }
+        };
         let (u, d) = terminator_use_def_with(&block.terminator.kind, &drop_uses);
-        transfer_live(&mut live, &u, &d);
+        transfer(&mut live, &u, &d);
         live_before[n] = live.clone();
         for si in (0..n).rev() {
             let (mut u, d) = statement_use_def(&block.statements[si].kind);
             u.extend(end_use(bi, si));
-            transfer_live(&mut live, &u, &d);
+            transfer(&mut live, &u, &d);
             live_before[si] = live.clone();
         }
 
@@ -772,7 +798,16 @@ pub fn borrow_errors_in(
             let live_loans = if !may_conflict {
                 LoanSet::default()
             } else {
-                o.live_loans(live, &loans, Some(&accesses), &mut seen)
+                let live_locals: Vec<Local> = live
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, &x)| {
+                        (0..64).filter_map(move |b| {
+                            (x >> b & 1 != 0).then_some(Local((i * 64 + b) as u32))
+                        })
+                    })
+                    .collect();
+                o.live_loans(&live_locals, &loans, Some(&accesses), &mut seen)
             };
             for (place, access) in accesses {
                 for li in live_loans.iter() {
@@ -823,7 +858,16 @@ pub fn borrow_errors_in(
                         );
                         // Of several named holders, the one declared
                         // last, whatever order the live set is in.
-                        let holder = live
+                        let live_locals: Vec<Local> = live
+                            .iter()
+                            .enumerate()
+                            .flat_map(|(i, &x)| {
+                                (0..64).filter_map(move |b| {
+                                    (x >> b & 1 != 0).then_some(Local((i * 64 + b) as u32))
+                                })
+                            })
+                            .collect();
+                        let holder = live_locals
                             .iter()
                             .filter(|l| o.get(**l).iter().any(|h| h == li))
                             .filter_map(|l| local_name(body, *l).map(|n| (*l, n)))
@@ -838,7 +882,7 @@ pub fn borrow_errors_in(
                                 let mut held = vec![li];
                                 let mut holders: Vec<Local> = Vec::new();
                                 while let Some(k) = held.pop() {
-                                    for l in live.iter() {
+                                    for l in live_locals.iter() {
                                         if !holders.contains(l) && o.get(*l).iter().any(|h| h == k)
                                         {
                                             holders.push(*l);
