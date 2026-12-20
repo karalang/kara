@@ -724,12 +724,15 @@ pub fn borrow_errors_in(
     // live-loan scan entirely (B-2026-12-04-75).
     let mut loan_kinds: std::collections::HashMap<Local, (bool, bool)> =
         std::collections::HashMap::new();
-    for loan in &loans {
+    let mut loans_by_local: std::collections::HashMap<Local, Vec<usize>> =
+        std::collections::HashMap::new();
+    for (li, loan) in loans.iter().enumerate() {
         let e = loan_kinds.entry(loan.place.local).or_default();
         match loan.kind {
             BorrowKind::Mut => e.0 = true,
             BorrowKind::Shared => e.1 = true,
         }
+        loans_by_local.entry(loan.place.local).or_default().push(li);
     }
     for (bi, block) in body.blocks.iter().enumerate() {
         let Some(mut o) = origins[bi].clone() else {
@@ -795,6 +798,25 @@ pub fn borrow_errors_in(
                                 ))
                     })
             });
+            // A loan not yet in scope cannot conflict either; checking
+            // the accessed locals' loans first avoids enumerating every
+            // live loan on a defining write (B-2026-12-04-75).
+            let may_conflict = may_conflict
+                && accesses.iter().any(|(place, access)| {
+                    loans_by_local.get(&place.local).is_some_and(|lis| {
+                        lis.iter().any(|&li| {
+                            loans[li].at != at
+                                && in_scope.contains(li)
+                                && match loans[li].kind {
+                                    BorrowKind::Mut => true,
+                                    BorrowKind::Shared => !matches!(
+                                        access,
+                                        Access::Read | Access::Borrow(BorrowKind::Shared)
+                                    ),
+                                }
+                        })
+                    })
+                });
             let live_loans = if !may_conflict {
                 LoanSet::default()
             } else {
