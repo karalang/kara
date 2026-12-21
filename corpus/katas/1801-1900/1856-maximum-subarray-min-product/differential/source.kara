@@ -50,13 +50,17 @@ struct Solution1 {}
 fn solve_range(nums: ref Vec[i32], pre: ref Vec[i64], lo: i64, hi: i64) -> i64 {
     if lo >= hi { return 0; }
     let mut mi = lo;
-    for i in lo..hi {
-        // minimum, ties toward the centre so equal runs split evenly
-        let di = (2 * i - (lo + hi)).abs();
-        let dm = (2 * mi - (lo + hi)).abs();
-        if nums[i] < nums[mi] or (nums[i] == nums[mi] and di < dm) { mi = i; }
+    let mut smallest = nums[lo];
+    for i in lo + 1..hi {
+        let value = nums[i];
+        // With mi < i, the new index is closer to the centre exactly
+        // when i + mi < lo + hi; compare differences to avoid overflow.
+        if value < smallest or (value == smallest and i - lo < hi - mi) {
+            mi = i;
+            smallest = value;
+        }
     }
-    let whole = nums[mi] * (pre[hi] - pre[lo]);
+    let whole = smallest * (pre[hi] - pre[lo]);
     whole.max(solve_range(nums, pre, lo, mi)).max(solve_range(nums, pre, mi + 1, hi))
 }
 
