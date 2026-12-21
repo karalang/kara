@@ -35,19 +35,17 @@ python3 compare.py --latest latest.json --baseline baseline.json   # the gate, l
 
 One workflow, two legs ([`.github/workflows/compile-speed.yml`](../../.github/workflows/compile-speed.yml)):
 
-- **PR leg**: runs `bench.sh`, then `compare.py --baseline baseline.json`. Fails if any workload's karac/rustc **ratio** regressed >30% over baseline. Posts a sticky PR comment (same-repo PRs) + step summary with per-workload times, ratios, and deltas.
-- **Main leg**: re-measures after each merge and rewrites `baseline.json` only when a **`synthetic`** ratio drifted >5% (`--refresh-on synthetic`). The tiny `seed_kata`'s between-run variance on shared CI runners exceeds 5%, so letting it drive refreshes would churn the baseline every run — it stays in the *gate* (30% threshold, far above its noise) but not in the *refresh trigger*. A brand-new corpus member always seeds the baseline regardless of the filter, and every refresh still writes **all** workloads' fresh numbers. `main` is protected (required status checks), so the refresh rides an automated PR from `bench/compile-speed-baseline` with **auto-merge on** — it lands itself once the required checks pass, and stays open and visible only if one fails. The merge commit touches only `baseline.json`, which is `paths-ignore`d, so it can't retrigger the main leg. Every run also uploads `latest.json`/`gate.md` as a workflow artifact.
+- **PR leg**: runs `bench.sh`, then `compare.py --baseline baseline.json`. Fails if any baselined workload's karac/rustc **ratio** regressed >30% over baseline, or if measurements are incomplete or invalid. Both Kāra and Rust need a positive, finite mean for each required workload. Posts a sticky PR comment (same-repo PRs) and step summary.
+- **Main leg**: re-measures after each merge. When a new workload appears or the **`synthetic`** ratio moves >5% (`--refresh-on synthetic`), it checks **all** measured ratios before replacing `baseline.json`. If any existing ratio got worse, even an off-trigger movement in `seed_kata`, it leaves the baseline unchanged and logs that review is required. If none got worse, the existing baseline-only auto-merge PR can proceed. The tiny `seed_kata` stays in the gate but does not itself trigger refreshes.
+- **Intentional reset**: inspect the uploaded `latest.json`, rerun if the runner looks noisy, and use `python3 compare.py --latest latest.json --write-baseline baseline.json --drift 0 --allow-regression` for an intentional reset. Submit that baseline diff through a regular reviewed PR. CI does not pass this override. An empty baseline is allowed only to initialize it, not to green-light a PR. Keep `REQUIRED_WORKLOADS` in `compare.py` in sync with the benchmark corpus and committed baseline.
 
-Two consequences of merging unattended:
-
-- **Direction is recorded.** `--drift-out` writes which ratios moved and *which way* into the PR body and step summary. The refresh trigger (5%) sits well below the gate (30%), so a regression in that band re-baselines itself without ever failing the gate — repeated, that ratchets the reference the wrong way one sub-threshold step at a time. The record is what makes such a step reviewable after the fact.
-- **A failed PR is a failed run.** Not opening or queueing the PR is a hard error, never a warning. The 2026-07-30 and -31 refreshes stranded themselves on the branch while their runs stayed green, and the gate measured against stale numbers until someone noticed by hand.
+A baseline refresh still records the direction of the changes in the run log and, for an actual automated update, in the PR body. A failure to open or queue an eligible automated PR is still a workflow error.
 
 This leg depends on two repo settings staying enabled — *Allow GitHub Actions to create and approve pull requests* (Settings → Actions → General) and *Allow auto-merge* (Settings → General). Turning either off is what broke it before; the step now fails loudly and names the setting instead of warning.
 
 The gate is on the **ratio**, not absolute karac seconds: both compilers shift together across runner generations and machines, so the ratio is the stable quantity (this also makes a locally-run `compare.py` meaningful against the CI-measured baseline).
 
-`baseline.json` bootstraps empty: the first main-leg run writes it. While empty, the PR leg passes vacuously with a note.
+The Python gate regression tests run at the start of `bench.sh`; they do not run either benchmark compiler.
 
 ## First measurements (2026-07-22)
 
