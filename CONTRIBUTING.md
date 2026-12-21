@@ -18,25 +18,26 @@ of the subtle bugs live.
 
 ## Getting a working build
 
-You need Rust (the version is pinned — see below) and, for anything touching
-codegen, **LLVM 18**.
+You need Rust (pinned in [`rust-toolchain.toml`](rust-toolchain.toml)) and,
+for anything touching codegen, **LLVM 23**.
 
 ```bash
 git clone https://github.com/karalang/kara
 cd kara
 cargo build                  # compiler, no LLVM backend
-cargo test                   # front-end tests: lexer, parser, resolver,
-                             # typechecker, effects, ownership, interpreter
+cargo test --all             # test every workspace crate without LLVM
 
 scripts/install-hooks.sh     # enable the pre-push bug-ledger lint (once)
 ```
 
-That is enough for front-end work. For codegen you additionally need LLVM 18
-and the runtime archives:
+That is enough for front-end work. For codegen, install LLVM 23 and build
+the runtime archives. The [LLVM setup notes](CLAUDE.md#llvm-23) cover Linux,
+macOS and cloud environments. The [CI installer](scripts/ci-install-llvm23.sh)
+is for GitHub Actions; the [cloud setup](scripts/setup-llvm23.sh) is for cloud
+containers. If installing manually, set `LLVM_SYS_231_PREFIX` to the prefix
+reported by your LLVM 23 installation's `llvm-config --prefix`.
 
 ```bash
-# apt: llvm-18 llvm-18-dev libpolly-18-dev   |   brew: llvm@18
-export LLVM_SYS_181_PREFIX=$(llvm-config-18 --prefix)
 cargo build --release --features llvm
 
 # Runtime archives `karac build` links into native binaries.
@@ -76,8 +77,9 @@ commands CI runs, so running them locally costs you nothing but time.
 ```bash
 cargo fmt --all -- --check
 cargo clippy --all --all-targets -- -D warnings
-cargo test                              # front-end
-cargo test --features llvm              # + codegen E2E and memory sanitizer
+cargo clippy --all --all-targets --features llvm -- -D warnings
+cargo test --all                         # every workspace crate, without LLVM
+cargo test --features llvm               # compiler package, including LLVM E2E
 ```
 
 Two notes that catch people out:
