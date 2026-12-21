@@ -1,8 +1,7 @@
 //! The original checked arg-min loop and its guarded LLVM version agree,
 //! including observable errors when the fast guard fails.
-#![cfg(feature = "llvm")]
 
-mod common;
+use super::common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

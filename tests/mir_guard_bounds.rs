@@ -9,6 +9,8 @@
 #![cfg(feature = "llvm")]
 
 mod common;
+#[path = "mir_guard_bounds/guarded_scan.rs"]
+mod guarded_scan;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
