@@ -119,7 +119,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
 | B-2026-12-12-2 | 2026-12-12 | mir-llvm+runtime | low | SortedMap insert/remove overhead remainder (kata 1438): dense lookup/first/last inlined 353b05a, entry insert/remove still runtime calls | — |
-| B-2026-12-12-3 | 2026-12-12 | mir-llvm | low | Scan-loop bounds-check branches block LLVM abs sinking (kata 1856): tie-only-abs kara 0.519s beats rust 0.550s; not abs/max lowering, not recursion | — |
 
 ### Relocated
 
@@ -2703,6 +2702,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-8 | typecheck | low | A deque's `back_mut`, `front_mut` and `get_mut` had no machine-applicable rewrite to the deque's index place, where Vec's `last_mut`/`first_mut` get… | 173f5a31b2 |
 | B-2026-12-05-9 | parser | low | `with ()` is refused as a type's effect argument, so `Pool[T, E, with ()]` does not parse and a pool whose factory performs nothing cannot say so, wh… | 677bca7 |
 | B-2026-12-05-10 | mir | medium | `moduli.iter().map(\|m\| Vec.filled(m, 0))` crashed: a receiverless native called inside a closure got the closure's ref-to-number parameter as a refer… | ef82d8bd6e |
+| B-2026-12-12-3 | mir-llvm | low | Scan-loop bounds-check branches block LLVM abs sinking (kata 1856): tie-only-abs kara 0.519s beats rust 0.550s; not abs/max lowering, not recursion | c11f35bbdecab207983faff32f101c137839cdfa |
 | B-2026-12-12-4 | mir-llvm+runtime | low | VecDeque push_back/pop_front hot loop (kata 1871 BFS arm) runs about 1.54x Rust's VecDeque: kara 0.427s vs rust 0.278s | NOT REPRODUCED / no gap (profile 2026-12-13): VecDeque push… |
 
 </details>
