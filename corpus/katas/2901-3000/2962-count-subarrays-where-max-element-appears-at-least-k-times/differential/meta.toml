@@ -1,7 +1,0 @@
-source = "LeetCode #2962, written in this repo 2026-12-20 (kara kata thread); no kara-katas entry yet"
-dedup_of = []
-expect = "stdout"
-exit = 0
-tags = ["differential"]
-expected_from = "oracle"
-note = "arms checked against the literal count plus properties P1-P6; checksum from the Python mirror beside this kata (../mirror.py)"

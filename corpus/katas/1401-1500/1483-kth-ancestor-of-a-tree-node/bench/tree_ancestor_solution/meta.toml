@@ -1,7 +1,0 @@
-source = "LeetCode #1483, written in this repo 2026-12-12 (kara kata thread); no kara-katas entry yet"
-dedup_of = []
-expect = "stdout"
-exit = 0
-tags = ["bench"]
-expected_from = "mirror"
-note = "200000 skewed-tree nodes, 1000000 queries, seed 1483; checksum from the Python mirror beside this kata (../mirror.py)"

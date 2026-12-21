@@ -1,7 +1,0 @@
-source = "LeetCode #1856, written in this repo 2026-12-12 (kara kata thread); no kara-katas entry yet"
-dedup_of = []
-expect = "stdout"
-exit = 0
-tags = ["differential"]
-expected_from = "oracle"
-note = "arms checked against the literal O(n^2) definition plus properties P1-P6; checksum from the Python mirror beside this kata (../mirror.py)"
