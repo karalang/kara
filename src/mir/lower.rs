@@ -19196,15 +19196,13 @@ impl<'l, 'a> Bx<'l, 'a> {
         self.pop_scope()
     }
 
-    /// `x.map(f).collect()` with the library's `map` and `collect`, `f` a
-    /// closure literal, into a `Vec` (or a `String` of the closure's
-    /// chars): `x` and `f`, for [`Self::collects_mapped_range`] and
-    /// [`Self::collects_mapped_vec`].
-    fn library_map_collect(
-        &mut self,
-        e: &'a Expr,
-        object: &'a Expr,
-    ) -> R<Option<(&'a Expr, &'a Expr)>> {
+    fn resolved_library_call(&self, id: NodeId) -> bool {
+        matches!(self.lcx.calls.get(&id), Some(rc) if matches!(&rc.callee, Callee::Def(d)
+            if self.lcx.fns.get(d).is_some_and(|i| self.lcx.user_len.is_some_and(|n| i.f.span.offset >= n))))
+    }
+
+    /// A resolved library map with a literal closure: its source and closure.
+    fn library_map_literal(&mut self, object: &'a Expr) -> R<Option<(&'a Expr, &'a Expr)>> {
         let ExprKind::MethodCall {
             object: src, args, ..
         } = &object.kind
@@ -19219,17 +19217,30 @@ impl<'l, 'a> Bx<'l, 'a> {
         // as a literal here would pin every library `map` against pruning
         // (library_prune's ALWAYS_KEPT test) though this never calls one.
         let ot = self.expr_ty(object)?;
-        if !matches!(self.tys().tcx().kind(ot), HK::Adt { def, .. } if self.lcx.def_name(def) == "IterMap")
+        if !matches!(self.tys().tcx().kind(ot), HK::Adt { def, .. }
+            if self.tys().tcx().adt_def(def).is_some_and(|adt| adt.library_name() == Some("IterMap")))
         {
             return Ok(None);
         }
-        // The library's own `map` and `collect`; a program's method of
-        // either name may do anything.
-        let library = |this: &Self, id: NodeId| {
-            matches!(this.lcx.calls.get(&id), Some(rc) if matches!(&rc.callee, Callee::Def(d)
-                if this.lcx.fns.get(d).is_some_and(|i| this.lcx.user_len.is_some_and(|n| i.f.span.offset >= n))))
+        if !self.resolved_library_call(object.id) {
+            return Ok(None);
+        }
+        Ok(Some((src, &args[0].value)))
+    }
+
+    /// `x.map(f).collect()` with the library's `map` and `collect`, `f` a
+    /// closure literal, into a `Vec` (or a `String` of the closure's
+    /// chars): `x` and `f`, for [`Self::collects_mapped_range`] and
+    /// [`Self::collects_mapped_vec`].
+    fn library_map_collect(
+        &mut self,
+        e: &'a Expr,
+        object: &'a Expr,
+    ) -> R<Option<(&'a Expr, &'a Expr)>> {
+        let Some((src, f)) = self.library_map_literal(object)? else {
+            return Ok(None);
         };
-        if !library(self, object.id) || !library(self, e.id) {
+        if !self.resolved_library_call(e.id) {
             return Ok(None);
         }
         // A `Vec`, or a `String` of the closure's chars (kata 1573's
@@ -19244,7 +19255,7 @@ impl<'l, 'a> Bx<'l, 'a> {
                 kind: IntrinsicKind::Vec,
                 args: va,
             } => {
-                let ft = self.expr_ty(&args[0].value)?;
+                let ft = self.expr_ty(f)?;
                 let HK::Fn { ret, .. } = self.tys().tcx().kind(ft) else {
                     return Ok(None);
                 };
@@ -19253,7 +19264,7 @@ impl<'l, 'a> Bx<'l, 'a> {
                 }
             }
             HK::Str => {
-                let ExprKind::Closure { body, .. } = &args[0].value.kind else {
+                let ExprKind::Closure { body, .. } = &f.kind else {
                     return Ok(None);
                 };
                 let bt = self.expr_ty(body)?;
@@ -19263,7 +19274,7 @@ impl<'l, 'a> Bx<'l, 'a> {
             }
             _ => return Ok(None),
         }
-        Ok(Some((src, &args[0].value)))
+        Ok(Some((src, f)))
     }
 
     /// `(a..b).map(f).collect()` (or `a..=b`) into a `Vec`, `f` a closure
@@ -19452,6 +19463,24 @@ impl<'l, 'a> Bx<'l, 'a> {
         ) {
             return Ok(None);
         }
+        let Some((src, elem)) = self.vec_map_source(iter)? else {
+            return Ok(None);
+        };
+        // The closure takes a reference to an element, as `VecIter`'s
+        // items are (its node type is the function type it was checked
+        // against).
+        let ft = self.expr_ty(f)?;
+        let HK::Fn { params, .. } = self.tys().tcx().kind(ft) else {
+            return Ok(None);
+        };
+        let elem_ref = self.tys().tcx().reference(elem, false);
+        if self.tys().tcx().list(params) != [elem_ref] {
+            return Ok(None);
+        }
+        Ok(Some((src, f)))
+    }
+
+    fn vec_map_source(&mut self, iter: &'a Expr) -> R<Option<(&'a Expr, Ty)>> {
         let ExprKind::MethodCall {
             object: src,
             method,
@@ -19466,7 +19495,8 @@ impl<'l, 'a> Bx<'l, 'a> {
         }
         // The library's `Vec.iter`, judged by the `VecIter` it answers.
         let it = self.expr_ty(iter)?;
-        if !matches!(self.tys().tcx().kind(it), HK::Adt { def, .. } if self.lcx.def_name(def) == "VecIter")
+        if !matches!(self.tys().tcx().kind(it), HK::Adt { def, .. }
+            if self.tys().tcx().adt_def(def).is_some_and(|adt| adt.library_name() == Some("VecIter")))
         {
             return Ok(None);
         }
@@ -19488,18 +19518,72 @@ impl<'l, 'a> Bx<'l, 'a> {
         if matches!(self.tys().tcx().kind(elem), HK::Ref(_) | HK::MutRef(_)) {
             return Ok(None);
         }
-        // The closure takes a reference to an element, as `VecIter`'s
-        // items are (its node type is the function type it was checked
-        // against).
-        let ft = self.expr_ty(f)?;
-        let HK::Fn { params, .. } = self.tys().tcx().kind(ft) else {
+        Ok(Some((src, elem)))
+    }
+
+    /// Consecutive library maps over a borrowed `Vec[i64]`. The closures
+    /// carry no captures and the intermediate integers need no drops. Keep
+    /// arbitrary iterator sources, captures and other item types on the
+    /// library path.
+    fn collects_mapped_vec_chain(
+        &mut self,
+        e: &'a Expr,
+        object: &'a Expr,
+    ) -> R<Option<(&'a Expr, Vec<&'a Expr>)>> {
+        let Some((mut iter, last)) = self.library_map_collect(e, object)? else {
             return Ok(None);
         };
-        let elem_ref = self.tys().tcx().reference(elem, false);
-        if self.tys().tcx().list(params) != [elem_ref] {
+        let i64_t = self.tys().tcx().intern(HK::Int(IntSize::I64));
+        let mut fs = vec![last];
+        while let Some((rest, f)) = self.library_map_literal(iter)? {
+            fs.push(f);
+            iter = rest;
+        }
+        if fs.len() < 2 {
             return Ok(None);
         }
-        Ok(Some((src, f)))
+        let Some((src, elem)) = self.vec_map_source(iter)? else {
+            return Ok(None);
+        };
+        if elem != i64_t
+            || (self.lcx.calls.contains_key(&iter.id) && !self.resolved_library_call(iter.id))
+        {
+            return Ok(None);
+        }
+        let vt = self.expr_ty(e)?;
+        if !matches!(self.tys().tcx().kind(vt), HK::Intrinsic { kind: IntrinsicKind::Vec, args }
+            if self.tys().tcx().list(args) == [i64_t])
+        {
+            return Ok(None);
+        }
+        let elem_ref = self.tys().tcx().reference(i64_t, false);
+        fs.reverse();
+        for (i, f) in fs.iter().enumerate() {
+            let ExprKind::Closure { body, .. } = &f.kind else {
+                return Ok(None);
+            };
+            if !self.closure_captures(body).is_empty() {
+                return Ok(None);
+            }
+            let ft = self.expr_ty(f)?;
+            let HK::Fn {
+                params,
+                ret,
+                once: false,
+                ..
+            } = self.tys().tcx().kind(ft)
+            else {
+                return Ok(None);
+            };
+            let ps = self.tys().tcx().list(params);
+            if ret != i64_t
+                || (i == 0 && ps != [elem_ref])
+                || (i > 0 && ps != [i64_t] && ps != [elem_ref])
+            {
+                return Ok(None);
+            }
+        }
+        Ok(Some((src, fs)))
     }
 
     /// Lowers what [`Self::collects_mapped_vec`] matched: `v` borrowed, then
@@ -19508,11 +19592,11 @@ impl<'l, 'a> Bx<'l, 'a> {
     /// order, of `x = f(v.index(i))` and a push of `x`. The closure borrows
     /// what it captures and is dropped with the loop's scope, as
     /// [`Self::collect_mapped_range`]'s is.
-    fn collect_mapped_vec(&mut self, src: &'a Expr, f: &'a Expr, dest: Place) -> R<()> {
+    fn collect_mapped_vec(&mut self, src: &'a Expr, fs: &[&'a Expr], dest: Place) -> R<()> {
         let vt = self.place_type(&dest);
         let name = self.tys().display(vt);
         let HK::Intrinsic { args: va, .. } = self.tys().tcx().kind(vt) else {
-            return self.unsupported(f.span, "this collect");
+            return self.unsupported(fs[0].span, "this collect");
         };
         let ut = self.tys().tcx().list(va)[0];
         self.push_scope();
@@ -19544,12 +19628,21 @@ impl<'l, 'a> Bx<'l, 'a> {
             p
         };
         self.assign(handle, Rvalue::Ref(BorrowKind::Shared, p));
-        let (fop, ct) = self.closure_value(f)?;
-        let fl = self.scoped_temp(ct);
-        self.assign(fl, Rvalue::Use(fop));
-        let HK::Closure { def, .. } = self.tys().tcx().kind(ct) else {
-            return self.unsupported(f.span, "this closure");
-        };
+        let mut stages = Vec::with_capacity(fs.len());
+        for f in fs {
+            let ft = self.expr_ty(f)?;
+            let HK::Fn { params, .. } = self.tys().tcx().kind(ft) else {
+                return self.unsupported(f.span, "this closure");
+            };
+            let input = self.tys().tcx().list(params)[0];
+            let (fop, ct) = self.closure_value(f)?;
+            let fl = self.scoped_temp(ct);
+            self.assign(fl, Rvalue::Use(fop));
+            let HK::Closure { def, .. } = self.tys().tcx().kind(ct) else {
+                return self.unsupported(f.span, "this closure");
+            };
+            stages.push((f.span, input, ct, fl, def));
+        }
         let n = self.temp(usize_t);
         let r = self.temp(ref_coll);
         self.assign(
@@ -19619,20 +19712,30 @@ impl<'l, 'a> Bx<'l, 'a> {
             ],
             Place::local(at),
         );
-        let (env, _, cname) = self.env_operand(f.span, Place::local(fl), ct)?;
-        let func = self.fn_operand(&cname, def, self.args.clone());
-        let x = self.temp(ut);
-        let next = self.b.new_block();
-        self.goto_with(
-            TerminatorKind::Call {
-                func,
-                args: vec![env, Operand::Copy(Place::local(at))],
-                destination: Place::local(x),
-                target: Some(next),
-                unwind: UnwindAction::Abort,
-            },
-            next,
-        );
+        let mut x = at;
+        for (i, (span, input, ct, fl, def)) in stages.into_iter().enumerate() {
+            let a = if i > 0 && input == elem_ref {
+                let r = self.temp(elem_ref);
+                self.assign(r, Rvalue::Ref(BorrowKind::Shared, Place::local(x)));
+                r
+            } else {
+                x
+            };
+            let (env, _, cname) = self.env_operand(span, Place::local(fl), ct)?;
+            let func = self.fn_operand(&cname, def, self.args.clone());
+            x = self.temp(ut);
+            let next = self.b.new_block();
+            self.goto_with(
+                TerminatorKind::Call {
+                    func,
+                    args: vec![env, Operand::Copy(Place::local(a))],
+                    destination: Place::local(x),
+                    target: Some(next),
+                    unwind: UnwindAction::Abort,
+                },
+                next,
+            );
+        }
         let mt = self.tys().tcx().reference(vt, true);
         let rv = self.temp(mt);
         self.assign(rv, Rvalue::Ref(BorrowKind::Mut, Place::local(v)));
@@ -27420,7 +27523,10 @@ impl<'l, 'a> Bx<'l, 'a> {
         // `for x in v.iter() { r.push(f(x)) }` into a presized `r`.
         if method == "collect" && args.is_empty() {
             if let Some((src, f)) = self.collects_mapped_vec(e, object)? {
-                return self.collect_mapped_vec(src, f, dest);
+                return self.collect_mapped_vec(src, &[f], dest);
+            }
+            if let Some((src, fs)) = self.collects_mapped_vec_chain(e, object)? {
+                return self.collect_mapped_vec(src, &fs, dest);
             }
         }
         // One of several impls for single instantiations of one type

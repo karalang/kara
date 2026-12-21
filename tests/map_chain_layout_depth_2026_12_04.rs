@@ -7,7 +7,9 @@
 //! now 4096 levels, and a struct whose field has no layout has none either,
 //! so a deeper type fails to build rather than miscompiling. These pin the
 //! built program's answer against the interpreter's at 62, 63 and 100
-//! maps (400 also agrees, at over three minutes of a debug build).
+//! maps (400 also agrees, at over three minutes of a debug build). Bind the
+//! chain before collecting so the direct Vec map/collect shortcut does not
+//! remove the adapters this test is meant to lay out.
 
 #![cfg(feature = "llvm")]
 
@@ -18,7 +20,7 @@ use std::process::Command;
 fn chain(n: usize) -> String {
     let maps: String = (0..n).map(|i| format!(".map(|x| x + {})", i % 2)).collect();
     format!(
-        "fn main() {{\n    let v: Vec[i64] = [1, 2, 3];\n    let w: Vec[i64] = v.iter(){maps}.collect();\n    println(w[2]);\n}}\n"
+        "fn main() {{\n    let v: Vec[i64] = [1, 2, 3];\n    let it = v.iter(){maps};\n    let w: Vec[i64] = it.collect();\n    println(w[2]);\n}}\n"
     )
 }
 
@@ -46,7 +48,9 @@ fn map_chains_past_64_levels_build_to_the_interpreters_answer() {
             String::from_utf8_lossy(&interp.stderr)
         );
         let exe = d.join(format!("m{n}"));
+        let ll = d.join(format!("m{n}.ll"));
         let built = karac()
+            .env("KARAC_MIR_LL", &ll)
             .args(["build", file, "-o", exe.to_str().unwrap()])
             .output()
             .unwrap();
@@ -60,6 +64,12 @@ fn map_chains_past_64_levels_build_to_the_interpreters_answer() {
         {
             return;
         }
+        let ir = std::fs::read_to_string(&ll).unwrap();
+        assert!(
+            ir.lines()
+                .any(|l| l.starts_with("define") && l.contains("IterMap")),
+            "{n} maps: the adapter chain did not reach codegen"
+        );
         let ran = Command::new(&exe).output().unwrap();
         assert!(ran.status.success(), "{n} maps: {:?}", ran.status);
         assert_eq!(String::from_utf8_lossy(&ran.stdout), want, "{n} maps");

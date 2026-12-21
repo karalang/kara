@@ -124,3 +124,132 @@ fn mir_vec_map_collect_runs_the_closure_in_a_presized_push_loop() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn mir_vec_map_chain_does_not_materialize_intermediate_adapters() {
+    let d = std::env::temp_dir().join(format!("karac-vec-map-chain-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("main.kara");
+    let mut src = "fn main() { let v: Vec[i64] = [1, 2, 3]; let w: Vec[i64] = v.iter()".to_owned();
+    src.push_str(&".map(|x| x + 1).map(|x| x - 1)".repeat(24));
+    src.push_str(".collect(); println(w[2]); }");
+    std::fs::write(&file, src).unwrap();
+    let file = file.to_str().unwrap();
+    let exe = d.join("main");
+    let ll = d.join("main.ll");
+    if !build_chain(file, &exe, &ll) {
+        return;
+    }
+    let ran = Command::new(&exe).output().unwrap();
+    assert!(ran.status.success());
+    assert_eq!(ran.stdout, b"3\n");
+    let ir = std::fs::read_to_string(&ll).unwrap();
+    assert!(
+        !ir.lines()
+            .any(|l| l.starts_with("define") && (l.contains("].map[") || l.contains("IterMap"))),
+        "an intermediate adapter is still emitted"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mir_vec_map_chain_preserves_effect_order_and_fallback() {
+    let d = std::env::temp_dir().join(format!(
+        "karac-vec-map-chain-effects-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("main.kara");
+    std::fs::write(
+        &file,
+        r#"struct Noisy { n: i64 }
+impl Drop for Noisy { fn drop(mut ref self) { println(f"drop {self.n}"); } }
+
+fn main() {
+    let v: Vec[i64] = [2, 3];
+    let effects: Vec[i64] = v.iter().map(|x| { println(f"a{x}"); x * 2 })
+        .map(|x| { println(f"b{x}"); x + 1 }).collect();
+    println(f"{effects}");
+    let mut total = 0;
+    let running: Vec[i64] = v.iter().map(|x| { total += x; total })
+        .map(|x| x + 1).collect();
+    println(f"{running} {total}");
+    let owns: Vec[i64] = v.iter().map(|x| Noisy { n: x + 1 })
+        .map(|t| t.n + 2).collect();
+    println(f"{owns}");
+}
+"#,
+    )
+    .unwrap();
+    let file = file.to_str().unwrap();
+    let want = b"a2\nb4\na3\nb6\n[5, 7]\n[3, 6] 5\ndrop 3\ndrop 4\n[5, 6]\n";
+    let interp = karac().args(["__mir-run", file]).output().unwrap();
+    assert!(
+        interp.status.success(),
+        "{}",
+        String::from_utf8_lossy(&interp.stderr)
+    );
+    assert_eq!(interp.stdout, want);
+    let exe = d.join("main");
+    let ll = d.join("main.ll");
+    if !build_chain(file, &exe, &ll) {
+        return;
+    }
+    let ran = Command::new(&exe).output().unwrap();
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(ran.stdout, want);
+    let ir = std::fs::read_to_string(&ll).unwrap();
+    assert!(ir
+        .lines()
+        .any(|l| l.starts_with("define") && l.contains("IterMap")));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mir_vec_map_chain_preserves_checked_overflow() {
+    let d = std::env::temp_dir().join(format!(
+        "karac-vec-map-chain-overflow-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("main.kara");
+    std::fs::write(
+        &file,
+        r#"fn main() {
+    let v: Vec[i64] = [9223372036854775807];
+    let w: Vec[i64] = v.iter().map(|x| x + 1).map(|x| x - 1).collect();
+    println(w[0]);
+}
+"#,
+    )
+    .unwrap();
+    let exe = d.join("main");
+    if !build_chain(file.to_str().unwrap(), &exe, &d.join("main.ll")) {
+        return;
+    }
+    let ran = Command::new(&exe).output().unwrap();
+    assert!(!ran.status.success());
+    assert!(ran.stdout.is_empty());
+    let err = String::from_utf8_lossy(&ran.stderr);
+    assert!(err.contains("integer overflow"), "{err}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn build_chain(file: &str, exe: &std::path::Path, ll: &std::path::Path) -> bool {
+    let built = karac()
+        .env("KARAC_MIR_LL", ll)
+        .args(["build", file, "-o", exe.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let why = String::from_utf8_lossy(&built.stderr).to_string();
+    common::link_or_skip(if built.status.success() {
+        Ok(())
+    } else {
+        Err(why)
+    })
+    .is_some()
+}
