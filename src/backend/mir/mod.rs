@@ -295,6 +295,32 @@ fn jit_ir(module: &Module<'_>, passes: Option<&str>) -> R<String> {
     Ok(module.print_to_string().to_string())
 }
 
+/// A module repeatedly lays out the same concrete types. In particular,
+/// each adapter in a long iterator chain contains the previous adapter.
+/// Cache complete layouts only; the layout walk still checks nesting and
+/// recursive fields exactly as it does without the cache.
+#[derive(Default)]
+struct LayoutCache {
+    generation: u64,
+    by_type: rustc_hash::FxHashMap<Ty, Layout>,
+}
+
+impl LayoutCache {
+    fn get(&mut self, tys: &TyInterner, t: Ty) -> Option<Layout> {
+        let generation = tys.tcx().adt_generation();
+        if self.generation != generation {
+            self.generation = generation;
+            self.by_type.clear();
+        }
+        if let Some(&layout) = self.by_type.get(&t) {
+            return Some(layout);
+        }
+        let layout = layout::layout(tys, t)?;
+        self.by_type.insert(t, layout);
+        Some(layout)
+    }
+}
+
 /// The backend's state: the LLVM handles, the program being compiled, and
 /// the body being lowered.
 pub struct Cx<'ctx, 'p> {
@@ -303,6 +329,7 @@ pub struct Cx<'ctx, 'p> {
     pub builder: Builder<'ctx>,
     pub program: &'p Program,
     pub tys: &'p TyInterner,
+    layouts: std::cell::RefCell<LayoutCache>,
     /// The `shared` types some `weak` type names, whose boxes carry a weak
     /// count after the strong one; every other box has the strong count
     /// alone ([`Cx::shared_header`]). Taken once, before any code, so each
@@ -437,6 +464,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             builder: llcx.create_builder(),
             program,
             tys,
+            layouts: Default::default(),
             weak_shared: tys.weak_targets(),
             fns: HashMap::new(),
             shared_fns: std::collections::HashSet::new(),
@@ -508,7 +536,9 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
 
     /// The layout of `t`, or an error naming a type with no size.
     pub fn layout(&self, t: Ty) -> R<Layout> {
-        layout::layout(self.tys, t)
+        self.layouts
+            .borrow_mut()
+            .get(self.tys, t)
             .ok_or_else(|| format!("`{}` has no layout", self.tys.display(t)))
     }
 
@@ -2388,6 +2418,40 @@ mod tests {
     use inkwell::values::GlobalValue;
     use inkwell::OptimizationLevel;
     use std::sync::atomic::{AtomicI64, Ordering};
+
+    #[test]
+    fn layout_cache_discards_layouts_after_adt_registration() {
+        use crate::ids::DefId;
+        use crate::ty::{AdtDef, VariantDef};
+
+        let tys = TyInterner::new();
+        let tcx = tys.tcx();
+        let def = DefId(7);
+        let register = |fields| {
+            tcx.add_adt_def(AdtDef {
+                def,
+                name: "Record".into(),
+                is_enum: false,
+                variants: vec![VariantDef {
+                    name: "Record".into(),
+                    fields,
+                }],
+                has_drop_impl: false,
+                is_copy: false,
+                user: true,
+                sync: false,
+            });
+        };
+        register(vec![("x".into(), tcx.i64())]);
+        let t = tcx.adt(def, &[]);
+        let mut cache = LayoutCache::default();
+        let one = Layout { size: 8, align: 8 };
+        assert_eq!(cache.get(&tys, t), Some(one));
+        assert_eq!(cache.by_type.get(&t), Some(&one));
+
+        register(vec![("x".into(), tcx.i64()), ("y".into(), tcx.i64())]);
+        assert_eq!(cache.get(&tys, t), Some(Layout { size: 16, align: 8 }));
+    }
 
     /// A coroutine `main`: it yields once.
     const TASK: &str = "

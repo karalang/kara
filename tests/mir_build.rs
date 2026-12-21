@@ -9279,3 +9279,44 @@ fn main() {
         }
     }
 }
+
+/// A deep library adapter chain keeps nesting concrete by-value types.
+/// The native pipeline must reuse layouts without changing the walk.
+#[test]
+fn mir_build_preserves_a_deep_map_adapter_chain() {
+    use std::fmt::Write;
+
+    let n = 80;
+    let mut src =
+        String::from("fn main() { let v: Vec[i64] = [1, 2, 3]; let w: Vec[i64] = v.iter()");
+    for k in 0..n {
+        write!(src, ".map(|x| x + {})", k % 5).unwrap();
+    }
+    src.push_str(".collect(); println(w[2]); }");
+    let dir = Scratch::new();
+    let exe = if cfg!(windows) {
+        "adapter-chain.exe"
+    } else {
+        "adapter-chain"
+    };
+    std::fs::write(dir.path().join("main.kara"), src).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_karac"))
+        .current_dir(dir.path())
+        .env("KARAC_AUTO_PAR", "0")
+        .env("KARAC_MIR_AOT_COLD_INLINE_BUDGET", "0")
+        .args(["build", "main.kara", "--release", "-o", exe])
+        .output()
+        .unwrap();
+    if common::build_or_skip(&built).is_none() {
+        return;
+    }
+    let out = Command::new(dir.path().join(exe))
+        .output()
+        .expect("run built adapter chain");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(out.stdout, b"163\n");
+}
