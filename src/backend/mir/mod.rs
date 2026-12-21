@@ -38,6 +38,7 @@ mod dyn_trait;
 mod flag;
 mod fmt;
 mod foreign;
+mod guarded_scan;
 mod hot_swap;
 mod inline_budget;
 mod io;
@@ -1858,6 +1859,18 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         // `KARAC_MIR_UNROLL_PARTIAL=0` only the partial ones.
         let program = self.program;
         let callee = |n: &str| program.bodies.get(n);
+        // With KARAC_MIR_GUARDED_SCAN=0, keep only the original checked loop.
+        let guarded_scan = if self.debug.is_none()
+            && !crate::mir::coroutine::is_resume(&body.instance.name)
+            && std::env::var("KARAC_MIR_GUARDED_SCAN").as_deref() != Ok("0")
+            && std::env::var("KARAC_MIR_GUARD_BOUNDS").as_deref() != Ok("0")
+        {
+            crate::mir::guarded_scan::find(body, self.tys, |n| {
+                callee(n).is_none() && !program.externs.contains_key(n)
+            })
+        } else {
+            None
+        };
         let (unroll, partial) = if std::env::var("KARAC_MIR_UNROLL").as_deref() == Ok("0") {
             (Vec::new(), Vec::new())
         } else if std::env::var("KARAC_MIR_UNROLL_PARTIAL").as_deref() == Ok("0") {
@@ -1933,6 +1946,10 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
                     .map_err(|e| e.to_string())?;
             }
             self.locate(block.terminator.source_info.span);
+            if let Some(s) = guarded_scan.as_ref().filter(|s| s.entry == i) {
+                self.emit_guarded_scan(f, s)?;
+                continue;
+            }
             self.upper_proven = proven.contains(&i);
             let lowered = match &block.terminator.kind {
                 TerminatorKind::Drop { place, target, .. } => self.drop_terminator(place, *target),

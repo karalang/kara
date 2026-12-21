@@ -25,6 +25,8 @@ pub mod foreign;
 pub mod frozen;
 pub mod fs;
 pub mod guard_bounds;
+#[cfg(feature = "llvm")]
+pub(crate) mod guarded_scan;
 pub mod halving;
 pub mod interp;
 pub mod layout;
