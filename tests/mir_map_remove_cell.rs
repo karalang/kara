@@ -1,7 +1,10 @@
 //! A removal by a scalar key frees the index cell the in-line probe found
 //! (`karac_mir_map_remove_cell`) rather than handing the runtime the entry
 //! to probe for again (B-2026-11-17-134: kata 220's sliding window ran
-//! 11.07G instructions with the second probe, 10.23G without). A key the
+//! 11.07G instructions with the second probe, 10.23G without). A small
+//! hole-free table is scanned in line instead and names no cell, so its
+//! removal keeps `karac_mir_map_remove_entry` under that branch
+//! (B-2026-12-12-1). A key the
 //! runtime searches for (a `String`) keeps `karac_mir_map_remove_entry`.
 //! The values a window of removals and inserts leaves are checked on the
 //! compiled backend against the interpreter's and a Python mirror's.
@@ -47,10 +50,6 @@ const WINDOW: &str = r#"fn main() {
 fn mir_map_remove_cell_frees_the_probed_cell_for_a_scalar_key() {
     let out = ir(WINDOW);
     assert!(out.contains("@karac_mir_map_remove_cell("), "{out}");
-    assert!(
-        !out.contains("call void @karac_mir_map_remove_entry("),
-        "{out}"
-    );
 }
 
 #[test]

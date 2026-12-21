@@ -37,6 +37,11 @@ pub(super) struct Table {
 /// (B-2026-12-12-2).
 type DensePlace<'ctx> = Option<(IntValue<'ctx>, IntValue<'ctx>)>;
 
+/// A search's hash and whether it computed one: a small table scanned
+/// in line did not, and an insert that follows hashes then
+/// (B-2026-12-12-1).
+type Hash<'ctx> = Option<(IntValue<'ctx>, IntValue<'ctx>)>;
+
 impl<'ctx> Cx<'ctx, '_> {
     /// The parts of the table type `ty` (through references), if it is one.
     pub(super) fn table_of(&self, mut ty: Ty) -> Option<Table> {
@@ -503,7 +508,7 @@ impl<'ctx> Cx<'ctx, '_> {
         h: PointerValue<'ctx>,
         key: PointerValue<'ctx>,
         t: Table,
-    ) -> R<(PointerValue<'ctx>, Option<IntValue<'ctx>>)> {
+    ) -> R<(PointerValue<'ctx>, Hash<'ctx>)> {
         self.lookup_cell(h, key, t).map(|(at, hv, _, _)| (at, hv))
     }
 
@@ -514,7 +519,7 @@ impl<'ctx> Cx<'ctx, '_> {
         h: PointerValue<'ctx>,
         key: PointerValue<'ctx>,
         t: Table,
-    ) -> R<(PointerValue<'ctx>, Option<IntValue<'ctx>>, DensePlace<'ctx>)> {
+    ) -> R<(PointerValue<'ctx>, Hash<'ctx>, DensePlace<'ctx>)> {
         self.lookup_cell(h, key, t)
             .map(|(at, hv, _, place)| (at, hv, place))
     }
@@ -531,7 +536,7 @@ impl<'ctx> Cx<'ctx, '_> {
         t: Table,
     ) -> R<(
         PointerValue<'ctx>,
-        Option<IntValue<'ctx>>,
+        Hash<'ctx>,
         Option<IntValue<'ctx>>,
         DensePlace<'ctx>,
     )> {
@@ -547,12 +552,15 @@ impl<'ctx> Cx<'ctx, '_> {
                 None,
             )
         } else {
-            let hv = self.table_hash(key, t)?;
-            if self.probe_in_line(t.key) {
-                let (at, cell) = self.probe(h, key, hv, t)?;
+            if self.probe_in_line(t.key) && t.hasher.is_none() {
+                let (at, hv, cell) = self.lookup_small_or_probe(h, key, t)?;
                 return Ok((at, Some(hv), Some(cell), None));
             }
-            (vec![h.into(), key.into(), hv.into(), ef.into()], Some(hv))
+            let hv = self.table_hash(key, t)?;
+            (
+                vec![h.into(), key.into(), hv.into(), ef.into()],
+                Some((hv, self.i64(1))),
+            )
         };
         let name = if t.sorted {
             "karac_mir_map_lookup"
@@ -738,6 +746,118 @@ impl<'ctx> Cx<'ctx, '_> {
         ))
     }
 
+    /// [`Self::probe`], but a small hole-free table is scanned in line
+    /// first: at most eight entries compare directly, with no SipHash
+    /// call and no index probe, which is what a per-node `Map[char, i64]`
+    /// trie pays per character (B-2026-12-12-1). The hash and its
+    /// validity ride along for an insert that follows: a scan computed
+    /// none (`valid` 0, cell -1), and the insert hashes then.
+    fn lookup_small_or_probe(
+        &mut self,
+        h: PointerValue<'ctx>,
+        key: PointerValue<'ctx>,
+        t: Table,
+    ) -> R<(
+        PointerValue<'ctx>,
+        (IntValue<'ctx>, IntValue<'ctx>),
+        IntValue<'ctx>,
+    )> {
+        let i64t = self.llcx.i64_type();
+        let f = self.cur_fn()?;
+        let block = |name| self.llcx.append_basic_block(f, name);
+        let (hdr, scan, head, body, hit, miss, probeb, done) = (
+            block("small.live"),
+            block("small.scan"),
+            block("small.head"),
+            block("small.step"),
+            block("small.hit"),
+            block("small.miss"),
+            block("small.probe"),
+            block("small.done"),
+        );
+        let b = &self.builder;
+        let null = b.build_is_null(h, "").map_err(e)?;
+        b.build_conditional_branch(null, miss, hdr).map_err(e)?;
+        b.position_at_end(hdr);
+        let slots = self.map_word(h, 2)?;
+        let holes = self.map_word(h, 3)?;
+        let b = &self.builder;
+        let small = b
+            .build_int_compare(IntPredicate::ULE, slots, self.i64(8), "")
+            .map_err(e)?;
+        let whole = self.is_zero(holes)?;
+        let scan_it = b.build_and(small, whole, "").map_err(e)?;
+        b.build_conditional_branch(scan_it, scan, probeb)
+            .map_err(e)?;
+        // The scan: entries are contiguous and hole-free.
+        b.position_at_end(scan);
+        let buf = self.map_ptr_word(h, 0)?;
+        let es = self.i64(self.layout(t.entry)?.size.max(1));
+        let want = self.load(key, t.key)?.into_int_value();
+        let b = &self.builder;
+        b.build_unconditional_branch(head).map_err(e)?;
+        b.position_at_end(head);
+        let i = b.build_phi(i64t, "").map_err(e)?;
+        i.add_incoming(&[(&self.i64(0), scan)]);
+        let iv = i.as_basic_value().into_int_value();
+        let live = b
+            .build_int_compare(IntPredicate::ULT, iv, slots, "")
+            .map_err(e)?;
+        b.build_conditional_branch(live, body, miss).map_err(e)?;
+        b.position_at_end(body);
+        let off = b.build_int_mul(iv, es, "").map_err(e)?;
+        // SAFETY of the pointer: `iv < slots`, a live entry in `buf`.
+        let at =
+            unsafe { b.build_in_bounds_gep(self.llcx.i8_type(), buf, &[off], "") }.map_err(e)?;
+        let got = self.load(at, t.key)?.into_int_value();
+        let b = &self.builder;
+        let eq = b
+            .build_int_compare(IntPredicate::EQ, got, want, "")
+            .map_err(e)?;
+        let next = b.build_int_add(iv, self.i64(1), "").map_err(e)?;
+        b.build_conditional_branch(eq, hit, head).map_err(e)?;
+        i.add_incoming(&[(&next, body)]);
+        b.position_at_end(hit);
+        b.build_unconditional_branch(done).map_err(e)?;
+        b.position_at_end(miss);
+        b.build_unconditional_branch(done).map_err(e)?;
+        // The probe, as before, for a table too big or holed to scan.
+        b.position_at_end(probeb);
+        let hv = self.table_hash(key, t)?;
+        let (pat, cell) = self.probe(h, key, hv, t)?;
+        // The probe ends in its own done block, which is the phi
+        // predecessor below, not `probeb`.
+        let probe_end = self.builder.get_insert_block().ok_or("no block")?;
+        let b = &self.builder;
+        b.build_unconditional_branch(done).map_err(e)?;
+        b.position_at_end(done);
+        let at_phi = b.build_phi(self.ptr_ty(), "").map_err(e)?;
+        at_phi.add_incoming(&[
+            (&at, hit),
+            (&self.ptr_ty().const_null(), miss),
+            (&pat, probe_end),
+        ]);
+        let hv_phi = b.build_phi(i64t, "").map_err(e)?;
+        hv_phi.add_incoming(&[(&self.i64(0), hit), (&self.i64(0), miss), (&hv, probe_end)]);
+        let valid_phi = b.build_phi(i64t, "").map_err(e)?;
+        valid_phi.add_incoming(&[
+            (&self.i64(0), hit),
+            (&self.i64(0), miss),
+            (&self.i64(1), probe_end),
+        ]);
+        let cell_phi = b.build_phi(i64t, "").map_err(e)?;
+        let none = i64t.const_int(u64::MAX, false);
+        cell_phi.add_incoming(&[(&none, hit), (&none, miss), (&cell, probe_end)]);
+        Ok((
+            at_phi.as_basic_value().into_pointer_value(),
+            (
+                hv_phi.as_basic_value().into_int_value(),
+                valid_phi.as_basic_value().into_int_value(),
+            ),
+            cell_phi.as_basic_value().into_int_value(),
+        ))
+    }
+
     /// Adds the entry at `entry` to the table whose handle is at `hp`.
     fn insert_entry(
         &mut self,
@@ -755,7 +875,7 @@ impl<'ctx> Cx<'ctx, '_> {
         hp: PointerValue<'ctx>,
         entry: PointerValue<'ctx>,
         t: Table,
-        hv: Option<IntValue<'ctx>>,
+        hv: Hash<'ctx>,
     ) -> R<Option<PointerValue<'ctx>>> {
         let size = self.i64(self.layout(t.entry)?.size.max(1));
         if t.sorted {
@@ -766,8 +886,22 @@ impl<'ctx> Cx<'ctx, '_> {
             )?;
             return Ok(None);
         }
+        // A lookup that scanned a small table in line computed no hash
+        // (`valid` 0): hash here, where an insert actually follows.
         let hv = match hv {
-            Some(hv) => hv,
+            Some((hv, valid)) => {
+                let slot = self.entry_slot(8, "hash")?;
+                self.store(slot, hv.into())?;
+                let need = self.is_zero(valid)?;
+                self.if_then(need, |cx| {
+                    let hv = cx.table_hash(entry, t)?;
+                    cx.store(slot, hv.into())
+                })?;
+                self.builder
+                    .build_load(self.llcx.i64_type(), slot, "")
+                    .map_err(e)?
+                    .into_int_value()
+            }
             None => self.table_hash(entry, t)?,
         };
         let at = self.mrt_ptr(
@@ -1659,7 +1793,21 @@ impl<'ctx> Cx<'ctx, '_> {
                 // table's dense place likewise, closing the gap here.
                 let take = move |cx: &mut Self, out: PointerValue<'ctx>| {
                     cx.sorted_remove(h, place, out, t, |cx| match cell {
-                        Some(c) => cx.rt("map_remove_cell", &[h.into(), c.into(), out.into()]),
+                        // A small table scanned in line names no cell
+                        // (-1): the runtime finds it from the entry.
+                        Some(c) => {
+                            let probed = cx
+                                .builder
+                                .build_int_compare(IntPredicate::SGE, c, cx.i64(0), "")
+                                .map_err(e)?;
+                            cx.if_then(probed, |cx| {
+                                cx.rt("map_remove_cell", &[h.into(), c.into(), out.into()])
+                            })?;
+                            let scanned = cx.is_zero(probed)?;
+                            cx.if_then(scanned, |cx| {
+                                cx.rt("map_remove_entry", &[h.into(), at.into(), out.into()])
+                            })
+                        }
                         None => cx.rt("map_remove_entry", &[h.into(), at.into(), out.into()]),
                     })
                 };

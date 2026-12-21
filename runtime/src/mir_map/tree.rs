@@ -117,17 +117,18 @@ struct Inner {
     counts: Row<usize>,
     /// Each child's leftmost leaf (the child itself for a leaf).
     firsts: Row<*mut Leaf>,
-    /// For `i64` keys, the first key of each child's leftmost leaf, which
-    /// [`Tree::kid_for`] compares with in place rather than through
-    /// `firsts`, one leaf apart per comparison (B-2026-11-25-31). It is
-    /// set wherever `firsts` is, and a removal refreshes it through
-    /// [`Tree::fix`]; only an insert before a tree's first key changes a
-    /// first key without that, and only the first child's on every level,
-    /// which no search reads.
-    keys: Row<i64>,
-    /// For keys of two or three `i64`s, the second `i64` of each child's
-    /// first key, kept beside `keys` wherever it is (B-2026-12-02-214).
-    lows: Row<i64>,
+    /// The first key of each child's leftmost leaf as one `i128` of the
+    /// same order, which [`Tree::kid_for`] compares with in place rather
+    /// than through `firsts`, one leaf apart per comparison
+    /// (B-2026-11-25-31): a scalar key widened, a key of two or three
+    /// `i64`s as its first two [`pair`]ed, else 0. One row of `i128`s
+    /// rather than two of `i64`s, so a search step is one load and
+    /// compare, not two loads a row apart and a pair built per step
+    /// (B-2026-12-04-62). It is set wherever `firsts` is, and a removal
+    /// refreshes it through [`Tree::fix`]; only an insert before a
+    /// tree's first key changes a first key without that, and only the
+    /// first child's on every level, which no search reads.
+    keys: Row<i128>,
 }
 
 /// A node's children, indexed and moved with bounds checks that abort
@@ -206,7 +207,6 @@ impl Inner {
         self.counts.shift(from, to, n);
         self.firsts.shift(from, to, n);
         self.keys.shift(from, to, n);
-        self.lows.shift(from, to, n);
     }
 
     /// Copies `n` children of `src` from `from` to `to` in this node.
@@ -215,7 +215,6 @@ impl Inner {
         self.counts.take(to, &src.counts, from, n);
         self.firsts.take(to, &src.firsts, from, n);
         self.keys.take(to, &src.keys, from, n);
-        self.lows.take(to, &src.lows, from, n);
     }
 }
 
@@ -352,9 +351,7 @@ impl Tree {
                         (&mut *p).kids[c] = kid;
                         (&mut *p).counts[c] = count;
                         (&mut *p).firsts[c] = first;
-                        let (k, lo) = tr.key_of(first);
-                        (&mut *p).keys[c] = k;
-                        (&mut *p).lows[c] = lo;
+                        (&mut *p).keys[c] = tr.key_of(first);
                         total += count;
                     }
                     (&mut *p).len = take;
@@ -435,28 +432,24 @@ impl Tree {
         }
     }
 
-    /// The first key of the leaf `l` for `i64` keys, else 0, and 0; for
-    /// a key of two or three `i64`s, its first two: what [`Inner::keys`]
-    /// and [`Inner::lows`] hold for a child whose leftmost leaf is `l`.
+    /// The first key of the leaf `l` as [`Inner::keys`] holds it for a
+    /// child whose leftmost leaf is `l`: a scalar key widened, a key of
+    /// two or three `i64`s as its first two [`pair`]ed, else 0.
     ///
     /// # Safety
     /// `l` is a live leaf.
-    unsafe fn key_of(&self, l: *mut Leaf) -> (i64, i64) {
+    unsafe fn key_of(&self, l: *mut Leaf) -> i128 {
         // SAFETY: the caller's contract; an `i64` key is at offset 0 of
         // an entry, a tuple's `i64`s at 0 and 8, and the leaf holds one.
         unsafe {
             if (*l).len == 0 {
-                (0, 0)
+                0
             } else if self.i64s > 0 {
-                let e = entry(l, self.es, 0);
-                (
-                    e.cast::<i64>().read_unaligned(),
-                    e.add(8).cast::<i64>().read_unaligned(),
-                )
+                pair_key(entry(l, self.es, 0))
             } else if let Some((bytes, signed)) = self.scalar {
-                (super::scalar_key(entry(l, self.es, 0), bytes, signed), 0)
+                super::scalar_key(entry(l, self.es, 0), bytes, signed) as i128
             } else {
-                (0, 0)
+                0
             }
         }
     }
@@ -470,9 +463,7 @@ impl Tree {
         // SAFETY: the caller's contract.
         unsafe {
             (&mut *p).firsts[j] = first;
-            let (k, lo) = self.key_of(first);
-            (&mut *p).keys[j] = k;
-            (&mut *p).lows[j] = lo;
+            (&mut *p).keys[j] = self.key_of(first);
         }
     }
 
@@ -511,19 +502,23 @@ impl Tree {
             // SAFETY: the caller's contract; `keys` holds each child's
             // first key (widened) but the first's, which this never reads.
             unsafe {
+                // The widened key alone, read back out of its `i128`:
+                // comparing whole `i128`s here cost the scalar tree
+                // about 7% (B-2026-12-04-62 bench, packed arm).
                 let k = super::scalar_key(key, bytes, signed);
                 let p = &*p;
                 let keys = p.keys.0.as_ptr();
+                let at = |j: usize| *keys.add(j) as i64;
                 // Halving with no branch on the comparison: the last child
                 // whose first key is at most `k`, else the first.
                 let (mut base, mut n) = (0, p.len.min(FAN));
                 // A run of rising or falling keys goes to the last or the
                 // first child every time, which these branches predict and
                 // the selects below would not see (B-2026-11-25-31).
-                if n > 1 && *keys.add(n - 1) <= k {
+                if n > 1 && at(n - 1) <= k {
                     return n - 1;
                 }
-                if n > 1 && k < *keys.add(1) {
+                if n > 1 && k < at(1) {
                     return 0;
                 }
                 while n > 1 {
@@ -533,29 +528,36 @@ impl Tree {
                     // and a branch mispredicts on half the steps
                     // (B-2026-11-25-31).
                     let mid = base + half;
-                    base = std::hint::select_unpredictable(*keys.add(mid) <= k, mid, base);
+                    base = std::hint::select_unpredictable(at(mid) <= k, mid, base);
                     n -= half;
                 }
                 return base;
             }
         }
         if self.i64s > 0 {
-            // SAFETY: the caller's contract, as below. `keys` and `lows`
-            // hold the first two `i64`s of each child's first key, which
-            // settle a step as one `i128` without reading the child's leaf;
+            // SAFETY: the caller's contract, as below. `keys` holds the
+            // first two `i64`s of each child's first key as one `i128`,
+            // which settles a step without reading the child's leaf;
             // only a three-`i64` key equal in both reads it
             // (B-2026-12-02-214: every step read a leaf, so a search missed
             // the cache once a step).
             unsafe {
                 let k = pair_key(key);
                 let p = &*p;
-                let (keys, lows) = (p.keys.0.as_ptr(), p.lows.0.as_ptr());
+                let keys = p.keys.0.as_ptr();
                 // Every index read is below `n <= FAN`, as in the `i64`
                 // halving below; no bounds check, which would link std's
                 // panic hook into the table natives.
-                let at = |j: usize| pair(*keys.add(j), *lows.add(j));
+                let at = |j: usize| *keys.add(j);
                 let (mut base, mut n) = (0, p.len.min(FAN));
                 if self.i64s == 2 {
+                    // Past either end, as in the `i64` halving.
+                    if n > 1 && at(n - 1) <= k {
+                        return n - 1;
+                    }
+                    if n > 1 && k < at(1) {
+                        return 0;
+                    }
                     // As the `i64` halving below, on the pair.
                     while n > 1 {
                         let half = n / 2;
@@ -1242,8 +1244,7 @@ impl Tree {
             unsafe {
                 let p = &*node.cast::<Inner>();
                 (0..p.len).all(|j| {
-                    (j == 0 || (p.keys[j], p.lows[j]) == t.key_of(p.firsts[j]))
-                        && walk(t, p.kids[j], level - 1)
+                    (j == 0 || p.keys[j] == t.key_of(p.firsts[j])) && walk(t, p.kids[j], level - 1)
                 })
             }
         }
@@ -1279,7 +1280,6 @@ fn new_inner() -> *mut Inner {
             counts: Row([0; FAN]),
             firsts: Row([std::ptr::null_mut(); FAN]),
             keys: Row([0; FAN]),
-            lows: Row([0; FAN]),
         })
     };
     p
@@ -1295,7 +1295,7 @@ unsafe fn put_kid(
     kid: *mut u8,
     count: usize,
     first: *mut Leaf,
-    (key, low): (i64, i64),
+    key: i128,
 ) {
     // SAFETY: the caller's contract.
     unsafe {
@@ -1306,7 +1306,6 @@ unsafe fn put_kid(
         p.counts[at] = count;
         p.firsts[at] = first;
         p.keys[at] = key;
-        p.lows[at] = low;
         p.len = n + 1;
     }
 }
