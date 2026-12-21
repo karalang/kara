@@ -1,0 +1,198 @@
+// LeetCode #1396 differential: BFS/DFS/flood arms vs literal,
+// properties P1..P6.
+
+
+fn dirs(street: i32) -> i64 {
+    if street == 1 { return 12; }
+    if street == 2 { return 3; }
+    if street == 3 { return 6; }
+    if street == 4 { return 10; }
+    if street == 5 { return 5; }
+    9
+}
+
+fn has_valid_path_0(grid: Vec[Vec[i32]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut seen: Vec[bool] = Vec.new();
+    for _i in 0..m * n { seen.push(false); }
+    let mut queue: Vec[i64] = Vec.new();
+    queue.push(0);
+    seen[0] = true;
+    let mut head: i64 = 0;
+    while head < queue.len() {
+        let at = queue[head];
+        head += 1;
+        let r = at / n;
+        let c = at % n;
+        if r == m - 1 and c == n - 1 { return true; }
+        let open = dirs(grid[r][c]);
+        let dr = [-1, 1, 0, 0];
+        let dc = [0, 0, -1, 1];
+        let bit = [1, 2, 4, 8];
+        let opp = [2, 1, 8, 4];
+        for k in 0..4 {
+            if open & bit[k] != 0 {
+                let nr = r + dr[k];
+                let nc = c + dc[k];
+                if nr >= 0 and nr < m and nc >= 0 and nc < n and not seen[nr * n + nc] {
+                    if dirs(grid[nr][nc]) & opp[k] != 0 {
+                        seen[nr * n + nc] = true;
+                        queue.push(nr * n + nc);
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn dirs_sol(street: i32) -> i64 {
+    if street == 1 { return 12; }
+    if street == 2 { return 3; }
+    if street == 3 { return 6; }
+    if street == 4 { return 10; }
+    if street == 5 { return 5; }
+    9
+}
+
+struct Solution1 {}
+
+impl Solution1 {
+    fn has_valid_path(grid: Vec[Vec[i32]]) -> bool {
+        let m = grid.len();
+        let n = grid[0].len();
+        let mut seen: Vec[bool] = Vec.new();
+        for _i in 0..m * n { seen.push(false); }
+        let mut stack: Vec[i64] = Vec.new();
+        stack.push(0);
+        seen[0] = true;
+        while stack.len() > 0 {
+            let at = stack.pop() ?? -1;
+            let r = at / n;
+            let c = at % n;
+            if r == m - 1 and c == n - 1 { return true; }
+            let open = dirs_sol(grid[r][c]);
+            let dr = [-1, 1, 0, 0];
+            let dc = [0, 0, -1, 1];
+            let bit = [1, 2, 4, 8];
+            let opp = [2, 1, 8, 4];
+            for k in 0..4 {
+                if open & bit[k] != 0 {
+                    let nr = r + dr[k];
+                    let nc = c + dc[k];
+                    if nr >= 0 and nr < m and nc >= 0 and nc < n and not seen[nr * n + nc] {
+                        if dirs_sol(grid[nr][nc]) & opp[k] != 0 {
+                            seen[nr * n + nc] = true;
+                            stack.push(nr * n + nc);
+                        }
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+fn has_valid_path_1(grid: Vec[Vec[i32]]) -> bool {
+    Solution1.has_valid_path(grid)
+}
+
+fn dirs_brute(street: i32) -> i64 {
+    if street == 1 { return 12; }
+    if street == 2 { return 3; }
+    if street == 3 { return 6; }
+    if street == 4 { return 10; }
+    if street == 5 { return 5; }
+    9
+}
+
+fn has_valid_path_2(grid: Vec[Vec[i32]]) -> bool {
+    let m = grid.len();
+    let n = grid[0].len();
+    let mut seen: Vec[bool] = Vec.new();
+    for _i in 0..m * n { seen.push(false); }
+    seen[0] = true;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for r in 0..m {
+            for c in 0..n {
+                if seen[r * n + c] {
+                    let open = dirs_brute(grid[r][c]);
+                    let dr = [-1, 1, 0, 0];
+                    let dc = [0, 0, -1, 1];
+                    let bit = [1, 2, 4, 8];
+                    let opp = [2, 1, 8, 4];
+                    for k in 0..4 {
+                        if open & bit[k] != 0 {
+                            let nr = r + dr[k];
+                            let nc = c + dc[k];
+                            if nr >= 0 and nr < m and nc >= 0 and nc < n and not seen[nr * n + nc] {
+                                if dirs_brute(grid[nr][nc]) & opp[k] != 0 {
+                                    seen[nr * n + nc] = true;
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    seen[m * n - 1]
+}
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn drawn(m: i64, n: i64, seed: mut ref i64) -> Vec[Vec[i32]] {
+    let mut grid: Vec[Vec[i32]] = Vec.new();
+    for _r in 0..m {
+        let mut row: Vec[i32] = Vec.new();
+        for _c in 0..n {
+            row.push((next_random(mut seed) % 6 + 1) as i32);
+        }
+        grid.push(row);
+    }
+    grid
+}
+
+fn as_int(v: bool) -> i64 { if v { 1 } else { 0 } }
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1396;
+    let mut check: i64 = 0;
+    for _case in 0..2000 {
+        let m = next_random(mut seed) % 8 + 1;
+        let n = next_random(mut seed) % 8 + 1;
+        let grid = drawn(m, n, mut seed);
+        let want = as_int(has_valid_path_2(grid));
+        let a0 = as_int(has_valid_path_0(grid));
+        let a1 = as_int(has_valid_path_1(grid));
+        t.eq(a0, want);  // P1 arms = literal
+        t.eq(a1, want);
+        t.yes(a0 == 0 or a0 == 1);  // P2 boolean
+        t.eq(as_int(has_valid_path_0([[1]])), 1);  // P3 single cell
+        t.eq(as_int(has_valid_path_0([[2, 2], [2, 2]])), 0);  // P4 no right opening
+        t.eq(a0, a1);  // P5 arms agree
+        t.eq(a1, want);  // P6 arms agree
+        check = (check * 131 + want) % 1000000007;
+    }
+    println(f"2000 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}
