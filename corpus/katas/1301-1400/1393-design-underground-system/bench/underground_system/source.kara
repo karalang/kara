@@ -1,0 +1,56 @@
+// LeetCode #1393: Design Underground System -- the ★ arm: open
+// trips in a Map by id, completed route totals in a Map by
+// (from, to) pair. O(1) per op
+
+struct UndergroundSystem {
+    open: Map[i64, (i64, i64)],
+    routes: Map[(i64, i64), (i64, i64)],
+}
+
+impl UndergroundSystem {
+    fn new() -> UndergroundSystem {
+        UndergroundSystem { open: Map.new(), routes: Map.new() }
+    }
+    fn check_in(mut ref self, id: i64, station: i64, t: i64) {
+        let _ = self.open.insert(id, (station, t));
+    }
+    fn check_out(mut ref self, id: i64, station: i64, t: i64) {
+        let (from, start) = self.open.get(id) ?? (0, 0);
+        let _ = self.open.remove(id);
+        let (total, count) = self.routes.get((from, station)) ?? (0, 0);
+        let _ = self.routes.insert((from, station), (total + t - start, count + 1));
+    }
+    fn get_average_time(self, from: i64, to: i64) -> f64 {
+        let (total, count) = self.routes.get((from, to)) ?? (0, 0);
+        total as f64 / count as f64
+    }
+}
+
+// ---- bench harness --------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1393;
+    let mut check: i64 = 0;
+    for _w in 0..20 {
+        let mut sys = UndergroundSystem.new();
+        let mut t: i64 = 0;
+        for i in 0..100000 {
+            let id = i % 10000;
+            let from = next_random(mut seed) % 100 + 1;
+            let to = next_random(mut seed) % 100 + 1;
+            t += next_random(mut seed) % 5 + 1;
+            sys.check_in(id, from, t);
+            t += next_random(mut seed) % 20 + 1;
+            sys.check_out(id, to, t);
+            if i % 100 == 99 {
+                check = (check * 131 + (sys.get_average_time(from, to) * 1000.0 + 0.5) as i64) % 1000000007;
+            }
+        }
+    }
+    println(f"1393 bench checksum {check}");
+}

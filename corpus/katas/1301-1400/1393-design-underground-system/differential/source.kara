@@ -1,0 +1,144 @@
+// LeetCode #1393 differential: three arms driven by the same op
+// stream, averages compared after every trip, plus properties.
+
+
+struct UndergroundSystem0 {
+    open: Map[i64, (i64, i64)],
+    routes: Map[(i64, i64), (i64, i64)],
+}
+
+impl UndergroundSystem0 {
+    fn new() -> UndergroundSystem0 {
+        UndergroundSystem0 { open: Map.new(), routes: Map.new() }
+    }
+    fn check_in(mut ref self, id: i64, station: i64, t: i64) {
+        let _ = self.open.insert(id, (station, t));
+    }
+    fn check_out(mut ref self, id: i64, station: i64, t: i64) {
+        let (from, start) = self.open.get(id) ?? (0, 0);
+        let _ = self.open.remove(id);
+        let (total, count) = self.routes.get((from, station)) ?? (0, 0);
+        let _ = self.routes.insert((from, station), (total + t - start, count + 1));
+    }
+    fn get_average_time(self, from: i64, to: i64) -> f64 {
+        let (total, count) = self.routes.get((from, to)) ?? (0, 0);
+        total as f64 / count as f64
+    }
+}
+
+struct UndergroundSystem1 {
+    open: Map[i64, (i64, i64)],
+    trips: Vec[(i64, i64, i64)],
+}
+
+impl UndergroundSystem1 {
+    fn new() -> UndergroundSystem1 {
+        UndergroundSystem1 { open: Map.new(), trips: Vec.new() }
+    }
+    fn check_in(mut ref self, id: i64, station: i64, t: i64) {
+        let _ = self.open.insert(id, (station, t));
+    }
+    fn check_out(mut ref self, id: i64, station: i64, t: i64) {
+        let (from, start) = self.open.get(id) ?? (0, 0);
+        let _ = self.open.remove(id);
+        self.trips.push((from, station, t - start));
+    }
+    fn get_average_time(self, from: i64, to: i64) -> f64 {
+        let mut total: i64 = 0;
+        let mut count: i64 = 0;
+        for trip in self.trips {
+            if trip.0 == from and trip.1 == to {
+                total += trip.2;
+                count += 1;
+            }
+        }
+        total as f64 / count as f64
+    }
+}
+
+struct UndergroundSystem2 {
+    open: Vec[(i64, i64, i64)],
+    trips: Vec[(i64, i64, i64)],
+}
+
+impl UndergroundSystem2 {
+    fn new() -> UndergroundSystem2 {
+        UndergroundSystem2 { open: Vec.new(), trips: Vec.new() }
+    }
+    fn check_in(mut ref self, id: i64, station: i64, t: i64) {
+        self.open.push((id, station, t));
+    }
+    fn check_out(mut ref self, id: i64, station: i64, t: i64) {
+        let mut at: i64 = -1;
+        for i in 0..self.open.len() {
+            if self.open[i].0 == id { at = i; }
+        }
+        let from = self.open[at].1;
+        let start = self.open[at].2;
+        let _ = self.open.remove(at);
+        self.trips.push((from, station, t - start));
+    }
+    fn get_average_time(self, from: i64, to: i64) -> f64 {
+        let mut total: i64 = 0;
+        let mut count: i64 = 0;
+        for trip in self.trips {
+            if trip.0 == from and trip.1 == to {
+                total += trip.2;
+                count += 1;
+            }
+        }
+        total as f64 / count as f64
+    }
+}
+struct Tally { checks: i64, failures: i64 }
+
+impl Tally {
+    fn eq(mut ref self, a: i64, b: i64) {
+        self.checks += 1;
+        if a != b { self.failures += 1; }
+    }
+    fn yes(mut ref self, cond: bool) {
+        self.checks += 1;
+        if not cond { self.failures += 1; }
+    }
+}
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn scaled(avg: f64) -> i64 {
+    (avg * 1000.0 + 0.5) as i64
+}
+
+fn main() {
+    let mut t = Tally { checks: 0, failures: 0 };
+    let mut seed = 1393;
+    let mut check: i64 = 0;
+    for _case in 0..500 {
+        let mut a0 = UndergroundSystem0.new();
+        let mut a1 = UndergroundSystem1.new();
+        let mut a2 = UndergroundSystem2.new();
+        let mut now: i64 = 0;
+        for i in 0..40 {
+            let id = i % 7;
+            let from = next_random(mut seed) % 5 + 1;
+            let to = next_random(mut seed) % 5 + 1;
+            now += next_random(mut seed) % 5 + 1;
+            a0.check_in(id, from, now);
+            a1.check_in(id, from, now);
+            a2.check_in(id, from, now);
+            now += next_random(mut seed) % 20 + 1;
+            a0.check_out(id, to, now);
+            a1.check_out(id, to, now);
+            a2.check_out(id, to, now);
+            let v0 = scaled(a0.get_average_time(from, to));
+            t.eq(v0, scaled(a1.get_average_time(from, to)));  // P1 arms agree
+            t.eq(v0, scaled(a2.get_average_time(from, to)));  // P2 brute agrees
+            t.yes(v0 > 0);  // P3 average positive
+            check = (check * 131 + v0) % 1000000007;
+        }
+    }
+    println(f"500 cases: checksum {check}, {t.checks} checks over 3 arms: {t.failures} failures");
+}

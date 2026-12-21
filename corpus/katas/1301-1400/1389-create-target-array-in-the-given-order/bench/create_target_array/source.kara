@@ -1,0 +1,63 @@
+// LeetCode #1389: Create Target Array in the Given Order -- the
+// ★ arm: place from the back with a Fenwick tree of empty slots;
+// nums[i] goes into the (index[i]+1)-th still-empty slot.
+// O(n log n)
+
+fn create_target_array(nums: Vec[i32], index: Vec[i32]) -> Vec[i32] {
+    let n = nums.len();
+    let mut bit: Vec[i64] = Vec.new();
+    for _i in 0..n + 1 { bit.push(0); }
+    for i in 1..n + 1 {
+        bit[i] += 1;
+        let j = i + (i & -i);
+        if j <= n { bit[j] += bit[i]; }
+    }
+    let mut out: Vec[i32] = Vec.new();
+    for _i in 0..n { out.push(0); }
+    let mut i = n - 1;
+    while i >= 0 {
+        let mut k = index[i] as i64 + 1;
+        let mut pos: i64 = 0;
+        let mut step: i64 = 1;
+        while step * 2 <= n { step *= 2; }
+        while step > 0 {
+            let next = pos + step;
+            if next <= n and bit[next] < k {
+                pos = next;
+                k -= bit[next];
+            }
+            step /= 2;
+        }
+        out[pos] = nums[i];
+        let mut j = pos + 1;
+        while j <= n {
+            bit[j] -= 1;
+            j += j & -j;
+        }
+        i -= 1;
+    }
+    out
+}
+
+// ---- bench harness --------------------------------------------------------
+
+fn next_random(seed: mut ref i64) -> i64 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648;
+    *seed / 65536
+}
+
+fn main() {
+    let mut seed = 1389;
+    let mut check: i64 = 0;
+    for _w in 0..100 {
+        let mut nums: Vec[i32] = Vec.new();
+        let mut index: Vec[i32] = Vec.new();
+        for i in 0..10000 {
+            nums.push((next_random(mut seed) % 1000) as i32);
+            index.push((next_random(mut seed) % (i + 1)) as i32);
+        }
+        let out = create_target_array(nums, index);
+        for x in out { check = (check * 131 + x as i64) % 1000000007; }
+    }
+    println(f"1389 bench checksum {check}");
+}
