@@ -26,8 +26,10 @@ pub type HashFn = unsafe extern "C" fn(*const u8) -> u64;
 pub type EqFn = unsafe extern "C" fn(*const u8, *const u8) -> bool;
 pub type CmpFn = unsafe extern "C" fn(*const u8, *const u8) -> i32;
 
-/// The first ten fields are read by compiled code, which probes a table
-/// of scalar keys and counts and walks its entries in line
+/// The first eleven fields are read by compiled code, which probes a table
+/// of scalar keys and counts and walks its entries in line, and shifts a
+/// sorted table's dense array in line on insert and remove while it has
+/// room (`cap`, B-2026-12-12-2)
 /// (`src/backend/mir/table.rs`): each is a pointer-sized word, the `k`-th
 /// at `k` words, as the assertions after [`NO_PAIR`] check.
 #[repr(C)]
@@ -167,6 +169,7 @@ const _: () = {
     assert!(std::mem::offset_of!(MirMap, perm_a) == 7 * w);
     assert!(std::mem::offset_of!(MirMap, perm_c) == 8 * w);
     assert!(std::mem::offset_of!(MirMap, perm_m) == 9 * w);
+    assert!(std::mem::offset_of!(MirMap, cap) == 10 * w);
     assert!(std::mem::size_of::<std::sync::atomic::AtomicUsize>() == w);
 };
 

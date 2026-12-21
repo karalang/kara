@@ -31,6 +31,12 @@ pub(super) struct Table {
     pub hasher: Option<Option<Ty>>,
 }
 
+/// Where a sorted table's scalar key is or would go, and whether the
+/// table is still its dense array: what [`Cx::dense_search`] hands an
+/// insert or removal that follows it, so neither searches again
+/// (B-2026-12-12-2).
+type DensePlace<'ctx> = Option<(IntValue<'ctx>, IntValue<'ctx>)>;
+
 impl<'ctx> Cx<'ctx, '_> {
     /// The parts of the table type `ty` (through references), if it is one.
     pub(super) fn table_of(&self, mut ty: Ty) -> Option<Table> {
@@ -230,19 +236,22 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     /// The entry for the scalar `key` in the sorted table `h`, bisected
-    /// here over its dense array, or null where there is none: `None`
-    /// where the table outgrew the array (its `buf` is null) and the
-    /// runtime must search its tree. A sorted table's entries are
-    /// contiguous and hole-free, so the array is the search space
-    /// (the collection-op profile: a runtime call per lookup, entry,
-    /// first and last was the remaining ~2.3x against `BTreeMap` at
-    /// dense sizes, where the tree layout was already 1.22x).
-    fn dense_lookup(
+    /// here over its dense array, or null where there is none, with the
+    /// place the key is or would go and whether the table is still its
+    /// dense array (the place is undefined where it is not): `None`
+    /// where the key is not a scalar with its own order, and the
+    /// runtime must search. A sorted table's entries are contiguous and
+    /// hole-free, so the array is the search space (the collection-op
+    /// profile: a runtime call per lookup, entry, first and last was
+    /// the remaining ~2.3x against `BTreeMap` at dense sizes, where the
+    /// tree layout was already 1.22x; insert and remove then paid the
+    /// runtime call and a second search, B-2026-12-12-2).
+    fn dense_search(
         &mut self,
         h: PointerValue<'ctx>,
         key: PointerValue<'ctx>,
         t: Table,
-    ) -> R<Option<PointerValue<'ctx>>> {
+    ) -> R<Option<(PointerValue<'ctx>, IntValue<'ctx>, IntValue<'ctx>)>> {
         let Some((bytes, signed)) = self.scalar_shape(t.key) else {
             return Ok(None);
         };
@@ -385,7 +394,24 @@ impl<'ctx> Cx<'ctx, '_> {
             (&far, tree),
             (&near_phi.as_basic_value().into_pointer_value(), out),
         ]);
-        Ok(Some(phi.as_basic_value().into_pointer_value()))
+        let place = self
+            .builder
+            .build_phi(self.llcx.i64_type(), "")
+            .map_err(e)?;
+        place.add_incoming(&[(&self.llcx.i64_type().get_undef(), tree), (&lo_v, out)]);
+        let dense_flag = self
+            .builder
+            .build_phi(self.llcx.bool_type(), "")
+            .map_err(e)?;
+        dense_flag.add_incoming(&[
+            (&self.llcx.bool_type().const_zero(), tree),
+            (&self.llcx.bool_type().const_all_ones(), out),
+        ]);
+        Ok(Some((
+            phi.as_basic_value().into_pointer_value(),
+            place.as_basic_value().into_int_value(),
+            dense_flag.as_basic_value().into_int_value(),
+        )))
     }
 
     /// The runtime's in-place order for a key of two or three `i64`s at
@@ -478,12 +504,25 @@ impl<'ctx> Cx<'ctx, '_> {
         key: PointerValue<'ctx>,
         t: Table,
     ) -> R<(PointerValue<'ctx>, Option<IntValue<'ctx>>)> {
-        self.lookup_cell(h, key, t).map(|(at, hv, _)| (at, hv))
+        self.lookup_cell(h, key, t).map(|(at, hv, _, _)| (at, hv))
+    }
+
+    /// [`Self::lookup`], with the dense place an insert that follows
+    /// shifts at, where the search found one.
+    fn lookup_place(
+        &mut self,
+        h: PointerValue<'ctx>,
+        key: PointerValue<'ctx>,
+        t: Table,
+    ) -> R<(PointerValue<'ctx>, Option<IntValue<'ctx>>, DensePlace<'ctx>)> {
+        self.lookup_cell(h, key, t)
+            .map(|(at, hv, _, place)| (at, hv, place))
     }
 
     /// [`Self::lookup`], with the index cell an in-line probe found the
     /// entry in (`None` where the runtime searched): a removal then frees
-    /// that cell without probing for it again (B-2026-11-17-134).
+    /// that cell without probing for it again (B-2026-11-17-134); and a
+    /// sorted scalar key's dense place, for the same reason.
     #[allow(clippy::type_complexity)]
     fn lookup_cell(
         &mut self,
@@ -494,10 +533,11 @@ impl<'ctx> Cx<'ctx, '_> {
         PointerValue<'ctx>,
         Option<IntValue<'ctx>>,
         Option<IntValue<'ctx>>,
+        DensePlace<'ctx>,
     )> {
         if t.sorted {
-            if let Some(at) = self.dense_lookup(h, key, t)? {
-                return Ok((at, None, None));
+            if let Some((at, place, dense)) = self.dense_search(h, key, t)? {
+                return Ok((at, None, None, Some((place, dense))));
             }
         }
         let [hf, ef, cf] = self.glue_ptrs(t);
@@ -510,7 +550,7 @@ impl<'ctx> Cx<'ctx, '_> {
             let hv = self.table_hash(key, t)?;
             if self.probe_in_line(t.key) {
                 let (at, cell) = self.probe(h, key, hv, t)?;
-                return Ok((at, Some(hv), Some(cell)));
+                return Ok((at, Some(hv), Some(cell), None));
             }
             (vec![h.into(), key.into(), hv.into(), ef.into()], Some(hv))
         };
@@ -531,7 +571,7 @@ impl<'ctx> Cx<'ctx, '_> {
             .try_as_basic_value()
             .unwrap_basic()
             .into_pointer_value();
-        Ok((at, hv, None))
+        Ok((at, hv, None, None))
     }
 
     /// The grouped probe of `MirMap::find_slot` for the scalar `key` (hash
@@ -735,6 +775,174 @@ impl<'ctx> Cx<'ctx, '_> {
             &[hp.into(), size.into(), entry.into(), hv.into()],
         )?;
         Ok(Some(at))
+    }
+
+    /// Stores `v` in word `k` of the table header at `h`, as
+    /// [`Self::map_word`] loads it.
+    fn store_map_word(&self, h: PointerValue<'ctx>, k: u64, v: IntValue<'ctx>) -> R<()> {
+        let (w, it) = self.map_word_ty();
+        let v = self
+            .builder
+            .build_int_truncate_or_bit_cast(v, it, "")
+            .map_err(e)?;
+        self.store(self.offset(h, k * w)?, v.into())
+    }
+
+    /// The entries a sorted table of `es`-byte entries holds as one
+    /// array at most, as the runtime's `tree::dense_max` has it: past
+    /// it an insert moves the table into its tree, in the runtime.
+    fn dense_max(es: u64) -> u64 {
+        let es = es.max(1);
+        (16384 / es).max(2 * (2048 / es).clamp(8, 512))
+    }
+
+    /// Adds the entry at `tmp`, whose key a search just missed at
+    /// `place`, to the sorted table at `hp` (handle `h`): shifted into
+    /// its dense array here while the array has room and has not
+    /// outgrown itself, else by `slow`, the runtime insert, which
+    /// grows the array or moves it into a tree. Either way, where the
+    /// entry now is. The runtime insert searched again and paid a call
+    /// per new key at dense sizes (B-2026-12-12-2).
+    fn sorted_insert(
+        &mut self,
+        h: PointerValue<'ctx>,
+        place: DensePlace<'ctx>,
+        tmp: PointerValue<'ctx>,
+        t: Table,
+        slow: impl FnOnce(&mut Self) -> R<PointerValue<'ctx>>,
+    ) -> R<PointerValue<'ctx>> {
+        let Some((place, dense)) = place.filter(|_| t.sorted) else {
+            return slow(self);
+        };
+        let slot = self.entry_slot(8, "inserted")?;
+        let f = self.cur_fn()?;
+        let (check, fast, slowb, done) = (
+            self.llcx.append_basic_block(f, "insert.check"),
+            self.llcx.append_basic_block(f, "insert.dense"),
+            self.llcx.append_basic_block(f, "insert.runtime"),
+            self.llcx.append_basic_block(f, "insert.done"),
+        );
+        self.builder
+            .build_conditional_branch(dense, check, slowb)
+            .map_err(e)?;
+        // The array has room for one more, and one more does not move
+        // it into a tree: the runtime's own tests, in its order.
+        self.builder.position_at_end(check);
+        let slots = self.map_word(h, 2)?;
+        let cap = self.map_word(h, 10)?;
+        let room = self
+            .builder
+            .build_int_compare(IntPredicate::ULT, slots, cap, "")
+            .map_err(e)?;
+        let es = self.layout(t.entry)?.size.max(1);
+        let stays = self
+            .builder
+            .build_int_compare(IntPredicate::ULT, slots, self.i64(Self::dense_max(es)), "")
+            .map_err(e)?;
+        let fits = self.builder.build_and(room, stays, "").map_err(e)?;
+        self.builder
+            .build_conditional_branch(fits, fast, slowb)
+            .map_err(e)?;
+        self.builder.position_at_end(fast);
+        let buf = self.map_ptr_word(h, 0)?;
+        let esw = self.map_word(h, 1)?;
+        let off = self.builder.build_int_mul(place, esw, "").map_err(e)?;
+        // SAFETY of the pointer: `place` is at most the slot count,
+        // which is below the capacity here.
+        let dst = unsafe {
+            self.builder
+                .build_in_bounds_gep(self.llcx.i8_type(), buf, &[off], "")
+        }
+        .map_err(e)?;
+        let tail = self.builder.build_int_sub(slots, place, "").map_err(e)?;
+        let bytes = self.builder.build_int_mul(tail, esw, "").map_err(e)?;
+        // SAFETY of the move: the tail and the room after it are the
+        // array's, as the capacity test above has it.
+        let up = unsafe {
+            self.builder
+                .build_in_bounds_gep(self.llcx.i8_type(), dst, &[esw], "")
+        }
+        .map_err(e)?;
+        self.builder
+            .build_memmove(up, 1, dst, 1, bytes)
+            .map_err(e)?;
+        self.copy(dst, tmp, t.entry)?;
+        let n = self
+            .builder
+            .build_int_add(slots, self.i64(1), "")
+            .map_err(e)?;
+        self.store_map_word(h, 2, n)?;
+        self.store(slot, dst.into())?;
+        self.builder.build_unconditional_branch(done).map_err(e)?;
+        self.builder.position_at_end(slowb);
+        let at = slow(self)?;
+        self.store(slot, at.into())?;
+        self.builder.build_unconditional_branch(done).map_err(e)?;
+        self.builder.position_at_end(done);
+        self.load_ptr(slot)
+    }
+
+    /// Moves the entry at `place` of the sorted table `h` to `out`,
+    /// closing its dense array's gap here, else by `slow`, the runtime
+    /// removal (a tree, or a key the search did not place).
+    fn sorted_remove(
+        &mut self,
+        h: PointerValue<'ctx>,
+        place: DensePlace<'ctx>,
+        out: PointerValue<'ctx>,
+        t: Table,
+        slow: impl FnOnce(&mut Self) -> R<()>,
+    ) -> R<()> {
+        let Some((place, dense)) = place.filter(|_| t.sorted) else {
+            return slow(self);
+        };
+        let f = self.cur_fn()?;
+        let (fast, slowb, done) = (
+            self.llcx.append_basic_block(f, "remove.dense"),
+            self.llcx.append_basic_block(f, "remove.runtime"),
+            self.llcx.append_basic_block(f, "remove.done"),
+        );
+        self.builder
+            .build_conditional_branch(dense, fast, slowb)
+            .map_err(e)?;
+        self.builder.position_at_end(fast);
+        let buf = self.map_ptr_word(h, 0)?;
+        let esw = self.map_word(h, 1)?;
+        let slots = self.map_word(h, 2)?;
+        let off = self.builder.build_int_mul(place, esw, "").map_err(e)?;
+        // SAFETY of the pointer: `place` is a live entry's index.
+        let src = unsafe {
+            self.builder
+                .build_in_bounds_gep(self.llcx.i8_type(), buf, &[off], "")
+        }
+        .map_err(e)?;
+        self.copy(out, src, t.entry)?;
+        let tail = self.builder.build_int_sub(slots, place, "").map_err(e)?;
+        let tail = self
+            .builder
+            .build_int_sub(tail, self.i64(1), "")
+            .map_err(e)?;
+        let bytes = self.builder.build_int_mul(tail, esw, "").map_err(e)?;
+        // SAFETY of the move: both sides are inside the array.
+        let down = unsafe {
+            self.builder
+                .build_in_bounds_gep(self.llcx.i8_type(), src, &[esw], "")
+        }
+        .map_err(e)?;
+        self.builder
+            .build_memmove(src, 1, down, 1, bytes)
+            .map_err(e)?;
+        let n = self
+            .builder
+            .build_int_sub(slots, self.i64(1), "")
+            .map_err(e)?;
+        self.store_map_word(h, 2, n)?;
+        self.builder.build_unconditional_branch(done).map_err(e)?;
+        self.builder.position_at_end(slowb);
+        slow(self)?;
+        self.builder.build_unconditional_branch(done).map_err(e)?;
+        self.builder.position_at_end(done);
+        Ok(())
     }
 
     /// The entry at index `i` of the table `h`, which has more than `i`:
@@ -1342,7 +1550,13 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.abort_unless(ok, "index out of bounds")?;
                 let at = self.walk_at(h, i, t)?;
                 let d = self.place_ptr(dest)?;
-                self.rt("map_remove_entry", &[h.into(), at.into(), d.into()])?;
+                // A sorted table still in its array closes the gap
+                // here; `i` is its slot, as it has no holes.
+                let buf = self.map_ptr_word(h, 0)?;
+                let dense = self.builder.build_is_not_null(buf, "").map_err(e)?;
+                self.sorted_remove(h, Some((i, dense)), d, t, |cx| {
+                    cx.rt("map_remove_entry", &[h.into(), at.into(), d.into()])
+                })?;
             }
             // `values_mut`: the `i`th value, lent in place.
             ("value_at_mut", [i]) if is_map => {
@@ -1380,7 +1594,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 let v = t.val.unwrap_or(t.key);
                 let h = self.load_ptr(hp)?;
                 let kp = self.key_arg(k, t.key)?;
-                let (at, hv) = self.lookup(h, kp, t)?;
+                let (at, hv, place) = self.lookup_place(h, kp, t)?;
                 let found = self.builder.build_is_not_null(at, "").map_err(e)?;
                 let slot = self.entry_slot(8, "stored")?;
                 let f = self.cur_fn()?;
@@ -1414,14 +1628,16 @@ impl<'ctx> Cx<'ctx, '_> {
                 // the tree answers from the leaf the insert left its cursor
                 // on, with no second search (B-2026-11-24-41).
                 let at = if t.sorted {
-                    let size = self.i64(self.layout(t.entry)?.size.max(1));
-                    let [hf, _, cf] = self.glue_ptrs(t);
-                    let i = self.mrt_i64(
-                        "map_insert",
-                        &[hp.into(), size.into(), tmp.into(), hf.into(), cf.into()],
-                    )?;
-                    let h2 = self.load_ptr(hp)?;
-                    self.entry_at(h2, i)?
+                    self.sorted_insert(h, place, tmp, t, |cx| {
+                        let size = cx.i64(cx.layout(t.entry)?.size.max(1));
+                        let [hf, _, cf] = cx.glue_ptrs(t);
+                        let i = cx.mrt_i64(
+                            "map_insert",
+                            &[hp.into(), size.into(), tmp.into(), hf.into(), cf.into()],
+                        )?;
+                        let h2 = cx.load_ptr(hp)?;
+                        cx.entry_at(h2, i)
+                    })?
                 } else {
                     self.insert_hashed(hp, tmp, t, hv)?
                         .ok_or("a hashed insert without its entry")?
@@ -1438,11 +1654,14 @@ impl<'ctx> Cx<'ctx, '_> {
             ("remove", [k]) => {
                 let h = self.load_ptr(hp)?;
                 let kp = self.key_arg(k, t.key)?;
-                let (at, _, cell) = self.lookup_cell(h, kp, t)?;
-                // The probe's cell when it probed in line.
-                let take = move |cx: &mut Self, out: PointerValue<'ctx>| match cell {
-                    Some(c) => cx.rt("map_remove_cell", &[h.into(), c.into(), out.into()]),
-                    None => cx.rt("map_remove_entry", &[h.into(), at.into(), out.into()]),
+                let (at, _, cell, place) = self.lookup_cell(h, kp, t)?;
+                // The probe's cell when it probed in line; a sorted
+                // table's dense place likewise, closing the gap here.
+                let take = move |cx: &mut Self, out: PointerValue<'ctx>| {
+                    cx.sorted_remove(h, place, out, t, |cx| match cell {
+                        Some(c) => cx.rt("map_remove_cell", &[h.into(), c.into(), out.into()]),
+                        None => cx.rt("map_remove_entry", &[h.into(), at.into(), out.into()]),
+                    })
                 };
                 let found = self.builder.build_is_not_null(at, "").map_err(e)?;
                 let d = self.place_ptr(dest)?;
@@ -1776,7 +1995,7 @@ impl<'ctx> Cx<'ctx, '_> {
     ) -> R<()> {
         let h = self.load_ptr(hp)?;
         let kp = self.key_arg(k, t.key)?;
-        let (at, hv) = self.lookup(h, kp, t)?;
+        let (at, hv, place) = self.lookup_place(h, kp, t)?;
         let found = self.builder.build_is_not_null(at, "").map_err(e)?;
         let f = self.cur_fn()?;
         let (old, new, done) = (
@@ -1832,7 +2051,10 @@ impl<'ctx> Cx<'ctx, '_> {
             let slot = self.offset(tmp, self.val_off(t)?)?;
             self.store_operand(slot, val)?;
         }
-        self.insert_hashed(hp, tmp, t, hv)?;
+        self.sorted_insert(h, place, tmp, t, |cx| {
+            cx.insert_hashed(hp, tmp, t, hv)?;
+            Ok(cx.ptr_ty().const_null())
+        })?;
         match (d, t.val) {
             (Some(d), Some(_)) => {
                 let (_, none) = self.option_variants(dty)?;
@@ -1976,6 +2198,53 @@ impl<'ctx> Cx<'ctx, '_> {
                 let null = self.ptr_ty().const_null();
                 let hf = self.builder.build_select(sorted, null, hf, "").map_err(e)?;
                 let cf = self.builder.build_select(sorted, cf, null, "").map_err(e)?;
+                // A sorted table still in its dense array shifts the
+                // new entry in here, at the place its key bisects to:
+                // `entry` searched, and the runtime insert searched
+                // again (B-2026-12-12-2). A tree, a headerless table
+                // and a hashed one keep the runtime insert, whose glue
+                // the selects above picked.
+                let slot = self.entry_slot(8, "or_insert.at")?;
+                let (srt, srt_head, srt_dense, slowb, merged) = (
+                    self.llcx.append_basic_block(fd, "or_insert.sorted"),
+                    self.llcx.append_basic_block(fd, "or_insert.sorted_head"),
+                    self.llcx.append_basic_block(fd, "or_insert.sorted_dense"),
+                    self.llcx.append_basic_block(fd, "or_insert.runtime"),
+                    self.llcx.append_basic_block(fd, "or_insert.merged"),
+                );
+                self.builder
+                    .build_conditional_branch(sorted, srt, slowb)
+                    .map_err(e)?;
+                self.builder.position_at_end(srt);
+                let h = self.load_ptr(hp)?;
+                let live = self.builder.build_is_not_null(h, "").map_err(e)?;
+                self.builder
+                    .build_conditional_branch(live, srt_head, slowb)
+                    .map_err(e)?;
+                self.builder.position_at_end(srt_head);
+                let buf = self.map_ptr_word(h, 0)?;
+                let array = self.builder.build_is_not_null(buf, "").map_err(e)?;
+                self.builder
+                    .build_conditional_branch(array, srt_dense, slowb)
+                    .map_err(e)?;
+                self.builder.position_at_end(srt_dense);
+                let place = self
+                    .dense_search(h, kq, sorted_t)?
+                    .map(|(_, place, dense)| (place, dense));
+                let at = self.sorted_insert(h, place, tmp, sorted_t, |cx| {
+                    let size = cx.i64(cx.layout(t.entry)?.size.max(1));
+                    let [_, _, cf] = cx.glue_ptrs(sorted_t);
+                    let null = cx.ptr_ty().const_null();
+                    let i = cx.mrt_i64(
+                        "map_insert",
+                        &[hp.into(), size.into(), tmp.into(), null.into(), cf.into()],
+                    )?;
+                    let h2 = cx.load_ptr(hp)?;
+                    cx.entry_at(h2, i)
+                })?;
+                self.store(slot, at.into())?;
+                self.builder.build_unconditional_branch(merged).map_err(e)?;
+                self.builder.position_at_end(slowb);
                 let size = self.layout(t.entry)?.size.max(1);
                 let i = self.mrt_i64(
                     "map_insert",
@@ -1989,6 +2258,10 @@ impl<'ctx> Cx<'ctx, '_> {
                 )?;
                 let h = self.load_ptr(hp)?;
                 let at = self.entry_at(h, i)?;
+                self.store(slot, at.into())?;
+                self.builder.build_unconditional_branch(merged).map_err(e)?;
+                self.builder.position_at_end(merged);
+                let at = self.load_ptr(slot)?;
                 let v = self.offset(at, self.val_off(t)?)?;
                 let rty = self.place_type(dest)?;
                 self.lend_value(d, v, t, rty)?;
@@ -2009,7 +2282,7 @@ impl<'ctx> Cx<'ctx, '_> {
         op: u64,
     ) -> R<IntValue<'ctx>> {
         // First and last of a sorted table still in its dense array are
-        // its ends: no runtime call (see `dense_lookup`).
+        // its ends: no runtime call (see `dense_search`).
         if t.sorted && op <= 1 {
             let f = self.cur_fn()?;
             let (dense, tree, done) = (
