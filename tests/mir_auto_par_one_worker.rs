@@ -97,6 +97,8 @@ fn mir_auto_par_build_carries_the_in_order_program_for_one_worker() {
             c.env("KARAC_AUTO_PAR", v);
         }
         let out = c
+            .env("KARAC_MIR_AOT_COLD_INLINE_BUDGET", "200")
+            .env("KARAC_MIR_TIME", "1")
             .env("KARAC_MIR_LL", &ll)
             .arg("build")
             .arg(dir.join("main.kara"))
@@ -115,6 +117,8 @@ fn mir_auto_par_build_carries_the_in_order_program_for_one_worker() {
     };
     let dir = scratch("build");
     let (ok, err, ir, in_order) = build(&dir, None, "main");
+    // Never change only one side of a dual-program build under the opt-in.
+    assert!(!err.contains("cold inline budget"), "{err}");
     assert!(
         ir.contains("karac_mir_task")
             && ir.contains("karac_mir_pooled")

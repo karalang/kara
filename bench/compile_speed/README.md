@@ -31,6 +31,29 @@ python3 compare.py --latest latest.json --baseline baseline.json   # the gate, l
 
 `bench.sh` guards the llvm-feature footgun (a `karac` built without `--features llvm` silently type-checks instead of building — it probes for the `Built:` line before measuring), deletes artifacts before every run (`--prepare`, full cold compiles), and follows the short/long-workload hyperfine discipline from [`../README.md`](../README.md): 30 runs for the sub-100ms seed kata, 10 runs for the multi-second synthetic.
 
+## Experimental startup inlining budget
+
+For a native build that spends most of its compile time inlining a long
+startup chain (B-2026-12-03-89), try:
+
+```bash
+KARAC_MIR_AOT_COLD_INLINE_BUDGET=2000 karac build app.kara --release
+```
+
+The value is an estimated LLVM instruction budget, not a hard code-size limit.
+It can keep a call out of line only on a direct, single-use path from the
+native entry, excluding calls in or after control-flow cycles. It does not
+apply to JIT, WebAssembly, `-O0`, debug-info, hot-swap, or dual-program
+parallel builds. An unset or zero budget leaves the optimizer unchanged.
+The CI benchmark does not use this switch.
+
+Compare both compiled-binary output and runtime on your workload. Keeping a
+once-called function out of line can still change the optimization of loops
+inside it. On Linux x86-64 with LLVM 23.1.8, the 1,600-deep generic fixture
+built in 6.3 s instead of 24.5 s (three runs per setting, output unchanged).
+The corpus Markdown app built in 22.5 s instead of 24.5 s (three paired builds);
+runtime was effectively unchanged and the executable grew 0.31%.
+
 ## CI gate
 
 One workflow, two legs ([`.github/workflows/compile-speed.yml`](../../.github/workflows/compile-speed.yml)):

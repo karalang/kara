@@ -40,7 +40,7 @@ mod fmt;
 mod foreign;
 mod guarded_scan;
 mod hot_swap;
-mod inline_budget;
+pub(super) mod inline_budget;
 mod io;
 mod key;
 mod log;

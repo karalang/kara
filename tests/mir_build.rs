@@ -6,6 +6,8 @@
 //! level the build offers.
 #![cfg(feature = "llvm")]
 
+#[path = "mir_build/cold_inline.rs"]
+mod cold_inline;
 mod common;
 
 use std::path::{Path, PathBuf};

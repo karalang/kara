@@ -77,6 +77,27 @@ pub fn compile_program_object_with(
     if let Some(path) = keep_ll {
         let _ = std::fs::write(path, module.print_to_string().to_string());
     }
+    // Opt-in experiment: avoid repeated inlining of a large call tree
+    // proven to run at most once from the native entry point. Mark before
+    // splitting, while all of the direct uses are still visible. The
+    // dual-program path does not use this single-program entry point.
+    if opt > 0
+        && hot_swap.is_empty()
+        && !crate::target::active_target_is_wasm()
+        && !super::read_debug_info_env()
+    {
+        if let Some(budget) = std::env::var("KARAC_MIR_AOT_COLD_INLINE_BUDGET")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|&n| n > 0)
+        {
+            // SAFETY: the module is live and belongs only to this thread.
+            let kept = unsafe {
+                super::mir::inline_budget::cap_cold_inline_growth(module.as_mut_ptr(), budget)
+            };
+            crate::mir::lower::phase_time(&format!("cold inline budget, {kept} kept out"), &mut t);
+        }
+    }
     compile_module(&llcx, &module, obj, opt, true)
 }
 
