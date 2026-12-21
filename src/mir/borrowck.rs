@@ -751,32 +751,62 @@ pub fn borrow_errors_in(
                 .unwrap_or(0),
         );
         let w = nl.div_ceil(64).max(1);
-        let mut live_before = vec![Vec::new(); n + 1];
-        let mut live = vec![0u64; w];
-        for l in &live_out[bi] {
-            live[l.index() / 64] |= 1u64 << (l.index() % 64);
-        }
-        let transfer = |live: &mut Vec<u64>, uses: &[Local], defs: &[Local]| {
-            for d in defs {
-                if d.index() / 64 < live.len() {
-                    live[d.index() / 64] &= !(1u64 << (d.index() % 64));
-                }
+        // The live locals before each statement, sorted. Bits over
+        // locals while that is narrow; past it (a body of tens of
+        // thousands of locals, B-2026-12-04-75) a clone of the whole
+        // bitset per statement is quadratic in the local count, and
+        // the live set itself is a handful, so keep it sparse.
+        let mut live_before: Vec<Vec<Local>> = vec![Vec::new(); n + 1];
+        if w > 64 {
+            let mut live: Vec<Local> = live_out[bi].clone();
+            live.sort_unstable();
+            live.dedup();
+            let (u, d) = terminator_use_def_with(&block.terminator.kind, &drop_uses);
+            transfer_live(&mut live, &u, &d);
+            live_before[n] = live.clone();
+            for si in (0..n).rev() {
+                let (mut u, d) = statement_use_def(&block.statements[si].kind);
+                u.extend(end_use(bi, si));
+                transfer_live(&mut live, &u, &d);
+                live_before[si] = live.clone();
             }
-            for u in uses {
-                if u.index() / 64 >= live.len() {
-                    live.resize(u.index() / 64 + 1, 0);
-                }
-                live[u.index() / 64] |= 1u64 << (u.index() % 64);
+        } else {
+            let mut live = vec![0u64; w];
+            for l in &live_out[bi] {
+                live[l.index() / 64] |= 1u64 << (l.index() % 64);
             }
-        };
-        let (u, d) = terminator_use_def_with(&block.terminator.kind, &drop_uses);
-        transfer(&mut live, &u, &d);
-        live_before[n] = live.clone();
-        for si in (0..n).rev() {
-            let (mut u, d) = statement_use_def(&block.statements[si].kind);
-            u.extend(end_use(bi, si));
+            let transfer = |live: &mut Vec<u64>, uses: &[Local], defs: &[Local]| {
+                for d in defs {
+                    if d.index() / 64 < live.len() {
+                        live[d.index() / 64] &= !(1u64 << (d.index() % 64));
+                    }
+                }
+                for u in uses {
+                    if u.index() / 64 >= live.len() {
+                        live.resize(u.index() / 64 + 1, 0);
+                    }
+                    live[u.index() / 64] |= 1u64 << (u.index() % 64);
+                }
+            };
+            let locals_of = |live: &[u64]| -> Vec<Local> {
+                live.iter()
+                    .enumerate()
+                    .flat_map(|(i, &x)| {
+                        (0..64).filter_map(move |b| {
+                            (x >> b & 1 != 0).then_some(Local((i * 64 + b) as u32))
+                        })
+                    })
+                    .collect()
+            };
+            let (u, d) = terminator_use_def_with(&block.terminator.kind, &drop_uses);
             transfer(&mut live, &u, &d);
-            live_before[si] = live.clone();
+            live_before[n] = locals_of(&live);
+            for si in (0..n).rev() {
+                let (mut u, d) = statement_use_def(&block.statements[si].kind);
+                u.extend(end_use(bi, si));
+                transfer(&mut live, &u, &d);
+                live_before[si] = locals_of(&live);
+            }
         }
 
         for (si, live) in live_before.iter().enumerate() {
@@ -820,15 +850,7 @@ pub fn borrow_errors_in(
             let live_loans = if !may_conflict {
                 LoanSet::default()
             } else {
-                let live_locals: Vec<Local> = live
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(i, &x)| {
-                        (0..64).filter_map(move |b| {
-                            (x >> b & 1 != 0).then_some(Local((i * 64 + b) as u32))
-                        })
-                    })
-                    .collect();
+                let live_locals: Vec<Local> = live.clone();
                 o.live_loans(&live_locals, &loans, Some(&accesses), &mut seen)
             };
             for (place, access) in accesses {
@@ -880,15 +902,7 @@ pub fn borrow_errors_in(
                         );
                         // Of several named holders, the one declared
                         // last, whatever order the live set is in.
-                        let live_locals: Vec<Local> = live
-                            .iter()
-                            .enumerate()
-                            .flat_map(|(i, &x)| {
-                                (0..64).filter_map(move |b| {
-                                    (x >> b & 1 != 0).then_some(Local((i * 64 + b) as u32))
-                                })
-                            })
-                            .collect();
+                        let live_locals: Vec<Local> = live.clone();
                         let holder = live_locals
                             .iter()
                             .filter(|l| o.get(**l).iter().any(|h| h == li))
@@ -3993,6 +4007,67 @@ fn postorder(body: &Body) -> Vec<usize> {
 /// 1,700 locals) take most of a minute (B-2026-10-28-6).
 /// `end_use(block, statement)` names a local that statement uses besides
 /// its own operands ([`storage_end_uses`]).
+/// [`liveness_with`]'s sparse path: live sets as sorted local lists,
+/// for a body whose block count times local count makes bitsets
+/// quadratic. Same gen/kill equations, set by set.
+fn liveness_sparse(body: &Body, steps: &[Vec<(Vec<Local>, Vec<Local>)>]) -> Vec<Vec<Local>> {
+    let n = body.blocks.len();
+    let mut gen: Vec<Vec<Local>> = Vec::with_capacity(n);
+    let mut kill: Vec<Vec<Local>> = Vec::with_capacity(n);
+    for s in steps {
+        let (mut g, mut k): (Vec<Local>, Vec<Local>) = (Vec::new(), Vec::new());
+        // Walking back: `live = (live - defs) | uses`, as gen/kill.
+        for (u, d) in s {
+            for l in d {
+                if let Ok(i) = g.binary_search(l) {
+                    g.remove(i);
+                }
+                if let Err(i) = k.binary_search(l) {
+                    k.insert(i, *l);
+                }
+            }
+            for l in u {
+                if let Err(i) = g.binary_search(l) {
+                    g.insert(i, *l);
+                }
+            }
+        }
+        gen.push(g);
+        kill.push(k);
+    }
+    let mut live_in: Vec<Vec<Local>> = vec![Vec::new(); n];
+    let mut live_out: Vec<Vec<Local>> = vec![Vec::new(); n];
+    let order = postorder(body);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for &bi in &order {
+            let mut out: Vec<Local> = Vec::new();
+            for s in body.blocks[bi].terminator.kind.successors() {
+                for l in &live_in[s.index()] {
+                    if let Err(i) = out.binary_search(l) {
+                        out.insert(i, *l);
+                    }
+                }
+            }
+            let mut inn = gen[bi].clone();
+            for l in &out {
+                if kill[bi].binary_search(l).is_err() {
+                    if let Err(i) = inn.binary_search(l) {
+                        inn.insert(i, *l);
+                    }
+                }
+            }
+            if inn != live_in[bi] {
+                live_in[bi] = inn;
+                changed = true;
+            }
+            live_out[bi] = out;
+        }
+    }
+    live_out
+}
+
 fn liveness_with(
     body: &Body,
     drop_uses: &dyn Fn(&Place) -> bool,
@@ -4022,6 +4097,16 @@ fn liveness_with(
         })
         .collect();
     let w = nl.div_ceil(64).max(1);
+    // A body with many blocks and many locals (32006 blocks, 35209
+    // locals for gen13 closures at N=3200) makes the bitsets below
+    // quadratic: four arrays of blocks x locals/64 words, 141 MB
+    // each there, and rounds over all of them (1.49s of the check).
+    // Its live sets are a handful of locals, so past a size where
+    // the words dominate, keep them sparse and sorted instead
+    // (B-2026-12-04-75).
+    if n * w > 2_000_000 {
+        return liveness_sparse(body, &steps);
+    }
     let bit = |l: &Local| (l.index() / 64, 1u64 << (l.index() % 64));
     let mut gen = vec![0u64; n * w];
     let mut kill = vec![0u64; n * w];
