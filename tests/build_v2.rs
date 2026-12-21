@@ -315,3 +315,33 @@ fn build_v2_release_strips_dbg_and_contracts() {
         assert_eq!(text(&out.stderr), "");
     }
 }
+
+/// B-2026-12-04-26: a native -O2 build of a long remainder recurrence.
+#[test]
+fn build_v2_runs_large_branchy_arithmetic_at_o2() {
+    use std::fmt::Write as _;
+
+    let dir = scratch("branchy-arithmetic");
+    let mut src = String::from(
+        "fn main() {\n    let mut s: i64 = 0;\n    let a = env.args().len() as i64;\n",
+    );
+    let mut expected: i64 = 0;
+    for i in 0..400 {
+        writeln!(
+            src,
+            "    if a + {i} > {} {{ s = (s * 7 + {i}) % 1000003; }} else {{ s += 1; }}",
+            i % 7,
+        )
+        .unwrap();
+        expected = (expected * 7 + i) % 1000003;
+    }
+    src.push_str("    println(s);\n}\n");
+    std::fs::write(dir.join("main.kara"), src).unwrap();
+    let out = karac(&dir, &["build", "--release", "-O2", "main.kara"]);
+    built(&out);
+    if LLVM {
+        let exe = dir.join(format!("main{}", std::env::consts::EXE_SUFFIX));
+        assert_eq!(ran(&exe), format!("{expected}\n"));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

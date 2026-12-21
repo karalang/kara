@@ -648,10 +648,43 @@ fn split_self_calls(module: &Module<'_>, tm: &TargetMachine) -> Result<(), Strin
     r
 }
 
+/// A long, branchy remainder recurrence can make LLVM 23 InstCombine sink
+/// the same instructions through successor blocks repeatedly, requeuing their
+/// operands each time (B-2026-12-04-26). Only look inside very large functions
+/// and require many remainder instructions in one body; a large module or a
+/// large function without the arithmetic pattern keeps the regular pipeline.
+fn has_large_remainder_body(module: &Module<'_>) -> bool {
+    use inkwell::values::InstructionOpcode::{SRem, URem};
+
+    const MIN_BLOCKS: u32 = 8192;
+    const MIN_REMAINDERS: usize = 256;
+    module.get_functions().any(|f| {
+        f.count_basic_blocks() >= MIN_BLOCKS
+            && f.get_basic_blocks()
+                .into_iter()
+                .flat_map(|block| block.get_instructions())
+                .filter(|i| matches!(i.get_opcode(), SRem | URem))
+                .take(MIN_REMAINDERS)
+                .count()
+                == MIN_REMAINDERS
+    })
+}
+
 fn run_passes(module: &Module<'_>, opt: u8, tm: &TargetMachine) -> Result<(), String> {
     unroll_threshold();
     if opt > 0 {
-        let mut passes = format!("default<O{}>", opt.min(3));
+        let mut passes = if opt == 2
+            && !crate::target::active_target_is_wasm()
+            && !super::read_debug_info_env()
+            && has_large_remainder_body(module)
+        {
+            // Expose the recurrence before LLVM's first costly combine;
+            // SinkPass can move it in order. Keep the default pipeline and
+            // leave InstCombine's own sinking enabled.
+            "ipsccp,function(mem2reg,sink),default<O2>".to_owned()
+        } else {
+            format!("default<O{}>", opt.min(3))
+        };
         // Every argument is passed by pointer; `default<O2>` has no
         // argument promotion, which turns the read-only scalar ones of
         // internal functions back into registers (their pointers are
