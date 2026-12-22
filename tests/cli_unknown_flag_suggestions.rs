@@ -97,3 +97,23 @@ fn a_mistyped_platform_names_the_candidate() {
         "{out}"
     );
 }
+
+#[test]
+fn a_recognized_error_flag_is_not_suggested() {
+    // `--legacy` is recognized only to error (removed executor), so
+    // suggesting it for a typo would send the user to a second error.
+    let (ok, out) = karac(&["run", "--legac", "nope.kara"]);
+    assert!(!ok);
+    assert!(out.contains("unknown flag '--legac'"), "{out}");
+    assert!(!out.contains("did you mean '--legacy'"), "{out}");
+}
+
+#[test]
+fn a_mistyped_crate_type_names_the_candidate() {
+    let (ok, out) = karac(&["build", "--crate-type=staticlb", "nope.kara"]);
+    assert!(!ok);
+    assert!(
+        out.contains("unknown --crate-type value 'staticlb'; did you mean 'staticlib'?"),
+        "{out}"
+    );
+}

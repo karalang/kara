@@ -22,12 +22,14 @@ fn did_you_mean(value: &str, candidates: &[&str]) -> String {
 /// The long flags each subcommand accepts, for the unknown-flag
 /// did-you-mean. Scoped per subcommand so a suggestion is always a
 /// flag that subcommand would take; `--help` and `--emit-timings`
-/// are accepted everywhere and added by the helper. Suggestion-only:
+/// are accepted everywhere and added by the helper. Flags recognized
+/// only to error (`--legacy`, `new --data`) are not candidates.
+/// Suggestion-only:
 /// a flag missing here simply gets no suggestion.
 const FMT_FLAGS: &[&str] = &["--check", "--write"];
 const RUN_FLAGS: &[&str] = &[
+    "--example",
     "--interp",
-    "--legacy",
     "--manifest",
     "--no-manifest",
     "--output",
@@ -35,6 +37,7 @@ const RUN_FLAGS: &[&str] = &[
     "--timeout",
 ];
 const CHECK_FLAGS: &[&str] = &[
+    "--platform",
     "--concurrency-report",
     "--output",
     "--profiles",
@@ -48,7 +51,6 @@ const BUILD_FLAGS: &[&str] = &[
     "--crate-type",
     "--enable-hot-swap",
     "--features",
-    "--legacy",
     "--mir",
     "--monomorphization-budget",
     "--no-proxy",
@@ -78,11 +80,11 @@ const INSTALL_FLAGS: &[&str] = &[];
 const VENDOR_FLAGS: &[&str] = &["--no-proxy"];
 const UPDATE_FLAGS: &[&str] = &["--no-proxy", "--output"];
 const RESOLVE_FLAGS: &[&str] = &["--no-proxy", "--offline", "--output"];
-const RUN_EXAMPLE_FLAGS: &[&str] = &["--example", "--legacy", "--output", "--sequential"];
-const TEST_FLAGS: &[&str] = &["--all", "--interp", "--legacy", "--output"];
-const REPL_FLAGS: &[&str] = &["--auto-clone", "--interp", "--legacy"];
+const RUN_EXAMPLE_FLAGS: &[&str] = &["--example", "--output", "--sequential"];
+const TEST_FLAGS: &[&str] = &["--all", "--interp", "--output"];
+const REPL_FLAGS: &[&str] = &["--auto-clone", "--interp"];
 const INIT_FLAGS: &[&str] = &["--backend", "--bin", "--cli", "--force", "--lib"];
-const NEW_FLAGS: &[&str] = &["--backend", "--cli", "--data", "--force", "--lib"];
+const NEW_FLAGS: &[&str] = &["--backend", "--cli", "--force", "--lib"];
 const MIGRATE_FLAGS: &[&str] = &["--apply", "--atomic", "--force", "--no-atomic"];
 const FIX_FLAGS: &[&str] = &["--dry-run"];
 const DEBUG_FLAGS: &[&str] = &["--output"];
