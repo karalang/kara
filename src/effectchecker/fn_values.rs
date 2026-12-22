@@ -19,7 +19,7 @@ use crate::ast::*;
 use crate::ids::NodeId;
 use crate::intern::Symbol;
 use crate::resolver::SpanKey;
-use crate::span_visitor::MutVisitor;
+use crate::span_visitor::Visitor;
 use crate::token::Span;
 
 use super::{EffectOrigin, EffectSet};
@@ -53,14 +53,14 @@ struct Scan {
     calls: Vec<(NodeId, Expr)>,
 }
 
-impl MutVisitor for Scan {
-    fn span(&mut self, _span: &mut Span) {}
-    fn pattern(&mut self, p: &mut Pattern) {
+impl Visitor for Scan {
+    fn span(&mut self, _span: &Span) {}
+    fn pattern(&mut self, p: &Pattern) {
         if let PatternKind::Binding(n) | PatternKind::AtBinding { name: n, .. } = &p.kind {
             *self.counts.entry(n.clone()).or_default() += 1;
         }
     }
-    fn stmt(&mut self, s: &mut Stmt) {
+    fn stmt(&mut self, s: &Stmt) {
         if let StmtKind::Let {
             pattern:
                 Pattern {
@@ -74,7 +74,7 @@ impl MutVisitor for Scan {
             self.bound.insert(n.clone(), Bound::Let(ty.clone()));
         }
     }
-    fn expr(&mut self, e: &mut Expr) {
+    fn expr(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::For {
                 pattern:
@@ -198,9 +198,8 @@ impl<'a> super::EffectChecker<'a> {
                     )
                 }));
         for (self_ty, f) in bodies {
-            let mut copy: Function = (**f).clone();
             let mut scan = Scan::default();
-            crate::span_visitor::walk_function_mut_with(&mut copy, &mut scan);
+            crate::span_visitor::walk_function_ref_with(f, &mut scan);
             if scan.calls.is_empty() {
                 continue;
             }
