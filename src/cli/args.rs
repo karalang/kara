@@ -10,6 +10,100 @@ use std::process;
 use super::help::{has_help_flag, print_subcommand_help};
 use super::{BindingsMode, Command, OutputMode, QueryKind};
 
+/// The `; did you mean 'x'?` suffix for an unknown closed-set CLI
+/// value within did-you-mean distance of a member, empty otherwise.
+fn did_you_mean(value: &str, candidates: &[&str]) -> String {
+    match crate::edit_distance::suggest_similar(value, candidates) {
+        Some(c) => format!("; did you mean '{c}'?"),
+        None => String::new(),
+    }
+}
+
+/// Every long flag some subcommand accepts, for the unknown-flag
+/// did-you-mean. Suggestion-only: a flag missing here simply gets
+/// no suggestion, so the list may lag a new flag harmlessly.
+const KNOWN_FLAGS: &[&str] = &[
+    "--all",
+    "--apply",
+    "--atomic",
+    "--auto-clone",
+    "--backend",
+    "--bin",
+    "--bindings",
+    "--check",
+    "--class",
+    "--cli",
+    "--code",
+    "--compiler-version",
+    "--concept",
+    "--concurrency-report",
+    "--crate-type",
+    "--data",
+    "--direction",
+    "--dry-run",
+    "--edition",
+    "--emit-timings",
+    "--enable-hot-swap",
+    "--example",
+    "--features",
+    "--force",
+    "--format",
+    "--global",
+    "--help",
+    "--interp",
+    "--legacy",
+    "--lib",
+    "--list",
+    "--manifest",
+    "--mir",
+    "--monomorphization-budget",
+    "--no-atomic",
+    "--no-manifest",
+    "--no-proxy",
+    "--offline",
+    "--out",
+    "--output",
+    "--pkg",
+    "--platform",
+    "--porcelain",
+    "--profile",
+    "--profiles",
+    "--release",
+    "--sequential",
+    "--simd-report",
+    "--std",
+    "--target",
+    "--target-cpu",
+    "--target-features",
+    "--target-triple",
+    "--targets",
+    "--tests-only",
+    "--timeout",
+    "--tool",
+    "--version",
+    "--wasm-stack-size",
+    "--write",
+];
+
+/// The `; did you mean '--x'?` suffix for an unknown long flag
+/// within did-you-mean distance of a known one, empty otherwise.
+fn unknown_flag_suffix(flag: &str) -> String {
+    let name = flag.split('=').next().unwrap_or(flag);
+    if !name.starts_with("--") {
+        return String::new();
+    }
+    did_you_mean(name, KNOWN_FLAGS)
+}
+
+/// Refuse an unknown `--output=` value, naming the likely mode.
+fn unknown_output_mode(value: &str) -> ! {
+    eprintln!(
+        "error: unknown output mode '{value}'{}. Use json or jsonl.",
+        did_you_mean(value, &["json", "jsonl"])
+    );
+    process::exit(1);
+}
+
 pub fn parse_args(args: &[String]) -> Command {
     // `--emit-timings=<file>` applies to every command that runs the
     // pipeline, so it is taken out before any command's own parser sees it
@@ -77,7 +171,10 @@ pub fn parse_args(args: &[String]) -> Command {
                     "--check" => check = true,
                     "--write" => write = true,
                     a if a.starts_with("--") => {
-                        eprintln!("error: unknown flag '{a}' for `karac fmt`");
+                        eprintln!(
+                            "error: unknown flag '{a}'{} for `karac fmt`",
+                            unknown_flag_suffix(a)
+                        );
                         process::exit(1);
                     }
                     _ => paths.push(arg.clone()),
@@ -366,7 +463,17 @@ pub fn parse_args(args: &[String]) -> Command {
         // Bare file path: treat as `karac run <file>`
         other if other.ends_with(".kara") => parse_run_command_from(args, 1),
         other => {
-            eprintln!("error: unknown command '{other}'");
+            eprintln!(
+                "error: unknown command '{other}'{}",
+                did_you_mean(
+                    other,
+                    &[
+                        "run", "check", "build", "query", "fmt", "debug", "fix", "migrate", "init",
+                        "new", "test", "repl", "doc", "cache", "clean", "install", "vendor",
+                        "update", "resolve", "explain", "lint", "catalog", "help", "version",
+                    ],
+                )
+            );
             eprintln!("Run 'karac help' for usage.");
             process::exit(1);
         }
@@ -443,17 +550,13 @@ fn parse_run_command_from(args: &[String], file_idx: usize) -> Command {
         } else if arg == "--no-manifest" {
             no_manifest = true;
         } else if arg.starts_with("--output=") {
-            eprintln!(
-                "error: unknown output mode '{}'. Use json or jsonl.",
-                arg.strip_prefix("--output=").unwrap_or(arg)
-            );
-            process::exit(1);
+            unknown_output_mode(arg.strip_prefix("--output=").unwrap_or(arg));
         } else if try_consume_lint_flag(args, &mut i, &mut lint_overrides) {
             // consumed
         } else if arg.starts_with("--platform=") {
             reject_platform_flag(arg, "run");
         } else if arg.starts_with('-') {
-            eprintln!("error: unknown flag '{arg}'");
+            eprintln!("error: unknown flag '{arg}'{}", unknown_flag_suffix(arg));
             process::exit(1);
         } else if let Some(f) = &file {
             // A second positional is most likely meant for the program, which
@@ -635,15 +738,11 @@ fn parse_check_command(args: &[String]) -> Command {
         } else if parse_simd_report_flag(arg, &mut simd_report) {
             // consumed `--simd-report` / `--simd-report=verbose`
         } else if arg.starts_with("--output=") {
-            eprintln!(
-                "error: unknown output mode '{}'. Use json or jsonl.",
-                arg.strip_prefix("--output=").unwrap_or(arg)
-            );
-            process::exit(1);
+            unknown_output_mode(arg.strip_prefix("--output=").unwrap_or(arg));
         } else if try_consume_lint_flag(args, &mut i, &mut lint_overrides) {
             // consumed
         } else if arg.starts_with('-') {
-            eprintln!("error: unknown flag '{arg}'");
+            eprintln!("error: unknown flag '{arg}'{}", unknown_flag_suffix(arg));
             process::exit(1);
         } else if file.is_none() {
             file = Some(arg.clone());
@@ -767,8 +866,9 @@ fn parse_platforms_arg(spec: &str) -> Vec<crate::walker::Platform> {
         let name = name.trim();
         let Some(p) = Platform::from_suffix(name) else {
             eprintln!(
-                "error: unknown platform '{name}'. Known platforms: linux, macos, \
-                 windows, wasm (or `all`)."
+                "error: unknown platform '{name}'{}. Known platforms: linux, macos, \
+                 windows, wasm (or `all`).",
+                did_you_mean(name, &["linux", "macos", "windows", "wasm", "all"])
             );
             process::exit(1);
         };
@@ -817,9 +917,12 @@ fn parse_targets_arg(spec: &str) -> Vec<String> {
             process::exit(1);
         }
         if !crate::target::is_v1_target_name(name) {
+            let mut candidates: Vec<&str> = crate::target::ALL_CHECK_TARGETS.to_vec();
+            candidates.push("all");
             eprintln!(
-                "error: unknown target '{}'. Valid targets: {}, all.",
+                "error: unknown target '{}'{}. Valid targets: {}, all.",
                 name,
+                did_you_mean(name, &candidates),
                 crate::target::ALL_CHECK_TARGETS.join(", "),
             );
             process::exit(1);
@@ -1065,17 +1168,13 @@ fn parse_build_command(args: &[String]) -> Command {
             // (phase-7-codegen.md line 266) — the flag is opt-in.
             monomorphization_budget = parse_monomorphization_budget(rest);
         } else if arg.starts_with("--output=") {
-            eprintln!(
-                "error: unknown output mode '{}'. Use json or jsonl.",
-                arg.strip_prefix("--output=").unwrap_or(arg)
-            );
-            process::exit(1);
+            unknown_output_mode(arg.strip_prefix("--output=").unwrap_or(arg));
         } else if try_consume_lint_flag(args, &mut i, &mut lint_overrides) {
             // consumed
         } else if arg.starts_with("--platform=") {
             reject_platform_flag(arg, "build");
         } else if arg.starts_with('-') {
-            eprintln!("error: unknown flag '{arg}'");
+            eprintln!("error: unknown flag '{arg}'{}", unknown_flag_suffix(arg));
             process::exit(1);
         } else if file.is_none() {
             file = Some(arg.clone());
@@ -1176,7 +1275,8 @@ fn parse_crate_type_value(value: &str) -> crate::cli::NativeCrateType {
         }
         other => {
             eprintln!(
-                "error: unknown --crate-type value '{other}'. Use bin, staticlib, or cdylib (or `help` to list them)."
+                "error: unknown --crate-type value '{other}'{}. Use bin, staticlib, or cdylib (or `help` to list them).",
+                did_you_mean(other, &["bin", "staticlib", "cdylib", "help"])
             );
             process::exit(1);
         }
@@ -1206,7 +1306,8 @@ fn parse_features_value(value: &str) -> bool {
         }
         other => {
             eprintln!(
-                "error: unknown --features value '{other}'. Use wasm-threads (or `help` to list them)."
+                "error: unknown --features value '{other}'{}. Use wasm-threads (or `help` to list them).",
+                did_you_mean(other, &["wasm-threads", "help"])
             );
             process::exit(1);
         }
@@ -1227,7 +1328,8 @@ fn parse_bindings_value(value: &str) -> BindingsMode {
         "none" => BindingsMode::None,
         other => {
             eprintln!(
-                "error: unknown --bindings value '{other}'. Use browser, component, or none."
+                "error: unknown --bindings value '{other}'{}. Use browser, component, or none.",
+                did_you_mean(other, &["browser", "component", "none"])
             );
             process::exit(1);
         }
@@ -1317,7 +1419,10 @@ fn parse_cache_info_args(rest: &[String]) -> super::CacheSub {
         match arg.as_str() {
             s if s.starts_with("--output=") => {}
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac cache info`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac cache info`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -1383,7 +1488,10 @@ fn parse_cache_key_args(rest: &[String]) -> super::CacheSub {
         } else if s.starts_with("--output=") {
             // handled at outer level
         } else if s.starts_with("--") {
-            eprintln!("error: unknown flag '{s}' for `karac cache key`");
+            eprintln!(
+                "error: unknown flag '{s}'{} for `karac cache key`",
+                unknown_flag_suffix(s)
+            );
             process::exit(1);
         } else {
             eprintln!("error: `karac cache key` takes no positional arguments (got '{s}')");
@@ -1420,8 +1528,7 @@ fn scan_output_mode_flag(args: &[String]) -> OutputMode {
             return OutputMode::Jsonl;
         }
         if let Some(rest) = arg.strip_prefix("--output=") {
-            eprintln!("error: unknown output mode '{rest}'. Use json or jsonl.");
-            process::exit(1);
+            unknown_output_mode(rest);
         }
     }
     OutputMode::Text
@@ -1442,7 +1549,10 @@ fn parse_doc_command(args: &[String]) -> Command {
                 }
             },
             flag if flag.starts_with('-') => {
-                eprintln!("error: unknown flag '{flag}' for `karac doc`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac doc`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -1460,7 +1570,10 @@ fn parse_clean_command(args: &[String]) -> Command {
         match arg.as_str() {
             "--global" => global = true,
             flag if flag.starts_with('-') => {
-                eprintln!("error: unknown flag '{flag}' for `karac clean`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac clean`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -1481,7 +1594,10 @@ fn parse_install_command(args: &[String]) -> Command {
     for arg in args.iter().skip(2) {
         match arg.as_str() {
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac install`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac install`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -1507,7 +1623,10 @@ fn parse_vendor_command(args: &[String]) -> Command {
         match arg.as_str() {
             "--no-proxy" => no_proxy = true,
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac vendor`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac vendor`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -1534,10 +1653,12 @@ fn parse_update_command(args: &[String]) -> Command {
         } else if arg == "--no-proxy" {
             no_proxy = true;
         } else if let Some(rest) = arg.strip_prefix("--output=") {
-            eprintln!("error: unknown output mode '{rest}'. Use json or jsonl.");
-            process::exit(1);
+            unknown_output_mode(rest);
         } else if arg.starts_with("--") {
-            eprintln!("error: unknown flag '{arg}' for `karac update`");
+            eprintln!(
+                "error: unknown flag '{arg}'{} for `karac update`",
+                unknown_flag_suffix(arg)
+            );
             process::exit(1);
         } else if package.is_some() {
             eprintln!("error: `karac update` takes at most one <pkg> argument");
@@ -1570,10 +1691,12 @@ fn parse_resolve_command(args: &[String]) -> Command {
         } else if arg == "--no-proxy" {
             no_proxy = true;
         } else if let Some(rest) = arg.strip_prefix("--output=") {
-            eprintln!("error: unknown output mode '{rest}'. Use json or jsonl.");
-            process::exit(1);
+            unknown_output_mode(rest);
         } else if arg.starts_with("--") {
-            eprintln!("error: unknown flag '{arg}' for `karac resolve`");
+            eprintln!(
+                "error: unknown flag '{arg}'{} for `karac resolve`",
+                unknown_flag_suffix(arg)
+            );
             process::exit(1);
         } else {
             eprintln!("error: `karac resolve` takes no positional arguments (got '{arg}')");
@@ -1767,12 +1890,14 @@ fn parse_run_example_command(args: &[String]) -> Command {
         } else if arg == "--legacy" {
             legacy_removed();
         } else if let Some(rest) = arg.strip_prefix("--output=") {
-            eprintln!("error: unknown output mode '{rest}'. Use json or jsonl.");
-            process::exit(1);
+            unknown_output_mode(rest);
         } else if try_consume_lint_flag(args, &mut i, &mut lint_overrides) {
             // consumed
         } else if arg.starts_with('-') {
-            eprintln!("error: unknown flag '{arg}' for `karac run --example`");
+            eprintln!(
+                "error: unknown flag '{arg}'{} for `karac run --example`",
+                unknown_flag_suffix(arg)
+            );
             process::exit(1);
         } else {
             eprintln!("error: unexpected argument '{arg}' (use --example NAME to specify which example to run)");
@@ -1817,7 +1942,10 @@ fn parse_test_command(args: &[String]) -> Command {
                 process::exit(1);
             }
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac test`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac test`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             substring => {
@@ -1847,7 +1975,10 @@ fn parse_repl_command(args: &[String]) -> Command {
             // (LLJIT Slice 5). Parsed on every build; a no-op without `llvm`.
             "--interp" => interp = true,
             flag if flag.starts_with("--") || flag.starts_with('-') => {
-                eprintln!("error: unknown flag '{flag}' for `karac repl`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac repl`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -1880,7 +2011,10 @@ fn parse_init_command(args: &[String]) -> Command {
             "--backend" => backend = true,
             "--force" => force = true,
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac init`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac init`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             name => {
@@ -1955,7 +2089,10 @@ fn parse_new_command(args: &[String]) -> Command {
             }
             "--force" => force = true,
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac new`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac new`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             name => {
@@ -2056,7 +2193,10 @@ fn parse_migrate_command(args: &[String]) -> Command {
             "--atomic" => atomic = true,
             "--no-atomic" => atomic = false,
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac migrate`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac migrate`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other if other.ends_with(".kara") => {
@@ -2108,7 +2248,10 @@ fn parse_fix_command(args: &[String]) -> Command {
         match args[i].as_str() {
             "--dry-run" | "-n" => dry_run = true,
             flag if flag.starts_with('-') => {
-                eprintln!("error: unknown flag '{flag}' for `karac fix`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac fix`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -2148,7 +2291,10 @@ fn parse_debug_command(args: &[String]) -> Command {
                 input = Some("-".to_string());
             }
             flag if flag.starts_with("--") => {
-                eprintln!("error: unknown flag '{flag}' for `karac debug`");
+                eprintln!(
+                    "error: unknown flag '{flag}'{} for `karac debug`",
+                    unknown_flag_suffix(flag)
+                );
                 process::exit(1);
             }
             other => {
@@ -2174,7 +2320,10 @@ fn parse_catalog_command(args: &[String]) -> Command {
     let mut file: Option<String> = None;
     for arg in args.iter().skip(2) {
         if arg.starts_with('-') {
-            eprintln!("error: unknown flag '{arg}' for `karac catalog`");
+            eprintln!(
+                "error: unknown flag '{arg}'{} for `karac catalog`",
+                unknown_flag_suffix(arg)
+            );
             process::exit(1);
         }
         if file.is_some() {
@@ -2259,7 +2408,10 @@ fn parse_explain_command(args: &[String]) -> Command {
                 }
             });
         } else if arg.starts_with('-') {
-            eprintln!("error: unknown flag '{arg}' for `karac explain`");
+            eprintln!(
+                "error: unknown flag '{arg}'{} for `karac explain`",
+                unknown_flag_suffix(arg)
+            );
             process::exit(1);
         } else {
             if positional.is_some() {
@@ -2468,7 +2620,10 @@ fn parse_query_command(args: &[String]) -> Command {
                     }
                 };
             } else if a.starts_with("--") {
-                eprintln!("error: unknown flag '{a}' for `karac query affected-by`");
+                eprintln!(
+                    "error: unknown flag '{a}'{} for `karac query affected-by`",
+                    unknown_flag_suffix(a)
+                );
                 process::exit(1);
             } else if positional.is_some() {
                 eprintln!("error: `karac query affected-by` takes a single target");
@@ -2505,7 +2660,20 @@ fn parse_query_command(args: &[String]) -> Command {
         // never reaches this match arm.
         other => {
             eprintln!(
-                "error: unknown query kind '{other}'. Use 'effects', 'ownership', 'concurrency', 'cost-summary', 'attributes', 'queries', 'monomorphization', or 'affected-by'."
+                "error: unknown query kind '{other}'{}. Use 'effects', 'ownership', 'concurrency', 'cost-summary', 'attributes', 'queries', 'monomorphization', or 'affected-by'.",
+                did_you_mean(
+                    other,
+                    &[
+                        "effects",
+                        "ownership",
+                        "concurrency",
+                        "cost-summary",
+                        "attributes",
+                        "queries",
+                        "monomorphization",
+                        "affected-by",
+                    ],
+                )
             );
             process::exit(1);
         }

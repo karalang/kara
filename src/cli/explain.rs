@@ -92,10 +92,7 @@ pub fn render_to_string(target: &ExplainTarget, format: ExplainFormat) -> Result
                 });
             }
             let Some(concept) = ExplainConcept::parse(name) else {
-                return Err(format!(
-                    "unknown concept '{name}'. Supported: {}.",
-                    concept_list(),
-                ));
+                return Err(unknown_concept_message(name));
             };
             Ok(match format {
                 ExplainFormat::Text => concept.page().to_string(),
@@ -104,10 +101,7 @@ pub fn render_to_string(target: &ExplainTarget, format: ExplainFormat) -> Result
         }
         ExplainTarget::Class(name) => {
             let Some(class) = parse_class_name(name) else {
-                return Err(format!(
-                    "unknown diagnostic class '{name}'. Supported: {}.",
-                    class_list(),
-                ));
+                return Err(unknown_class_message(name));
             };
             Ok(match format {
                 ExplainFormat::Text => render_class_text(class),
@@ -146,10 +140,7 @@ fn render_concept(name: &str, format: ExplainFormat) {
         return;
     }
     let Some(concept) = ExplainConcept::parse(name) else {
-        eprintln!(
-            "error: unknown concept '{name}'. Supported: {}.",
-            concept_list(),
-        );
+        eprintln!("error: {}", unknown_concept_message(name));
         process::exit(1);
     };
     match format {
@@ -160,10 +151,7 @@ fn render_concept(name: &str, format: ExplainFormat) {
 
 fn render_class(name: &str, format: ExplainFormat) {
     let Some(class) = parse_class_name(name) else {
-        eprintln!(
-            "error: unknown diagnostic class '{name}'. Supported: {}.",
-            class_list(),
-        );
+        eprintln!("error: {}", unknown_class_message(name));
         process::exit(1);
     };
     match format {
@@ -5307,6 +5295,37 @@ fn render_code_json(code: &str, entries: Vec<CodeEntry>) -> String {
 /// Derived from [`ALL_CONCEPTS`] rather than hand-listed, so a new page
 /// cannot be added to the enum and forgotten here — which is precisely
 /// how the hint would start lying about what is available.
+/// The unknown-concept error, naming the likely page when the
+/// name is within did-you-mean distance of a concept, a concept
+/// id, or a lint (the three namespaces `explain` answers to).
+fn unknown_concept_message(name: &str) -> String {
+    let mut candidates: Vec<&str> = ALL_CONCEPTS.iter().map(|c| c.as_str()).collect();
+    candidates.extend(CONCEPT_IDS.iter().map(|c| c.id));
+    let near = crate::edit_distance::suggest_similar(name, &candidates)
+        .or_else(|| crate::lints::close_lint_name(name).map(str::to_string));
+    let help = match near {
+        Some(c) => format!("; did you mean '{c}'?"),
+        None => String::new(),
+    };
+    format!(
+        "unknown concept '{name}'{help}. Supported: {}.",
+        concept_list()
+    )
+}
+
+/// The unknown-class error, naming the likely class when close.
+fn unknown_class_message(name: &str) -> String {
+    let candidates: Vec<&str> = all_classes().iter().map(|c| c.as_str()).collect();
+    let help = match crate::edit_distance::suggest_similar(name, &candidates) {
+        Some(c) => format!("; did you mean '{c}'?"),
+        None => String::new(),
+    };
+    format!(
+        "unknown diagnostic class '{name}'{help}. Supported: {}.",
+        class_list()
+    )
+}
+
 fn concept_list() -> String {
     ALL_CONCEPTS
         .iter()
