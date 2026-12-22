@@ -648,42 +648,156 @@ fn split_self_calls(module: &Module<'_>, tm: &TargetMachine) -> Result<(), Strin
     r
 }
 
+/// The extra propagation is meant for a length used throughout a long
+/// recurrence, not an unrelated length read once at the end. Recognize
+/// the direct SSA use or the codegen's scalar store and one slot copy;
+/// this is a bounded profitability test, not a MIR correctness proof.
+fn repeatedly_used_length(i: inkwell::values::InstructionValue<'_>) -> bool {
+    use inkwell::values::InstructionOpcode::{Load, Store};
+    use inkwell::values::{
+        AnyValueEnum::InstructionValue as User, BasicValue, BasicValueEnum, CallSiteValue,
+        PointerValue,
+    };
+
+    const MANY: usize = 64;
+    let uses = || std::iter::successors(i.get_first_use(), |u| u.get_next_use());
+    if uses().take(MANY).count() == MANY {
+        return true;
+    }
+    let loads_many = |p: PointerValue<'_>| {
+        std::iter::successors(p.get_first_use(), |u| u.get_next_use())
+            .filter(|u| {
+                matches!(u.get_user(),
+                inkwell::values::AnyValueEnum::IntValue(v)
+                    if v.get_type().get_bit_width() == 64
+                        && v.as_instruction_value().is_some_and(|i| i.get_opcode() == Load))
+            })
+            .take(MANY)
+            .count()
+            == MANY
+    };
+    for user in uses().take(16).map(|u| u.get_user()) {
+        let User(store) = user else { continue };
+        if store.get_opcode() != Store {
+            continue;
+        }
+        let Some(BasicValueEnum::PointerValue(slot)) = store.get_operand(1).and_then(|o| o.value())
+        else {
+            continue;
+        };
+        if loads_many(slot) {
+            return true;
+        }
+        for user in std::iter::successors(slot.get_first_use(), |u| u.get_next_use())
+            .take(16)
+            .map(|u| u.get_user())
+        {
+            let User(copy) = user else { continue };
+            let Ok(call) = CallSiteValue::try_from(copy) else {
+                continue;
+            };
+            let Some(f) = call.get_called_fn_value() else {
+                continue;
+            };
+            let name = f.get_name().to_bytes();
+            if !(name.starts_with(b"llvm.memcpy.") || name.starts_with(b"llvm.memmove."))
+                || copy.get_operand(1).and_then(|o| o.value()) != Some(slot.into())
+                || !matches!(copy.get_operand(2).and_then(|o| o.value()),
+                    Some(BasicValueEnum::IntValue(n)) if n.get_zero_extended_constant() == Some(8))
+            {
+                continue;
+            }
+            if copy
+                .get_operand(0)
+                .and_then(|o| o.value())
+                .is_some_and(|v| matches!(v, BasicValueEnum::PointerValue(dst) if loads_many(dst)))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// A long, branchy remainder recurrence can make LLVM 23 InstCombine sink
 /// the same instructions through successor blocks repeatedly, requeuing their
 /// operands each time (B-2026-12-04-26). Only look inside very large functions
 /// and require many remainder instructions in one body; a large module or a
 /// large function without the arithmetic pattern keeps the regular pipeline.
-fn has_large_remainder_body(module: &Module<'_>) -> bool {
-    use inkwell::values::InstructionOpcode::{SRem, URem};
+fn large_remainder_body(module: &Module<'_>) -> Option<bool> {
+    use inkwell::values::BasicMetadataValueEnum::IntValue;
+    use inkwell::values::InstructionOpcode::{Load, SRem, URem};
 
     const MIN_BLOCKS: u32 = 8192;
     const MIN_REMAINDERS: usize = 256;
-    module.get_functions().any(|f| {
-        f.count_basic_blocks() >= MIN_BLOCKS
-            && f.get_basic_blocks()
+    let range_kind = module.get_context().get_kind_id("range");
+    let mut found = false;
+    for f in module
+        .get_functions()
+        .filter(|f| f.count_basic_blocks() >= MIN_BLOCKS)
+    {
+        let instructions = || {
+            f.get_basic_blocks()
                 .into_iter()
                 .flat_map(|block| block.get_instructions())
-                .filter(|i| matches!(i.get_opcode(), SRem | URem))
-                .take(MIN_REMAINDERS)
-                .count()
-                == MIN_REMAINDERS
-    })
+        };
+        let rems = instructions()
+            .filter(|i| matches!(i.get_opcode(), SRem | URem))
+            .take(MIN_REMAINDERS)
+            .count();
+        if rems != MIN_REMAINDERS {
+            continue;
+        }
+        found = true;
+        // The narrower [0, end) range of a sized Vec's length can remove
+        // control-flow around checked arithmetic. Do not add more passes to
+        // an unrelated recurrence, or scan its loads for range metadata.
+        let sized_length = instructions().filter(|i| i.get_opcode() == Load).any(|i| {
+            let Some(ops) = i.get_metadata(range_kind).and_then(|m| m.get_node_values()) else {
+                return false;
+            };
+            let [IntValue(lo), IntValue(hi)] = ops.as_slice() else {
+                return false;
+            };
+            lo.get_type().get_bit_width() == 64
+                && hi.get_type().get_bit_width() == 64
+                && lo.get_zero_extended_constant() == Some(0)
+                && hi
+                    .get_zero_extended_constant()
+                    .is_some_and(|n| n <= (1u64 << 62))
+                && repeatedly_used_length(i)
+        });
+        if sized_length {
+            return Some(true);
+        }
+    }
+    found.then_some(false)
 }
 
 fn run_passes(module: &Module<'_>, opt: u8, tm: &TargetMachine) -> Result<(), String> {
     unroll_threshold();
     if opt > 0 {
-        let mut passes = if opt == 2
-            && !crate::target::active_target_is_wasm()
-            && !super::read_debug_info_env()
-            && has_large_remainder_body(module)
-        {
-            // Expose the recurrence before LLVM's first costly combine;
-            // SinkPass can move it in order. Keep the default pipeline and
-            // leave InstCombine's own sinking enabled.
-            "ipsccp,function(mem2reg,sink),default<O2>".to_owned()
-        } else {
-            format!("default<O{}>", opt.min(3))
+        let remainder =
+            if opt == 2 && !crate::target::active_target_is_wasm() && !super::read_debug_info_env()
+            {
+                large_remainder_body(module)
+            } else {
+                None
+            };
+        let mut passes = match remainder {
+            Some(true) if std::env::var("KARAC_MIR_LARGE_REMAINDER_SCCP").as_deref() != Ok("0") => {
+                // After sinking, simplify the branches proved by the length
+                // range, then propagate the recurrence in one pass instead
+                // of repeatedly rediscovering its constants in InstCombine.
+                "ipsccp,function(mem2reg,sink,simplifycfg),ipsccp,default<O2>".to_owned()
+            }
+            Some(_) => {
+                // Expose the recurrence before LLVM's first costly combine;
+                // SinkPass can move it in order. Keep the default pipeline
+                // and leave InstCombine's own sinking enabled.
+                "ipsccp,function(mem2reg,sink),default<O2>".to_owned()
+            }
+            None => format!("default<O{}>", opt.min(3)),
         };
         // Every argument is passed by pointer; `default<O2>` has no
         // argument promotion, which turns the read-only scalar ones of
@@ -758,5 +872,42 @@ fn empty_global<'ctx>(module: &Module<'ctx>, name: &str, ty: BasicTypeEnum<'ctx>
         let g = module.add_global(ty, Some(AddressSpace::default()), name);
         g.set_initializer(&ty.const_zero());
         g.set_constant(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fmt::Write as _;
+
+    #[test]
+    fn remainder_length_guard_requires_repeated_reads() {
+        let mut ir =
+            String::from("declare void @llvm.memmove.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n");
+        for (name, count) in [("many", 64), ("once", 1)] {
+            writeln!(
+                ir,
+                "define void @{name}(ptr %p) {{\nentry:\n %src = alloca i64\n %dst = alloca i64\n %len = load i64, ptr %p\n store i64 %len, ptr %src\n call void @llvm.memmove.p0.p0.i64(ptr %dst, ptr %src, i64 8, i1 false)"
+            )
+            .unwrap();
+            for n in 0..count {
+                writeln!(ir, " %read{n} = load i64, ptr %dst").unwrap();
+            }
+            ir.push_str(" ret void\n}\n");
+        }
+        let llcx = Context::create();
+        let buf = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "guard");
+        let module = llcx.create_module_from_ir(buf).unwrap();
+        for (name, expected) in [("many", true), ("once", false)] {
+            let len = module
+                .get_function(name)
+                .unwrap()
+                .get_basic_blocks()
+                .into_iter()
+                .flat_map(|b| b.get_instructions())
+                .find(|i| i.get_name().is_some_and(|n| n.to_bytes() == b"len"))
+                .unwrap();
+            assert_eq!(repeatedly_used_length(len), expected, "{name}");
+        }
     }
 }

@@ -2677,9 +2677,13 @@ impl<'ctx> Cx<'ctx, '_> {
         }
         match self.tys.kind(t) {
             TyKind::Array(_, n) => Ok((p, self.i64(n))),
-            TyKind::Intrinsic(IntrinsicTy::Vec(_) | IntrinsicTy::String)
-            | TyKind::Str
-            | TyKind::Slice(_) => Ok((self.load_ptr(p)?, self.load_len(self.offset(p, 8)?)?)),
+            TyKind::Intrinsic(IntrinsicTy::Vec(el)) => Ok((
+                self.load_ptr(p)?,
+                self.load_vec_len(self.offset(p, 8)?, el)?,
+            )),
+            TyKind::Intrinsic(IntrinsicTy::String) | TyKind::Str | TyKind::Slice(_) => {
+                Ok((self.load_ptr(p)?, self.load_len(self.offset(p, 8)?)?))
+            }
             _ => Err(format!("a view of a `{}`", self.tys.display(t))),
         }
     }

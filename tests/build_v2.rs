@@ -342,6 +342,18 @@ fn build_v2_runs_large_branchy_arithmetic_at_o2() {
     if LLVM {
         let exe = dir.join(format!("main{}", std::env::consts::EXE_SUFFIX));
         assert_eq!(ran(&exe), format!("{expected}\n"));
+        // The narrower length fact and the second propagation stage may
+        // both be switched off; neither changes the result.
+        let baseline = Command::new(env!("CARGO_BIN_EXE_karac"))
+            .current_dir(&dir)
+            .env("KARAC_MIR_SIZED_VEC_LEN", "0")
+            .env("KARAC_MIR_LARGE_REMAINDER_SCCP", "0")
+            .args(["build", "--release", "-O2", "main.kara", "-o", "baseline"])
+            .output()
+            .unwrap();
+        built(&baseline);
+        let exe = dir.join(format!("baseline{}", std::env::consts::EXE_SUFFIX));
+        assert_eq!(ran(&exe), format!("{expected}\n"));
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

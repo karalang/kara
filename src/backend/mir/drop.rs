@@ -2339,16 +2339,42 @@ impl<'ctx> Cx<'ctx, '_> {
     /// and a cursor below it steps without overflowing.
     /// `KARAC_MIR_LEN_RANGE=0` loads it bare.
     pub(super) fn load_len(&self, p: PointerValue<'ctx>) -> R<IntValue<'ctx>> {
+        self.load_len_bounded(p, i64::MAX as u64)
+    }
+
+    /// A vector of non-zero-sized elements occupies at least
+    /// `len * size_of(element)` bytes of one buffer, so a wider element
+    /// also bounds its count. Even an externally allocated valid buffer
+    /// fits in a signed pointer offset. Keep the existing bound for
+    /// zero-sized and byte-sized elements (B-2026-12-04-26).
+    /// `KARAC_MIR_SIZED_VEC_LEN=0` keeps the element-independent range.
+    pub(super) fn load_vec_len(&self, p: PointerValue<'ctx>, el: Ty) -> R<IntValue<'ctx>> {
+        static SIZED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if !len_range_flag()
+            || !*SIZED
+                .get_or_init(|| std::env::var("KARAC_MIR_SIZED_VEC_LEN").as_deref() != Ok("0"))
+        {
+            return self.load_len(p);
+        }
+        let size = self.layout(el)?.size;
+        let end = if size > 1 {
+            i64::MAX as u64 / size + 1
+        } else {
+            i64::MAX as u64
+        };
+        self.load_len_bounded(p, end)
+    }
+
+    fn load_len_bounded(&self, p: PointerValue<'ctx>, end: u64) -> R<IntValue<'ctx>> {
         let n = self.load_i64(p)?;
         if !len_range_flag() {
             return Ok(n);
         }
         if let Some(load) = n.as_instruction_value() {
             let i64t = self.llcx.i64_type();
-            let range = self.llcx.metadata_node(&[
-                i64t.const_zero().into(),
-                i64t.const_int(i64::MAX as u64, false).into(),
-            ]);
+            let range = self
+                .llcx
+                .metadata_node(&[i64t.const_zero().into(), i64t.const_int(end, false).into()]);
             let _ = load.set_metadata(range, self.llcx.get_kind_id("range"));
         }
         Ok(n)
