@@ -2714,4 +2714,92 @@ mod tests {
         };
         assert!(table.lookup(&fa.span).is_none());
     }
+    /// The immutable walk must call back in exactly the mutable walk's
+    /// order: same spans, node ids, and node kinds, in sequence. The
+    /// two walks are maintained by hand, so this is the parity pin
+    /// (B-2026-12-04-75).
+    #[test]
+    fn ref_walk_callbacks_match_mut_walk_in_order() {
+        fn kind_name<T: std::fmt::Debug>(k: &T) -> String {
+            format!("{k:?}")
+                .split(['(', '{', ' '])
+                .next()
+                .unwrap_or("")
+                .to_string()
+        }
+        #[derive(Default)]
+        struct Log(Vec<String>);
+        impl Log {
+            fn span(&mut self, s: &Span) {
+                self.0
+                    .push(format!("span {}:{}+{}", s.offset, s.line, s.length));
+            }
+        }
+        impl MutVisitor for Log {
+            fn span(&mut self, s: &mut Span) {
+                Log::span(self, s);
+            }
+            fn node_id(&mut self, id: &mut NodeId) {
+                self.0.push(format!("id {id:?}"));
+            }
+            fn type_expr(&mut self, t: &mut TypeExpr) {
+                self.0.push(format!("type {}", kind_name(&t.kind)));
+            }
+            fn expr(&mut self, e: &mut Expr) {
+                self.0.push(format!("expr {}", kind_name(&e.kind)));
+            }
+            fn pattern(&mut self, p: &mut Pattern) {
+                self.0.push(format!("pat {}", kind_name(&p.kind)));
+            }
+            fn stmt(&mut self, s: &mut Stmt) {
+                self.0.push(format!("stmt {}", kind_name(&s.kind)));
+            }
+            fn block(&mut self, _b: &mut Block) {
+                self.0.push("block".to_string());
+            }
+        }
+        impl Visitor for Log {
+            fn span(&mut self, s: &Span) {
+                Log::span(self, s);
+            }
+            fn node_id(&mut self, id: &NodeId) {
+                self.0.push(format!("id {id:?}"));
+            }
+            fn type_expr(&mut self, t: &TypeExpr) {
+                self.0.push(format!("type {}", kind_name(&t.kind)));
+            }
+            fn expr(&mut self, e: &Expr) {
+                self.0.push(format!("expr {}", kind_name(&e.kind)));
+            }
+            fn pattern(&mut self, p: &Pattern) {
+                self.0.push(format!("pat {}", kind_name(&p.kind)));
+            }
+            fn stmt(&mut self, s: &Stmt) {
+                self.0.push(format!("stmt {}", kind_name(&s.kind)));
+            }
+            fn block(&mut self, _b: &Block) {
+                self.0.push("block".to_string());
+            }
+        }
+        let src = "fn f(x: i64, ys: Vec[i64]) -> i64 with writes(Log) {\n\
+            let mut (a, b) = (x, x + 1);\n\
+            let g = |y: i64| y * a + b;\n\
+            let mut s = 0;\n\
+            for y in ys { s = s + g(y); }\n\
+            match s { 0 => println(0), n if n > 0 => println(n), _ => println(-1) }\n\
+            if s > 10 { return s; } else { s }\n\
+        }\n";
+        let parsed = parse(src);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let Item::Function(f) = &parsed.program.items[0] else {
+            panic!("a function")
+        };
+        let mut ref_log = Log::default();
+        walk_function_ref_with(f, &mut ref_log);
+        let mut f_mut = f.clone();
+        let mut mut_log = Log::default();
+        walk_function_mut_with(&mut f_mut, &mut mut_log);
+        assert!(!ref_log.0.is_empty());
+        assert_eq!(ref_log.0, mut_log.0);
+    }
 }
