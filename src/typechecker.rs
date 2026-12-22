@@ -6318,16 +6318,40 @@ impl<'a> TypeChecker<'a> {
                 if crate::lints::lint_by_name(&ov.lint).is_none()
                     && seen.insert((ov.span.offset, ov.lint.clone()))
                 {
-                    let message = format!(
-                        "unknown lint name `{}` in lint-level attribute; remove the attribute \
-                         or check the lint registry (`karac lint --list`)",
-                        ov.lint,
-                    );
-                    self.type_lint_warning(
+                    // A name within did-you-mean distance of a
+                    // registered lint is a typo of it, and the fix
+                    // renames it; a far name keeps the registry advice,
+                    // since renaming it would guess the intent (an
+                    // `#[allow(removed_lint)]` from older code must keep
+                    // building, warning only).
+                    let close = crate::lints::close_lint_name(&ov.lint);
+                    let (message, fix_it) = match close {
+                        Some(candidate) => (
+                            format!(
+                                "unknown lint name `{}` in lint-level attribute; did you \
+                                 mean `{candidate}`?",
+                                ov.lint,
+                            ),
+                            Some(FixIt {
+                                span: ov.span,
+                                replacement: candidate.to_string(),
+                            }),
+                        ),
+                        None => (
+                            format!(
+                                "unknown lint name `{}` in lint-level attribute; remove the \
+                                 attribute or check the lint registry (`karac lint --list`)",
+                                ov.lint,
+                            ),
+                            None,
+                        ),
+                    };
+                    self.type_lint_warning_with_fix(
                         message,
                         ov.span,
                         TypeErrorKind::UnknownLint,
                         "unknown_lint",
+                        fix_it,
                     );
                 }
             }

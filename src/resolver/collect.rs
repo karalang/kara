@@ -240,7 +240,10 @@ impl<'a> super::Resolver<'a> {
                          deprecated"
                             .to_string(),
                     ),
-                    replacement: None,
+                    // It does nothing on the block, as on a field, so
+                    // deleting it changes nothing; the methods that are
+                    // deprecated still take their own markers.
+                    replacement: delete_attribute(attr),
                     stub_hint: None,
                 });
             }

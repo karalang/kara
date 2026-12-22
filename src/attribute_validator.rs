@@ -269,11 +269,21 @@ fn visit_inner_attrs(attrs: &[Attribute], errors: &mut Vec<ResolveError>) {
             ),
             span: attr.span,
             kind: ResolveErrorKind::UnknownAttribute,
-            suggestion: None,
+            suggestion: Some(format!("write `#[{name}]` on {belongs}")),
             replacement: None,
             stub_hint: None,
         });
     }
+}
+
+/// The machine fix of an attribute that does nothing where it is
+/// written: delete it.
+fn delete_attribute_edit(attr: &Attribute) -> Option<Box<crate::resolver::TextEdit>> {
+    Some(Box::new(crate::resolver::TextEdit {
+        offset: attr.span.offset,
+        length: attr.span.length,
+        replacement: String::new(),
+    }))
 }
 
 /// `#[panic_handler]` (design.md § Panic handler): at most one in a
@@ -283,13 +293,16 @@ fn visit_inner_attrs(attrs: &[Attribute], errors: &mut Vec<ResolveError>) {
 pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
     let mut errors = Vec::new();
     let mut first: Option<String> = None;
-    let mut report = |span: Span, message: String| {
+    let mut report = |span: Span,
+                      message: String,
+                      suggestion: Option<String>,
+                      replacement: Option<Box<crate::resolver::TextEdit>>| {
         errors.push(ResolveError {
             message: format!("error[E_PANIC_HANDLER]: {message}"),
             span,
             kind: ResolveErrorKind::PanicHandlerInvalid,
-            suggestion: None,
-            replacement: None,
+            suggestion,
+            replacement,
             stub_hint: None,
         });
     };
@@ -304,6 +317,12 @@ pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
                     report(
                         attr.span,
                         "`#[panic_handler]` takes no arguments".to_string(),
+                        Some("write `#[panic_handler]`".to_string()),
+                        Some(Box::new(crate::resolver::TextEdit {
+                            offset: attr.span.offset,
+                            length: attr.span.length,
+                            replacement: "#[panic_handler]".to_string(),
+                        })),
                     );
                 }
                 if let Some(prev) = &first {
@@ -313,6 +332,8 @@ pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
                             "a program has at most one panic handler, and `{prev}` is \
                              already marked `#[panic_handler]`"
                         ),
+                        None,
+                        None,
                     );
                     continue;
                 }
@@ -342,6 +363,8 @@ pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
                              `PanicInfo` parameter, no type parameters and no return value",
                             f.name, f.name
                         ),
+                        None,
+                        None,
                     );
                 }
             }
@@ -355,6 +378,12 @@ pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
                                     "`#[panic_handler]` marks a free function, not the method `{}`",
                                     m.name
                                 ),
+                                Some(
+                                    "remove the attribute, or move it to the free function \
+                                     that handles panics"
+                                        .to_string(),
+                                ),
+                                delete_attribute_edit(&attr),
                             );
                         }
                     }
@@ -365,6 +394,12 @@ pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
                     report(
                         attr.span,
                         "`#[panic_handler]` marks a free function".to_string(),
+                        Some(
+                            "remove the attribute, or move it to the free function that \
+                             handles panics"
+                                .to_string(),
+                        ),
+                        delete_attribute_edit(&attr),
                     );
                 }
             }
@@ -373,6 +408,12 @@ pub fn validate_panic_handler(program: &Program) -> Vec<ResolveError> {
                     report(
                         attr.span,
                         "`#[panic_handler]` marks a free function".to_string(),
+                        Some(
+                            "remove the attribute, or move it to the free function that \
+                             handles panics"
+                                .to_string(),
+                        ),
+                        delete_attribute_edit(&attr),
                     );
                 }
             }
@@ -711,11 +752,7 @@ fn report_default_invalid_position(attrs: &[Attribute], errors: &mut Vec<Resolve
                  the default"
                     .to_string(),
             ),
-            replacement: Some(Box::new(crate::resolver::TextEdit {
-                offset: attr.span.offset,
-                length: attr.span.length,
-                replacement: String::new(),
-            })),
+            replacement: delete_attribute_edit(attr),
             stub_hint: None,
         });
     }

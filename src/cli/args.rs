@@ -1680,8 +1680,11 @@ fn apply_lint_flag(
             (crate::lints::LintLevel::Warn, _) => "-W",
             _ => "-D",
         };
+        let close = crate::lints::close_lint_name(name)
+            .map(|candidate| format!("; did you mean `{candidate}`?"))
+            .unwrap_or_default();
         eprintln!(
-            "warning[unknown_lint]: `{flag} {name}` names no lint the compiler knows; \
+            "warning[unknown_lint]: `{flag} {name}` names no lint the compiler knows{close}; \
              `karac lint --list` lists them"
         );
     }

@@ -551,6 +551,21 @@ pub fn lint_by_name(name: &str) -> Option<&'static LintInfo> {
     STARTER_LINTS.iter().find(|info| info.name == name)
 }
 
+/// The registered lint a mistyped name is closest to, if one is within
+/// the did-you-mean distance, so an unknown-lint diagnostic can name
+/// the candidate (and, in source, rename to it) instead of only
+/// pointing at the registry. Sorted, so a tie breaks alphabetically
+/// rather than by registry order.
+pub fn close_lint_name(name: &str) -> Option<&'static str> {
+    let mut candidates: Vec<&str> = STARTER_LINTS.iter().map(|info| info.name).collect();
+    candidates.sort_unstable();
+    let close = crate::edit_distance::suggest_similar(name, &candidates)?;
+    STARTER_LINTS
+        .iter()
+        .map(|info| info.name)
+        .find(|candidate| *candidate == close)
+}
+
 /// CLI build-wide lint level overrides — set via `-A NAME` /
 /// `-W NAME` / `-D NAME` / `-F NAME` flags (slice 4b polish).
 ///
