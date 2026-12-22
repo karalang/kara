@@ -450,6 +450,7 @@ fn mv_allow_undocumented_unsafe_attr(span: Span) -> Attribute {
     Attribute {
         span,
         path: vec!["allow".to_string()],
+        path_spans: vec![span],
         args: vec![AttrArg {
             name: None,
             value: Some(Expr {
@@ -468,6 +469,7 @@ fn mv_target_feature_attr(feat: &str, span: Span) -> Attribute {
     Attribute {
         span,
         path: vec!["target_feature".to_string()],
+        path_spans: vec![span],
         args: vec![AttrArg {
             name: Some("enable".to_string()),
             value: Some(Expr {

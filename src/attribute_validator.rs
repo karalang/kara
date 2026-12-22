@@ -704,8 +704,18 @@ fn report_default_invalid_position(attrs: &[Attribute], errors: &mut Vec<Resolve
                 .to_string(),
             span: attr.span,
             kind: ResolveErrorKind::DefaultAttributeInvalidPosition,
-            suggestion: None,
-            replacement: None,
+            // It does nothing here, so deleting it changes nothing; the
+            // marker the author meant belongs on the variant.
+            suggestion: Some(
+                "remove the attribute, or move it to the unit enum variant that should be \
+                 the default"
+                    .to_string(),
+            ),
+            replacement: Some(Box::new(crate::resolver::TextEdit {
+                offset: attr.span.offset,
+                length: attr.span.length,
+                replacement: String::new(),
+            })),
             stub_hint: None,
         });
     }
@@ -840,6 +850,30 @@ fn unknown_path_attribute(attr: &Attribute, message: String) -> ResolveError {
     }
 }
 
+/// The machine fix of a mistyped attribute path segment: rename that
+/// segment alone, leaving the arguments as written.
+fn rename_path_segment(
+    attr: &Attribute,
+    segment: usize,
+    candidate: &str,
+) -> Option<Box<crate::resolver::TextEdit>> {
+    let span = attr.path_spans.get(segment)?;
+    Some(Box::new(crate::resolver::TextEdit {
+        offset: span.offset,
+        length: attr.path[segment].len(),
+        replacement: candidate.to_string(),
+    }))
+}
+
+/// The recognised attribute a mistyped bare name is closest to, if one
+/// is within the did-you-mean distance. Sorted, so a tie breaks
+/// alphabetically rather than by registry order.
+fn close_recognized_attribute(name: &str) -> Option<String> {
+    let mut candidates: Vec<&str> = RECOGNIZED_BARE_ATTRIBUTES.to_vec();
+    candidates.sort_unstable();
+    crate::edit_distance::suggest_similar(name, &candidates)
+}
+
 fn visit_attrs(attrs: &[Attribute], errors: &mut Vec<ResolveError>) {
     for attr in attrs {
         if attr.path.len() == 1 {
@@ -858,17 +892,38 @@ fn visit_attrs(attrs: &[Attribute], errors: &mut Vec<ResolveError>) {
                     stub_hint: None,
                 });
             } else if name != "cfg" && !is_recognized_bare_attribute(name) {
-                errors.push(ResolveError {
-                    message: format!(
-                        "error[E_UNKNOWN_ATTRIBUTE]: unknown attribute `{name}` — the \
-                         compiler does not recognise this bare-name attribute (design.md \
-                         § Attributes lists them). If you intended a diagnostic hint, \
-                         write `#[diagnostic::{name}]`."
+                // A name within did-you-mean distance of a recognised
+                // attribute is a typo of it, and the fix renames the
+                // segment; a far name keeps the diagnostic-hint advice,
+                // since deleting or renaming it would guess the intent.
+                let close = close_recognized_attribute(name);
+                let (message, suggestion, replacement) = match &close {
+                    Some(candidate) => (
+                        format!(
+                            "error[E_UNKNOWN_ATTRIBUTE]: unknown attribute `{name}` — did \
+                             you mean `#[{candidate}]`? (design.md § Attributes lists the \
+                             recognised attributes.)"
+                        ),
+                        Some(format!("write `#[{candidate}]`")),
+                        rename_path_segment(attr, 0, candidate),
                     ),
+                    None => (
+                        format!(
+                            "error[E_UNKNOWN_ATTRIBUTE]: unknown attribute `{name}` — the \
+                             compiler does not recognise this bare-name attribute (design.md \
+                             § Attributes lists them). If you intended a diagnostic hint, \
+                             write `#[diagnostic::{name}]`."
+                        ),
+                        None,
+                        None,
+                    ),
+                };
+                errors.push(ResolveError {
+                    message,
                     span: attr.span,
                     kind: ResolveErrorKind::UnknownAttribute,
-                    suggestion: None,
-                    replacement: None,
+                    suggestion,
+                    replacement,
                     stub_hint: None,
                 });
             }
@@ -885,18 +940,32 @@ fn visit_attrs(attrs: &[Attribute], errors: &mut Vec<ResolveError>) {
             // error, as an unknown bare name is.
             let member = attr.path[1..].join("::");
             if !KARAC_NAMESPACE_ATTRIBUTES.contains(&member.as_str()) {
-                errors.push(unknown_path_attribute(
+                let close = (attr.path.len() == 2)
+                    .then(|| {
+                        crate::edit_distance::suggest_similar(&member, KARAC_NAMESPACE_ATTRIBUTES)
+                    })
+                    .flatten();
+                let mut error = unknown_path_attribute(
                     attr,
                     format!(
                         "error[E_UNKNOWN_ATTRIBUTE]: unknown attribute `#[karac::{member}]` — \
-                         the `karac::` namespace holds the compiler's own attributes, {}",
+                         the `karac::` namespace holds the compiler's own attributes, {}{}",
                         KARAC_NAMESPACE_ATTRIBUTES
                             .iter()
                             .map(|n| format!("`#[karac::{n}]`"))
                             .collect::<Vec<_>>()
                             .join(" and "),
+                        close
+                            .as_ref()
+                            .map(|c| format!("; did you mean `#[karac::{c}]`?"))
+                            .unwrap_or_default(),
                     ),
-                ));
+                );
+                if let Some(candidate) = &close {
+                    error.suggestion = Some(format!("write `#[karac::{candidate}]`"));
+                    error.replacement = rename_path_segment(attr, 1, candidate);
+                }
+                errors.push(error);
             }
         } else {
             // A tool-namespaced path (`#[karafmt::skip]`). Attribute paths have
@@ -1010,8 +1079,14 @@ fn check_derive_arguments(attrs: &[Attribute], is_enum: bool, errors: &mut Vec<R
                 message: format!("error[E_UNKNOWN_ATTRIBUTE]: {message}"),
                 span: *span,
                 kind: ResolveErrorKind::UnknownAttribute,
-                suggestion: None,
-                replacement: None,
+                // The help names the one edit: the bare trait name, with
+                // the argument list dropped.
+                suggestion: Some(format!("write `{trait_name}`")),
+                replacement: Some(Box::new(crate::resolver::TextEdit {
+                    offset: span.offset,
+                    length: span.length,
+                    replacement: trait_name.clone(),
+                })),
                 stub_hint: None,
             });
         }

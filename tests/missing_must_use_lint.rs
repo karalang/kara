@@ -83,6 +83,7 @@ fn must_use_attr() -> Attribute {
     Attribute {
         span: syn_span(),
         path: vec!["must_use".to_string()],
+        path_spans: vec![syn_span()],
         args: Vec::new(),
         string_value: Some("test reason".to_string()),
         effect_args: Vec::new(),
@@ -93,6 +94,7 @@ fn allow_missing_must_use_attr() -> Attribute {
     Attribute {
         span: syn_span(),
         path: vec!["allow".to_string()],
+        path_spans: vec![syn_span()],
         args: vec![AttrArg {
             name: None,
             value: Some(karac::ast::Expr {

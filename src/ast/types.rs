@@ -18,6 +18,11 @@ pub struct Attribute {
     /// "on_unimplemented"]` for namespaced `#[diagnostic::on_unimplemented]`
     /// (per syntax.md §8). Always at least one segment.
     pub path: Vec<String>,
+    /// Source span of each `path` segment, parallel to `path`, so a
+    /// diagnostic can rename one segment (an unknown attribute's
+    /// did-you-mean fix) without touching the arguments. A synthetic
+    /// attribute repeats its own `span` for every segment.
+    pub path_spans: Vec<Span>,
     pub args: Vec<AttrArg>,
     pub string_value: Option<String>,
     /// `#[no_effect(allocates(Heap), panics)]` payload — the effect verbs

@@ -64,6 +64,7 @@ fn allow_attr(name: &str) -> Attribute {
     };
     Attribute {
         path: vec!["allow".to_string()],
+        path_spans: vec![syn_span()],
         args: vec![AttrArg {
             name: None,
             value: Some(value_expr),

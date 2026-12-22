@@ -75,6 +75,7 @@ impl super::Parser {
     fn parse_at_attribute(&mut self) -> Option<Attribute> {
         let start = self.current_span();
         self.expect(&Token::At)?;
+        let name_span = self.current_span();
         let name = self.expect_identifier()?;
         let span = self.span_from(&start);
         self.error_at(
@@ -92,6 +93,7 @@ impl super::Parser {
         Some(Attribute {
             span: self.span_from(&start),
             path: vec![name],
+            path_spans: vec![name_span],
             args: Vec::new(),
             string_value: None,
             effect_args: Vec::new(),
@@ -124,9 +126,12 @@ impl super::Parser {
         // Bare-name attributes (`#[allow]`) produce a single-segment path;
         // namespaced ones (`#[diagnostic::on_unimplemented]`) produce
         // multi-segment paths that downstream namespace dispatch reads.
+        let first_span = self.current_span();
         let first = self.expect_identifier()?;
         let mut path = vec![first];
+        let mut path_spans = vec![first_span];
         while self.eat(&Token::ColonColon) {
+            path_spans.push(self.current_span());
             path.push(self.expect_identifier()?);
         }
         // `name` retained as the leading segment for the existing bare-name
@@ -249,6 +254,7 @@ impl super::Parser {
             return Some(Attribute {
                 span: self.span_from(&start),
                 path,
+                path_spans,
                 args: Vec::new(),
                 string_value: None,
                 effect_args: verbs,
@@ -454,6 +460,7 @@ impl super::Parser {
         let attr = Attribute {
             span: self.span_from(&start),
             path,
+            path_spans,
             args,
             string_value,
             effect_args: Vec::new(),
@@ -563,6 +570,7 @@ impl super::Parser {
     fn parse_unsafe_wrapped_attribute(&mut self, start: Span) -> Option<Attribute> {
         self.expect(&Token::Unsafe)?;
         self.expect(&Token::LeftParen)?;
+        let inner_span = self.current_span();
         let inner_name = self.expect_identifier()?;
 
         let attr_string_value = match inner_name.as_str() {
@@ -609,6 +617,7 @@ impl super::Parser {
         Some(Attribute {
             span: self.span_from(&start),
             path: vec![inner_name],
+            path_spans: vec![inner_span],
             args: Vec::new(),
             string_value: attr_string_value,
             effect_args: Vec::new(),
