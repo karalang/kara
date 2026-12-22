@@ -606,7 +606,8 @@ impl<'a> super::TypeChecker<'a> {
         // its method calls take the impl's own arguments, so a callee's `R`
         // is the caller's (`self.read(..)` in `impl[R] BufReader[R]`,
         // B-2026-11-11-62).
-        let receiver_for_lookup = &self.impl_self_with_args(receiver_for_lookup.clone());
+        let receiver_cow = self.impl_self_with_args_cow(receiver_for_lookup);
+        let receiver_for_lookup: &Type = &receiver_cow;
         // `Iterator.cycle` restarts from a copy of the iterator (`where Self:
         // Clone`, B-2026-11-17-80, -97). A library adaptor that is not `Clone`
         // holds a closure: name it and the two rewrites. A program's own
