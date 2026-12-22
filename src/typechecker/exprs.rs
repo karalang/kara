@@ -23856,7 +23856,7 @@ pub(super) fn param_mutates_through(param_ty: &Type) -> bool {
 /// actually present — over a projection-free type it re-substitutes bare
 /// `TypeParam`s that resolution already handled and can nest a spurious
 /// extra layer when a solution value re-introduces the same param name.
-fn type_contains_assoc_projection(ty: &Type) -> bool {
+pub(super) fn type_contains_assoc_projection(ty: &Type) -> bool {
     match ty {
         Type::AssocProjection { .. } => true,
         Type::Tuple(elems) => elems.iter().any(type_contains_assoc_projection),
