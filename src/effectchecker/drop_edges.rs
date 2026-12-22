@@ -119,6 +119,12 @@ struct Walk<'c, 'a> {
     bindings: Vec<Binding>,
     /// The binding each name means here.
     current: FxHashMap<String, usize>,
+    /// What `current` held before each binding since the walk began,
+    /// so ending a scope replays the changes back instead of cloning
+    /// the whole map at every scope (quadratic in a long function:
+    /// 3200 closures each cloned a map of thousands of names,
+    /// B-2026-12-04-75).
+    undo: Vec<(String, Option<usize>)>,
     /// The bindings in scope, innermost last.
     in_scope: Vec<usize>,
     frames: Vec<(Frame, usize)>,
@@ -181,6 +187,7 @@ impl EffectChecker<'_> {
             checker: self,
             bindings: Vec::new(),
             current: FxHashMap::default(),
+            undo: Vec::new(),
             in_scope: Vec::new(),
             frames: Vec::new(),
             moved: FxHashSet::default(),
@@ -269,7 +276,8 @@ impl Walk<'_, '_> {
             span,
             depth: self.closure_depth,
         });
-        self.current.insert(name.to_string(), i);
+        let prev = self.current.insert(name.to_string(), i);
+        self.undo.push((name.to_string(), prev));
         self.in_scope.push(i);
     }
 
@@ -315,16 +323,25 @@ impl Walk<'_, '_> {
     }
 
     /// Opens a scope: what [`Self::close`] needs to end it.
-    fn open(&self) -> (usize, FxHashMap<String, usize>) {
-        (self.in_scope.len(), self.current.clone())
+    fn open(&self) -> (usize, usize) {
+        (self.in_scope.len(), self.undo.len())
     }
 
     /// Ends a scope opened by [`Self::open`]: its bindings drop if the path
     /// still runs, and its names stop hiding outer ones.
-    fn close(&mut self, (mark, names): (usize, FxHashMap<String, usize>)) {
+    fn close(&mut self, (mark, undo_mark): (usize, usize)) {
         self.exit(mark);
         self.in_scope.truncate(mark);
-        self.current = names;
+        for (name, prev) in self.undo.drain(undo_mark..).rev() {
+            match prev {
+                Some(i) => {
+                    self.current.insert(name, i);
+                }
+                None => {
+                    self.current.remove(&name);
+                }
+            }
+        }
     }
 
     /// Joins one arm of a branch into `acc`: its moves count after the
