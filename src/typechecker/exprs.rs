@@ -19330,17 +19330,18 @@ impl<'a> super::TypeChecker<'a> {
     /// Borrowed form: an adapter tower receiver (B-2026-12-05-2) is
     /// cloned only when the impl-self rewrite actually applies.
     pub(super) fn impl_self_with_args_cow<'t>(&self, t: &'t Type) -> std::borrow::Cow<'t, Type> {
-        let applies = match (&self.current_impl_target, t) {
-            (Some(Type::Named { name: target, .. }), Type::Named { name, args }) => {
-                name == target && args.is_empty()
+        fn applies(target: &str, t: &Type) -> bool {
+            match t {
+                Type::Named { name, args } => name == target && args.is_empty(),
+                Type::Ref(inner) | Type::MutRef(inner) => applies(target, inner),
+                _ => false,
             }
-            (Some(_), Type::Ref(inner) | Type::MutRef(inner)) => !matches!(
-                self.impl_self_with_args_cow(inner),
-                std::borrow::Cow::Borrowed(_)
-            ),
+        }
+        let hit = match &self.current_impl_target {
+            Some(Type::Named { name: target, .. }) => applies(target, t),
             _ => false,
         };
-        if applies {
+        if hit {
             std::borrow::Cow::Owned(self.impl_self_with_args(t.clone()))
         } else {
             std::borrow::Cow::Borrowed(t)
