@@ -1966,10 +1966,7 @@ impl<'a> super::TypeChecker<'a> {
     /// resolved type. If no entry is found, the projection is reconstructed
     /// with the args/receiver_args recursively resolved so the consumer
     /// sees a well-formed projection node.
-    pub(super) fn resolve_assoc_projections_cow<'t>(
-        &self,
-        ty: &'t Type,
-    ) -> std::borrow::Cow<'t, Type> {
+    fn assoc_fast_path(ty: &Type) -> bool {
         fn nested_borrow(ty: &Type) -> bool {
             match ty {
                 Type::Ref(inner) | Type::MutRef(inner) => {
@@ -1992,36 +1989,21 @@ impl<'a> super::TypeChecker<'a> {
                 _ => false,
             }
         }
-        if !super::exprs::type_contains_assoc_projection(ty) && !nested_borrow(ty) {
+        !super::exprs::type_contains_assoc_projection(ty) && !nested_borrow(ty)
+    }
+
+    pub(super) fn resolve_assoc_projections_cow<'t>(
+        &self,
+        ty: &'t Type,
+    ) -> std::borrow::Cow<'t, Type> {
+        if Self::assoc_fast_path(ty) {
             return std::borrow::Cow::Borrowed(ty);
         }
         std::borrow::Cow::Owned(self.resolve_assoc_projections(ty))
     }
 
     pub(super) fn resolve_assoc_projections(&self, ty: &Type) -> Type {
-        fn nested_borrow(ty: &Type) -> bool {
-            match ty {
-                Type::Ref(inner) | Type::MutRef(inner) => {
-                    matches!(**inner, Type::Ref(_) | Type::MutRef(_)) || nested_borrow(inner)
-                }
-                Type::Tuple(elems) => elems.iter().any(nested_borrow),
-                Type::Named { args, .. } => args.iter().any(nested_borrow),
-                Type::Array { element, .. } | Type::Slice { element, .. } => nested_borrow(element),
-                Type::Weak(inner) | Type::Pointer { inner, .. } => nested_borrow(inner),
-                Type::Function {
-                    params,
-                    return_type,
-                    ..
-                }
-                | Type::OnceFunction {
-                    params,
-                    return_type,
-                    ..
-                } => params.iter().any(nested_borrow) || nested_borrow(return_type),
-                _ => false,
-            }
-        }
-        if !super::exprs::type_contains_assoc_projection(ty) && !nested_borrow(ty) {
+        if Self::assoc_fast_path(ty) {
             return ty.clone();
         }
         match ty {
