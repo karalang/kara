@@ -125,21 +125,6 @@ pub(super) fn map_existential(ty: &Type, f: impl Fn(&Type) -> Type) -> Type {
     }
 }
 
-/// Structural substitution of `Type::TypeParam(name)` → concrete type
-/// from `subs`. Callers build `subs` externally from concrete types and
-/// use this purely as a tree-walk utility — they do *not* perform type
-/// inference. Inference at call sites uses the metavar substrate
-/// (`instantiate_signature_with_fresh_vars` + `unify_types` +
-/// `resolve_type_vars`, item 131 sub-step 2b) instead.
-///
-/// Post-F1 (const generics slice 1) the substitution map carries
-/// `SubstValue::Type | Const` so a single context flows both type-args
-/// and const-args. `Type::TypeParam(name)` lookups extract the `Type`
-/// payload via `SubstValue::as_type`; `Const` entries are inert here
-/// (consumed by slice 2's evaluator + slice 4's codegen).
-///
-/// Unsolved params pass through unchanged.
-
 /// Would `substitute_type_params` change anything in `ty`? A tower with
 /// no substitutable name (B-2026-12-05-2's adapter chain) clones in one
 /// pass instead of rebuilding node by node.
@@ -188,6 +173,20 @@ fn substitutable(ty: &Type, subs: &HashMap<String, SubstValue>) -> bool {
     }
 }
 
+/// Structural substitution of `Type::TypeParam(name)` → concrete type
+/// from `subs`. Callers build `subs` externally from concrete types and
+/// use this purely as a tree-walk utility — they do *not* perform type
+/// inference. Inference at call sites uses the metavar substrate
+/// (`instantiate_signature_with_fresh_vars` + `unify_types` +
+/// `resolve_type_vars`, item 131 sub-step 2b) instead.
+///
+/// Post-F1 (const generics slice 1) the substitution map carries
+/// `SubstValue::Type | Const` so a single context flows both type-args
+/// and const-args. `Type::TypeParam(name)` lookups extract the `Type`
+/// payload via `SubstValue::as_type`; `Const` entries are inert here
+/// (consumed by slice 2's evaluator + slice 4's codegen).
+///
+/// Unsolved params pass through unchanged.
 pub(crate) fn substitute_type_params(ty: &Type, subs: &HashMap<String, SubstValue>) -> Type {
     if subs.is_empty() || !substitutable(ty, subs) {
         return ty.clone();
