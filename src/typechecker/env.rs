@@ -626,6 +626,9 @@ pub struct TypeEnv {
     /// Indices into `impls` keyed by trait name. Trait-less inherent impls
     /// are not indexed here.
     pub impls_by_trait: FxHashMap<String, Vec<usize>>,
+    /// Indices into `impls` keyed by target type name (B-2026-12-05-2:
+    /// dispatch scanned every impl per adapter level).
+    pub impls_by_target: FxHashMap<String, Vec<usize>>,
     /// Associated type bindings from impl blocks. Key is `(concrete_type_name,
     /// assoc_type_name)`; value is an entry carrying the template type plus
     /// the GAT parameter names (empty for non-generic bindings). E.g.
@@ -736,6 +739,7 @@ impl TypeEnv {
             impls: Vec::new(),
             hidden_traits: None,
             impls_by_trait: FxHashMap::default(),
+            impls_by_target: FxHashMap::default(),
             impl_assoc_types: FxHashMap::default(),
             impl_own_assoc_types: FxHashMap::default(),
             compiler_builtins: FxHashSet::default(),
@@ -753,6 +757,10 @@ impl TypeEnv {
         if let Some(t) = imp.trait_name.clone() {
             self.impls_by_trait.entry(t).or_default().push(idx);
         }
+        self.impls_by_target
+            .entry(imp.target_type.clone())
+            .or_default()
+            .push(idx);
         self.impls.push(imp);
         self.bound_cache.get_mut().clear();
         idx
@@ -894,8 +902,15 @@ impl TypeEnv {
     ) -> Option<&FunctionSig> {
         let mut inherent: Option<&FunctionSig> = None;
         let mut trait_method: Option<&FunctionSig> = None;
-        for imp in &self.impls {
-            if imp.target_type != target_type || !impl_args_match(&imp.target_args, target_args) {
+        for imp in self
+            .impls_by_target
+            .get(target_type)
+            .map(|ix| ix.as_slice())
+            .unwrap_or(&[])
+            .iter()
+            .map(|&i| &self.impls[i])
+        {
+            if !impl_args_match(&imp.target_args, target_args) {
                 continue;
             }
             let Some(sig) = imp.methods.get(method) else {
@@ -1037,12 +1052,15 @@ impl TypeEnv {
         target_args: &[Type],
         method: &str,
     ) -> Vec<(&ImplInfo, &FunctionSig)> {
-        self.impls
+        self.impls_by_target
+            .get(target_type)
+            .map(|ix| ix.as_slice())
+            .unwrap_or(&[])
             .iter()
+            .map(|&i| &self.impls[i])
             .filter(|imp| {
                 imp.trait_name.is_some()
                     && !self.trait_hidden(imp)
-                    && imp.target_type == target_type
                     && impl_args_match(&imp.target_args, target_args)
                     && impl_shape_fits(imp, target_args)
                     && self.impl_bounds_discharge(imp, target_args)
