@@ -8293,7 +8293,8 @@ impl<'a> super::TypeChecker<'a> {
                 &self.env.const_substitutions,
                 &const_id_to_name,
             );
-            let resolved = self.resolve_assoc_projections(&resolved);
+            let resolved_cow = self.resolve_assoc_projections_cow(&resolved);
+            let resolved = &*resolved_cow;
             match arg_ty_opt {
                 Some(arg_ty) => {
                     // B-2026-08-08-7 — pass 2 still judges an argument that
@@ -8335,7 +8336,7 @@ impl<'a> super::TypeChecker<'a> {
                     if Self::is_empty_list_literal(&arg.value)
                         && matches!(arg_ty, Type::Named { name, args }
                             if name == "Vec" && matches!(args.as_slice(), [Type::Error]))
-                        && matches!(&resolved, Type::Named { name, .. } if name == "Vec")
+                        && matches!(resolved, Type::Named { name, .. } if name == "Vec")
                         && {
                             // Only a slot the call solved: a callee parameter
                             // still open reads back as its name.
@@ -8361,13 +8362,13 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     let given_away = matches!(arg_ty, Type::Ref(_))
                         && self.d5_borrow_for_owned_slot(&arg.value, formal)
-                        && self.d5_give_away(&arg.value, &resolved).is_some();
+                        && self.d5_give_away(&arg.value, resolved).is_some();
                     // A reference to a function value for a function-trait
                     // bound's slot is checked as the function it reaches,
                     // as pass 1 solved it (B-2026-11-19-106).
                     let through_fn =
                         fn_reached_for_bound(peel_slot_ref(formal), arg_ty, where_clause)
-                            .or_else(|| fn_reached_for_fn_slot(&resolved, arg_ty))
+                            .or_else(|| fn_reached_for_fn_slot(resolved, arg_ty))
                             .cloned();
                     if through_fn.is_some() {
                         self.fn_ref_slot_args
@@ -8375,14 +8376,14 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     self.note_owned_fn_slot_arg(
                         &arg.value,
-                        &resolved,
+                        resolved,
                         borrowed_fn.get(i) == Some(&true),
                     );
                     let checked = through_fn.as_ref().unwrap_or(arg_ty);
-                    if !given_away && !(is_str_view(&resolved) && is_string_place_type(checked)) {
-                        self.check_assignable(&resolved, checked, arg.value.span);
+                    if !given_away && !(is_str_view(resolved) && is_string_place_type(checked)) {
+                        self.check_assignable(resolved, checked, arg.value.span);
                     }
-                    self.note_arg_slot(&arg.value, arg_ty, &resolved);
+                    self.note_arg_slot(&arg.value, arg_ty, resolved);
                     // B-2026-08-08-9 — a slot the EXPECTATION bound still owes
                     // the narrowing check. `check_assignable` is permissive
                     // between integer types, which is right when the slot was
@@ -8400,9 +8401,9 @@ impl<'a> super::TypeChecker<'a> {
                     // `Box.new(5)` case seeding exists for working), so this
                     // only ever fires on a non-literal integer.
                     if seeded_from_expectation
-                        && self.seeded_arg_narrows(&arg.value, &resolved, arg_ty)
+                        && self.seeded_arg_narrows(&arg.value, resolved, arg_ty)
                     {
-                        self.check_int_widening_coercion(&arg.value, &resolved, arg_ty);
+                        self.check_int_widening_coercion(&arg.value, resolved, arg_ty);
                     }
                     // B-2026-09-01-12 — the FLOAT sibling of the line above,
                     // which had no counterpart at all: `seeded_arg_narrows` is
@@ -8417,7 +8418,7 @@ impl<'a> super::TypeChecker<'a> {
                     // do" itself for a non-float, an equal width, a widening,
                     // and for a constant that names no width of its own.
                     if seeded_from_expectation {
-                        self.check_float_narrowing_coercion(&arg.value, &resolved, arg_ty);
+                        self.check_float_narrowing_coercion(&arg.value, resolved, arg_ty);
                     }
                     // B-2026-09-01-19 — the contextual RANGE check for a
                     // suffixed integer literal, which this route also never
@@ -8441,7 +8442,7 @@ impl<'a> super::TypeChecker<'a> {
                     // keep working.
                     if seeded_from_expectation {
                         if let Some((value, sfx)) = Self::suffixed_int_literal_value(&arg.value) {
-                            let ctx = match &resolved {
+                            let ctx = match resolved {
                                 Type::Ref(inner) | Type::MutRef(inner) => inner.as_ref(),
                                 other => other,
                             };
@@ -8454,16 +8455,16 @@ impl<'a> super::TypeChecker<'a> {
                             Type::Ref(_) | Type::MutRef(_) | Type::Slice { .. }
                         )
                     {
-                        if !lends_fn(i, &resolved) {
-                            self.warn_borrow_projection_copy_at(&arg.value, &resolved, false);
+                        if !lends_fn(i, resolved) {
+                            self.warn_borrow_projection_copy_at(&arg.value, resolved, false);
                         }
                     } else if self.cli_lint_overrides.strict_core {
-                        self.warn_lent_branch_tails(&arg.value, &resolved);
+                        self.warn_lent_branch_tails(&arg.value, resolved);
                     }
                     if apply_call_site_marker
-                        && !self.refuse_collapsed_mut_ref_arg(arg, formal, &resolved)
+                        && !self.refuse_collapsed_mut_ref_arg(arg, formal, resolved)
                     {
-                        self.check_call_site_marker(arg, &resolved, arg_ty);
+                        self.check_call_site_marker(arg, resolved, arg_ty);
                     }
                 }
                 None => {
@@ -8501,7 +8502,7 @@ impl<'a> super::TypeChecker<'a> {
                     };
                     self.borrow_context = borrow_context_for_param(&slot);
                     self.mut_through_param_arg = param_mutates_through(&slot);
-                    let arg_ty = self.check_expr(&arg.value, &resolved);
+                    let arg_ty = self.check_expr(&arg.value, resolved);
                     self.borrow_context = saved_borrow_ctx;
                     self.mut_through_param_arg = saved_mut_through;
                     // B-2026-07-11-4: a type param that appears ONLY inside a
@@ -8568,7 +8569,7 @@ impl<'a> super::TypeChecker<'a> {
                 &const_id_to_name,
             );
             // B-2026-09-03-2 — the skip above used to be
-            // `!matches!(&resolved, Type::TypeParam(n) if n == name)`, and that
+            // `!matches!(resolved, Type::TypeParam(n) if n == name)`, and that
             // NAME comparison cannot tell two different things apart:
             //
             //   * an UNSOLVED metavar, which `resolve_type_vars` hands back as
@@ -19326,6 +19327,26 @@ impl<'a> super::TypeChecker<'a> {
     /// (`check_impl_block_inner` erases a generic target's arguments). As
     /// an argument of a generic call it is the impl's `G[R]`, so a
     /// `fn helper[R](w: ref G[R])` solves its `R` from it (B-2026-11-11-62).
+    /// Borrowed form: an adapter tower receiver (B-2026-12-05-2) is
+    /// cloned only when the impl-self rewrite actually applies.
+    pub(super) fn impl_self_with_args_cow<'t>(&self, t: &'t Type) -> std::borrow::Cow<'t, Type> {
+        let applies = match (&self.current_impl_target, t) {
+            (Some(Type::Named { name: target, .. }), Type::Named { name, args }) => {
+                name == target && args.is_empty()
+            }
+            (Some(_), Type::Ref(inner) | Type::MutRef(inner)) => !matches!(
+                self.impl_self_with_args_cow(inner),
+                std::borrow::Cow::Borrowed(_)
+            ),
+            _ => false,
+        };
+        if applies {
+            std::borrow::Cow::Owned(self.impl_self_with_args(t.clone()))
+        } else {
+            std::borrow::Cow::Borrowed(t)
+        }
+    }
+
     pub(super) fn impl_self_with_args(&self, t: Type) -> Type {
         let Some(full @ Type::Named { name: target, .. }) = &self.current_impl_target else {
             return t;
