@@ -9448,6 +9448,22 @@ fn nil_coalesce_literal_fallback_of_a_str_option() {
     );
 }
 
+/// B-2026-12-21-1: contextual typing of an empty list in a tuple fallback
+/// must not mask a mismatch in the other tuple element.
+#[test]
+fn nil_coalesce_empty_list_fallback_still_rejects_wrong_sibling() {
+    rejected(
+        "coalesce-empty-list-wrong-sibling",
+        r#"fn main() {
+    let opt: Option[(i64, Vec[i32])] = None;
+    let r = opt ?? (true, []);
+    println(r.0);
+}
+"#,
+        "error[E0200]",
+    );
+}
+
 /// B-2026-10-14-55: an unknown method on an ambient resource is an error,
 /// whether the resource is named by its module (`stdout`) or its type
 /// (`Clock`); a known one checks.
