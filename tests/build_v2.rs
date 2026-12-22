@@ -337,11 +337,23 @@ fn build_v2_runs_large_branchy_arithmetic_at_o2() {
     }
     src.push_str("    println(s);\n}\n");
     std::fs::write(dir.join("main.kara"), src).unwrap();
-    let out = karac(&dir, &["build", "--release", "-O2", "main.kara"]);
+    let ir = dir.join("main.ll");
+    let out = Command::new(env!("CARGO_BIN_EXE_karac"))
+        .current_dir(&dir)
+        .env("KARAC_MIR_LL", &ir)
+        .env("KARAC_MIR_LEN_RANGE", "1")
+        .env_remove("KARAC_MIR_SIZED_VEC_LEN")
+        .args(["build", "--release", "-O2", "main.kara"])
+        .output()
+        .unwrap();
     built(&out);
     if LLVM {
         let exe = dir.join(format!("main{}", std::env::consts::EXE_SUFFIX));
         assert_eq!(ran(&exe), format!("{expected}\n"));
+        // The default profitability gate must still recognize the target
+        // workload: Vec[String]'s 24-byte layout bounds the length.
+        let ir = std::fs::read_to_string(ir).unwrap();
+        assert!(ir.contains("!{i64 0, i64 384307168202282326}"));
         // The narrower length fact and the second propagation stage may
         // both be switched off; neither changes the result.
         let baseline = Command::new(env!("CARGO_BIN_EXE_karac"))

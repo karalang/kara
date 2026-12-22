@@ -94,6 +94,8 @@ pub struct Program {
     /// panic in one reports the place of the call into it, as a library
     /// body's does, and transitively through tracked callers.
     pub tracked: std::collections::BTreeSet<String>,
+    /// Explicit user codegen hints are barriers for direct-forwarder pruning.
+    pub forwarder_barriers: std::collections::BTreeSet<String>,
     /// The instances of `pub` functions. A stored set a `pub` function
     /// reads through a parameter comes from its signature, never from its
     /// callers (design.md § Effect variables, review ruling 2026-12-03,
@@ -4296,8 +4298,8 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10"
-                | "checked_ilog",
+                | "div_ceil" | "gcd" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
+                | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -13872,6 +13874,23 @@ impl<'a> Interp<'a> {
                 other => err(format!("{name} of {other:?}")),
             })
             .collect::<R<_>>()?;
+        // Euclid on unsigned magnitudes works for MIN too and never takes
+        // a remainder by zero. A signed gcd that cannot fit Self (MIN
+        // paired with MIN or zero) traps just like a plain arithmetic result.
+        if let ("gcd", [a, b]) = (method, ints.as_slice()) {
+            let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
+            let (mut a, mut b) = (magnitude(*a), magnitude(*b));
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            if signed && a > hi as u128 {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            return Ok(Value::Int(a as i128));
+        }
         // A `u128` is held as its bits, past the reach of the `i128`
         // arithmetic below: its ordered and overflowing methods run on
         // `u128` itself (B-2026-10-19-22).

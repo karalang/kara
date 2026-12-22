@@ -38,6 +38,7 @@ mod dyn_trait;
 mod flag;
 mod fmt;
 mod foreign;
+mod forwarders;
 mod guarded_scan;
 mod hot_swap;
 pub(super) mod inline_budget;
@@ -70,14 +71,53 @@ use crate::mir::interp::{self, Program};
 use crate::mir::layout::{self, Layout};
 use crate::mir::ty::{FloatTy, IntrinsicTy, TyKind};
 use crate::mir::{
-    AggregateKind, Body, Const, ConstKind, Operand, Place, Rvalue, StatementKind, TerminatorKind,
-    Ty, TyInterner,
+    AggregateKind, BinOp, Body, Const, ConstKind, Operand, Place, Rvalue, StatementKind,
+    TerminatorKind, Ty, TyInterner,
 };
 
 /// The largest body, in blocks and in statements, that is hinted for
 /// inlining ([`Cx::lower_body`]).
 const INLINE_HINT_MAX_BLOCKS: usize = 32;
 const INLINE_HINT_MAX_STATEMENTS: usize = 32;
+
+/// Only the very large branchy remainder bodies benefit from tightening
+/// a Vec's length range (B-2026-12-04-26). Smaller bodies keep the
+/// existing range: changing the inferred induction bounds can defeat
+/// LLVM's presized fill vectorization (B-2026-11-09-26).
+/// The MIR block/remainder counts are an inexpensive prefilter; the
+/// LLVM pass selection separately checks its final block count and uses.
+fn sized_vec_len_body(body: &Body) -> bool {
+    static MODE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let mode = *MODE.get_or_init(
+        || match std::env::var("KARAC_MIR_SIZED_VEC_LEN").as_deref() {
+            Ok("0") => Some(false),
+            Ok("1") => Some(true),
+            _ => None,
+        },
+    );
+    if let Some(on) = mode {
+        return on;
+    }
+    const MIN_MIR_BLOCKS: usize = 1024;
+    const MIN_REMAINDERS: usize = 256;
+    body.blocks.len() >= MIN_MIR_BLOCKS
+        && body
+            .blocks
+            .iter()
+            .flat_map(|b| &b.statements)
+            .filter(|s| {
+                matches!(
+                    s.kind,
+                    StatementKind::Assign(
+                        _,
+                        Rvalue::BinaryOp(BinOp::Rem, ..) | Rvalue::CheckedBinaryOp(BinOp::Rem, ..)
+                    )
+                )
+            })
+            .take(MIN_REMAINDERS)
+            .count()
+            == MIN_REMAINDERS
+}
 
 pub(crate) type R<T> = Result<T, String>;
 
@@ -112,6 +152,19 @@ pub fn compile_mir_with<'ctx>(
     tys: &TyInterner,
     hot_swap: &[String],
 ) -> R<Module<'ctx>> {
+    compile_mir_with_forwarders(llcx, name, program, tys, hot_swap, None)
+}
+
+/// Native AOT's depth-bounded direct-forwarder pass. All other clients
+/// keep the ordinary lowering and call identity.
+pub(in crate::backend) fn compile_mir_with_forwarders<'ctx>(
+    llcx: &'ctx Context,
+    name: &str,
+    program: &Program,
+    tys: &TyInterner,
+    hot_swap: &[String],
+    forwarder_depth: Option<usize>,
+) -> R<Module<'ctx>> {
     let transformed;
     let program = if interp::coroutines_flag() {
         transformed = interp::with_coroutines(program, tys)?;
@@ -120,6 +173,9 @@ pub fn compile_mir_with<'ctx>(
         program
     };
     let mut cx = Cx::new(llcx, name, program, tys);
+    if let Some(depth) = forwarder_depth {
+        cx.forwarders = forwarders::collect(program, tys, depth);
+    }
     if let Some(source) = interp::source_name() {
         cx.debug_init(source);
     }
@@ -337,6 +393,9 @@ pub struct Cx<'ctx, 'p> {
     pub weak_shared: rustc_hash::FxHashSet<crate::mir::ty::AdtId>,
     /// The function of each body, by its MIR name.
     pub fns: HashMap<String, FunctionValue<'ctx>>,
+    /// Proven forwarding bodies' terminal direct call targets. Address
+    /// taking and all indirect calls still reach the original body.
+    forwarders: HashMap<&'p str, &'p str>,
     /// The bodies some caller other than a direct call reaches, which may
     /// hand a body a pointer that is not a fresh slot of its own
     /// ([`Cx::mark_noalias`]).
@@ -430,6 +489,8 @@ pub struct Cx<'ctx, 'p> {
     /// The locals of the body being lowered that hold a length
     /// ([`crate::mir::guard_bounds::length_locals`]).
     lengths: Vec<bool>,
+    /// Whether the body being lowered benefits from the sized Vec range.
+    sized_vec_len: bool,
     /// For each local of the body being lowered that a char's
     /// `to_string()` fills only to be lent, the frame's 4-byte buffer its
     /// UTF-8 bytes go in ([`crate::mir::char_strs`], B-2026-11-10-25).
@@ -467,6 +528,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             layouts: Default::default(),
             weak_shared: tys.weak_targets(),
             fns: HashMap::new(),
+            forwarders: HashMap::new(),
             shared_fns: std::collections::HashSet::new(),
             body: None,
             locals: Vec::new(),
@@ -500,6 +562,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             hot_swap_table: None,
             upper_proven: false,
             lengths: Vec::new(),
+            sized_vec_len: false,
             char_bufs: Vec::new(),
             cut_views: Vec::new(),
             untested: Vec::new(),
@@ -1787,6 +1850,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         let start = self.body_start(body);
         self.debug_enter(name, &fn_symbol(name), start, f);
         self.body = Some(body);
+        self.sized_vec_len = sized_vec_len_body(body);
         self.site_params = None;
         if self.lfns.get(name) == Some(&f) {
             let n = f.count_params();
@@ -2018,6 +2082,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         }
         self.debug_leave();
         self.body = None;
+        self.sized_vec_len = false;
         self.site_params = None;
         self.lengths.clear();
         Ok(())

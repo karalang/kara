@@ -72,7 +72,30 @@ pub fn compile_program_object_with(
 ) -> Result<(), String> {
     let mut t = std::time::Instant::now();
     let llcx = Context::create();
-    let module = super::mir::compile_mir_with(&llcx, "main", program, tys, hot_swap)?;
+    // Keep the ordinary inliner for short call chains. Deep chains of
+    // proven trivial forwarders cause repeated LLVM optimization of the
+    // same call; resolve their terminal once (B-2026-12-03-89).
+    let forwarder_depth = if opt >= 2
+        && hot_swap.is_empty()
+        && !crate::target::active_target_is_wasm()
+        && !super::read_debug_info_env()
+    {
+        match std::env::var("KARAC_MIR_AOT_DIRECT_FORWARDERS").as_deref() {
+            Ok("0") => None,
+            Ok("1") => Some(1),
+            _ => Some(32),
+        }
+    } else {
+        None
+    };
+    let module = super::mir::compile_mir_with_forwarders(
+        &llcx,
+        "main",
+        program,
+        tys,
+        hot_swap,
+        forwarder_depth,
+    )?;
     crate::mir::lower::phase_time("compile_mir", &mut t);
     if let Some(path) = keep_ll {
         let _ = std::fs::write(path, module.print_to_string().to_string());

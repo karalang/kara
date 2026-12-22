@@ -109,15 +109,25 @@ fn main() {
     println(words(ws)); println(bytes(bs)); println(empty(es));
 }
 "#;
-    for (label, enabled) in [("sized", true), ("unsized", false)] {
+    for (label, mode) in [
+        ("sized", Some("1")),
+        ("unsized", Some("0")),
+        ("ordinary", None),
+    ] {
+        let enabled = mode == Some("1");
         let d = dir(label);
         let file = d.join("main.kara");
         std::fs::write(&file, SRC).unwrap();
         let exe = d.join("main");
-        let built = karac()
+        let mut build = karac();
+        build
             .env("KARAC_MIR_LL", d.join("main.ll"))
             .env("KARAC_MIR_LEN_RANGE", "1")
-            .env("KARAC_MIR_SIZED_VEC_LEN", if enabled { "1" } else { "0" })
+            .env_remove("KARAC_MIR_SIZED_VEC_LEN");
+        if let Some(mode) = mode {
+            build.env("KARAC_MIR_SIZED_VEC_LEN", mode);
+        }
+        let built = build
             .args(["build", file.to_str().unwrap(), "-o", exe.to_str().unwrap()])
             .output()
             .unwrap();

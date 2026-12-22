@@ -2347,13 +2347,11 @@ impl<'ctx> Cx<'ctx, '_> {
     /// also bounds its count. Even an externally allocated valid buffer
     /// fits in a signed pointer offset. Keep the existing bound for
     /// zero-sized and byte-sized elements (B-2026-12-04-26).
-    /// `KARAC_MIR_SIZED_VEC_LEN=0` keeps the element-independent range.
+    /// The per-body profitability gate preserves the element-independent
+    /// range for ordinary code. `KARAC_MIR_SIZED_VEC_LEN=0` disables it;
+    /// `=1` forces it for controlled comparisons.
     pub(super) fn load_vec_len(&self, p: PointerValue<'ctx>, el: Ty) -> R<IntValue<'ctx>> {
-        static SIZED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !len_range_flag()
-            || !*SIZED
-                .get_or_init(|| std::env::var("KARAC_MIR_SIZED_VEC_LEN").as_deref() != Ok("0"))
-        {
+        if !len_range_flag() || !self.sized_vec_len {
             return self.load_len(p);
         }
         let size = self.layout(el)?.size;

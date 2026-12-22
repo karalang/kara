@@ -8196,14 +8196,19 @@ impl<'a> super::TypeChecker<'a> {
         // A string literal is a `Str` where a `Str` is expected (design.md §
         // String literals), and the fallback of an `Option[Str]` is one:
         // `parent(p) ?? ""`.
-        let r_ty =
-            if super::exprs::is_str_view(&resolve_type_var_top(&payload, &self.env.substitutions))
-                && matches!(right.kind, ExprKind::StringLit(_))
-            {
-                self.check_expr(right, &payload)
-            } else {
-                self.infer_expr(right)
-            };
+        // An empty list inside a fallback tuple or constructor also needs
+        // its slot, which is already known from the wrapper's payload
+        // (B-2026-12-21-1). Keep synthesis for other fallback expressions.
+        let payload_now = resolve_type_var_top(&payload, &self.env.substitutions);
+        let r_ty = if super::exprs::is_str_view(&payload_now)
+            && matches!(right.kind, ExprKind::StringLit(_))
+        {
+            self.check_expr(right, &payload)
+        } else if super::exprs::nested_empty_literal_needs_slot(right, &payload_now) {
+            self.check_expr(right, &payload_now)
+        } else {
+            self.infer_expr(right)
+        };
         // `Option[ref V] ?? v` with a `Copy` `V` reads the value: the default
         // is a `V` and so is the result (design.md, `?` and `??`).
         let payload = match &payload {

@@ -104,6 +104,7 @@ pub(crate) const INT_METHODS: &[&str] = &[
     "count_zeros",
     "div_ceil",
     "div_euclid",
+    "gcd",
     "ilog",
     "ilog10",
     "ilog2",
@@ -586,13 +587,15 @@ impl<'a> super::TypeChecker<'a> {
         // `div_ceil` is the quotient rounded up, toward positive infinity,
         // on every integer width (Rust's, stable on the unsigned types):
         // the same argument rule and the same two traps, and no float form
-        // (B-2026-11-21-56).
+        // (B-2026-11-21-56). `gcd` is the non-negative greatest common
+        // divisor, in Self, and uses the same integer argument rule.
         if (matches!(method, "div_euclid" | "rem_euclid")
             && matches!(
                 receiver_for_lookup,
                 Type::Int(_) | Type::UInt(_) | Type::Float(_)
             ))
-            || (method == "div_ceil" && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
+            || (matches!(method, "div_ceil" | "gcd")
+                && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
         {
             if args.len() != 1 {
                 self.type_error(

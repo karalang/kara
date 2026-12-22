@@ -1747,6 +1747,7 @@ mod number_method_table_tests {
         ("exp_m1", "x.exp_m1()"),
         ("floor", "x.floor()"),
         ("fract", "x.fract()"),
+        ("gcd", "n.gcd(n) u.gcd(u)"),
         ("hypot", "x.hypot(x)"),
         ("is_finite", "x.is_finite()"),
         ("is_infinite", "x.is_infinite()"),
