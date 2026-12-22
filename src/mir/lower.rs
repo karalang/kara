@@ -4480,6 +4480,8 @@ struct Bx<'l, 'a> {
     /// The block whose statement (or, at its length, final expression) is
     /// being lowered, for [`Self::counter_start`].
     stmt_at: Option<(&'a Block, usize)>,
+    /// The one adjacent local map binding a collect can consume directly.
+    bound_vec_map: Option<(NodeId, &'a Expr)>,
     /// A counting `while`'s counter's value on the way in, when it is a
     /// constant ([`Self::counter_start`]), for [`Self::auto_par_for`].
     auto_par_start: Option<Const>,
@@ -4596,6 +4598,7 @@ impl<'l, 'a> Bx<'l, 'a> {
             auto_par_candidate: None,
             closure_chunk: None,
             stmt_at: None,
+            bound_vec_map: None,
             auto_par_start: None,
             range_cap: None,
             wide_acc: None,
@@ -6803,11 +6806,127 @@ impl<'l, 'a> Bx<'l, 'a> {
                 return Ok(());
             }
         }
+        // Leave the original ownership-check and auto-par recording/apply
+        // graphs alone. Only the sequential build may elide the binding.
+        static BOUND_VEC_MAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if block.stmts.len() > 1
+            && matches!(self.lcx.auto_par, AutoPar::Off)
+            && self.lcx.signatures_only_from.is_none()
+            && !self.lcx.comptime_eval
+            && self.lcx.user_len.is_some_and(|n| block.span.offset < n)
+            && *BOUND_VEC_MAP
+                .get_or_init(|| std::env::var("KARAC_BOUND_VEC_MAP").as_deref() != Ok("0"))
+        {
+            let mut k = 0;
+            let mut uses = None;
+            while k < block.stmts.len() {
+                if let Some((collect, init)) = self.adjacent_vec_map(block, k, &mut uses)? {
+                    let saved = self.bound_vec_map.replace((collect.id, init));
+                    self.stmt_at = Some((block, k + 1));
+                    let r = self.stmt(&block.stmts[k + 1]);
+                    self.bound_vec_map = saved;
+                    r?;
+                    k += 2;
+                    continue;
+                }
+                self.stmt_at = Some((block, k));
+                self.stmt(&block.stmts[k])?;
+                k += 1;
+            }
+            return Ok(());
+        }
         for (k, s) in block.stmts.iter().enumerate() {
             self.stmt_at = Some((block, k));
             self.stmt(s)?;
         }
         Ok(())
+    }
+
+    /// A capture-free vector map chain immediately consumed by the next
+    /// binding. Neither expression takes an intervening step, the vector
+    /// is an existing local, and the iterator binding has exactly one use.
+    /// Keep gaps, escaped/advanced adapters, and temporaries as written.
+    fn adjacent_vec_map(
+        &mut self,
+        block: &'a Block,
+        at: usize,
+        uses: &mut Option<FxHashMap<SymbolId, usize>>,
+    ) -> R<Option<(&'a Expr, &'a Expr)>> {
+        let Some(next) = block.stmts.get(at + 1) else {
+            return Ok(None);
+        };
+        let StmtKind::Let {
+            is_mut: false,
+            pattern,
+            value: init,
+            ty: None,
+        } = &block.stmts[at].kind
+        else {
+            return Ok(None);
+        };
+        let PatternKind::Binding(name) = &pattern.kind else {
+            return Ok(None);
+        };
+        let StmtKind::Let {
+            is_mut: false,
+            pattern: out,
+            value: collect,
+            ty: Some(_),
+        } = &next.kind
+        else {
+            return Ok(None);
+        };
+        if !matches!(out.kind, PatternKind::Binding(_)) {
+            return Ok(None);
+        }
+        let ExprKind::MethodCall {
+            object,
+            method,
+            args,
+            ..
+        } = &collect.kind
+        else {
+            return Ok(None);
+        };
+        if method != "collect"
+            || !args.is_empty()
+            || !matches!(object.kind, ExprKind::Identifier(_))
+        {
+            return Ok(None);
+        }
+        let Some(&sym) = self.lcx.binding_syms.get(&(pattern.id, name.clone())) else {
+            return Ok(None);
+        };
+        if !matches!(self.lcx.res.get(&object.id), Some(Res::Local(s)) if *s == sym) {
+            return Ok(None);
+        }
+        let Some((src, _)) = self.collects_mapped_vec_chain(collect, init)? else {
+            return Ok(None);
+        };
+        let st = self.expr_ty(src)?;
+        if !matches!(src.kind, ExprKind::Identifier(_))
+            || !matches!(self.lcx.res.get(&src.id), Some(Res::Local(s)) if self.locals.contains_key(s))
+            || !matches!(
+                self.tys().tcx().kind(st),
+                HK::Intrinsic {
+                    kind: IntrinsicKind::Vec,
+                    ..
+                }
+            )
+        {
+            return Ok(None);
+        }
+        // Count resolved uses once per block, and only when a chain matched.
+        let uses = uses.get_or_insert_with(|| {
+            let mut counts = FxHashMap::default();
+            crate::span_visitor::for_each_expr_in_block(block, &mut |e| {
+                if let Some(Res::Local(s)) = self.lcx.res.get(&e.id) {
+                    *counts.entry(*s).or_default() += 1;
+                }
+            });
+            counts
+        });
+        Ok((uses.get(&sym) == Some(&1)).then_some((collect, init)))
     }
 
     /// A block's statements, each recorded as one branch of an auto-par
@@ -27523,7 +27642,11 @@ impl<'l, 'a> Bx<'l, 'a> {
             if let Some((src, f)) = self.collects_mapped_vec(e, object)? {
                 return self.collect_mapped_vec(src, &[f], dest);
             }
-            if let Some((src, fs)) = self.collects_mapped_vec_chain(e, object)? {
+            let chain = self
+                .bound_vec_map
+                .filter(|(id, _)| *id == e.id)
+                .map_or(object, |(_, init)| init);
+            if let Some((src, fs)) = self.collects_mapped_vec_chain(e, chain)? {
                 return self.collect_mapped_vec(src, &fs, dest);
             }
         }

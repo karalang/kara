@@ -297,3 +297,75 @@ fn build_chain(file: &str, exe: &std::path::Path, ll: &std::path::Path) -> bool 
     })
     .is_some()
 }
+
+#[test]
+fn mir_vec_bound_map_chain_does_not_materialize_single_use_adapter() {
+    let d = std::env::temp_dir().join(format!("karac-vec-bound-map-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("main.kara");
+    let mut src = "fn main() { let v: Vec[i64] = [1, 2, 3]; let chain = v.iter()".to_owned();
+    src.push_str(&".map(|x| x + 1).map(|x| x - 1)".repeat(24));
+    src.push_str("; let w: Vec[i64] = chain.collect(); println(w[2]); }");
+    std::fs::write(&file, src).unwrap();
+    let file = file.to_str().unwrap();
+    for (n, auto) in ["0", "1"].into_iter().enumerate() {
+        let exe = d.join(format!("main-{n}"));
+        let ll = d.join(format!("main-{n}.ll"));
+        let built = karac()
+            .env("KARAC_AUTO_PAR", auto)
+            .env("KARAC_MIR_LL", &ll)
+            .args(["build", "--release", file, "-o", exe.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let result = if built.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&built.stderr).to_string())
+        };
+        if common::link_or_skip(result).is_none() {
+            return;
+        }
+        let ran = Command::new(&exe).output().unwrap();
+        assert!(ran.status.success());
+        assert_eq!(ran.stdout, b"3\n");
+        let ir = std::fs::read_to_string(&ll).unwrap();
+        assert!(
+            !ir.lines()
+                .any(|l| l.starts_with("define") && l.contains("IterMap")),
+            "an intermediate adapter is still emitted (auto-par={auto})"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mir_vec_bound_map_chain_still_checks_iterator_ownership() {
+    let d = std::env::temp_dir().join(format!("karac-vec-bound-map-errors-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    for (suffix, code, body) in [
+        (
+            "borrow",
+            "E0516",
+            "v.push(4); let out: Vec[i64] = chain.collect(); println(out.len());",
+        ),
+        (
+            "move",
+            "E0500",
+            "let out: Vec[i64] = chain.collect(); let again: Vec[i64] = chain.collect(); println(out.len() + again.len());",
+        ),
+    ] {
+        let file = d.join(format!("{suffix}.kara"));
+        std::fs::write(
+            &file,
+            format!("fn main() {{ let mut v: Vec[i64] = [1, 2, 3]; let chain = v.iter().map(|x| x + 1).map(|x| x * 2); {body} }}"),
+        )
+        .unwrap();
+        for mode in ["check", "build"] {
+            let failed = karac().arg(mode).arg(&file).output().unwrap();
+            assert!(!failed.status.success(), "{suffix}: {mode}");
+            let stderr = String::from_utf8_lossy(&failed.stderr);
+            assert!(stderr.contains(code), "{suffix}: {mode}: {stderr}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

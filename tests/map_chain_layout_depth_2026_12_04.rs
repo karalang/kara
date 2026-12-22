@@ -8,8 +8,9 @@
 //! so a deeper type fails to build rather than miscompiling. These pin the
 //! built program's answer against the interpreter's at 62, 63 and 100
 //! maps (400 also agrees, at over three minutes of a debug build). Bind the
-//! chain before collecting so the direct Vec map/collect shortcut does not
-//! remove the adapters this test is meant to lay out.
+//! chain and put another statement before collecting, so neither the direct
+//! nor the adjacent-binding map/collect shortcut removes the adapters this
+//! test is meant to lay out.
 
 #![cfg(feature = "llvm")]
 
@@ -20,7 +21,7 @@ use std::process::Command;
 fn chain(n: usize) -> String {
     let maps: String = (0..n).map(|i| format!(".map(|x| x + {})", i % 2)).collect();
     format!(
-        "fn main() {{\n    let v: Vec[i64] = [1, 2, 3];\n    let it = v.iter(){maps};\n    let w: Vec[i64] = it.collect();\n    println(w[2]);\n}}\n"
+        "fn main() {{\n    let v: Vec[i64] = [1, 2, 3];\n    let it = v.iter(){maps};\n    let zero: i64 = 0;\n    let w: Vec[i64] = it.collect();\n    println(w[2] + zero);\n}}\n"
     )
 }
 
