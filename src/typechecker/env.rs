@@ -751,7 +751,7 @@ impl TypeEnv {
         }
     }
 
-    /// Push an impl into the env and update both lookup indices in source order.
+    /// Push an impl into the env and update the trait index.
     pub fn add_impl(&mut self, imp: ImplInfo) -> usize {
         let idx = self.impls.len();
         if let Some(t) = imp.trait_name.clone() {
@@ -937,8 +937,15 @@ impl TypeEnv {
     /// rule (see [`Self::find_impl`]).
     pub fn collect_method_names(&self, target_type: &str, target_args: &[Type]) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        for imp in &self.impls {
-            if imp.target_type != target_type || !impl_args_match(&imp.target_args, target_args) {
+        for imp in self
+            .impls_by_target
+            .get(target_type)
+            .map(|ix| ix.as_slice())
+            .unwrap_or(&[])
+            .iter()
+            .map(|&i| &self.impls[i])
+        {
+            if !impl_args_match(&imp.target_args, target_args) {
                 continue;
             }
             // B-2026-08-14-34 leg A — sort each impl's contribution.
