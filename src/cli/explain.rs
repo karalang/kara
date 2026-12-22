@@ -5289,12 +5289,6 @@ fn render_code_json(code: &str, entries: Vec<CodeEntry>) -> String {
     format!("{{\"kind\":\"diagnostic_code\",\"code\":\"{code}\",\"entries\":[{rows}]}}")
 }
 
-/// Every concept name `--concept=` accepts, rendered for the
-/// unknown-name hint.
-///
-/// Derived from [`ALL_CONCEPTS`] rather than hand-listed, so a new page
-/// cannot be added to the enum and forgotten here — which is precisely
-/// how the hint would start lying about what is available.
 /// The unknown-concept error, naming the likely page when the
 /// name is within did-you-mean distance of a concept, a concept
 /// id, or a lint (the three namespaces `explain` answers to).
@@ -5326,6 +5320,12 @@ fn unknown_class_message(name: &str) -> String {
     )
 }
 
+/// Every concept name `--concept=` accepts, rendered for the
+/// unknown-name hint.
+///
+/// Derived from [`ALL_CONCEPTS`] rather than hand-listed, so a new page
+/// cannot be added to the enum and forgotten here — which is precisely
+/// how the hint would start lying about what is available.
 fn concept_list() -> String {
     ALL_CONCEPTS
         .iter()
