@@ -153,6 +153,50 @@ fn mir_vec_map_chain_does_not_materialize_intermediate_adapters() {
 }
 
 #[test]
+fn mir_vec_map_chain_fuses_same_type_integer_widths() {
+    use std::fmt::Write as _;
+
+    let d = std::env::temp_dir().join(format!(
+        "karac-vec-map-chain-integer-widths-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    let file = d.join("main.kara");
+    let widths = [
+        "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize",
+    ];
+    let mut src = String::from("fn main() {\n");
+    for (i, ty) in widths.iter().enumerate() {
+        writeln!(
+            src,
+            "    let v{i}: Vec[{ty}] = [1, 2, 3];\n    let w{i}: Vec[{ty}] = v{i}.iter().map(|x| x + 1).map(|x| x * 3).collect();\n    println(w{i}[2]);"
+        )
+        .unwrap();
+    }
+    src.push_str("}\n");
+    std::fs::write(&file, src).unwrap();
+    let exe = d.join("main");
+    let ll = d.join("main.ll");
+    if !build_chain(file.to_str().unwrap(), &exe, &ll) {
+        return;
+    }
+    let ran = Command::new(&exe).output().unwrap();
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(ran.stdout, b"12\n".repeat(widths.len()));
+    let ir = std::fs::read_to_string(&ll).unwrap();
+    assert!(
+        !ir.lines()
+            .any(|l| l.starts_with("define") && l.contains("IterMap")),
+        "an intermediate adapter is still emitted"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn mir_vec_map_chain_preserves_effect_order_and_fallback() {
     let d = std::env::temp_dir().join(format!(
         "karac-vec-map-chain-effects-{}",

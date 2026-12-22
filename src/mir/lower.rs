@@ -19521,10 +19521,9 @@ impl<'l, 'a> Bx<'l, 'a> {
         Ok(Some((src, elem)))
     }
 
-    /// Consecutive library maps over a borrowed `Vec[i64]`. The closures
-    /// carry no captures and the intermediate integers need no drops. Keep
-    /// arbitrary iterator sources, captures and other item types on the
-    /// library path.
+    /// Consecutive library maps over a borrowed vector of one integer type.
+    /// The closures carry no captures and the intermediate integers need
+    /// no drops. Keep mixed types and arbitrary sources on the library path.
     fn collects_mapped_vec_chain(
         &mut self,
         e: &'a Expr,
@@ -19533,7 +19532,6 @@ impl<'l, 'a> Bx<'l, 'a> {
         let Some((mut iter, last)) = self.library_map_collect(e, object)? else {
             return Ok(None);
         };
-        let i64_t = self.tys().tcx().intern(HK::Int(IntSize::I64));
         let mut fs = vec![last];
         while let Some((rest, f)) = self.library_map_literal(iter)? {
             fs.push(f);
@@ -19545,18 +19543,18 @@ impl<'l, 'a> Bx<'l, 'a> {
         let Some((src, elem)) = self.vec_map_source(iter)? else {
             return Ok(None);
         };
-        if elem != i64_t
+        if !matches!(self.tys().tcx().kind(elem), HK::Int(_) | HK::UInt(_))
             || (self.lcx.calls.contains_key(&iter.id) && !self.resolved_library_call(iter.id))
         {
             return Ok(None);
         }
         let vt = self.expr_ty(e)?;
         if !matches!(self.tys().tcx().kind(vt), HK::Intrinsic { kind: IntrinsicKind::Vec, args }
-            if self.tys().tcx().list(args) == [i64_t])
+            if self.tys().tcx().list(args) == [elem])
         {
             return Ok(None);
         }
-        let elem_ref = self.tys().tcx().reference(i64_t, false);
+        let elem_ref = self.tys().tcx().reference(elem, false);
         fs.reverse();
         for (i, f) in fs.iter().enumerate() {
             let ExprKind::Closure { body, .. } = &f.kind else {
@@ -19576,9 +19574,9 @@ impl<'l, 'a> Bx<'l, 'a> {
                 return Ok(None);
             };
             let ps = self.tys().tcx().list(params);
-            if ret != i64_t
+            if ret != elem
                 || (i == 0 && ps != [elem_ref])
-                || (i > 0 && ps != [i64_t] && ps != [elem_ref])
+                || (i > 0 && ps != [elem] && ps != [elem_ref])
             {
                 return Ok(None);
             }
