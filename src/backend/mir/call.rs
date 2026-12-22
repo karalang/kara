@@ -117,7 +117,12 @@ impl<'ctx> Cx<'ctx, '_> {
                 } else if is_rotate_left(&inst.name) {
                     self.rotate_left(args)?;
                 } else if program.bodies.contains_key(&inst.name) {
-                    self.call_body(&inst.name, args, dest)?;
+                    let name = self
+                        .forwarders
+                        .get(inst.name.as_str())
+                        .copied()
+                        .unwrap_or(inst.name.as_str());
+                    self.call_body(name, args, dest)?;
                 } else if let Some(sig) = program.externs.get(&inst.name) {
                     self.foreign_call(&inst.name, sig, args, dest)?;
                 } else {

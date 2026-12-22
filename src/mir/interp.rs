@@ -94,6 +94,8 @@ pub struct Program {
     /// panic in one reports the place of the call into it, as a library
     /// body's does, and transitively through tracked callers.
     pub tracked: std::collections::BTreeSet<String>,
+    /// Explicit user codegen hints are barriers for direct-forwarder pruning.
+    pub forwarder_barriers: std::collections::BTreeSet<String>,
     /// The instances of `pub` functions. A stored set a `pub` function
     /// reads through a parameter comes from its signature, never from its
     /// callers (design.md § Effect variables, review ruling 2026-12-03,

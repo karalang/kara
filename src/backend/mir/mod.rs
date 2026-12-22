@@ -38,6 +38,7 @@ mod dyn_trait;
 mod flag;
 mod fmt;
 mod foreign;
+mod forwarders;
 mod guarded_scan;
 mod hot_swap;
 pub(super) mod inline_budget;
@@ -112,6 +113,19 @@ pub fn compile_mir_with<'ctx>(
     tys: &TyInterner,
     hot_swap: &[String],
 ) -> R<Module<'ctx>> {
+    compile_mir_with_forwarders(llcx, name, program, tys, hot_swap, None)
+}
+
+/// Native AOT's depth-bounded direct-forwarder pass. All other clients
+/// keep the ordinary lowering and call identity.
+pub(in crate::backend) fn compile_mir_with_forwarders<'ctx>(
+    llcx: &'ctx Context,
+    name: &str,
+    program: &Program,
+    tys: &TyInterner,
+    hot_swap: &[String],
+    forwarder_depth: Option<usize>,
+) -> R<Module<'ctx>> {
     let transformed;
     let program = if interp::coroutines_flag() {
         transformed = interp::with_coroutines(program, tys)?;
@@ -120,6 +134,9 @@ pub fn compile_mir_with<'ctx>(
         program
     };
     let mut cx = Cx::new(llcx, name, program, tys);
+    if let Some(depth) = forwarder_depth {
+        cx.forwarders = forwarders::collect(program, tys, depth);
+    }
     if let Some(source) = interp::source_name() {
         cx.debug_init(source);
     }
@@ -337,6 +354,9 @@ pub struct Cx<'ctx, 'p> {
     pub weak_shared: rustc_hash::FxHashSet<crate::mir::ty::AdtId>,
     /// The function of each body, by its MIR name.
     pub fns: HashMap<String, FunctionValue<'ctx>>,
+    /// Proven forwarding bodies' terminal direct call targets. Address
+    /// taking and all indirect calls still reach the original body.
+    forwarders: HashMap<&'p str, &'p str>,
     /// The bodies some caller other than a direct call reaches, which may
     /// hand a body a pointer that is not a fresh slot of its own
     /// ([`Cx::mark_noalias`]).
@@ -467,6 +487,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             layouts: Default::default(),
             weak_shared: tys.weak_targets(),
             fns: HashMap::new(),
+            forwarders: HashMap::new(),
             shared_fns: std::collections::HashSet::new(),
             body: None,
             locals: Vec::new(),
