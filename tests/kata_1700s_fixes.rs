@@ -263,3 +263,50 @@ fn a_scan_writing_its_state_in_place_returns_it_with_the_item() {
         "Some((sum, sum))",
     );
 }
+
+/// B-2026-12-21-3: greatest common divisor on integer scalars,
+/// including signed MIN and unsigned 128-bit magnitudes.
+const GCD_SRC: &str = r#"fn main() {
+    let a: i8 = i8.MIN;
+    let b: i16 = -42;
+    let c: i32 = 0;
+    let d: u8 = 255;
+    let e: u64 = u64.MAX;
+    let f: i128 = i128.MIN;
+    let g: u128 = u128.MAX;
+    println(f"{6.gcd(10)} {a.gcd(14)} {b.gcd(-56)} {c.gcd(0)}");
+    println(f"{d.gcd(15)} {e.gcd(5)} {f.gcd(6)} {g.gcd(3)}");
+    println(f"{a.gcd(1)} {(-6).gcd(0)} {0.gcd(-7)}");
+}
+"#;
+const GCD_WANT: &str = "2 2 14 0\n15 5 2 3\n1 6 7\n";
+const GCD_OVERFLOW: &str = "fn main() { let n: i8 = i8.MIN; println(n.gcd(0)); }";
+
+#[test]
+fn gcd_has_defined_sign_zero_and_width_behaviour() {
+    runs("gcd", GCD_SRC, GCD_WANT);
+    let f = program("gcd_overflow", GCD_OVERFLOW);
+    let (ok, _, err) = karac(&["run", "--interp"], &f);
+    assert!(!ok);
+    assert!(err.contains("integer overflow"), "{err}");
+    let f = program(
+        "gcd_wrong_type",
+        "fn main() { let n: i8 = 2; let m: i16 = 3; println(n.gcd(m)); }",
+    );
+    let (ok, _, err) = karac(&["check"], &f);
+    assert!(!ok);
+    assert!(err.contains("gcd expects an argument"), "{err}");
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn gcd_compiled_matches_interpreter() {
+    let f = program("gcd_llvm", GCD_SRC);
+    let (ok, out, err) = karac(&["__mir-llvm-run"], &f);
+    assert!(ok, "{err}");
+    assert_eq!(out, GCD_WANT);
+    let f = program("gcd_overflow_llvm", GCD_OVERFLOW);
+    let (ok, _, err) = karac(&["__mir-llvm-run"], &f);
+    assert!(!ok);
+    assert!(err.contains("integer overflow"), "{err}");
+}

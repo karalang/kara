@@ -120,3 +120,23 @@ fn main() {
         "5@2\n3@0\n3\n20:v20\n30:v30\n0 0 1\n",
     );
 }
+
+// B-2026-12-21-2: pulling the first item from a bounded sorted range
+// uses Iterator.next, including on a temporary; no first adaptor is needed.
+#[test]
+fn sorted_set_range_next_on_temporary_and_bound_iterator() {
+    on_both_lanes(
+        "next",
+        r#"fn main() {
+    let dry: SortedSet[i64] = [1, 3, 5, 7];
+    println(dry.range_inclusive(2, 5).next() ?? -1);
+    println(dry.range_inclusive(8, 10).next() ?? -1);
+    let mut it = dry.range_inclusive(2, 5);
+    println(it.next() ?? -1);
+    println(it.next() ?? -1);
+    println(it.next() ?? -1);
+}
+"#,
+        "3\n-1\n3\n5\n-1\n",
+    );
+}
