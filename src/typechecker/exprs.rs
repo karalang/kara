@@ -8943,14 +8943,24 @@ impl<'a> super::TypeChecker<'a> {
         // `resolve_assoc_projections` first would erase the
         // projection (replacing it with the substituted RHS), losing
         // the discharge opportunity entirely.
-        let solutions_as_subs: HashMap<String, SubstValue> = solutions
-            .iter()
-            .map(|(k, v)| (k.clone(), SubstValue::Type(v.clone())))
-            .collect();
+        // No projection in the signature or in any solution means the
+        // walker below can only rebuild the tower to find nothing
+        // (B-2026-12-05-2: a 200-map chain paid that per level).
+        let gat_relevant = sub_params.iter().any(type_contains_assoc_projection)
+            || type_contains_assoc_projection(&sub_ret)
+            || solutions.values().any(type_contains_assoc_projection);
+        let solutions_as_subs: HashMap<String, SubstValue> = if gat_relevant {
+            solutions
+                .iter()
+                .map(|(k, v)| (k.clone(), SubstValue::Type(v.clone())))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         // Substitute before resolving, as the return type does above
         // (B-2026-10-18-44): after resolution a solution may carry the
         // caller's projection, which the callee's solutions must not rewrite.
-        for sub_param_ty in &sub_params {
+        for sub_param_ty in if gat_relevant { &sub_params[..] } else { &[] } {
             let substituted = if solutions_as_subs.is_empty() {
                 sub_param_ty.clone()
             } else {
@@ -8972,19 +8982,21 @@ impl<'a> super::TypeChecker<'a> {
         // as the call's return). Rebuild the pre-resolution shape
         // for the walker so projections that get erased by
         // resolution still get their GAT-decl constraints checked.
-        let pre_resolve_ret = if solutions_as_subs.is_empty() {
-            sub_ret.clone()
-        } else {
-            substitute_type_params(&sub_ret, &solutions_as_subs)
-        };
-        let pre_resolve_ret = resolve_type_vars(
-            &pre_resolve_ret,
-            &self.env.substitutions,
-            &id_to_name,
-            &self.env.const_substitutions,
-            &const_id_to_name,
-        );
-        self.discharge_gat_decl_constraints_in(&pre_resolve_ret, discharge_span);
+        if gat_relevant {
+            let pre_resolve_ret = if solutions_as_subs.is_empty() {
+                sub_ret.clone()
+            } else {
+                substitute_type_params(&sub_ret, &solutions_as_subs)
+            };
+            let pre_resolve_ret = resolve_type_vars(
+                &pre_resolve_ret,
+                &self.env.substitutions,
+                &id_to_name,
+                &self.env.const_substitutions,
+                &const_id_to_name,
+            );
+            self.discharge_gat_decl_constraints_in(&pre_resolve_ret, discharge_span);
+        }
 
         ret
     }
@@ -11237,8 +11249,21 @@ impl<'a> super::TypeChecker<'a> {
         // solved `S`'s one impl of `Source` names it (design.md § Generic
         // parameters and arguments). It was left unsolved, and the bound
         // then read as `Source[T]` against `Source[i64]` (B-2026-11-20-111).
-        let mut solved = solutions.clone();
-        self.solve_params_from_bounds(&where_clause.constraints, all_param_names, &mut solved);
+        // Only a parameterized bound can solve a further parameter;
+        // otherwise cloning every solution (a whole adapter tower at
+        // B-2026-12-05-2) buys nothing.
+        let may_solve = where_clause.constraints.iter().any(|c| {
+            matches!(c, WhereConstraint::TypeBound { bounds, .. }
+                if bounds.iter().any(|b| b.generic_args.is_some()))
+        });
+        let solved = if may_solve {
+            let mut solved = solutions.clone();
+            self.solve_params_from_bounds(&where_clause.constraints, all_param_names, &mut solved);
+            solved
+        } else {
+            HashMap::new()
+        };
+        let solutions = if may_solve { &solved } else { solutions };
         let mut scope_names = all_param_names.to_vec();
         scope_names.extend(
             solved
@@ -11247,14 +11272,17 @@ impl<'a> super::TypeChecker<'a> {
                 .cloned(),
         );
         let all_param_names = scope_names.as_slice();
-        let solutions = &solved;
         // Solved fn type-params as a substitution map, for resolving a
         // parameterized bound's own args (`C: Reduce[T]` where `T` is another
         // solved param) before comparing them (B-2026-07-02-42).
-        let solutions_subs: HashMap<String, SubstValue> = solutions
-            .iter()
-            .map(|(k, v)| (k.clone(), SubstValue::Type(v.clone())))
-            .collect();
+        let solutions_subs: HashMap<String, SubstValue> = if may_solve {
+            solutions
+                .iter()
+                .map(|(k, v)| (k.clone(), SubstValue::Type(v.clone())))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         for constraint in &where_clause.constraints {
             let WhereConstraint::TypeBound {
                 type_name, bounds, ..
