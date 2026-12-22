@@ -1967,6 +1967,31 @@ impl<'a> super::TypeChecker<'a> {
     /// with the args/receiver_args recursively resolved so the consumer
     /// sees a well-formed projection node.
     pub(super) fn resolve_assoc_projections(&self, ty: &Type) -> Type {
+        fn nested_borrow(ty: &Type) -> bool {
+            match ty {
+                Type::Ref(inner) | Type::MutRef(inner) => {
+                    matches!(**inner, Type::Ref(_) | Type::MutRef(_)) || nested_borrow(inner)
+                }
+                Type::Tuple(elems) => elems.iter().any(nested_borrow),
+                Type::Named { args, .. } => args.iter().any(nested_borrow),
+                Type::Array { element, .. } | Type::Slice { element, .. } => nested_borrow(element),
+                Type::Weak(inner) | Type::Pointer { inner, .. } => nested_borrow(inner),
+                Type::Function {
+                    params,
+                    return_type,
+                    ..
+                }
+                | Type::OnceFunction {
+                    params,
+                    return_type,
+                    ..
+                } => params.iter().any(nested_borrow) || nested_borrow(return_type),
+                _ => false,
+            }
+        }
+        if !super::exprs::type_contains_assoc_projection(ty) && !nested_borrow(ty) {
+            return ty.clone();
+        }
         match ty {
             Type::AssocProjection {
                 param,

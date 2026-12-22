@@ -139,7 +139,59 @@ pub(super) fn map_existential(ty: &Type, f: impl Fn(&Type) -> Type) -> Type {
 /// (consumed by slice 2's evaluator + slice 4's codegen).
 ///
 /// Unsolved params pass through unchanged.
+
+/// Would `substitute_type_params` change anything in `ty`? A tower with
+/// no substitutable name (B-2026-12-05-2's adapter chain) clones in one
+/// pass instead of rebuilding node by node.
+fn substitutable(ty: &Type, subs: &HashMap<String, SubstValue>) -> bool {
+    match ty {
+        Type::TypeParam(name) => subs.get(name).and_then(SubstValue::as_type).is_some(),
+        Type::Tuple(elems) => elems.iter().any(|e| substitutable(e, subs)),
+        Type::Array { element, size } => {
+            substitutable(element, subs)
+                || matches!(size, ConstArg::ConstParam(n) if subs.contains_key(n))
+        }
+        Type::Shape(dims) => dims.iter().any(|d| match d {
+            DimArg::Const(ConstArg::ConstParam(n)) => subs.contains_key(n),
+            DimArg::Splice(n) => subs.get(n).and_then(SubstValue::as_type).is_some(),
+            _ => false,
+        }),
+        Type::Slice { element, .. } => substitutable(element, subs),
+        Type::Ref(inner) | Type::MutRef(inner) => {
+            matches!(**inner, Type::Ref(_) | Type::MutRef(_)) || substitutable(inner, subs)
+        }
+        Type::Weak(inner) | Type::Pointer { inner, .. } => substitutable(inner, subs),
+        Type::Named { args, .. } => args.iter().any(|a| substitutable(a, subs)),
+        Type::Function {
+            params,
+            return_type,
+            ..
+        }
+        | Type::OnceFunction {
+            params,
+            return_type,
+            ..
+        } => params.iter().any(|p| substitutable(p, subs)) || substitutable(return_type, subs),
+        Type::AssocProjection {
+            param,
+            args,
+            receiver_args,
+            ..
+        } => {
+            subs.get(param).and_then(SubstValue::as_type).is_some()
+                || args.iter().any(|a| substitutable(a, subs))
+                || receiver_args.iter().any(|a| substitutable(a, subs))
+        }
+        Type::Refinement { base, .. } => substitutable(base, subs),
+        Type::Existential { .. } | Type::Dyn { .. } => true,
+        _ => false,
+    }
+}
+
 pub(crate) fn substitute_type_params(ty: &Type, subs: &HashMap<String, SubstValue>) -> Type {
+    if subs.is_empty() || !substitutable(ty, subs) {
+        return ty.clone();
+    }
     match ty {
         Type::TypeParam(name) => subs
             .get(name)
