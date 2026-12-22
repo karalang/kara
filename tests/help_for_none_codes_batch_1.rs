@@ -255,11 +255,11 @@ fn non_exhaustive_on_a_private_struct_offers_pub_without_a_fix() {
 fn a_repeated_lint_name_is_deleted_with_its_comma() {
     let (text, clean, out) = fix(
         "dup-lint",
-        "#[allow(deprecated, unused_variables, deprecated)]\nfn f() { }\nfn main() { f(); }\n",
+        "#[allow(deprecated, unused_variable, deprecated)]\nfn f() { }\nfn main() { f(); }\n",
     );
     assert_eq!(
         text,
-        "#[allow(deprecated, unused_variables)]\nfn f() { }\nfn main() { f(); }\n"
+        "#[allow(deprecated, unused_variable)]\nfn f() { }\nfn main() { f(); }\n"
     );
     assert!(clean, "{out}");
 }
