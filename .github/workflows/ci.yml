@@ -822,7 +822,10 @@ jobs:
   # NON-REQUIRED until it has a green streak (mirrors `memory-sanitizer`): add
   # to branch protection only once stable, so a first-run macOS-toolchain
   # hiccup can't block the required gates.
+  # Conserve Mac runner capacity: use the same daily/manual cadence as
+  # test-macos; dispatch CI explicitly for Apple ABI or Mach-O changes.
   codegen-e2e-macos:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
     name: Codegen E2E (macOS arm64, LLVM 23)
     runs-on: macos-latest
     env:
@@ -1165,13 +1168,6 @@ jobs:
             target: thumbv7em-none-eabihf
             package: karac-tls-cross-probe-embedded
             expect_unsupported: true
-          - name: macos-x86_64
-            runner: macos-latest
-            target: x86_64-apple-darwin
-            # Apple-silicon runner cross-checks the x86_64 slice of the
-            # FULL runtime tls tree (same SDK, different arch) — no
-            # probe indirection needed on this leg.
-            package: karac-runtime
 
     steps:
       - uses: actions/checkout@v4
@@ -1227,6 +1223,32 @@ jobs:
             exit 1
           fi
           echo "${{ matrix.name }}: known-unsupported, as documented — ring's ARM-mode asm (x25519-asm-arm.S) cannot assemble for the Thumb-only ${{ matrix.target }}. See phase-10 'Embedded TLS provider decision'."
+
+  # Apple-silicon runner cross-checks the x86_64 slice of the FULL runtime
+  # TLS tree (same SDK, different arch). Keep it on the same daily/manual
+  # cadence as test-macos, while the three Linux TLS probes run on every push.
+  tls-cross-macos:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 10 * * *'
+    name: TLS cross-compile (macos-x86_64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Add target to pinned toolchain
+        run: rustup target add x86_64-apple-darwin
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-apple-darwin
+
+      - name: Check TLS provider for target
+        run: cargo check -p karac-runtime --target x86_64-apple-darwin
 
   # The browser playground (`playground/`, the MIR interpreter in wasm) and
   # examples/cartographer's studio build karac for wasm32-unknown-unknown.
