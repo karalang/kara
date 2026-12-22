@@ -4956,6 +4956,39 @@ fn main() {
     }
 }
 
+/// B-2026-12-21-1: a fallback's empty list takes its type from the
+/// wrapper payload, including through a tuple and a nested constructor.
+#[test]
+fn mir_nil_coalesce_empty_list_fallback_uses_payload_slots() {
+    const SRC: &str = r#"fn failed() -> Result[(i64, Vec[i32]), String] {
+    Err("missing".to_string())
+}
+fn main() {
+    let mut stack: Vec[(i64, Vec[i32])] = [(0, [5i32])];
+    let top = stack.pop() ?? (-1, []);
+    println(f"{top.0} {top.1.len()}");
+    let top = stack.pop() ?? (-1, []);
+    println(f"{top.0} {top.1.len()}");
+    let fallback = failed() ?? (-2, []);
+    println(f"{fallback.0} {fallback.1.len()}");
+    let absent: Option[Vec[i32]] = None;
+    let list = absent ?? [];
+    println(list.len());
+    let nested: Option[(i64, Option[Vec[i32]])] = None;
+    let value = nested ?? (7, Some([]));
+    println(f"{value.0} {value.1.unwrap().len()}");
+}
+"#;
+    let want = "0 1\n-1 0\n-2 0\n0\n7 0\n";
+    let interp = karac::mir::lower::run_source(SRC).expect("MIR interpreter");
+    assert_eq!(interp.output, want);
+    for opt in [0, 2] {
+        if let Some(out) = build_and_run(SRC, opt) {
+            assert_eq!(out, want, "at -O{opt}");
+        }
+    }
+}
+
 /// B-2026-10-15-47: a struct update whose base is a call evaluates the base
 /// once, after the listed fields, and copies the rest from it.
 #[test]
