@@ -751,7 +751,7 @@ impl TypeEnv {
         }
     }
 
-    /// Push an impl into the env and update the trait index.
+    /// Push an impl into the env and update both lookup indices in source order.
     pub fn add_impl(&mut self, imp: ImplInfo) -> usize {
         let idx = self.impls.len();
         if let Some(t) = imp.trait_name.clone() {
