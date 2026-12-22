@@ -2899,6 +2899,9 @@ impl<'a> Lcx<'a> {
             if f.is_track_caller {
                 self.program.tracked.insert(name.to_string());
             }
+            if f.inline_hint.is_some() || f.is_cold {
+                self.program.forwarder_barriers.insert(name.to_string());
+            }
             if f.is_pub {
                 self.program.public.insert(name.to_string());
             }

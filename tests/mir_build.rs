@@ -9,6 +9,8 @@
 #[path = "mir_build/cold_inline.rs"]
 mod cold_inline;
 mod common;
+#[path = "mir_build/direct_forwarders.rs"]
+mod direct_forwarders;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
