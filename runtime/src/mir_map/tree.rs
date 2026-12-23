@@ -289,7 +289,14 @@ impl Tree {
     /// `buf` holds `n` entries in key order under `cmp`.
     pub(super) unsafe fn build(buf: *const u8, n: usize, es: usize, cmp: CmpFn) -> *mut Tree {
         let t = alloc(std::mem::size_of::<Tree>()).cast::<Tree>();
-        let lcap = lcap_for(es);
+        // Two-word set keys otherwise fit half as many entries per leaf
+        // as scalar keys. Keep their fanout comparable without changing
+        // the compiled dense-to-tree cutoff (B-2026-12-04-62).
+        let lcap = if es == 16 && super::cmp_i64s(cmp) == 2 {
+            2 * lcap_for(es)
+        } else {
+            lcap_for(es)
+        };
         // SAFETY: a fresh allocation of a `Tree`'s size, aligned as
         // `malloc` aligns.
         unsafe {
@@ -1419,14 +1426,16 @@ mod tests {
             // SAFETY: three `i64`s each.
             unsafe { lex(a, b, 3) }
         }
-        let arms: [(usize, CmpFn); 4] = [
-            (2, karac_mir_cmp_i64x2),
-            (2, lex2),
-            (3, karac_mir_cmp_i64x3),
-            (3, lex3),
+        let arms: [(usize, usize, CmpFn); 6] = [
+            (2, 0, karac_mir_cmp_i64x2),
+            (2, 0, lex2),
+            (2, 8, karac_mir_cmp_i64x2),
+            (2, 8, lex2),
+            (3, 8, karac_mir_cmp_i64x3),
+            (3, 8, lex3),
         ];
-        for (words, kc) in arms {
-            let es = 8 * words + 8;
+        for (words, payload, kc) in arms {
+            let es = 8 * words + payload;
             let mut h: *mut MirMap = std::ptr::null_mut();
             let mut model = std::collections::BTreeSet::<Vec<i64>>::new();
             let mut rng = 0x2545_F491_4F6C_DD1Du64 ^ words as u64;
@@ -1446,7 +1455,7 @@ mod tests {
             };
             let bytes = |k: &[i64]| -> Vec<u8> {
                 let mut e: Vec<u8> = k.iter().flat_map(|w| w.to_le_bytes()).collect();
-                e.extend((0..8).map(|j| (k[0] as u8).wrapping_add(j)));
+                e.extend((0..payload).map(|j| (k[0] as u8).wrapping_add(j as u8)));
                 e
             };
             for round in 0..6000 {
@@ -1475,6 +1484,15 @@ mod tests {
             assert_eq!(unsafe { karac_mir_map_len(h) } as usize, model.len());
             // SAFETY: a live table, in a tree.
             assert!(unsafe { !(*h).tree.is_null() && (*(*h).tree).keys_hold() });
+            // The specialised packed pair-key set uses wider leaves; the
+            // otherwise identical generic and map cases keep their usual size.
+            let want_lcap = if es == 16 && cmp_i64s(kc) == 2 {
+                2 * lcap_for(es)
+            } else {
+                lcap_for(es)
+            };
+            // SAFETY: a live tree, as above.
+            assert_eq!(unsafe { (*(*h).tree).lcap }, want_lcap);
             for (i, k) in model.iter().enumerate() {
                 // SAFETY: a live table of more than `i` entries.
                 let got = unsafe { std::slice::from_raw_parts(karac_mir_map_at(h, i as i64), es) };
