@@ -52,3 +52,16 @@ fn single_dash_flag_the_subcommand_does_not_take_is_not_suggested() {
     assert!(!ok, "out: {out}");
     assert!(!out.contains("did you mean"), "out: {out}");
 }
+
+#[test]
+fn fmt_single_dash_check_names_the_double_dash_spelling() {
+    let (ok, out) = karac(&["fmt", "-check"]);
+    assert!(!ok, "out: {out}");
+    assert!(out.contains("did you mean '--check'?"), "out: {out}");
+}
+
+#[test]
+fn fmt_dash_prefixed_path_is_not_a_flag_typo() {
+    let (ok, out) = karac(&["fmt", "-notes.kara"]);
+    assert!(!out.contains("did you mean"), "ok={ok} out: {out}");
+}

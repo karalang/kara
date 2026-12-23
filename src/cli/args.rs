@@ -195,6 +195,16 @@ pub fn parse_args(args: &[String]) -> Command {
                         );
                         process::exit(1);
                     }
+                    // A single-dash spelling of an accepted long flag
+                    // (`-check`) is a typo, not a path; other
+                    // dash-prefixed names stay paths.
+                    a if matches!(a, "-check" | "-write" | "-help") => {
+                        eprintln!(
+                            "error: unknown flag '{a}'{} for `karac fmt`",
+                            unknown_flag_suffix(a, FMT_FLAGS)
+                        );
+                        process::exit(1);
+                    }
                     _ => paths.push(arg.clone()),
                 }
             }
