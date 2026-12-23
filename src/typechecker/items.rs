@@ -969,6 +969,7 @@ impl<'a> super::TypeChecker<'a> {
 
         // Validate inline bounds and where clause on the trait itself
         self.validate_all_bounds(&t.generic_params, &t.where_clause, &enclosing);
+        self.validate_supertraits(t);
 
         // Save outer bounds. Trait-level generics' bounds + supertraits-as-Self
         // are visible to default method bodies. Restored after the trait's
