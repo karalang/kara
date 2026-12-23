@@ -97,11 +97,19 @@ const QUERY_AFFECTED_FLAGS: &[&str] = &["--direction", "--tests-only", "--tool"]
 /// empty otherwise.
 fn unknown_flag_suffix(flag: &str, accepted: &[&str]) -> String {
     let name = flag.split('=').next().unwrap_or(flag);
-    if !name.starts_with("--") {
-        return String::new();
-    }
     let mut candidates: Vec<&str> = accepted.to_vec();
     candidates.extend(["--help", "--emit-timings"]);
+    if !name.starts_with("--") {
+        // A long flag typed with one dash (`-output=json`) names the
+        // double-dash spelling it almost certainly meant.
+        if name.starts_with('-') && name.len() > 2 {
+            let doubled = format!("-{name}");
+            if candidates.contains(&doubled.as_str()) {
+                return format!("; did you mean '{doubled}'?");
+            }
+        }
+        return String::new();
+    }
     did_you_mean(name, &candidates)
 }
 
@@ -2161,7 +2169,10 @@ fn parse_lint_command(args: &[String]) -> Command {
             "--list" => list = true,
             "--output=json" => output = OutputMode::Json,
             other => {
-                eprintln!("error: unexpected argument '{other}' for `karac lint`");
+                eprintln!(
+                    "error: unexpected argument '{other}'{} for `karac lint`",
+                    unknown_flag_suffix(other, &["--list", "--output"])
+                );
                 eprintln!("  help: `karac lint --list` lists every lint and its default level");
                 process::exit(1);
             }
