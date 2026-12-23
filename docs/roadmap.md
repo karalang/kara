@@ -33,6 +33,7 @@ Development plan for the `karac` compiler, aligned with [design.md](docs/design.
 - [Phase 11: Standard Library — Long-Tail](#phase-11-standard-library--long-tail) — **built on the self-hosted compiler; END = v1 release**
 - [Future: Gradual Verification](#future-gradual-verification-feature-6)
 - [Future: Comptime](#future-comptime-compile-time-code-execution)
+- [Next minor release: deprecation checklist](#next-minor-release-deprecation-checklist)
 - [Future: Language Server and Reactive Query-Based Compilation](#future-language-server-and-reactive-query-based-compilation)
 - [Resolved Design Primitives](#resolved-design-primitives)
 - [Phase Dependency Graph](#phase-dependency-graph)
@@ -1159,6 +1160,96 @@ fn transfer(from: Account, to: Account, amount: Money)
 | Compile time impact | Major (#1 cause of slow Rust builds) | Bounded (resource limits on compile-time execution) |
 
 **Done when:** A user can write a custom `#[derive(Validate)]` that generates validation code from struct field types and attributes, using normal Kāra syntax, in the same project.
+
+---
+
+## Next minor release: deprecation checklist
+
+**Release gate:** these are intentional 0.8.x compatibility warnings, not
+unresolved compiler defects. Keep the existing warnings and migration fixes
+through 0.8.x; promote them only in the next minor release (the 0.9 cycle).
+This is distinct from the post-v1 edition pipeline below. Before promotion,
+migrate affected corpus, tests, examples and kara-katas sources as applicable,
+keep historical `source.orig.kara` fixtures classifying, and update the
+CHANGELOG. The original ledger IDs and reproduction details remain in
+[`bugs-v2.jsonl`](bugs-v2.jsonl) with status `relocated`.
+
+### B-2026-11-04-79
+
+- [ ] **Plain field `mut`:** turn the warning for `mut` fields on plain
+  structs/enums into the specified error, retaining the delete-`mut` fix.
+  Keep the documented exemptions and verify migration of outstanding kata
+  sources (the initial corpus migration is already recorded).
+
+### B-2026-11-07-10
+
+- [ ] **Implied derives:** require explicit `Clone` for `Copy`,
+  `PartialEq` for `Eq`/`PartialOrd`, `PartialOrd`/`Eq` for `Ord` and
+  no implied `Eq` for `Hash`. Migrate kara-katas, remove
+  `add_implied_derives`, promote the warning with its add-derive fix, and
+  update `tests/core_derive_lists.rs`.
+
+### B-2026-11-07-32
+
+- [ ] **Nested f-strings:** promote to a parse error, retaining the
+  flattening fix where applicable. Migrate corpus and kara-katas (use a
+  separate binding for non-flattenable expressions); update
+  `tests/core_naming_lexical.rs`.
+
+### B-2026-11-09-21
+
+- [ ] **Option predicates:** refuse `Option.is_ok()`/`is_err()`, retaining
+  the `is_some()`/`is_none()` fix; update
+  `tests/option_result_predicates_deprecated.rs` and CHANGELOG.
+
+### B-2026-11-10-36
+
+- [ ] **Method call-site `mut`:** promote an unmarked argument at a
+  resolved method's `mut ref` parameter to an ownership error with the
+  existing insert-`mut` fix. Preserve forwarding exemptions, decide whether
+  name-only resolution joins the check, and update
+  `tests/method_mut_marker.rs`.
+
+### B-2026-11-11-81
+
+- [ ] **Display-element `concat()`:** turn the warning for concatenating
+  non-sequence, non-text Display elements into a type error, retaining the
+  `join("")` fix. Migrate the remaining uses and update
+  `tests/concat_flattens.rs`; keep sequence flattening, text joining and
+  user-defined methods unchanged.
+
+### B-2026-11-16-335
+
+- [ ] **Derived field traits:** enforce the needed `Clone` (or `Copy`),
+  `Debug` or `Display` trait on fields; retain the documented
+  `Secret` exemptions, migrate impacted programs and remove the
+  shape-based fallback in derived bodies.
+
+### B-2026-11-17-112
+
+- [ ] **Prefix collection literals:** refuse deprecated `Vec[..]`,
+  `Set[..]`, `Map[..]`, `Array[..]`, `VecDeque[..]` and
+  `SortedMap[..]` spellings after migration. Resolve how to express
+  untyped array temporaries before the refusal (keep an expression form or
+  use typed bindings without silently losing temporary/drop coverage).
+  Preserve the intended treatment of historical `.orig` sources; see the
+  original row for the remaining fixture cases.
+
+### B-2026-11-19-6
+
+- [ ] **Unbounded generic comparisons/interpolation:** require declared
+  `PartialEq`, `PartialOrd` or `Display` bounds at the generic body.
+  Promote the warning with its bound fix, migrate impacted fixtures,
+  remove shape fallbacks, and retire `implied_param_bounds.rs` in favor of
+  ordinary declared-bound checking.
+
+### B-2026-11-19-39
+
+- [ ] **Inline recursive enums through wrappers:** promote the warning for
+  plain enums recursing through `Option`, `Result` or `Array` to an error
+  with the `shared enum` fix. Keep direct/tuple-only cycle diagnostics,
+  cover mutual recursion, and update
+  `tests/recursive_enum_through_wrapper.rs`.
 
 ---
 
