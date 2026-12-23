@@ -14380,6 +14380,8 @@ fn immutable_outer_mutable_inner_shadow_restores_outer() {
         "fn main() {\n    let x = 1;\n    {\n        let mut x = 2;\n        x = 3;\n        println(x);\n    }\n    x = 4;\n}\n",
     );
     assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].kind, OwnershipErrorKind::ReassignToImmutable);
+    assert_eq!(errors[0].span.line, 8, "{errors:?}");
     assert!(
         errors[0].message.contains("declared without `mut`"),
         "{errors:?}"
@@ -14395,6 +14397,8 @@ fn mutable_outer_immutable_inner_shadow_restores_outer() {
         "fn main() {\n    let mut x = 1;\n    {\n        let x = 2;\n        x = 3;\n        println(x);\n    }\n    x = 4;\n    println(x);\n}\n",
     );
     assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].kind, OwnershipErrorKind::ReassignToImmutable);
+    assert_eq!(errors[0].span.line, 5, "{errors:?}");
     assert!(
         errors[0].message.contains("declared without `mut`"),
         "{errors:?}"
@@ -14412,4 +14416,6 @@ fn triple_nested_shadow_and_loop_restore_each_level() {
         "fn main() {\n    let x = 1;\n    {\n        let mut x = 2;\n        {\n            let x = 3;\n            println(x);\n        }\n        x = 4;\n        println(x);\n    }\n    x = 5;\n}\n",
     );
     assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].kind, OwnershipErrorKind::ReassignToImmutable);
+    assert_eq!(errors[0].span.line, 12, "{errors:?}");
 }
