@@ -62,6 +62,25 @@ fn fmt_single_dash_check_names_the_double_dash_spelling() {
 
 #[test]
 fn fmt_dash_prefixed_path_is_not_a_flag_typo() {
-    let (ok, out) = karac(&["fmt", "-notes.kara"]);
-    assert!(!out.contains("did you mean"), "ok={ok} out: {out}");
+    // Only the unambiguous single-dash spellings of accepted flags
+    // (-check/-write/-help) are typos; a dash-prefixed filename is a
+    // path and formats successfully.
+    let dir = std::env::temp_dir().join(format!("karac-fmt-dash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("-notes.kara"), "fn main() {\n    println(1);\n}\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_karac"))
+        .args(["fmt", "--check", "-notes.kara"])
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("karac");
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "out: {text}");
+    assert!(!text.contains("did you mean"), "out: {text}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
