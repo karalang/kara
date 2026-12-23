@@ -35,7 +35,7 @@ use crate::ast::*;
 use crate::ids::NodeId;
 use crate::intern::Symbol;
 use crate::resolver::SpanKey;
-use crate::span_visitor::MutVisitor;
+use crate::span_visitor::Visitor;
 use crate::token::Span;
 
 use super::{
@@ -90,14 +90,14 @@ struct NameUses<'n> {
     uses: Vec<NodeId>,
 }
 
-impl MutVisitor for NameUses<'_> {
-    fn span(&mut self, _span: &mut Span) {}
-    fn expr(&mut self, e: &mut Expr) {
+impl Visitor for NameUses<'_> {
+    fn span(&mut self, _span: &Span) {}
+    fn expr(&mut self, e: &Expr) {
         if matches!(&e.kind, ExprKind::Identifier(n) if n == self.name) {
             self.uses.push(e.id);
         }
     }
-    fn pattern(&mut self, p: &mut Pattern) {
+    fn pattern(&mut self, p: &Pattern) {
         match &p.kind {
             PatternKind::Binding(n) if n == self.name => self.bindings += 1,
             PatternKind::AtBinding { name, .. } if name == self.name => self.bindings += 1,
@@ -157,13 +157,12 @@ impl<'a> super::EffectChecker<'a> {
             // nothing else in the function binds that name.
             for p in &ps {
                 let Some(name) = &p.name else { continue };
-                let mut copy: Function = (**f).clone();
                 let mut w = NameUses {
                     name,
                     bindings: 0,
                     uses: Vec::new(),
                 };
-                crate::span_visitor::walk_function_mut_with(&mut copy, &mut w);
+                crate::span_visitor::walk_function_ref_with(f, &mut w);
                 if w.bindings == 1 {
                     uses.extend(w.uses);
                 }
@@ -591,9 +590,9 @@ impl<'a> super::EffectChecker<'a> {
             wanted: &'w mut FxHashSet<NodeId>,
             found: Vec<(NodeId, Span)>,
         }
-        impl MutVisitor for Spans<'_> {
-            fn span(&mut self, _span: &mut Span) {}
-            fn expr(&mut self, e: &mut Expr) {
+        impl Visitor for Spans<'_> {
+            fn span(&mut self, _span: &Span) {}
+            fn expr(&mut self, e: &Expr) {
                 if self.wanted.remove(&e.id) {
                     self.found.push((e.id, e.span));
                 }
@@ -613,8 +612,7 @@ impl<'a> super::EffectChecker<'a> {
             if w.wanted.is_empty() {
                 break;
             }
-            let mut copy: Function = (*f).clone();
-            crate::span_visitor::walk_function_mut_with(&mut copy, &mut w);
+            crate::span_visitor::walk_function_ref_with(&f, &mut w);
         }
         let mut found = w.found;
         found.sort_by_key(|(_, sp)| (sp.line, sp.column));
