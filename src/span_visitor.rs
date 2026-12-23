@@ -954,119 +954,117 @@ pub fn walk_function_mut_with(f: &mut Function, visit: &mut impl MutVisitor) {
     visit_function_mut(f, visit);
 }
 
+/// [`walk_function_mut_with`] over shared references: no clone of the
+/// function to scan it.
+pub fn walk_function_ref_with(f: &Function, visit: &mut impl Visitor) {
+    visit_function_ref(f, visit);
+}
+
 /// Every expression, pattern and statement id in `e`, in walk order (which
 /// is source order).
 pub fn expr_node_ids(e: &Expr) -> Vec<NodeId> {
     struct Ids(Vec<NodeId>);
-    impl MutVisitor for Ids {
-        fn span(&mut self, _: &mut Span) {}
-        fn node_id(&mut self, id: &mut NodeId) {
+    impl Visitor for Ids {
+        fn span(&mut self, _: &Span) {}
+        fn node_id(&mut self, id: &NodeId) {
             self.0.push(*id);
         }
     }
-    let mut copy = e.clone();
     let mut ids = Ids(Vec::new());
-    walk_expr_mut(&mut copy, &mut ids);
+    walk_expr_ref(e, &mut ids);
     ids.0
 }
 
 /// Call `f` on every expression in `b`, outermost first.
 pub fn for_each_expr_in_block(b: &Block, f: &mut impl FnMut(&Expr)) {
     struct Each<'f, F>(&'f mut F);
-    impl<F: FnMut(&Expr)> MutVisitor for Each<'_, F> {
-        fn span(&mut self, _: &mut Span) {}
-        fn expr(&mut self, e: &mut Expr) {
+    impl<F: FnMut(&Expr)> Visitor for Each<'_, F> {
+        fn span(&mut self, _: &Span) {}
+        fn expr(&mut self, e: &Expr) {
             (self.0)(e)
         }
     }
-    let mut copy = b.clone();
-    visit_block_spans_mut(&mut copy, &mut Each(f));
+    visit_block_spans_ref(b, &mut Each(f));
 }
 
 /// Call `f` on every statement in `b`, nested blocks' included, outermost
 /// first.
 pub fn for_each_stmt_in_block(b: &Block, f: &mut impl FnMut(&Stmt)) {
     struct Each<'f, F>(&'f mut F);
-    impl<F: FnMut(&Stmt)> MutVisitor for Each<'_, F> {
-        fn span(&mut self, _: &mut Span) {}
-        fn stmt(&mut self, s: &mut Stmt) {
+    impl<F: FnMut(&Stmt)> Visitor for Each<'_, F> {
+        fn span(&mut self, _: &Span) {}
+        fn stmt(&mut self, s: &Stmt) {
             (self.0)(s)
         }
     }
-    let mut copy = b.clone();
-    visit_block_spans_mut(&mut copy, &mut Each(f));
+    visit_block_spans_ref(b, &mut Each(f));
 }
 
 /// Call `f` on every block nested in `b` (not `b` itself), outermost first.
 pub fn for_each_block_in_block(b: &Block, f: &mut impl FnMut(&Block)) {
     struct Each<'f, F>(&'f mut F, usize);
-    impl<F: FnMut(&Block)> MutVisitor for Each<'_, F> {
-        fn span(&mut self, _: &mut Span) {}
-        fn block(&mut self, b: &mut Block) {
+    impl<F: FnMut(&Block)> Visitor for Each<'_, F> {
+        fn span(&mut self, _: &Span) {}
+        fn block(&mut self, b: &Block) {
             self.1 += 1;
             if self.1 > 1 {
                 (self.0)(b)
             }
         }
     }
-    let mut copy = b.clone();
-    visit_block_spans_mut(&mut copy, &mut Each(f, 0));
+    visit_block_spans_ref(b, &mut Each(f, 0));
 }
 
 /// Call `f` on every statement in `e`, nested blocks' included, outermost
 /// first.
 pub fn for_each_stmt(e: &Expr, f: &mut impl FnMut(&Stmt)) {
     struct Each<'f, F>(&'f mut F);
-    impl<F: FnMut(&Stmt)> MutVisitor for Each<'_, F> {
-        fn span(&mut self, _: &mut Span) {}
-        fn stmt(&mut self, s: &mut Stmt) {
+    impl<F: FnMut(&Stmt)> Visitor for Each<'_, F> {
+        fn span(&mut self, _: &Span) {}
+        fn stmt(&mut self, s: &Stmt) {
             (self.0)(s)
         }
     }
-    let mut copy = e.clone();
-    walk_expr_mut(&mut copy, &mut Each(f));
+    walk_expr_ref(e, &mut Each(f));
 }
 
 /// Call `f` on every expression in `e`, outermost first.
 pub fn for_each_expr(e: &Expr, f: &mut impl FnMut(&Expr)) {
     struct Each<'f, F>(&'f mut F);
-    impl<F: FnMut(&Expr)> MutVisitor for Each<'_, F> {
-        fn span(&mut self, _: &mut Span) {}
-        fn expr(&mut self, e: &mut Expr) {
+    impl<F: FnMut(&Expr)> Visitor for Each<'_, F> {
+        fn span(&mut self, _: &Span) {}
+        fn expr(&mut self, e: &Expr) {
             (self.0)(e)
         }
     }
-    let mut copy = e.clone();
-    walk_expr_mut(&mut copy, &mut Each(f));
+    walk_expr_ref(e, &mut Each(f));
 }
 
 /// Call `f` on every type expression in `t`, outermost first.
 pub fn for_each_type_expr(t: &TypeExpr, f: &mut impl FnMut(&TypeExpr)) {
     struct Each<'f, F>(&'f mut F);
-    impl<F: FnMut(&TypeExpr)> MutVisitor for Each<'_, F> {
-        fn span(&mut self, _: &mut Span) {}
-        fn type_expr(&mut self, t: &mut TypeExpr) {
+    impl<F: FnMut(&TypeExpr)> Visitor for Each<'_, F> {
+        fn span(&mut self, _: &Span) {}
+        fn type_expr(&mut self, t: &TypeExpr) {
             (self.0)(t)
         }
     }
-    let mut copy = t.clone();
-    visit_type_spans_mut(&mut copy, &mut Each(f));
+    visit_type_spans_ref(t, &mut Each(f));
 }
 
 /// The ids of the `self` expressions in `e`.
 pub fn self_value_ids(e: &Expr) -> Vec<NodeId> {
     struct Ids(Vec<NodeId>);
-    impl MutVisitor for Ids {
-        fn span(&mut self, _: &mut Span) {}
-        fn expr(&mut self, e: &mut Expr) {
+    impl Visitor for Ids {
+        fn span(&mut self, _: &Span) {}
+        fn expr(&mut self, e: &Expr) {
             if matches!(e.kind, ExprKind::SelfValue) {
                 self.0.push(e.id);
             }
         }
     }
-    let mut copy = e.clone();
     let mut ids = Ids(Vec::new());
-    walk_expr_mut(&mut copy, &mut ids);
+    walk_expr_ref(e, &mut ids);
     ids.0
 }
 
@@ -1953,6 +1951,635 @@ fn visit_generics_mut(
     }
 }
 
+// ── Immutable walkers ────────────────────────────────────────────
+//
+// The same walk as the mutable one above, over shared references.
+// The `for_each_*` helpers used to clone the whole block/expression
+// to reuse the mutable walkers, which made every read-only scan
+// pay a deep copy of the body it scanned (162ms of the effects
+// phase at gen13 closures N=3200, B-2026-12-04-75). Keep the two
+// walks in step: a new AST node goes in both.
+
+/// What the immutable walkers call back with: every span, and every
+/// expression, pattern and statement [`NodeId`].
+pub trait Visitor {
+    fn span(&mut self, span: &Span);
+    fn node_id(&mut self, _id: &NodeId) {}
+    /// Every type expression, before its parts are walked.
+    fn type_expr(&mut self, _t: &TypeExpr) {}
+    /// Every expression, before anything in it is visited.
+    fn expr(&mut self, _e: &Expr) {}
+    /// Every pattern, before its parts are walked.
+    fn pattern(&mut self, _p: &Pattern) {}
+    /// Every statement, before its parts are walked.
+    fn stmt(&mut self, _s: &Stmt) {}
+    /// Every block, before its statements are walked.
+    fn block(&mut self, _b: &Block) {}
+}
+
+fn walk_expr_ref(e: &Expr, visit: &mut impl Visitor) {
+    visit.expr(e);
+    visit.span(&e.span);
+    visit.node_id(&e.id);
+    match &e.kind {
+        ExprKind::Integer(_, _)
+        | ExprKind::Float(_, _)
+        | ExprKind::CharLit(_)
+        | ExprKind::ByteLit(_)
+        | ExprKind::ByteStringLit(_)
+        | ExprKind::StringLit(_)
+        | ExprKind::CStringLit { .. }
+        | ExprKind::Bool(_)
+        | ExprKind::Identifier(_)
+        | ExprKind::Path { .. }
+        | ExprKind::SelfValue
+        | ExprKind::SelfType
+        | ExprKind::PipePlaceholder
+        | ExprKind::Continue { .. }
+        | ExprKind::Error => {}
+        ExprKind::InterpolatedStringLit(parts) => {
+            for p in parts {
+                if let ParsedInterpolationPart::Expr(inner, _) = p {
+                    walk_expr_ref(inner, visit);
+                }
+            }
+        }
+        ExprKind::Binary { left, right, .. } => {
+            walk_expr_ref(left, visit);
+            walk_expr_ref(right, visit);
+        }
+        ExprKind::Unary { operand, .. } => walk_expr_ref(operand, visit),
+        ExprKind::Question(inner) => walk_expr_ref(inner, visit),
+        ExprKind::OptionalChain { object, args, .. } => {
+            walk_expr_ref(object, visit);
+            if let Some(a) = args {
+                for arg in a {
+                    visit_call_arg_spans_ref(arg, visit);
+                }
+            }
+        }
+        ExprKind::NilCoalesce { left, right } => {
+            walk_expr_ref(left, visit);
+            walk_expr_ref(right, visit);
+        }
+        ExprKind::Call { callee, args } => {
+            walk_expr_ref(callee, visit);
+            for a in args {
+                visit_call_arg_spans_ref(a, visit);
+            }
+        }
+        ExprKind::MethodCall {
+            object,
+            args,
+            args_close_span,
+            ..
+        } => {
+            walk_expr_ref(object, visit);
+            for a in args {
+                visit_call_arg_spans_ref(a, visit);
+            }
+            // See `visit_expr` — this is the arm B-2026-10-03-47 was filed for.
+            visit.span(args_close_span);
+        }
+        ExprKind::FieldAccess { object, .. } => walk_expr_ref(object, visit),
+        ExprKind::TupleIndex { object, .. } => walk_expr_ref(object, visit),
+        ExprKind::Index { object, index } => {
+            walk_expr_ref(object, visit);
+            walk_expr_ref(index, visit);
+        }
+        ExprKind::Block(b) | ExprKind::Comptime(b) => visit_block_spans_ref(b, visit),
+        ExprKind::If {
+            condition,
+            then_block,
+            else_branch,
+        } => {
+            walk_expr_ref(condition, visit);
+            visit_block_spans_ref(then_block, visit);
+            if let Some(e) = else_branch {
+                walk_expr_ref(e, visit);
+            }
+        }
+        ExprKind::IfLet {
+            pattern,
+            value,
+            then_block,
+            else_branch,
+        } => {
+            visit_pattern_spans_ref(pattern, visit);
+            walk_expr_ref(value, visit);
+            visit_block_spans_ref(then_block, visit);
+            if let Some(e) = else_branch {
+                walk_expr_ref(e, visit);
+            }
+        }
+        ExprKind::Match { scrutinee, arms } => {
+            walk_expr_ref(scrutinee, visit);
+            for arm in arms {
+                visit_match_arm_spans_ref(arm, visit);
+            }
+        }
+        ExprKind::While {
+            condition, body, ..
+        } => {
+            walk_expr_ref(condition, visit);
+            visit_block_spans_ref(body, visit);
+        }
+        ExprKind::WhileLet {
+            pattern,
+            value,
+            body,
+            ..
+        } => {
+            visit_pattern_spans_ref(pattern, visit);
+            walk_expr_ref(value, visit);
+            visit_block_spans_ref(body, visit);
+        }
+        ExprKind::For {
+            pattern,
+            iterable,
+            body,
+            par,
+            ..
+        } => {
+            if let Some(n) = par.as_ref().and_then(|p| p.limit.as_ref()) {
+                walk_expr_ref(n, visit);
+            }
+            visit_pattern_spans_ref(pattern, visit);
+            walk_expr_ref(iterable, visit);
+            visit_block_spans_ref(body, visit);
+        }
+        ExprKind::Loop { body, .. } => visit_block_spans_ref(body, visit),
+        ExprKind::LabeledBlock {
+            label_span, body, ..
+        } => {
+            visit.span(label_span);
+            visit_block_spans_ref(body, visit);
+        }
+        ExprKind::Closure {
+            params,
+            prefix_span,
+            body,
+            ..
+        } => {
+            if let Some(ps) = prefix_span {
+                visit.span(ps);
+            }
+            for cp in params {
+                visit_closure_param_spans_ref(cp, visit);
+            }
+            walk_expr_ref(body, visit);
+        }
+        ExprKind::Return(opt) => {
+            if let Some(inner) = opt {
+                walk_expr_ref(inner, visit);
+            }
+        }
+        ExprKind::Break { value, .. } => {
+            if let Some(v) = value {
+                walk_expr_ref(v, visit);
+            }
+        }
+        ExprKind::Tuple(exprs) | ExprKind::ArrayLiteral(exprs) => {
+            for x in exprs {
+                walk_expr_ref(x, visit);
+            }
+        }
+        ExprKind::PrefixCollectionLiteral { items, .. } => {
+            for x in items {
+                walk_expr_ref(x, visit);
+            }
+        }
+        ExprKind::RepeatLiteral { value, count, .. } => {
+            walk_expr_ref(value, visit);
+            walk_expr_ref(count, visit);
+        }
+        ExprKind::MapLiteral { entries: pairs, .. } => {
+            for (k, v) in pairs {
+                walk_expr_ref(k, visit);
+                walk_expr_ref(v, visit);
+            }
+        }
+        ExprKind::StructLiteral { fields, spread, .. } => {
+            for f in fields {
+                visit_field_init_spans_ref(f, visit);
+            }
+            if let Some(sp) = spread {
+                walk_expr_ref(sp, visit);
+            }
+        }
+        ExprKind::Pipe { left, right } => {
+            walk_expr_ref(left, visit);
+            walk_expr_ref(right, visit);
+        }
+        ExprKind::Cast { expr, ty } => {
+            walk_expr_ref(expr, visit);
+            visit.span(&ty.span);
+        }
+        ExprKind::OffsetOf { ty, field_path: _ } => {
+            visit.span(&ty.span);
+        }
+        ExprKind::Range { start, end, .. } => {
+            if let Some(s) = start {
+                walk_expr_ref(s, visit);
+            }
+            if let Some(e) = end {
+                walk_expr_ref(e, visit);
+            }
+        }
+        ExprKind::Unsafe(b) | ExprKind::Try(b) | ExprKind::Seq(b) | ExprKind::Par(b) => {
+            visit_block_spans_ref(b, visit);
+        }
+        ExprKind::Lock { mutex, body, .. } => {
+            walk_expr_ref(mutex, visit);
+            visit_block_spans_ref(body, visit);
+        }
+        ExprKind::Providers { bindings, body } => {
+            for pb in bindings {
+                visit.span(&pb.resource_span);
+                walk_expr_ref(&pb.value, visit);
+            }
+            visit_block_spans_ref(body, visit);
+        }
+    }
+}
+
+fn visit_block_spans_ref(b: &Block, visit: &mut impl Visitor) {
+    visit.block(b);
+    visit.span(&b.span);
+    for s in &b.stmts {
+        visit_stmt_spans_ref(s, visit);
+    }
+    if let Some(fe) = &b.final_expr {
+        walk_expr_ref(fe, visit);
+    }
+}
+
+fn visit_stmt_spans_ref(s: &Stmt, visit: &mut impl Visitor) {
+    visit.stmt(s);
+    visit.span(&s.span);
+    visit.node_id(&s.id);
+    match &s.kind {
+        StmtKind::Let {
+            pattern, ty, value, ..
+        } => {
+            visit_pattern_spans_ref(pattern, visit);
+            if let Some(t) = ty {
+                visit.span(&t.span);
+            }
+            walk_expr_ref(value, visit);
+        }
+        StmtKind::LetUninit { name_span, ty, .. } => {
+            visit.span(name_span);
+            visit.span(&ty.span);
+        }
+        StmtKind::LetElse {
+            pattern,
+            ty,
+            value,
+            else_block,
+            ..
+        } => {
+            visit_pattern_spans_ref(pattern, visit);
+            if let Some(t) = ty {
+                visit.span(&t.span);
+            }
+            walk_expr_ref(value, visit);
+            visit_block_spans_ref(else_block, visit);
+        }
+        StmtKind::Defer { body } => visit_block_spans_ref(body, visit),
+        StmtKind::ErrDefer { body, .. } => visit_block_spans_ref(body, visit),
+        StmtKind::Assign { target, value } => {
+            walk_expr_ref(target, visit);
+            walk_expr_ref(value, visit);
+        }
+        StmtKind::MultiAssign { targets, values } => {
+            for t in targets {
+                walk_expr_ref(t, visit);
+            }
+            for v in values {
+                walk_expr_ref(v, visit);
+            }
+        }
+        StmtKind::CompoundAssign { target, value, .. } => {
+            walk_expr_ref(target, visit);
+            walk_expr_ref(value, visit);
+        }
+        StmtKind::Expr(e) => walk_expr_ref(e, visit),
+    }
+}
+
+fn visit_call_arg_spans_ref(a: &CallArg, visit: &mut impl Visitor) {
+    visit.span(&a.span);
+    // See `visit_call_arg` — this is the arm B-2026-08-11-35 was filed for.
+    if let Some(m) = &a.mut_marker_span {
+        visit.span(m);
+    }
+    walk_expr_ref(&a.value, visit);
+}
+
+fn visit_match_arm_spans_ref(a: &MatchArm, visit: &mut impl Visitor) {
+    visit.span(&a.span);
+    visit_pattern_spans_ref(&a.pattern, visit);
+    if let Some(g) = &a.guard {
+        walk_expr_ref(g, visit);
+    }
+    walk_expr_ref(&a.body, visit);
+}
+
+fn visit_closure_param_spans_ref(cp: &ClosureParam, visit: &mut impl Visitor) {
+    visit.span(&cp.span);
+    visit_pattern_spans_ref(&cp.pattern, visit);
+    if let Some(t) = &cp.ty {
+        visit.span(&t.span);
+    }
+}
+
+fn visit_field_init_spans_ref(f: &FieldInit, visit: &mut impl Visitor) {
+    visit.span(&f.span);
+    walk_expr_ref(&f.value, visit);
+}
+
+fn visit_pattern_spans_ref(p: &Pattern, visit: &mut impl Visitor) {
+    visit.pattern(p);
+    visit.span(&p.span);
+    visit.node_id(&p.id);
+    match &p.kind {
+        PatternKind::Wildcard
+        | PatternKind::Binding(_)
+        | PatternKind::Literal(_)
+        | PatternKind::RangePattern { .. } => {}
+        PatternKind::AtBinding { pattern, .. } => visit_pattern_spans_ref(pattern, visit),
+        PatternKind::Struct { fields, .. } => {
+            for fp in fields {
+                visit.span(&fp.span);
+                if let Some(inner) = &fp.pattern {
+                    visit_pattern_spans_ref(inner, visit);
+                }
+            }
+        }
+        PatternKind::TupleVariant { patterns, .. } | PatternKind::Tuple(patterns) => {
+            for inner in patterns {
+                visit_pattern_spans_ref(inner, visit);
+            }
+        }
+        PatternKind::Or(alts) => {
+            for inner in alts {
+                visit_pattern_spans_ref(inner, visit);
+            }
+        }
+        PatternKind::Slice {
+            prefix,
+            rest: _,
+            suffix,
+        } => {
+            for inner in prefix.iter().chain(suffix.iter()) {
+                visit_pattern_spans_ref(inner, visit);
+            }
+        }
+    }
+}
+
+// ── Mutable item-level span walk (cross-module offset rebase) ──
+//
+// `visit_item_spans` is the mutable twin of `visit_item_spans`
+// above, extended to FULL coverage (the immutable walker stops at a
+// type's outer span; this one recurses every type sub-span too). It
+// exists so `module::build_program_tree_with` can rebase every module's
+// file-local span offsets into a globally-unique range — distinct
+// `.kara` files each restart their byte offsets at 0, so two modules
+// can mint spans with identical `(offset, length)` SpanKeys, and the
+// global `method_callee_types` side-table (and every other SpanKey-keyed
+// table) then clobbers one module's entry with the other's
+// (B-2026-06-19 #46). Adding a per-module base offset makes every
+// SpanKey globally unique; `line`/`column` stay file-local (untouched),
+// which is what diagnostics render.
+//
+// Completeness matters here in a way it does not for the immutable
+// walker: a span this walk MISSES stays at its file-local offset and can
+// still collide. Mirror `visit_item_spans` arm-for-arm and recurse types
+// fully; reuse the existing `visit_*_spans` expression/statement/
+// pattern walkers (kept in lockstep with the AST by the f-string rebase).
+
+fn visit_function_ref(f: &Function, visit: &mut impl Visitor) {
+    visit.span(&f.span);
+    visit_generics_ref(
+        f.generic_params.as_ref(),
+        &[],
+        f.where_clause.as_ref(),
+        visit,
+    );
+    for p in &f.params {
+        visit_param_ref(p, visit);
+    }
+    if let Some(rt) = &f.return_type {
+        visit_type_spans_ref(rt, visit);
+    }
+    for req in &f.requires {
+        walk_expr_ref(req, visit);
+    }
+    for ens in &f.ensures {
+        visit_ensures_ref(ens, visit);
+    }
+    visit_block_spans_ref(&f.body, visit);
+}
+
+fn visit_param_ref(p: &Param, visit: &mut impl Visitor) {
+    visit.span(&p.span);
+    visit_pattern_spans_ref(&p.pattern, visit);
+    visit_type_spans_ref(&p.ty, visit);
+    if let Some(d) = &p.default_value {
+        walk_expr_ref(d, visit);
+    }
+}
+
+fn visit_ensures_ref(e: &EnsuresClause, visit: &mut impl Visitor) {
+    visit.span(&e.span);
+    walk_expr_ref(&e.body, visit);
+}
+
+/// Recurse every `Span` reachable from a type expression. Unlike the
+/// immutable `visit_type` (outer span only), this descends every nested
+/// type, the embedded const exprs (`Array` size, `GenericArg::Const`,
+/// shape dims), and path/generic-arg spans — so a rebase leaves no
+/// file-local offset behind to collide.
+fn visit_type_spans_ref(t: &TypeExpr, visit: &mut impl Visitor) {
+    visit.type_expr(t);
+    visit.span(&t.span);
+    match &t.kind {
+        crate::ast::TypeKind::Path(p) => visit_path_expr_ref(p, visit),
+        crate::ast::TypeKind::Tuple(tys) => {
+            for inner in tys {
+                visit_type_spans_ref(inner, visit);
+            }
+        }
+        crate::ast::TypeKind::Array { element, size } => {
+            visit_type_spans_ref(element, visit);
+            walk_expr_ref(size, visit);
+        }
+        crate::ast::TypeKind::Pointer { inner, .. }
+        | crate::ast::TypeKind::Ref(inner)
+        | crate::ast::TypeKind::MutRef(inner)
+        | crate::ast::TypeKind::MutSlice(inner)
+        | crate::ast::TypeKind::Weak(inner)
+        | crate::ast::TypeKind::Frozen(inner) => visit_type_spans_ref(inner, visit),
+        crate::ast::TypeKind::FnType {
+            params,
+            return_type,
+            ..
+        } => {
+            for p in params {
+                visit_type_spans_ref(p, visit);
+            }
+            if let Some(rt) = return_type {
+                visit_type_spans_ref(rt, visit);
+            }
+        }
+        crate::ast::TypeKind::ImplTrait {
+            trait_path,
+            args,
+            assoc_bindings,
+            span,
+            ..
+        }
+        | crate::ast::TypeKind::Dyn {
+            trait_path,
+            args,
+            assoc_bindings,
+            span,
+            ..
+        } => {
+            visit.span(span);
+            visit_path_expr_ref(trait_path, visit);
+            for a in args {
+                visit_generic_arg_ref(a, visit);
+            }
+            for b in assoc_bindings {
+                visit.span(&b.span);
+                visit_type_spans_ref(&b.ty, visit);
+            }
+        }
+        crate::ast::TypeKind::Unit | crate::ast::TypeKind::Error => {}
+    }
+}
+
+fn visit_path_expr_ref(p: &crate::ast::PathExpr, visit: &mut impl Visitor) {
+    visit.span(&p.span);
+    if let Some(args) = &p.generic_args {
+        for a in args {
+            visit_generic_arg_ref(a, visit);
+        }
+    }
+}
+
+fn visit_generic_arg_ref(a: &crate::ast::GenericArg, visit: &mut impl Visitor) {
+    match a {
+        crate::ast::GenericArg::Type(t) => visit_type_spans_ref(t, visit),
+        crate::ast::GenericArg::Const(e) => walk_expr_ref(e, visit),
+        crate::ast::GenericArg::Shape(s) => {
+            visit.span(&s.span);
+            for d in &s.dims {
+                match d {
+                    crate::ast::ShapeDim::Const(e) => walk_expr_ref(e, visit),
+                    crate::ast::ShapeDim::Dynamic { span } => visit.span(span),
+                    crate::ast::ShapeDim::Splice { span, .. } => visit.span(span),
+                }
+            }
+        }
+    }
+}
+
+// ── Generics, bounds, where-clauses — mut half (B-2026-08-12-30) ─
+//
+// Mirrors the read-only helpers above arm for arm. The two halves have to stay
+// in step: the read-only walk decides which spans get a module attributed to
+// them, and the mut walk decides which get REBASED. A span in one and not the
+// other is worse than a span in neither.
+
+fn visit_trait_bound_ref(b: &crate::ast::TraitBound, visit: &mut impl Visitor) {
+    visit.span(&b.span);
+    if let Some(args) = &b.generic_args {
+        for a in args {
+            visit_generic_arg_ref(a, visit);
+        }
+    }
+    if let Some(sig) = &b.fn_sig {
+        visit_type_spans_ref(sig, visit);
+    }
+}
+
+fn visit_generic_params_ref(g: &crate::ast::GenericParams, visit: &mut impl Visitor) {
+    visit.span(&g.span);
+    for p in &g.params {
+        visit.span(&p.span);
+        if let Some(v) = &p.variance_span {
+            visit.span(v);
+        }
+        if let Some(ct) = &p.const_type {
+            visit_type_spans_ref(ct, visit);
+        }
+        for b in &p.bounds {
+            visit_trait_bound_ref(b, visit);
+        }
+    }
+    for ep in &g.effect_params {
+        visit.span(&ep.span);
+        for b in &ep.bounds {
+            visit_trait_bound_ref(b, visit);
+        }
+    }
+}
+
+fn visit_where_clause_ref(w: &crate::ast::WhereClause, visit: &mut impl Visitor) {
+    visit.span(&w.span);
+    for c in &w.constraints {
+        match c {
+            crate::ast::WhereConstraint::TypeBound { bounds, span, .. } => {
+                visit.span(span);
+                for b in bounds {
+                    visit_trait_bound_ref(b, visit);
+                }
+            }
+            crate::ast::WhereConstraint::AssocTypeEq { ty, span, .. } => {
+                visit.span(span);
+                visit_type_spans_ref(ty, visit);
+            }
+            crate::ast::WhereConstraint::ProjectionBound {
+                projection,
+                bounds,
+                span,
+            } => {
+                visit.span(span);
+                visit_type_spans_ref(projection, visit);
+                for b in bounds {
+                    visit_trait_bound_ref(b, visit);
+                }
+            }
+            crate::ast::WhereConstraint::ConstPredicate { expr, span } => {
+                visit.span(span);
+                walk_expr_ref(expr, visit);
+            }
+        }
+    }
+}
+
+/// Mut sibling of [`visit_generics_ref`].
+fn visit_generics_ref(
+    generic_params: Option<&crate::ast::GenericParams>,
+    bounds: &[crate::ast::TraitBound],
+    where_clause: Option<&crate::ast::WhereClause>,
+    visit: &mut impl Visitor,
+) {
+    if let Some(g) = generic_params {
+        visit_generic_params_ref(g, visit);
+    }
+    for b in bounds {
+        visit_trait_bound_ref(b, visit);
+    }
+    if let Some(w) = where_clause {
+        visit_where_clause_ref(w, visit);
+    }
+}
+
 // ── ModuleSpanTable ────────────────────────────────────────────
 
 /// Lookup key for cross-module span → file resolution. Pulls all four
@@ -2086,5 +2713,93 @@ mod tests {
             panic!()
         };
         assert!(table.lookup(&fa.span).is_none());
+    }
+    /// The immutable walk must call back in exactly the mutable walk's
+    /// order: same spans, node ids, and node kinds, in sequence. The
+    /// two walks are maintained by hand, so this is the parity pin
+    /// (B-2026-12-04-75).
+    #[test]
+    fn ref_walk_callbacks_match_mut_walk_in_order() {
+        fn kind_name<T: std::fmt::Debug>(k: &T) -> String {
+            format!("{k:?}")
+                .split(['(', '{', ' '])
+                .next()
+                .unwrap_or("")
+                .to_string()
+        }
+        #[derive(Default)]
+        struct Log(Vec<String>);
+        impl Log {
+            fn span(&mut self, s: &Span) {
+                self.0
+                    .push(format!("span {}:{}+{}", s.offset, s.line, s.length));
+            }
+        }
+        impl MutVisitor for Log {
+            fn span(&mut self, s: &mut Span) {
+                Log::span(self, s);
+            }
+            fn node_id(&mut self, id: &mut NodeId) {
+                self.0.push(format!("id {id:?}"));
+            }
+            fn type_expr(&mut self, t: &mut TypeExpr) {
+                self.0.push(format!("type {}", kind_name(&t.kind)));
+            }
+            fn expr(&mut self, e: &mut Expr) {
+                self.0.push(format!("expr {}", kind_name(&e.kind)));
+            }
+            fn pattern(&mut self, p: &mut Pattern) {
+                self.0.push(format!("pat {}", kind_name(&p.kind)));
+            }
+            fn stmt(&mut self, s: &mut Stmt) {
+                self.0.push(format!("stmt {}", kind_name(&s.kind)));
+            }
+            fn block(&mut self, _b: &mut Block) {
+                self.0.push("block".to_string());
+            }
+        }
+        impl Visitor for Log {
+            fn span(&mut self, s: &Span) {
+                Log::span(self, s);
+            }
+            fn node_id(&mut self, id: &NodeId) {
+                self.0.push(format!("id {id:?}"));
+            }
+            fn type_expr(&mut self, t: &TypeExpr) {
+                self.0.push(format!("type {}", kind_name(&t.kind)));
+            }
+            fn expr(&mut self, e: &Expr) {
+                self.0.push(format!("expr {}", kind_name(&e.kind)));
+            }
+            fn pattern(&mut self, p: &Pattern) {
+                self.0.push(format!("pat {}", kind_name(&p.kind)));
+            }
+            fn stmt(&mut self, s: &Stmt) {
+                self.0.push(format!("stmt {}", kind_name(&s.kind)));
+            }
+            fn block(&mut self, _b: &Block) {
+                self.0.push("block".to_string());
+            }
+        }
+        let src = "fn f(x: i64, ys: Vec[i64]) -> i64 with writes(Log) {\n\
+            let mut (a, b) = (x, x + 1);\n\
+            let g = |y: i64| y * a + b;\n\
+            let mut s = 0;\n\
+            for y in ys { s = s + g(y); }\n\
+            match s { 0 => println(0), n if n > 0 => println(n), _ => println(-1) }\n\
+            if s > 10 { return s; } else { s }\n\
+        }\n";
+        let parsed = parse(src);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let Item::Function(f) = &parsed.program.items[0] else {
+            panic!("a function")
+        };
+        let mut ref_log = Log::default();
+        walk_function_ref_with(f, &mut ref_log);
+        let mut f_mut = f.clone();
+        let mut mut_log = Log::default();
+        walk_function_mut_with(&mut f_mut, &mut mut_log);
+        assert!(!ref_log.0.is_empty());
+        assert_eq!(ref_log.0, mut_log.0);
     }
 }
