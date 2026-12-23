@@ -1157,6 +1157,25 @@ OPTIONS:
     --output=json     Emit the registry as JSON
     -h, --help        Print this message"
         }
+        "help" => {
+            "\
+karac help - Print help for karac or one command
+
+USAGE:
+    karac help [command]
+
+With no command, prints the general help. With a command name,
+prints that command's scoped help; an unknown topic errors and
+names the likely command."
+        }
+        "version" => {
+            "\
+karac version - Print the karac version
+
+USAGE:
+    karac version
+    karac --version"
+        }
         _ => {
             print_help();
             return;

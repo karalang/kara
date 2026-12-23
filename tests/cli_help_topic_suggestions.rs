@@ -55,7 +55,12 @@ fn bare_help_still_prints_general_help() {
 
 #[test]
 fn help_doc_and_lint_print_scoped_help() {
-    for (topic, heading) in [("doc", "karac doc -"), ("lint", "karac lint -")] {
+    for (topic, heading) in [
+        ("doc", "karac doc -"),
+        ("lint", "karac lint -"),
+        ("help", "karac help -"),
+        ("version", "karac version -"),
+    ] {
         let (ok, out) = karac(&["help", topic]);
         assert!(ok, "out: {out}");
         assert!(out.contains(heading), "out: {out}");
