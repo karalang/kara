@@ -965,7 +965,10 @@ fn parse_simd_report_flag(arg: &str, simd_report: &mut bool) -> bool {
         if level == "verbose" {
             *simd_report = true;
         } else {
-            eprintln!("error: unknown --simd-report level '{level}'. Use verbose.");
+            eprintln!(
+                "error: unknown --simd-report level '{level}'{}. Use verbose.",
+                did_you_mean(level, &["verbose"])
+            );
             process::exit(1);
         }
         true
@@ -1387,7 +1390,8 @@ fn parse_monomorphization_budget(spec: &str) -> crate::monomorphization::Monomor
             "error" => budget.error = Some(n),
             other => {
                 eprintln!(
-                    "error: --monomorphization-budget unknown key '{other}' (expected 'warn' or 'error')"
+                    "error: --monomorphization-budget unknown key '{other}'{} (expected 'warn' or 'error')",
+                    did_you_mean(other, &["warn", "error"])
                 );
                 process::exit(1);
             }
@@ -1417,7 +1421,8 @@ fn parse_cache_command(args: &[String]) -> Command {
         Some("key") => parse_cache_key_args(&args[3..]),
         Some(other) => {
             eprintln!(
-                "error: unknown `karac cache` sub-mode '{other}' (expected one of: info, key)"
+                "error: unknown `karac cache` sub-mode '{other}'{} (expected one of: info, key)",
+                did_you_mean(other, &["info", "key"])
             );
             process::exit(1);
         }
