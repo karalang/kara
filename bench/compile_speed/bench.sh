@@ -21,7 +21,7 @@ require() {
 require hyperfine "cargo install hyperfine  (or: apt-get install hyperfine / brew install hyperfine)"
 require rustc "rustup (https://rustup.rs)"
 require python3 "system package manager"
-python3 -B -m unittest -q test_compare.py
+python3 -B -m unittest -q test_compare.py test_same_run.py
 [[ -x "$KARAC" ]] || {
     echo "error: karac not found at $KARAC" >&2
     echo "build it: cargo build --release --features llvm --bin karac" >&2
