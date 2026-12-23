@@ -1128,6 +1128,35 @@ OPTIONS:
                       direct-from-source when an upstream is configured
     -h, --help        Print this message"
         }
+        "doc" => {
+            "\
+karac doc - Render HTML documentation from doc comments
+
+USAGE:
+    karac doc [options]
+
+Renders HTML documentation under dist/doc/ from the `///` doc
+comments attached to each public item.
+
+OPTIONS:
+    --std             Render the standard library's pages instead
+                      (default dist/doc-std/)
+    --out <dir>       Output directory for --std
+    -h, --help        Print this message"
+        }
+        "lint" => {
+            "\
+karac lint - List every lint and its default level
+
+USAGE:
+    karac lint --list [options]
+
+OPTIONS:
+    --list            List every lint with its default level and
+                      what it reports
+    --output=json     Emit the registry as JSON
+    -h, --help        Print this message"
+        }
         _ => {
             print_help();
             return;

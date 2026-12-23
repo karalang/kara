@@ -24,7 +24,8 @@ fn karac(args: &[&str]) -> (bool, String) {
 fn help_with_a_known_topic_prints_scoped_help() {
     let (ok, out) = karac(&["help", "check"]);
     assert!(ok, "out: {out}");
-    assert!(out.contains("karac check"), "out: {out}");
+    assert!(out.contains("karac check - Type-check"), "out: {out}");
+    assert!(!out.contains("COMMANDS:"), "out: {out}");
 }
 
 #[test]
@@ -50,4 +51,14 @@ fn bare_help_still_prints_general_help() {
     let (ok, out) = karac(&["help"]);
     assert!(ok, "out: {out}");
     assert!(out.contains("COMMANDS:"), "out: {out}");
+}
+
+#[test]
+fn help_doc_and_lint_print_scoped_help() {
+    for (topic, heading) in [("doc", "karac doc -"), ("lint", "karac lint -")] {
+        let (ok, out) = karac(&["help", topic]);
+        assert!(ok, "out: {out}");
+        assert!(out.contains(heading), "out: {out}");
+        assert!(!out.contains("COMMANDS:"), "out: {out}");
+    }
 }
