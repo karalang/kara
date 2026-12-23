@@ -1420,7 +1420,10 @@ fn parse_profile_table(
                 line: None,
                 message: format!(
                     "unknown key `[profile].{other}`{} — ignored in 0.8 (reserved for a later release)",
-                    did_you_mean_suffix(other, &["panic", "release", "dev"])
+                    did_you_mean_suffix(
+                        other,
+                        &["panic", "panic_on_alloc_failure", "release", "dev"],
+                    )
                 ),
             }),
         }
@@ -1725,7 +1728,19 @@ fn parse_release_keys(
                 line: None,
                 message: format!(
                     "unknown key `[{prefix}].{other}`{} — ignored in 0.8 (reserved for a later release)",
-                    did_you_mean_suffix(other, &["cpu-baseline", "target-cpu", "target-features"])
+                    did_you_mean_suffix(
+                        other,
+                        if prefix == "profile.release" {
+                            &[
+                                "cpu-baseline",
+                                "target-cpu",
+                                "target-features",
+                                "runtime_debug_metadata",
+                            ][..]
+                        } else {
+                            &["cpu-baseline", "target-cpu", "target-features"][..]
+                        },
+                    )
                 ),
             }),
         }
@@ -3012,6 +3027,35 @@ homepage = "https://example.com"
                 m.warnings
             );
         }
+    }
+
+    #[test]
+    fn mistyped_profile_keys_name_accepted_candidates() {
+        let src = "[package]\nname = \"hello\"\n[profile]\npanic_on_alloc_failur = true\n[profile.release]\nruntime_debug_metadat = true\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        for want in [
+            "did you mean 'panic_on_alloc_failure'?",
+            "did you mean 'runtime_debug_metadata'?",
+        ] {
+            assert!(
+                m.warnings.iter().any(|w| w.message.contains(want)),
+                "missing {want:?} in {:?}",
+                m.warnings
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_release_does_not_suggest_runtime_debug_metadata() {
+        let src = "[package]\nname = \"hello\"\n[release]\nruntime_debug_metadat = true\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        assert!(
+            !m.warnings
+                .iter()
+                .any(|w| w.message.contains("did you mean 'runtime_debug_metadata'")),
+            "got: {:?}",
+            m.warnings
+        );
     }
 
     #[test]
