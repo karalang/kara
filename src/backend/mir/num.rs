@@ -1878,6 +1878,59 @@ impl<'ctx> Cx<'ctx, '_> {
             self.store_int_as(dest, v, false)?;
             return Ok(Some(()));
         }
+        if method == "gcd" && args.len() == 2 {
+            let xty = self.operand_type(&args[0])?;
+            let x = self.operand_scalar(&args[0])?.into_int_value();
+            let Some(y) = self.int_peer(x, xty, &args[1])? else {
+                return Ok(None);
+            };
+            let xt = x.get_type();
+            let z = xt.const_zero();
+            let b = &self.builder;
+            // A signed MIN's wrapping negation has the right unsigned
+            // magnitude, although its signed absolute value cannot fit.
+            let magnitude = |v| -> R<IntValue<'ctx>> {
+                if it.signed() {
+                    let neg = b
+                        .build_int_compare(IntPredicate::SLT, v, z, "")
+                        .map_err(e)?;
+                    let mag = b.build_int_sub(z, v, "").map_err(e)?;
+                    Ok(b.build_select(neg, mag, v, "").map_err(e)?.into_int_value())
+                } else {
+                    Ok(v)
+                }
+            };
+            let (x, y) = (magnitude(x)?, magnitude(y)?);
+            let pre = b.get_insert_block().ok_or("no block")?;
+            let f = self.cur_fn()?;
+            let head = self.llcx.append_basic_block(f, "gcd.head");
+            let body = self.llcx.append_basic_block(f, "gcd.body");
+            let done = self.llcx.append_basic_block(f, "gcd.done");
+            b.build_unconditional_branch(head).map_err(e)?;
+            b.position_at_end(head);
+            let a = b.build_phi(xt, "gcd.a").map_err(e)?;
+            let r = b.build_phi(xt, "gcd.b").map_err(e)?;
+            let av = a.as_basic_value().into_int_value();
+            let rv = r.as_basic_value().into_int_value();
+            let more = b
+                .build_int_compare(IntPredicate::NE, rv, z, "")
+                .map_err(e)?;
+            b.build_conditional_branch(more, body, done).map_err(e)?;
+            b.position_at_end(body);
+            let next = b.build_int_unsigned_rem(av, rv, "").map_err(e)?;
+            b.build_unconditional_branch(head).map_err(e)?;
+            a.add_incoming(&[(&x, pre), (&rv, body)]);
+            r.add_incoming(&[(&y, pre), (&next, body)]);
+            b.position_at_end(done);
+            if it.signed() {
+                let fits = b
+                    .build_int_compare(IntPredicate::SGE, av, z, "")
+                    .map_err(e)?;
+                self.abort_unless(fits, "integer overflow")?;
+            }
+            self.store_int_as(dest, av, it.signed())?;
+            return Ok(Some(()));
+        }
         if matches!(
             method,
             "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog"
