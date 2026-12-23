@@ -36,6 +36,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The fallback must use the first parent of the actual tested
+          # synthetic merge commit, not a later origin/main or event ref.
+          fetch-depth: 2
 
       # Same LLVM 23 setup as codegen-e2e (see ci.yml for rationale).
       - name: Install LLVM 23 + hyperfine
@@ -55,21 +59,94 @@ jobs:
       # links the runtime archive on every `karac build`.
       - name: Build release karac + runtime archive
         run: |
-          cargo build --release --features llvm --bin karac
-          cargo rustc -p karac-runtime --release --crate-type staticlib
+          set -euo pipefail
+          # Lock the active Rust toolchain for both compiler builds and
+          # both benchmark legs, even if a checked-out base has a different
+          # directory-local toolchain setting.
+          toolchain=$(rustup show active-toolchain | cut -d' ' -f1)
+          export RUSTUP_TOOLCHAIN="$toolchain"
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          {
+            rustc -Vv
+            cargo -V
+            "$LLVM_SYS_231_PREFIX/bin/llvm-config" --version
+          } > "$RUNNER_TEMP/compile-speed-toolchain"
+          cargo build --locked --release --features llvm --bin karac
+          cargo rustc --locked -p karac-runtime --release --crate-type staticlib
 
       - name: Run bench (twin oracle + hyperfine)
         run: ./bench/compile_speed/bench.sh
 
-      - name: Gate vs baseline
+      - name: Gate vs baseline (same-run fallback only on valid regression)
         if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
           cd bench/compile_speed
-          set +e
-          python3 compare.py --latest latest.json --baseline baseline.json --markdown gate.md
-          rc=$?
-          cat gate.md >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          trap 'if [[ -f gate.md ]]; then cat gate.md >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+          if python3 compare.py --latest latest.json --baseline baseline.json \
+              --markdown gate.md --fallback-status; then
+            # Normal fast path: no other compiler build or measurement.
+            exit 0
+          else
+            rc=$?
+          fi
+          # Only the explicit validated ratio-regression exit (3), never
+          # invalid/missing measurements (2) or unexpected errors, is eligible.
+          if [[ "$rc" != 3 ]]; then exit "$rc"; fi
+          cp gate.md static-gate.md
+
+          repo=$(git rev-parse --show-toplevel)
+          read -r merge base head extra <<< "$(git rev-list --parents -n 1 HEAD)"
+          if [[ "$merge" != "$GITHUB_SHA" || -z "$base" || "$head" != "$PR_HEAD_SHA" || -n "$extra" ]]; then
+            echo "::error::Cannot identify exact tested PR merge commit and its first parent"
+            exit 1
+          fi
+          # Compare like for like. Changed inputs/baselines still get the
+          # ordinary static gate, never the fallback.
+          if ! git -C "$repo" diff --quiet "$base" "$merge" -- \
+              bench/compile_speed/baseline.json \
+              bench/compile_speed/seed_kata.kara bench/compile_speed/seed_kata.rs \
+              bench/compile_speed/synthetic.kara bench/compile_speed/synthetic.rs; then
+            echo "::error::Fallback unavailable for changed benchmark corpus or static baseline"
+            exit 1
+          fi
+
+          base_dir="$RUNNER_TEMP/compile-speed-base-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git worktree add --detach "$base_dir" "$base"
+          (
+            cd "$base_dir"
+            # Separate build outputs and its own matching runtime archive;
+            # do not replace the already measured PR compiler/runtime.
+            export CARGO_TARGET_DIR="$base_dir/target"
+            {
+              rustc -Vv
+              cargo -V
+              "$LLVM_SYS_231_PREFIX/bin/llvm-config" --version
+            } | cmp - "$RUNNER_TEMP/compile-speed-toolchain"
+            cargo build --locked --release --features llvm --bin karac
+            cargo rustc --locked -p karac-runtime --release --crate-type staticlib
+          )
+
+          printf '\nSame-run source: tested merge `%s`, exact first parent `%s`.\n' \
+            "$merge" "$base" >> gate.md
+          python3 same_run.py --head "$repo/target/release/karac" \
+              --base "$base_dir/target/release/karac" --output paired.json
+          # The paired report retains the original static table, and only
+          # accepts a static failure when base also fails it on this runner.
+          paired_rc=0
+          python3 compare.py --latest latest.json --baseline baseline.json \
+              --paired paired.json --markdown gate.md --fallback-status || paired_rc=$?
+          # Invalid paired data reports its own error instead of a table;
+          # retain the initial static measurements in that failure report.
+          if [[ "$paired_rc" == 2 ]]; then
+            cat static-gate.md gate.md > combined-gate.md
+            mv combined-gate.md gate.md
+          fi
+          printf '\nSame-run source: tested merge `%s`, exact first parent `%s`.\n' \
+            "$merge" "$base" >> gate.md
+          exit "$paired_rc"
 
       # Sticky PR comment (same-repo PRs only — fork tokens are read-only).
       - name: PR comment
@@ -105,6 +182,8 @@ jobs:
           name: compile-speed-${{ github.run_id }}
           path: |
             bench/compile_speed/latest.json
+            bench/compile_speed/paired.json
+            bench/compile_speed/static-gate.md
             bench/compile_speed/gate.md
           if-no-files-found: ignore
 

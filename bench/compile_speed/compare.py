@@ -16,6 +16,8 @@ Modes:
                                 exceeds baseline ratio by more than
                                 --threshold (default 30%); write a markdown
                                 report for the PR comment / step summary
+  --fallback-status             gate: only validated static regression exits 3
+  --paired P                    gate: validate same-run rounds after static failure
   --write-baseline B            rewrite B when a new workload is measured or
                                 a watched ratio moves beyond --drift (5%);
                                 leave B alone if any ratio would worsen
@@ -28,13 +30,15 @@ Modes:
 import argparse
 import json
 import math
+import statistics
 import sys
 from pathlib import Path
 
 
 # Keep this in sync with the measured corpus in bench.sh. Checking the
 # committed baseline as well prevents existing workloads from disappearing.
-REQUIRED_WORKLOADS = {"seed_kata", "synthetic"}
+PAIRED_RUNS = {"seed_kata": 30, "synthetic": 10}
+REQUIRED_WORKLOADS = set(PAIRED_RUNS)
 COMPILERS = {"karac", "rustc"}
 
 
@@ -81,6 +85,63 @@ def require_workloads(latest, expected, path):
         raise ValueError(f"{path}: missing workloads: {', '.join(sorted(missing))}")
 
 
+def load_paired(path, expected):
+    """Read complete, interleaved head/base/rustc rounds from one runner."""
+    data = json.loads(Path(path).read_text())
+    if not isinstance(data, dict) or not isinstance(data.get("workloads"), dict):
+        raise ValueError(f"{path}: expected paired workloads")
+    workloads = data["workloads"]
+    if set(workloads) != set(expected) or set(workloads) != REQUIRED_WORKLOADS:
+        raise ValueError(f"{path}: paired workloads do not match the static gate")
+    out = {}
+    for w, rounds in sorted(workloads.items()):
+        if not isinstance(rounds, list) or len(rounds) != PAIRED_RUNS[w]:
+            raise ValueError(f"{path}: {w}: expected {PAIRED_RUNS[w]} complete paired rounds")
+        for row in rounds:
+            if not isinstance(row, dict) or set(row) != {"base", "head", "rustc"}:
+                raise ValueError(f"{path}: {w}: incomplete paired round")
+            if any(type(v) not in (int, float) or not math.isfinite(v) or v <= 0
+                   for v in row.values()):
+                raise ValueError(f"{path}: {w}: paired times must be positive and finite")
+        base, head, rustc = (statistics.mean(row[c] for row in rounds)
+                             for c in ("base", "head", "rustc"))
+        if any(not math.isfinite(v) or v <= 0
+               for v in (base / rustc, head / rustc, head / base)):
+            raise ValueError(f"{path}: {w}: paired ratios must be positive and finite")
+        out[w] = (base, head, rustc)
+    return out
+
+
+def paired_report(args, paired, base, static_failures):
+    """A noisy base must also breach the static gate; otherwise fail closed."""
+    lines = [
+        "", "### Same-run fallback (exact integration base and PR on one runner)",
+        "", "| workload | base karac | PR karac | shared rustc -O | base ratio | PR ratio | PR vs base | verdict |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    failures = []
+    for w, (b, h, r) in paired.items():
+        base_ratio, head_ratio = b / r, h / r
+        delta = h / b - 1
+        limit = base[w][2] * (1 + args.threshold)
+        # If the initial static failure cannot be reproduced on the base,
+        # or a newly observed static failure is confined to the PR, the
+        # base comparison cannot justify overriding the static failure.
+        if (w in static_failures or head_ratio > limit) and base_ratio <= limit:
+            verdict = "FAIL (base passes static)"
+        elif h > b * (1 + args.threshold):
+            verdict = "FAIL (PR regression)"
+        else:
+            verdict = "PASS"
+        if verdict != "PASS":
+            failures.append(w)
+        lines.append(
+            f"| {w} | {b:.3f}s | {h:.3f}s | {r:.3f}s | {base_ratio:.2f}x | "
+            f"{head_ratio:.2f}x | {delta:+.1%} | {verdict} |")
+    lines.extend(["", "Same-run decision: " + ("FAIL" if failures else "PASS") + "."])
+    return lines, failures
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--latest", required=True)
@@ -91,6 +152,10 @@ def main():
     ap.add_argument("--allow-regression", action="store_true",
                     help="write-baseline: allow weakening the gate for a reviewed update")
     ap.add_argument("--markdown")
+    ap.add_argument("--fallback-status", action="store_true",
+                    help="gate: exit 3 only for a validated static regression; invalid data exits 2")
+    ap.add_argument("--paired",
+                    help="gate: same-run head/base/rustc rounds, only after a valid static failure")
     ap.add_argument("--threshold", type=float, default=0.30,
                     help="gate: max allowed ratio regression vs baseline")
     ap.add_argument("--drift", type=float, default=0.05,
@@ -108,7 +173,11 @@ def main():
 
     if args.allow_regression and not args.write_baseline:
         ap.error("--allow-regression requires --write-baseline")
+    if (args.paired or args.fallback_status) and not args.baseline:
+        ap.error("--paired and --fallback-status require --baseline")
     try:
+        if not math.isfinite(args.threshold) or args.threshold < 0:
+            raise ValueError("threshold must be finite and non-negative")
         payload, latest = load_ratios(args.latest)
         base = {}
         if args.baseline:
@@ -118,12 +187,19 @@ def main():
             # An empty bootstrap is allowed for writing, never for gating.
             _, base = load_ratios(args.write_baseline, allow_empty=True)
         require_workloads(latest, REQUIRED_WORKLOADS | base.keys(), args.latest)
-    except (OSError, ValueError, OverflowError) as e:
+        paired = None
+        if args.paired:
+            # The fallback uses the same committed corpus and baseline, with
+            # a shared rustc observation in each complete paired round.
+            if latest.keys() != base.keys():
+                raise ValueError("paired comparison requires the same baselined workloads")
+            paired = load_paired(args.paired, latest.keys())
+    except (OSError, ValueError, OverflowError, KeyError) as e:
         message = f"Invalid benchmark data: {e}"
         if args.markdown:
             Path(args.markdown).write_text(f"### Compile-speed gate failed\n\n{message}\n")
         print(message, file=sys.stderr)
-        return 1
+        return 2 if args.fallback_status else 1
 
     if args.ratios_only:
         for w, (k, r, ratio) in latest.items():
@@ -154,6 +230,18 @@ def main():
     ]
     for w, k, r, ratio, b, d, v in rows:
         lines.append(f"| {w} | {k:.3f}s | {r:.3f}s | {ratio:.2f}x | {b} | {d} | {v} |")
+    if paired is not None:
+        if not failures:
+            # A static pass should never request the expensive second leg.
+            lines.extend(["", "Invalid benchmark data: paired fallback without a static failure."])
+            rc = 2 if args.fallback_status else 1
+            md = "\n".join(lines) + "\n"
+            if args.markdown:
+                Path(args.markdown).write_text(md)
+            print(md)
+            return rc
+        extra, failures = paired_report(args, paired, base, failures)
+        lines.extend(extra)
     md = "\n".join(lines) + "\n"
 
     if args.markdown:
@@ -161,9 +249,13 @@ def main():
     print(md)
 
     if failures:
-        print(f"GATE FAIL: {', '.join(failures)} regressed more than "
-              f"{args.threshold:.0%} over baseline", file=sys.stderr)
-        return 1
+        if paired is None:
+            print(f"GATE FAIL: {', '.join(failures)} regressed more than "
+                  f"{args.threshold:.0%} over baseline", file=sys.stderr)
+        else:
+            print(f"GATE FAIL: paired comparison did not justify passing {', '.join(failures)}",
+                  file=sys.stderr)
+        return 3 if args.fallback_status and paired is None else 1
     return 0
 
 
