@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   # Nightly backfill: `cancel-in-progress` (below) deliberately trades
   # per-commit signal on `main` for queue health, so a push burst can leave
@@ -52,8 +53,13 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Draft PRs are reviewed and tested locally. Their runs skip runner jobs;
+# marking ready triggers a fresh full run, and converting back to draft
+# cancels the previous run via the existing per-ref concurrency group.
+# A skipped draft check is not evidence of a tested ready PR.
 jobs:
   test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Test (${{ matrix.os }}${{ matrix.shard != 'all' && format(' shard {0}/4', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -184,6 +190,7 @@ jobs:
         run: python scripts/test-shard.py ${{ matrix.shard }} 4
 
   lint:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Lint
     runs-on: ubuntu-latest
 
@@ -289,6 +296,7 @@ jobs:
   # windows-latest, mirroring the Linux `codegen-lint` below) is the intended
   # first coverage step once LLVM lands on the Windows runner.
   windows-lint:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Windows clippy (cfg(windows) surface)
     runs-on: windows-latest
 
@@ -320,6 +328,7 @@ jobs:
   # the codegen-side size_t-width trap class, B-2026-06-12-1) is gated on the
   # broader "LLVM in CI" decision that keeps all codegen E2E out of CI today.
   wasm:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: WASM (clippy + archives)
     runs-on: ubuntu-latest
 
@@ -372,6 +381,7 @@ jobs:
   # drift is a known flake source, and required-but-flaky teaches everyone to
   # ignore red. Flip after a stable green history.
   wasm-e2e:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: WASM E2E (build + component + node:wasi run)
     runs-on: ubuntu-latest
 
@@ -473,7 +483,7 @@ jobs:
     # A diff-range guard needs a range: on the nightly/dispatch backfill there
     # is no before..after to compare (github.event.before is empty), so the
     # job would run the script against a bogus base. Push/PR runs keep it.
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
 
     steps:
       - uses: actions/checkout@v4
@@ -502,6 +512,7 @@ jobs:
   # to be noticed. Front-end only: `karac check` never touches the LLVM backend,
   # so this needs no `--features llvm` and no runtime archives.
   design-conformance:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: design.md conformance
     runs-on: ubuntu-latest
 
@@ -532,6 +543,7 @@ jobs:
   # `--check` fails on a new one. Front-end and interpreter only, so no
   # `--features llvm` and no runtime archives.
   library-conformance:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: library docs conformance
     runs-on: ubuntu-latest
 
@@ -613,6 +625,7 @@ jobs:
   # This is the codegen sibling of the per-target `wasm` and `windows-lint`
   # clippy jobs — each gates a cfg surface the ubuntu-native `lint` can't see.
   codegen-lint:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Codegen clippy (LLVM 23)
     runs-on: ubuntu-latest
 
@@ -640,6 +653,7 @@ jobs:
         run: cargo clippy --all --all-targets --features llvm -- -D warnings
 
   codegen-e2e:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Codegen E2E (LLVM 23)
     runs-on: ubuntu-latest
     env:
@@ -733,6 +747,7 @@ jobs:
   # task and `par` corpus on `karac __mir-llvm-tsan` with four workers.
   # NON-REQUIRED, like the other sanitizer legs.
   tsan:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ThreadSanitizer (4 workers)
     runs-on: ubuntu-latest
     env:
@@ -899,6 +914,7 @@ jobs:
   # `runs-on`. NON-REQUIRED until it has a green streak (mirrors the other
   # matrix legs).
   codegen-e2e-linux-arm64:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Codegen E2E (Linux arm64, LLVM 23)
     runs-on: ubuntu-24.04-arm
     env:
@@ -1099,6 +1115,7 @@ jobs:
           path: bench-report.json
 
   cross:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Cross-compile (${{ matrix.target }})
     runs-on: ubuntu-latest
     strategy:
@@ -1149,6 +1166,7 @@ jobs:
   # up — flip to a real gate) or fails for any other reason. Decision
   # record: phase-10-targets.md § "Embedded TLS provider decision".
   tls-cross:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: TLS cross-compile (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -1255,6 +1273,7 @@ jobs:
   # No job built it, and it drifted to ~45 errors unseen (B-2026-11-25-57):
   # a native-only dependency reached from an always-on module fails here.
   playground-wasm:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Playground builds for wasm32
     runs-on: ubuntu-latest
     steps:
@@ -1290,6 +1309,7 @@ jobs:
   # `https://example.com/` and asserts a successful TLS handshake +
   # any non-zero HTTP status.
   stripped-image-https:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: HTTPS without system CA (stripped Alpine)
     runs-on: ubuntu-latest
 
@@ -1361,6 +1381,7 @@ jobs:
   # nightly `.github/workflows/supply-chain.yml` is the other half; the two
   # invocations are intentionally identical, so change them together.
   supply-chain:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Supply chain (cargo-deny)
     runs-on: ubuntu-latest
 
@@ -1397,6 +1418,7 @@ jobs:
   # Scope: default features. `--features llvm` needs system LLVM and is
   # covered by `codegen-e2e` on the pinned toolchain.
   msrv:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: MSRV floor (declared rust-version)
     runs-on: ubuntu-latest
 
@@ -1457,7 +1479,7 @@ jobs:
     name: Toolchain drift canary (floating stable)
     # Schedule/dispatch only (2026-12-17): full suite ~2h14m, continue-on-error,
     # never gates a push — running it per push only lengthens the wait.
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     continue-on-error: true
     # The same disk shape as the test job's (see its env): full debuginfo
@@ -1511,6 +1533,7 @@ jobs:
   # catches the easy crashes on the push that introduces them. The long
   # scheduled fuzz (300s/target + drop soundness) remains the deep search.
   fuzz-smoke:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Fuzz smoke (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
