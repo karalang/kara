@@ -109,3 +109,39 @@ fn a_correct_supertrait_stays_clean() {
     assert_eq!(m.text, src);
     assert_eq!(m.out, "1\n");
 }
+
+#[test]
+fn an_unknown_marker_supertrait_errors() {
+    let src = "marker trait Loud: Zqxwv;\nfn main() { println(1); }\n";
+    let m = mend("marker-far", src);
+    assert_eq!(m.diags.len(), 1, "diags: {:?}", m.diags);
+    assert!(
+        m.diags[0]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("unknown trait 'Zqxwv' in supertrait bound"),
+        "diags: {:?}",
+        m.diags
+    );
+    assert_eq!(m.text, src);
+}
+
+#[test]
+fn a_correct_forward_declared_marker_supertrait_stays_clean() {
+    let src = "marker trait Loud: Greeter;\n\
+               trait Greeter { fn greet(ref self) -> i64; }\n\
+               fn main() { println(1); }\n";
+    let m = mend("marker-clean", src);
+    assert!(m.diags.is_empty(), "diags: {:?}", m.diags);
+    assert_eq!(m.text, src);
+}
+
+#[test]
+fn a_qualified_supertrait_typo_errors_without_replacing_the_path() {
+    let src = "trait Greeter { fn greet(ref self) -> i64; }\n\
+               trait Loud: foo.Greter { fn shout(ref self) -> i64; }\n\
+               fn main() { println(1); }\n";
+    let m = mend("qualified", src);
+    assert!(!m.diags.is_empty(), "diags: {:?}", m.diags);
+    assert_eq!(m.text, src);
+}

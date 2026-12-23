@@ -637,6 +637,7 @@ impl<'a> super::TypeChecker<'a> {
                 Item::ImplBlock(imp) => self.check_impl_block(imp),
                 Item::EffectResource(r) => self.check_effect_resource_bounds(r),
                 Item::TraitDef(t) => self.check_trait_def(t),
+                Item::MarkerTrait(t) => self.validate_supertraits(&t.name, &t.supertraits),
                 Item::ConstDecl(c) => self.check_const_decl(c),
                 Item::ModuleBinding(b) => self.check_module_binding(b),
                 Item::StructDef(s) => {
@@ -969,7 +970,7 @@ impl<'a> super::TypeChecker<'a> {
 
         // Validate inline bounds and where clause on the trait itself
         self.validate_all_bounds(&t.generic_params, &t.where_clause, &enclosing);
-        self.validate_supertraits(t);
+        self.validate_supertraits(&t.name, &t.supertraits);
 
         // Save outer bounds. Trait-level generics' bounds + supertraits-as-Self
         // are visible to default method bodies. Restored after the trait's
