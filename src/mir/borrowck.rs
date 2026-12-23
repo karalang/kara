@@ -4304,6 +4304,28 @@ mod tests {
     use super::*;
     use crate::mir::parse_module;
 
+    /// Cloned scope sets share words until written; a write to one
+    /// clone never leaks into the other, across the 64-bit boundary.
+    #[test]
+    fn scope_set_clone_mutation_is_isolated() {
+        let mut a = ScopeSet::new(200);
+        a.insert(63);
+        let mut b = a.clone();
+        b.insert(64);
+        b.insert(199);
+        b.remove(63);
+        assert!(a.contains(63) && !a.contains(64) && !a.contains(199));
+        assert!(!b.contains(63) && b.contains(64) && b.contains(199));
+        // No-growth union reports false; growth across words true.
+        assert!(!a.union(&a.clone()));
+        let mut c = ScopeSet::new(200);
+        c.insert(63);
+        assert!(!c.union(&a));
+        assert!(c.union(&b));
+        assert!(c.contains(64) && c.contains(199));
+        assert!(!c.union(&b));
+    }
+
     /// The text form records no receivers: a body named `Type.method`
     /// whose first parameter is a reference is taken to have one.
     fn receivers(m: &crate::mir::MirModule) -> impl Fn(&InstanceId) -> ResultBorrows + '_ {

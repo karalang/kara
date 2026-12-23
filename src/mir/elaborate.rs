@@ -925,6 +925,27 @@ pub(super) fn retarget(t: &mut TerminatorKind, f: impl Fn(BasicBlock) -> BasicBl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Cloned move-state bits share words until written; a write to
+    /// one clone never leaks into the other, across the boundary.
+    #[test]
+    fn bits_clone_mutation_is_isolated() {
+        let mut a = Bits::new(200, false);
+        a.set(63, true);
+        let mut b = a.clone();
+        b.set(64, true);
+        b.set(199, true);
+        b.set(63, false);
+        assert!(a[63] && !a[64] && !a[199]);
+        assert!(!b[63] && b[64] && b[199]);
+        assert!(!a.join(&a.clone()));
+        let mut c = Bits::new(200, false);
+        c.set(63, true);
+        assert!(!c.join(&a));
+        assert!(c.join(&b));
+        assert!(c[64] && c[199]);
+        assert!(!c.join(&b));
+    }
     use crate::ids::DefId;
     use crate::mir::build::BodyBuilder;
     use crate::mir::interp::{run, Event, Outcome, Program, Value};
