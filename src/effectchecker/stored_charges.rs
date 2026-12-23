@@ -225,6 +225,25 @@ impl<'a> super::EffectChecker<'a> {
     /// The function values stored on the way into a place whose type spells
     /// the set; see the module comment.
     pub(crate) fn compute_stored_fn_values(&mut self) {
+        // A spelled place needs a type declaring an effect variable;
+        // without one every destination test below is false, and the
+        // per-body walk that decides it was the effects phase's
+        // largest cost on a long function (162ms of 467ms at gen13
+        // closures N=3200, B-2026-12-04-75).
+        let any_var_type = self.program.items.iter().any(|i| match i {
+            Item::StructDef(sd) => sd
+                .generic_params
+                .as_ref()
+                .is_some_and(|g| !g.effect_params.is_empty()),
+            Item::EnumDef(ed) => ed
+                .generic_params
+                .as_ref()
+                .is_some_and(|g| !g.effect_params.is_empty()),
+            _ => false,
+        });
+        if !any_var_type {
+            return;
+        }
         let mut out: FxHashSet<NodeId> = FxHashSet::default();
         for (_, f) in self.charge_bodies() {
             if super::body_calls_through_value(&f.params, &f.body) {
