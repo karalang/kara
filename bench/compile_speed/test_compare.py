@@ -25,6 +25,7 @@ class CompileSpeedGate(unittest.TestCase):
         self.latest = Path(temp.name) / "latest.json"
         self.baseline = Path(temp.name) / "baseline.json"
         self.report = Path(temp.name) / "gate.md"
+        self.paired = Path(temp.name) / "paired.json"
         self.write(self.baseline, timings())
         self.original = self.baseline.read_bytes()
 
@@ -37,8 +38,17 @@ class CompileSpeedGate(unittest.TestCase):
             capture_output=True, text=True, check=False,
         )
 
-    def gate(self):
-        return self.compare("--baseline", str(self.baseline), "--markdown", str(self.report))
+    def gate(self, *args):
+        return self.compare("--baseline", str(self.baseline), "--markdown", str(self.report), *args)
+
+    def write_paired(self, synthetic=(1, 1), seed=(1, 1)):
+        self.paired.write_text(json.dumps({"workloads": {
+            w: [{"base": b, "head": h, "rustc": 1.0}] * n
+            for w, n, (b, h) in (("synthetic", 10, synthetic), ("seed_kata", 30, seed))
+        }}))
+
+    def paired_gate(self):
+        return self.gate("--fallback-status", "--paired", str(self.paired))
 
     def refresh(self, *args):
         return self.compare(
@@ -129,3 +139,82 @@ class CompileSpeedGate(unittest.TestCase):
     def test_exact_threshold_still_passes(self):
         self.write(self.latest, timings(synthetic=1.30))
         self.assertEqual(self.gate().returncode, 0)
+
+    def test_fallback_status_only_valid_static_failure(self):
+        self.write(self.latest, timings())
+        self.assertEqual(self.gate("--fallback-status").returncode, 0)
+        self.write(self.latest, timings(seed_kata=1.31))
+        self.assertEqual(self.gate("--fallback-status").returncode, 3)
+        self.write(self.latest, timings()[1:])
+        self.assertEqual(self.gate("--fallback-status").returncode, 2)
+
+    def test_paired_gate_accepts_noisy_base_not_pr_regression(self):
+        self.write(self.latest, timings(seed_kata=1.6))
+        self.write_paired(seed=(1.55, 1.60))
+        out = self.paired_gate()
+        self.assertEqual(out.returncode, 0, out)
+        report = self.report.read_text()
+        self.assertIn("Compile-speed gate (30%", report)
+        self.assertIn("Same-run fallback", report)
+        self.assertIn("Same-run decision: PASS", report)
+        self.assertEqual(self.baseline.read_bytes(), self.original)
+
+    def test_paired_gate_refuses_static_failure_with_healthy_base(self):
+        self.write(self.latest, timings(seed_kata=1.6))
+        for proposed in (1.2, 1.4):
+            with self.subTest(proposed=proposed):
+                self.write_paired(seed=(1.1, proposed))
+                self.assertEqual(self.paired_gate().returncode, 1)
+                self.assertIn("base passes static", self.report.read_text())
+
+    def test_paired_gate_refuses_real_same_host_regression(self):
+        self.write(self.latest, timings(seed_kata=2.0))
+        self.write_paired(seed=(1.5, 2.0))
+        self.assertEqual(self.paired_gate().returncode, 1)
+        self.assertIn("PR regression", self.report.read_text())
+
+    def test_paired_gate_checks_other_workloads_too(self):
+        self.write(self.latest, timings(seed_kata=1.6))
+        self.write_paired(seed=(1.5, 1.6), synthetic=(0.75, 1.0))
+        self.assertEqual(self.paired_gate().returncode, 1)
+        self.assertIn("PR regression", self.report.read_text())
+        self.write_paired(seed=(1.5, 1.6), synthetic=(1.2, 1.4))
+        self.assertEqual(self.paired_gate().returncode, 1)
+        self.assertIn("base passes static", self.report.read_text())
+
+    def test_paired_gate_refuses_missing_or_invalid_measurements(self):
+        self.write(self.latest, timings(seed_kata=1.6))
+        for damage in ("missing", "short", "incomplete", "bad", "duplicate_workload"):
+            self.write_paired(seed=(1.5, 1.6))
+            data = json.loads(self.paired.read_text())
+            rows = data["workloads"]
+            if damage == "missing":
+                del rows["synthetic"]
+            elif damage == "short":
+                rows["seed_kata"].pop()
+            elif damage == "incomplete":
+                del rows["seed_kata"][0]["rustc"]
+            elif damage == "bad":
+                rows["seed_kata"][0]["base"] = float("nan")
+            else:
+                rows["other"] = rows["synthetic"]
+            self.paired.write_text(json.dumps(data))
+            with self.subTest(damage=damage):
+                self.assertEqual(self.paired_gate().returncode, 2)
+                self.assertIn("Invalid benchmark data", self.report.read_text())
+
+    def test_paired_gate_refuses_invalid_original_static_data(self):
+        self.write(self.latest, timings()[1:])
+        self.write_paired(seed=(1.5, 1.6))
+        self.assertEqual(self.paired_gate().returncode, 2)
+
+    def test_paired_gate_refuses_unnecessary_second_leg(self):
+        self.write(self.latest, timings())
+        self.write_paired()
+        self.assertEqual(self.paired_gate().returncode, 2)
+        self.assertIn("without a static failure", self.report.read_text())
+
+    def test_paired_gate_exact_threshold_passes(self):
+        self.write(self.latest, timings(seed_kata=2.0))
+        self.write_paired(seed=(1.5, 1.5 * 1.30))
+        self.assertEqual(self.paired_gate().returncode, 0)
