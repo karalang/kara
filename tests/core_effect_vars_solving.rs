@@ -272,3 +272,62 @@ fn audit() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// Stored-charge gate, positive: with an effect-variable type in the
+/// program the stored scan runs, so a handler stored into the bus is
+/// charged where the set is solved, not where it is named: a private
+/// function needs no declaration, a public one must declare the set.
+#[test]
+fn stored_handler_is_charged_at_the_solving_function() {
+    accepted(
+        "stored_private",
+        "fn audit() {
+    let mut bus = EventBus { handlers: Vec.new() };
+    bus.register(record);
+    bus.emit(Event { n: 7 });
+}",
+    );
+    refused(
+        "stored_public",
+        "pub fn audit() {
+    let mut bus = EventBus { handlers: Vec.new() };
+    bus.register(record);
+    bus.emit(Event { n: 7 });
+}",
+        "public function 'audit' performs effects [writes(OrderDb)]",
+    );
+}
+
+/// Stored-charge gate, negative: no effect-variable type anywhere, so
+/// the scan is skipped and a plain stored function value is charged
+/// normally at its call.
+#[test]
+fn plain_stored_value_without_effect_var_type_is_charged_at_call() {
+    // No BUS here: the fixture above always carries the effect-variable
+    // type, which would open the gate this test wants closed.
+    let dir = std::env::temp_dir().join(format!(
+        "karac-effect-vars-plain-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0),
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("p.kara");
+    std::fs::write(
+        &path,
+        "effect resource OrderDb;\nstruct Event { n: i64 }\nfn record(e: Event) with writes(OrderDb) { }\npub fn audit() { let f = record; f(Event { n: 7 }); }\nfn main() { }\n",
+    )
+    .unwrap();
+    let out = karac().arg("check").arg(&path).output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let ok = out.status.success();
+    let out =
+        String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
+    assert!(!ok, "plain_stored: check must refuse: {out}");
+    assert!(
+        out.contains("writes(OrderDb)"),
+        "plain_stored: want writes(OrderDb) in: {out}"
+    );
+}
