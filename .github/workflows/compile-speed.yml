@@ -9,6 +9,7 @@ name: Compile Speed
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
     # A baseline refresh commit must not retrigger a run of itself.
@@ -23,8 +24,13 @@ concurrency:
   group: compile-speed-${{ github.ref }}
   cancel-in-progress: true
 
+# Draft PRs are reviewed and tested locally. Their runs skip runner jobs;
+# marking ready triggers a fresh full run, and converting back to draft
+# cancels the previous run via the existing per-ref concurrency group.
+# A skipped draft check is not evidence of a tested ready PR.
 jobs:
   bench:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Cold compile-elapsed (gate on PR, baseline on main)
     runs-on: ubuntu-latest
 
