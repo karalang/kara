@@ -138,19 +138,27 @@ impl LoanSet {
 static NO_LOANS: LoanSet = LoanSet(Vec::new());
 
 /// The loans in scope at a point, as a bitset: a sorted `LoanSet` cloned
-/// and unioned per block is quadratic in loans (B-2026-12-04-75).
+/// and unioned per block is quadratic in loans (B-2026-12-04-75). The
+/// words are shared until written: a long mostly-linear body has tens
+/// of thousands of blocks whose scope sets differ by one loan, and
+/// copying the whole bitset per block was the scope dataflow's cost
+/// (6402 loans, 32006 blocks, B-2026-12-04-75).
 #[derive(Clone, Default)]
-struct ScopeSet(Vec<u64>);
+struct ScopeSet(Rc<Vec<u64>>);
 
 impl ScopeSet {
     fn new(nloans: usize) -> Self {
-        ScopeSet(vec![0; nloans.div_ceil(64)])
+        ScopeSet(Rc::new(vec![0; nloans.div_ceil(64)]))
     }
     fn insert(&mut self, li: usize) {
-        self.0[li / 64] |= 1 << (li % 64);
+        if !self.contains(li) {
+            Rc::make_mut(&mut self.0)[li / 64] |= 1 << (li % 64);
+        }
     }
     fn remove(&mut self, li: usize) {
-        self.0[li / 64] &= !(1 << (li % 64));
+        if self.contains(li) {
+            Rc::make_mut(&mut self.0)[li / 64] &= !(1 << (li % 64));
+        }
     }
     fn contains(&self, li: usize) -> bool {
         self.0.get(li / 64).is_some_and(|w| w >> (li % 64) & 1 != 0)
@@ -159,12 +167,15 @@ impl ScopeSet {
         self.0.iter().all(|&w| w == 0)
     }
     fn union(&mut self, other: &ScopeSet) -> bool {
-        let mut grew = false;
-        for (a, b) in self.0.iter_mut().zip(&other.0) {
-            grew |= *a | b != *a;
+        if Rc::ptr_eq(&self.0, &other.0)
+            || self.0.iter().zip(other.0.iter()).all(|(a, b)| a | b == *a)
+        {
+            return false;
+        }
+        for (a, b) in Rc::make_mut(&mut self.0).iter_mut().zip(other.0.iter()) {
             *a |= b;
         }
-        grew
+        true
     }
 }
 

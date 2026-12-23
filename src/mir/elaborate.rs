@@ -87,39 +87,49 @@ impl MovePaths {
 
 /// One bit per move path, packed: a function's states are blocks times
 /// paths, and as one byte each a function of N blocks in sequence spent most
-/// of its check joining them (B-2026-11-27-71).
+/// of its check joining them (B-2026-11-27-71). The words are shared until
+/// written: neighbouring blocks' states differ by a path or two, and copying
+/// the whole bitset per block was the dataflow's cost in a long function
+/// (32006 blocks, B-2026-12-04-75).
 #[derive(Clone, PartialEq)]
-pub(super) struct Bits(Vec<u64>);
+pub(super) struct Bits(std::rc::Rc<Vec<u64>>);
 
 impl Bits {
     fn new(n: usize, on: bool) -> Bits {
-        let mut b = Bits(vec![if on { !0 } else { 0 }; n.div_ceil(64)]);
+        let mut words = vec![if on { !0 } else { 0 }; n.div_ceil(64)];
         if on && !n.is_multiple_of(64) {
-            if let Some(last) = b.0.last_mut() {
+            if let Some(last) = words.last_mut() {
                 *last = (1u64 << (n % 64)) - 1;
             }
         }
-        b
+        Bits(std::rc::Rc::new(words))
     }
 
     pub(super) fn set(&mut self, i: usize, v: bool) {
         let m = 1u64 << (i % 64);
+        if (self.0[i / 64] & m != 0) == v {
+            return;
+        }
+        let words = std::rc::Rc::make_mut(&mut self.0);
         if v {
-            self.0[i / 64] |= m;
+            words[i / 64] |= m;
         } else {
-            self.0[i / 64] &= !m;
+            words[i / 64] &= !m;
         }
     }
 
     /// Adds `other`'s bits; whether any was new.
     fn join(&mut self, other: &Bits) -> bool {
-        let mut changed = false;
-        for (a, b) in self.0.iter_mut().zip(&other.0) {
-            let v = *a | b;
-            changed |= v != *a;
-            *a = v;
+        if std::rc::Rc::ptr_eq(&self.0, &other.0)
+            || self.0.iter().zip(other.0.iter()).all(|(a, b)| a | b == *a)
+        {
+            return false;
         }
-        changed
+        let words = std::rc::Rc::make_mut(&mut self.0);
+        for (a, b) in words.iter_mut().zip(other.0.iter()) {
+            *a |= b;
+        }
+        true
     }
 }
 
