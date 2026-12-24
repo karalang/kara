@@ -3138,8 +3138,14 @@ impl<'a> Resolver<'a> {
                 | SymbolKind::ExternFunction
                 | SymbolKind::ConstParam
                 | SymbolKind::EffectVerb => false,
+                // Prelude types/traits share the Primitive kind but are
+                // capitalised type names, so a typo of one (`Stirng`,
+                // `Vek`) is a candidate; only the lowercase primitives
+                // keep the case guard above.
                 SymbolKind::Primitive => {
-                    !name.starts_with(char::is_uppercase) || n.eq_ignore_ascii_case(name)
+                    n.starts_with(char::is_uppercase)
+                        || !name.starts_with(char::is_uppercase)
+                        || n.eq_ignore_ascii_case(name)
                 }
                 _ => true,
             }
