@@ -2131,9 +2131,6 @@ struct NativeCopy {
 const SYNTH_ADDR_BASE: i128 = 0x7ff0_0000_0000_0000;
 const SYNTH_ADDR_STRIDE: i128 = 0x1000;
 
-/// The value of type `it` that C returned in the integer register `r`: its
-/// low bits, sign-extended for a signed type. Pure, so not cfg-gated:
-/// `native_load` (raw pointer reads) uses it on every target.
 /// The tag of the last step of a raw pointer's path that makes it a byte
 /// view of the scalar it reaches: below the tag, the index into
 /// `view_tys` of that scalar's type, shifted by 4, and the byte offset into
@@ -2144,6 +2141,24 @@ const SYNTH_ADDR_STRIDE: i128 = 0x1000;
 /// reaches 2^30.
 const BYTE_VIEW: u64 = 1 << 30;
 
+/// Append one foreign argument to the outgoing stack image. Darwin arm64
+/// packs arguments at their natural size and alignment; System V and
+/// AAPCS64 use whole eightbytes, with padding before over-aligned values.
+#[cfg(all(unix, not(target_arch = "wasm32")))]
+fn push_c_stack(stack: &mut Vec<u8>, bytes: &[u8], align: usize) {
+    let slot = if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
+        1
+    } else {
+        8
+    };
+    stack.resize(stack.len().next_multiple_of(align.max(slot)), 0);
+    stack.extend_from_slice(bytes);
+    stack.resize(stack.len().next_multiple_of(slot), 0);
+}
+
+/// The value of type `it` that C returned in the integer register `r`: its
+/// low bits, sign-extended for a signed type. Pure, so not cfg-gated:
+/// `native_load` (raw pointer reads) uses it on every target.
 fn from_c_word(r: u64, it: IntTy) -> i128 {
     let bits = it.bits().min(64);
     let shift = 64 - bits;
@@ -20915,7 +20930,7 @@ impl<'a> Interp<'a> {
         let mut floats: Vec<f64> = Vec::new();
         let mut copies: Vec<(Vec<u8>, Option<NativeCopy>)> = Vec::new();
         let mut kept: Vec<Vec<u8>> = Vec::new();
-        let mut stack: Vec<u64> = Vec::new();
+        let mut stack = Vec::new();
         for (v, &t) in vals.iter().zip(params) {
             // A 128-bit integer takes two integer registers, or, when two
             // are not left, two words of the stack at a 16-byte boundary,
@@ -20936,15 +20951,19 @@ impl<'a> Interp<'a> {
                 if words.len() + 2 <= int_regs {
                     words.extend([lo, hi]);
                 } else {
-                    if stack.len() % 2 == 1 {
-                        stack.push(0);
-                    }
-                    stack.extend([lo, hi]);
+                    push_c_stack(&mut stack, &i.to_ne_bytes(), 16);
                 }
                 continue;
             }
             if is_struct(self, t) {
-                let size = self.c_size(name, t)?;
+                let Some(lay) = super::layout::layout(self.tys, t) else {
+                    return err(format!(
+                        "`{name}`: a `{}` has no C layout",
+                        self.tys.display(t)
+                    ));
+                };
+                let size = lay.size as usize;
+                let align = lay.align as usize;
                 let mut bytes = vec![0u8; size.div_ceil(8) * 8 + 8];
                 self.c_encode(name, v, t, &mut bytes, 0)?;
                 let free = (
@@ -20953,6 +20972,34 @@ impl<'a> Interp<'a> {
                 );
                 match c_abi::classify(self.tys, abi, t, false, free) {
                     Some(c_abi::Pass::Regs(pieces)) => {
+                        if abi == c_abi::Abi::Aapcs64 {
+                            // An HFA or a small integer aggregate that
+                            // does not fit uses the stack whole and closes
+                            // its register bank to subsequent arguments.
+                            let hfa = pieces.iter().all(|p| p.float);
+                            let (bank, limit) = if hfa {
+                                (floats.len(), 8)
+                            } else {
+                                (words.len(), int_regs)
+                            };
+                            let first = if !hfa && align > 8 && !cfg!(target_vendor = "apple") {
+                                bank.next_multiple_of(2)
+                            } else {
+                                bank
+                            };
+                            if first + pieces.len() > limit {
+                                if hfa {
+                                    floats.resize(limit, 0.0);
+                                } else {
+                                    words.resize(limit, 0);
+                                }
+                                push_c_stack(&mut stack, &bytes[..size], align);
+                                continue;
+                            }
+                            if !hfa {
+                                words.resize(first, 0);
+                            }
+                        }
                         for p in pieces {
                             let mut w = [0u8; 8];
                             let at = p.offset as usize;
@@ -20966,23 +21013,16 @@ impl<'a> Interp<'a> {
                         }
                     }
                     Some(c_abi::Pass::Indirect) => {
-                        words.push(bytes.as_ptr() as u64);
+                        let ptr = bytes.as_ptr() as u64;
+                        if words.len() == int_regs {
+                            push_c_stack(&mut stack, &ptr.to_ne_bytes(), 8);
+                        } else {
+                            words.push(ptr);
+                        }
                         kept.push(bytes);
                     }
-                    // On the stack in whole eightbytes, after the arguments
-                    // before it that went there, a 16-byte-aligned one at a
-                    // 16-byte boundary (x86-64 only).
                     Some(c_abi::Pass::Stack) => {
-                        if super::layout::layout(self.tys, t).is_some_and(|l| l.align > 8)
-                            && stack.len() % 2 == 1
-                        {
-                            stack.push(0);
-                        }
-                        for k in 0..size.div_ceil(8) {
-                            let mut w = [0u8; 8];
-                            w.copy_from_slice(&bytes[k * 8..k * 8 + 8]);
-                            stack.push(u64::from_ne_bytes(w));
-                        }
+                        push_c_stack(&mut stack, &bytes[..size], align);
                     }
                     _ => {
                         return err(format!(
@@ -20995,12 +21035,24 @@ impl<'a> Interp<'a> {
                 continue;
             }
             let (word, float) = self.c_scalar_arg(name, v, t, &mut copies)?;
-            let sysv = abi == c_abi::Abi::SysV;
-            match float {
-                Some(x) if sysv && floats.len() == 8 => stack.push(x.to_bits()),
-                Some(x) => floats.push(x),
-                None if sysv && words.len() == int_regs => stack.push(word),
-                None => words.push(word),
+            let bits = match float {
+                Some(x) if floats.len() < 8 => {
+                    floats.push(x);
+                    continue;
+                }
+                Some(x) => x.to_bits(),
+                None if words.len() < int_regs => {
+                    words.push(word);
+                    continue;
+                }
+                None => word,
+            };
+            let bytes = bits.to_ne_bytes();
+            if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) {
+                let size = self.c_size(name, t)?;
+                push_c_stack(&mut stack, &bytes[..size], size);
+            } else {
+                push_c_stack(&mut stack, &bytes, 8);
             }
         }
         let shape = match &ret_pass {
@@ -21034,8 +21086,16 @@ impl<'a> Interp<'a> {
             }
             Some(_) => return err(format!("`{name}`: its return type cannot cross from C")),
         };
-        // SAFETY: each argument is in the register the platform's C ABI
-        // puts it in (`c_abi`), and the result is read as that ABI returns
+        stack.resize(stack.len().next_multiple_of(8), 0);
+        let stack: Vec<_> = stack
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .copied()
+            .map(u64::from_ne_bytes)
+            .collect();
+        // SAFETY: each argument is in the register or stack slot the C ABI
+        // puts it in, and the result is read as that ABI returns
         // it; what C does through a pointer is the program's `unsafe`
         // contract.
         let r = unsafe { super::foreign::call_shaped(f, &words, &floats, &stack, shape) };
