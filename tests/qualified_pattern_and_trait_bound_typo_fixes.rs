@@ -180,3 +180,13 @@ fn a_far_trait_bound_keeps_the_bare_error_and_no_edit() {
     );
     assert_eq!(m.text, src);
 }
+
+#[test]
+fn qualified_payload_and_covered_variants_get_no_machine_rename() {
+    let src = "enum E { Alpha(i64), Beta }\n\nfn main() { let e = E.Alpha(7); match e { E.Alpa => println(1), E.Beta => println(2) } }\n";
+    let m = mend("qpayload", src);
+    assert_eq!(m.text, src);
+    let src = "enum E { Alpha, Beta }\n\nfn main() { let e = E.Beta; match e { E.Alpha => println(1), E.Alpa => println(2), E.Beta => println(3) } }\n";
+    let m = mend("qcovered", src);
+    assert!(!m.text.contains("E.Alpha => println(2)"), "{}", m.text);
+}

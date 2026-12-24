@@ -3134,7 +3134,18 @@ impl<'a> super::TypeChecker<'a> {
                 if let Some(info) = self.env.enums.get(name) {
                     let variants: Vec<&str> =
                         info.variants.iter().map(|(v, _)| v.as_str()).collect();
+                    let unit = |c: &str| {
+                        info.variants
+                            .iter()
+                            .any(|(v, i)| v == c && matches!(i, VariantTypeInfo::Unit))
+                    };
+                    let covered = |c: &str| {
+                        self.variant_patterns
+                            .values()
+                            .any(|(en, v)| en == name && v == c)
+                    };
                     if let Some(c) = crate::edit_distance::suggest_similar(variant_name, &variants)
+                        .filter(|c| unit(c) && !covered(c))
                     {
                         self.type_error_with_fix_it(
                             format!("{message}; did you mean `{c}`?"),
