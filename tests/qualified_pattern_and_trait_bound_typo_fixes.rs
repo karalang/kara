@@ -64,18 +64,21 @@ fn assert_mended(m: &Mended, fixed: &str, out: &str) {
 }
 
 #[test]
-fn a_mistyped_qualified_pattern_variant_is_renamed_by_the_fix() {
+fn a_mistyped_qualified_pattern_variant_names_the_candidate() {
     let m = mend(
         "qualpat",
         "enum E { Alpha, Beta }\n\nfn main() { let e = E.Alpha; match e { E.Alpa => println(1), E.Beta => println(2) } }\n",
     );
     assert_eq!(m.diags.len(), 1, "{:?}", m.diags);
     assert_eq!(m.diags[0]["code"], "E0273");
-    assert_eq!(m.diags[0]["replacement"]["text"], "Alpha");
-    assert_mended(
-        &m,
-        "enum E { Alpha, Beta }\n\nfn main() { let e = E.Alpha; match e { E.Alpha => println(1), E.Beta => println(2) } }\n",
-        "1\n",
+    assert!(m.diags[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("did you mean `Alpha`?"));
+    assert!(
+        m.text.contains("E.Alpa"),
+        "pattern rename is help-only: {}",
+        m.text
     );
 }
 

@@ -3144,21 +3144,14 @@ impl<'a> super::TypeChecker<'a> {
                             .values()
                             .any(|(en, v)| en == name && v == c)
                     };
+                    // Help only: coverage is match-local and this
+                    // emitter cannot see all arms/guards/competing typos.
                     if let Some(c) = crate::edit_distance::suggest_similar(variant_name, &variants)
-                        .filter(|c| unit(c) && !covered(c))
                     {
-                        self.type_error_with_fix_it(
+                        self.type_error(
                             format!("{message}; did you mean `{c}`?"),
                             *span,
                             TypeErrorKind::PatternScrutineeMismatch,
-                            crate::typechecker::FixIt {
-                                span: Span {
-                                    offset: span.offset + span.length - variant_name.len(),
-                                    length: variant_name.len(),
-                                    ..*span
-                                },
-                                replacement: c.to_string(),
-                            },
                         );
                         return;
                     }
