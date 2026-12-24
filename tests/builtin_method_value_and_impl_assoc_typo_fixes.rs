@@ -143,3 +143,10 @@ fn an_impl_assoc_candidate_already_bound_is_not_offered() {
     );
     assert_eq!(m.text, src);
 }
+
+#[test]
+fn a_near_unavailable_method_value_gets_no_machine_rename() {
+    let src = "fn main() { let g = i64.hashh; println(1); }\n";
+    let m = mend("unavailablevalue", src);
+    assert_eq!(m.text, src);
+}

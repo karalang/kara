@@ -208,7 +208,20 @@ impl<'a> super::TypeChecker<'a> {
                     .map(|(_, c, _)| *c)
                     .collect();
                 let consts = known.join(", ");
-                known.extend(super::method_ufcs::builtin_type_methods(name));
+                known.extend(
+                    super::method_ufcs::builtin_type_methods(name)
+                        .into_iter()
+                        .filter(|m| {
+                            crate::method_value_gen::wrapper_source(name, m).is_some()
+                                || include_str!("../../runtime/stdlib/source/method_values.kara")
+                                    .contains(&format!("fn method_value_{name}_{m}("))
+                                || self
+                                    .env
+                                    .functions
+                                    .contains_key(&format!("method_value_{name}_{m}"))
+                                || (*m == "total_cmp" && matches!(name.as_str(), "f64" | "f32"))
+                        }),
+                );
                 match crate::edit_distance::suggest_similar(field, &known) {
                     Some(c) => self.type_error_with_fix_it(
                         format!(
