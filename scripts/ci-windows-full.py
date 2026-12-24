@@ -7,7 +7,9 @@ proves every changed file is a known documentation / ledger file that
 already exists in the merge-base tree:
 
 * ``docs/**/*.md`` and ``brainstorming/**/*.md`` regular files that
-  exist at the merge-base (a newly added document is NOT certified);
+  exist at the merge-base (a newly added document is NOT certified),
+  except documents consumed as build/test inputs (below), and only
+  when the new blob is verified UTF-8 text (no NUL bytes);
 * the exact root documents below, likewise existing at the merge-base;
 * ``docs/bugs-v2.jsonl`` / ``docs/bugs-v2.md``.
 
@@ -53,6 +55,20 @@ EXACT_DOCS = {
 # fixture, data file, or newly added document under these trees is
 # NOT certified.
 DOC_TREES = ("docs/", "brainstorming/")
+
+# Documents that are build/test inputs, not prose: embedded with
+# include_str! into production code (docs/library/* via
+# src/cli/editor_signature.rs and src/doc_std.rs; design /
+# core-semantics / deferred via src/cli/explain.rs,
+# src/attribute_validator.rs and tests) or executed as snippets
+# (docs/book/src via tests/book_snippets.rs). Editing one can change
+# compiled behaviour or a test oracle, so it is never certified.
+CONSUMED_DOC_PREFIXES = ("docs/library/", "docs/book/")
+CONSUMED_DOC_EXACT = {
+    "docs/design.md",
+    "docs/core-semantics.md",
+    "docs/deferred.md",
+}
 
 # Reason-only labels for the audit line; the decision is full either
 # way (unknown paths also run full).
@@ -112,8 +128,16 @@ def classify(entries, labels=()):
         for path in paths:
             if path in SENSITIVE_EXACT or path.startswith(SENSITIVE_PREFIXES):
                 return True, f"sensitive path {path}"
+        for path in paths:
+            if path in CONSUMED_DOC_EXACT or path.startswith(
+                    CONSUMED_DOC_PREFIXES):
+                return True, f"consumed build/test-input doc {path}"
         base_paths = set(e.get("base_paths") or ())
         if all(is_doc_pattern(p) and p in base_paths for p in paths):
+            # The replacement blob must be verified UTF-8 text; a
+            # binary/non-UTF-8 "document" is never certified.
+            if status != "D" and e.get("new_text_ok") is not True:
+                return True, f"binary/non-UTF-8 content for {paths} (fail-open)"
             continue
         return True, f"uncertified path {paths} status {status} (fail-open)"
     return False, f"all {len(entries)} changed file(s) certified low-risk"
@@ -137,7 +161,7 @@ def read_entries(repo, base, head):
     if mb.returncode != 0 or not SHA_RE.match(mb.stdout.strip()):
         raise ValueError("no merge-base for base/head")
     merge_base = mb.stdout.strip()
-    raw = git(repo, "diff", "--raw", "-z", "-M", merge_base, head)
+    raw = git(repo, "diff", "--raw", "--no-abbrev", "-z", "-M", merge_base, head)
     if raw.returncode != 0:
         raise ValueError(f"git diff --raw failed: {raw.stderr.strip()}")
     fields = raw.stdout.split("\0")
@@ -165,6 +189,7 @@ def read_entries(repo, base, head):
         entries.append({
             "status": status, "old": old, "new": new,
             "old_mode": parts[0][1:], "new_mode": parts[1],
+            "new_blob": parts[3],
             "base_paths": [],
         })
     # Which of each entry's paths already exist as regular files in
@@ -186,6 +211,24 @@ def read_entries(repo, base, head):
             mode = meta.split()[0] if meta.split() else ""
             if listed == path and mode == "100644":
                 e["base_paths"].append(path)
+    # Verify the new blob of every entry is UTF-8 text without NUL
+    # bytes. Anything unreadable or binary stays unverified, and
+    # classify() fails open on it for otherwise-certified docs.
+    for e in entries:
+        e["new_text_ok"] = False
+        blob = e.get("new_blob") or ""
+        if e["status"] == "D" or not SHA_RE.match(blob):
+            continue
+        r = subprocess.run(
+            ["git", "-C", repo, "cat-file", "blob", blob],
+            capture_output=True, timeout=120)
+        if r.returncode != 0 or b"\0" in r.stdout:
+            continue
+        try:
+            r.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        e["new_text_ok"] = True
     return entries
 
 

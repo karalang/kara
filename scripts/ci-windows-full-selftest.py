@@ -34,7 +34,7 @@ def check(name, got, want):
 
 
 def entry(status, old, new=None, base_paths=None,
-          old_mode="100644", new_mode="100644"):
+          old_mode="100644", new_mode="100644", text_ok=True):
     if status == "A":
         new = old if new is None else new
         old, old_mode = None, "000000"
@@ -48,6 +48,7 @@ def entry(status, old, new=None, base_paths=None,
         base_paths = [old] if old else []
     return {"status": status, "old": old, "new": new,
             "old_mode": old_mode, "new_mode": new_mode,
+            "new_text_ok": text_ok,
             "base_paths": list(base_paths)}
 
 
@@ -58,7 +59,7 @@ def full(entries, labels=()):
 # --- certified low-risk: skip Windows shards ---
 check("ledger only", full([entry("M", "docs/bugs-v2.jsonl")]), False)
 check("ledger md", full([entry("M", "docs/bugs-v2.md")]), False)
-check("existing docs md modify", full([entry("M", "docs/design.md")]), False)
+check("existing docs md modify", full([entry("M", "docs/roadmap.md")]), False)
 check("existing brainstorming md modify",
       full([entry("M", "brainstorming/notes.md")]), False)
 check("existing docs md delete", full([entry("D", "docs/old.md")]), False)
@@ -66,14 +67,14 @@ check("root readme+changelog",
       full([entry("M", "README.md"), entry("M", "CHANGELOG.md")]), False)
 check("license modify", full([entry("M", "LICENSE-MIT")]), False)
 check("docs+ledger together",
-      full([entry("M", "docs/design.md"),
+      full([entry("M", "docs/roadmap.md"),
             entry("M", "docs/bugs-v2.jsonl")]), False)
 
 # --- everything else: full Windows ---
 check("empty diff", full([]), True)
-check("label override", full([entry("M", "docs/design.md")],
+check("label override", full([entry("M", "docs/roadmap.md")],
                               ("ci:windows-full",)), True)
-check("other label no override", full([entry("M", "docs/design.md")],
+check("other label no override", full([entry("M", "docs/roadmap.md")],
                                       ("bug",)), False)
 check("new docs md (reviewer probe)",
       full([entry("A", "docs/new_platform_behavior.md")]), True)
@@ -127,10 +128,26 @@ check("missing path", full([{"status": "A", "old": None, "new": None,
                               "base_paths": []}]), True)
 check("unmerged", full([entry("U", "docs/design.md")]), True)
 check("one bad file poisons set",
-      full([entry("M", "docs/design.md"),
+      full([entry("M", "docs/roadmap.md"),
             entry("M", "src/mir/interp.rs")]), True)
 check("docs not in base tree",
-      full([entry("M", "docs/design.md", base_paths=[])]), True)
+      full([entry("M", "docs/roadmap.md", base_paths=[])]), True)
+# Consumed docs (8049559968): embedded via include_str! or run as
+# snippets, so editing one is a build/test-input change.
+check("embedded library doc", full([entry("M", "docs/library/collections.md")]), True)
+check("embedded library readme", full([entry("M", "docs/library/README.md")]), True)
+check("embedded design doc", full([entry("M", "docs/design.md")]), True)
+check("embedded core-semantics doc", full([entry("M", "docs/core-semantics.md")]), True)
+check("embedded deferred doc", full([entry("M", "docs/deferred.md")]), True)
+check("book snippet doc", full([entry("M", "docs/book/src/intro.md")]), True)
+check("consumed doc delete", full([entry("D", "docs/library/collections.md")]), True)
+# Binary / non-UTF-8 replacement content is never certified.
+check("binary doc content", full([entry("M", "docs/something.md", text_ok=False)]), True)
+check("binary ledger content", full([entry("M", "docs/bugs-v2.jsonl", text_ok=False)]), True)
+check("unverified doc content",
+      full([{"status": "M", "old": "docs/something.md",
+             "new": "docs/something.md", "old_mode": "100644",
+             "new_mode": "100644", "base_paths": ["docs/something.md"]}]), True)
 
 # --- CLI against a throwaway git repo (exact immutable diff) ---
 def sh(repo, *args, **kw):
@@ -159,7 +176,10 @@ with tempfile.TemporaryDirectory() as td:
     (repo / "src").mkdir()
     (repo / "tests").mkdir()
     (repo / "docs" / "bugs-v2.jsonl").write_text("{}\n")
-    (repo / "docs" / "design.md").write_text("design\n")
+    (repo / "docs" / "roadmap.md").write_text("roadmap\n")
+    (repo / "docs" / "something.md").write_text("something\n")
+    (repo / "docs" / "library").mkdir()
+    (repo / "docs" / "library" / "collections.md").write_text("collections\n")
     (repo / "src" / "typechecker.rs").write_text(
         '#[cfg(target_os = "windows")]\nfn f() {}\n')
     (repo / "src" / "lexer.rs").write_text(
@@ -193,10 +213,27 @@ with tempfile.TemporaryDirectory() as td:
     check("cli garbage sha full",
           cli(repo, "not-a-sha", head).startswith("windows_full=true"), True)
 
-    (repo / "docs" / "design.md").write_text("design v2\n")
+    (repo / "docs" / "roadmap.md").write_text("roadmap v2\n")
     head = commit("existing doc")
     check("cli existing doc skips", cli(repo, base, head).startswith(
         "windows_full=false"), True)
+
+    # Reviewer negatives (8049559968): embedded doc, binary doc.
+    parent = head
+    (repo / "docs" / "library" / "collections.md").write_text("collections v2\n")
+    head = commit("embedded doc")
+    check("cli embedded library doc full", cli(repo, parent, head).startswith(
+        "windows_full=true"), True)
+    parent = head
+    (repo / "docs" / "something.md").write_bytes(b"\x89PNG\x00\xff\xfe binary")
+    head = commit("binary doc")
+    check("cli binary doc full", cli(repo, parent, head).startswith(
+        "windows_full=true"), True)
+    parent = head
+    (repo / "docs" / "something.md").write_bytes("caf\xe9 latin-1\n".encode("latin-1"))
+    head = commit("non-utf8 doc")
+    check("cli non-utf8 doc full", cli(repo, parent, head).startswith(
+        "windows_full=true"), True)
 
     # Reviewer negative cases (8047496667), each isolated vs its parent.
     negatives = [
@@ -224,7 +261,7 @@ with tempfile.TemporaryDirectory() as td:
         "windows_full=true"), True)
 
     parent = head
-    sh(repo, "mv", "docs/design.md", "docs/renamed.md")
+    sh(repo, "mv", "docs/roadmap.md", "docs/renamed.md")
     head = commit("rename doc")
     check("cli doc rename to new path full",
           cli(repo, parent, head).startswith("windows_full=true"), True)
