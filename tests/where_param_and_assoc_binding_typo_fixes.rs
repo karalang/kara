@@ -120,3 +120,13 @@ fn a_far_assoc_binding_keeps_the_bare_error_and_no_edit() {
     );
     assert_eq!(m.text, src);
 }
+
+#[test]
+fn bound_or_competing_assoc_typos_get_no_machine_rename() {
+    let src = "fn first[I: Iterator[Item = i64, Itm = bool]](it: I) -> i64 { 1 }\n\nfn main() { println(1); }\n";
+    let m = mend("assocbound", src);
+    assert_eq!(m.text, src);
+    let src = "fn first[I: Iterator[Itm = i64, Ite = bool]](it: I) -> i64 { 1 }\n\nfn main() { println(1); }\n";
+    let m = mend("assoccompeting", src);
+    assert_eq!(m.text, src);
+}

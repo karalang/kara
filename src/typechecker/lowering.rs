@@ -262,8 +262,9 @@ impl<'a> super::TypeChecker<'a> {
                 // different name, so it stays unresolved and the caller gets
                 // the pre-binding "cannot infer" error pointing at their own
                 // correct code. Reject it here, where the typo is.
+                let siblings: Vec<String> = assoc_bindings.iter().map(|b| b.name.clone()).collect();
                 for b in assoc_bindings {
-                    self.check_trait_declares_assoc_type(&trait_name, &b.name, b.span);
+                    self.check_trait_declares_assoc_type(&trait_name, &b.name, b.span, &siblings);
                 }
                 Type::Existential {
                     trait_name,
@@ -353,6 +354,7 @@ impl<'a> super::TypeChecker<'a> {
         trait_name: &str,
         assoc: &str,
         span: Span,
+        siblings: &[String],
     ) {
         let Some(t) = self.program.items.iter().find_map(|item| match item {
             Item::TraitDef(t) if t.name == trait_name => Some(t),
@@ -422,7 +424,21 @@ impl<'a> super::TypeChecker<'a> {
         // A binding name within did-you-mean distance of a declared
         // associated type is that type mistyped, and the fix renames
         // it (the binding span starts at the name).
+        // No machine edit when the candidate is already bound or
+        // another sibling typo claims it: that duplicates the
+        // equality constraint.
+        let claimed = |c: &str| {
+            siblings.iter().any(|n| n == c)
+                || siblings.iter().filter(|n| n.as_str() != assoc).any(|n| {
+                    crate::edit_distance::suggest_similar(n, &declared).as_deref() == Some(c)
+                })
+        };
         match crate::edit_distance::suggest_similar(assoc, &declared) {
+            Some(c) if claimed(&c) => self.type_error(
+                format!("{message}; did you mean `{c}`?"),
+                span,
+                TypeErrorKind::TypeMismatch,
+            ),
             Some(c) => self.type_error_with_fix_it(
                 format!("{message}; did you mean `{c}`?"),
                 span,

@@ -2175,7 +2175,8 @@ impl<'a> super::TypeChecker<'a> {
     /// clause for those and applies the return-position check
     /// (`check_trait_declares_assoc_type`, E_UNKNOWN_ASSOC_TYPE_BINDING).
     pub(super) fn validate_bound_assoc_bindings(&mut self) {
-        fn collect(wc: &Option<WhereClause>, out: &mut Vec<(String, String, Span)>) {
+        fn collect(wc: &Option<WhereClause>, out: &mut Vec<(usize, String, String, Span)>) {
+            let group = out.len();
             let Some(wc) = wc else { return };
             for c in &wc.constraints {
                 if let WhereConstraint::AssocTypeEq {
@@ -2185,7 +2186,7 @@ impl<'a> super::TypeChecker<'a> {
                     ..
                 } = c
                 {
-                    out.push((t.clone(), assoc_name.clone(), *span));
+                    out.push((group, t.clone(), assoc_name.clone(), *span));
                 }
             }
         }
@@ -2214,8 +2215,13 @@ impl<'a> super::TypeChecker<'a> {
                 _ => {}
             }
         }
-        for (t, assoc, span) in found {
-            self.check_trait_declares_assoc_type(&t, &assoc, span);
+        for (group, t, assoc, span) in &found {
+            let siblings: Vec<String> = found
+                .iter()
+                .filter(|(g, ft, _, _)| g == group && ft == t)
+                .map(|(_, _, a, _)| a.clone())
+                .collect();
+            self.check_trait_declares_assoc_type(t, assoc, *span, &siblings);
         }
     }
 
