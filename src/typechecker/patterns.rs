@@ -3124,6 +3124,36 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
         }
+        // A variant name within did-you-mean distance of one the
+        // scrutinee's enum declares is that variant mistyped
+        // (`E.Alpa` over an `E`), and the fix renames it. Only when
+        // the span is exactly the constructor text — no sub-patterns
+        // or spacing to make the trailing anchor lie.
+        if span.length == ctor_disp.len() {
+            if let Type::Named { name, .. } = expected {
+                if let Some(info) = self.env.enums.get(name) {
+                    let variants: Vec<&str> =
+                        info.variants.iter().map(|(v, _)| v.as_str()).collect();
+                    if let Some(c) = crate::edit_distance::suggest_similar(variant_name, &variants)
+                    {
+                        self.type_error_with_fix_it(
+                            format!("{message}; did you mean `{c}`?"),
+                            *span,
+                            TypeErrorKind::PatternScrutineeMismatch,
+                            crate::typechecker::FixIt {
+                                span: Span {
+                                    offset: span.offset + span.length - variant_name.len(),
+                                    length: variant_name.len(),
+                                    ..*span
+                                },
+                                replacement: c.to_string(),
+                            },
+                        );
+                        return;
+                    }
+                }
+            }
+        }
         self.type_error(message, *span, TypeErrorKind::PatternScrutineeMismatch);
     }
 

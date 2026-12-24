@@ -837,6 +837,58 @@ impl<'a> super::TypeChecker<'a> {
     }
 
     /// Validate inline bounds on generic parameters (e.g. `fn sort[T: Ord]`).
+    /// An unknown trait in a bound: a name within did-you-mean
+    /// distance of a known trait is that trait mistyped, so the
+    /// diagnostic names the candidate and carries a rename fix
+    /// (single-segment paths only). A far name keeps the bare error.
+    fn unknown_trait_error(&mut self, message: String, bound: &TraitBound, trait_name: &str) {
+        let mut known: Vec<String> = self.env.traits.keys().cloned().collect();
+        known.extend(
+            [
+                "Hash",
+                "Clone",
+                "Copy",
+                "PartialEq",
+                "PartialOrd",
+                "Debug",
+                "Default",
+                "Iterator",
+                "Pod",
+                "Numeric",
+                "GpuSafe",
+                "CrossTask",
+                "Fn",
+                "MutFn",
+                "OnceFn",
+            ]
+            .iter()
+            .map(|s| s.to_string()),
+        );
+        known.extend(self.program.items.iter().filter_map(|item| match item {
+            Item::TraitDef(t) => Some(t.name.clone()),
+            Item::MarkerTrait(t) => Some(t.name.clone()),
+            _ => None,
+        }));
+        known.sort();
+        known.dedup();
+        let names: Vec<&str> = known.iter().map(String::as_str).collect();
+        match crate::edit_distance::suggest_similar(trait_name, &names) {
+            Some(c) if bound.path.len() == 1 => self.type_error_with_fix_it(
+                format!("{message}; did you mean '{c}'?"),
+                bound.span,
+                TypeErrorKind::TypeMismatch,
+                super::FixIt {
+                    span: Span {
+                        length: trait_name.len(),
+                        ..bound.span
+                    },
+                    replacement: c.to_string(),
+                },
+            ),
+            _ => self.type_error(message, bound.span, TypeErrorKind::TypeMismatch),
+        }
+    }
+
     /// Emits an error when a bound names an unknown trait.
     fn validate_inline_generic_bounds(&mut self, generics: &Option<GenericParams>) {
         let Some(ref gp) = generics else { return };
@@ -855,13 +907,13 @@ impl<'a> super::TypeChecker<'a> {
                 if self.is_trait_alias(&trait_name) {
                     self.report_trait_alias_use(&trait_name, &bound.span);
                 } else if !self.is_known_trait(&trait_name) {
-                    self.type_error(
+                    self.unknown_trait_error(
                         format!(
                             "unknown trait '{}' in inline bound on type parameter '{}'",
                             trait_name, param.name
                         ),
-                        bound.span,
-                        TypeErrorKind::TypeMismatch,
+                        bound,
+                        &trait_name,
                     );
                 }
             }
@@ -987,10 +1039,10 @@ impl<'a> super::TypeChecker<'a> {
                         if self.is_trait_alias(&trait_name) {
                             self.report_trait_alias_use(&trait_name, &bound.span);
                         } else if !self.is_known_trait(&trait_name) {
-                            self.type_error(
+                            self.unknown_trait_error(
                                 format!("unknown trait '{}' in where clause", trait_name),
-                                bound.span,
-                                TypeErrorKind::TypeMismatch,
+                                bound,
+                                &trait_name,
                             );
                         }
                     }
@@ -1032,13 +1084,13 @@ impl<'a> super::TypeChecker<'a> {
                         if self.is_trait_alias(&trait_name) {
                             self.report_trait_alias_use(&trait_name, &bound.span);
                         } else if !self.is_known_trait(&trait_name) {
-                            self.type_error(
+                            self.unknown_trait_error(
                                 format!(
                                     "unknown trait '{}' in where clause projection bound",
                                     trait_name
                                 ),
-                                bound.span,
-                                TypeErrorKind::TypeMismatch,
+                                bound,
+                                &trait_name,
                             );
                         }
                     }
