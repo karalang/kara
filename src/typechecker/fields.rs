@@ -223,6 +223,16 @@ impl<'a> super::TypeChecker<'a> {
                         }),
                 );
                 match crate::edit_distance::suggest_similar(field, &known) {
+                    // Raw spelling: suffix edit would keep `r#`, which
+                    // the generated-wrapper scanner rejects. Help only.
+                    Some(c) if span.length > name.len() + 1 + field.len() => self.type_error(
+                        format!(
+                            "no associated constant `{field}` on `{name}`; did you mean \
+                             `{name}.{c}`?"
+                        ),
+                        *span,
+                        TypeErrorKind::TypeMismatch,
+                    ),
                     Some(c) => self.type_error_with_fix_it(
                         format!(
                             "no associated constant `{field}` on `{name}`; did you mean \

@@ -150,3 +150,13 @@ fn a_near_unavailable_method_value_gets_no_machine_rename() {
     let m = mend("unavailablevalue", src);
     assert_eq!(m.text, src);
 }
+
+#[test]
+fn generated_family_mends_and_raw_spelling_does_not() {
+    let src = "fn main() { let g = i64.checkd_add; println(g(1, 2)); }\n";
+    let m = mend("genfamily", src);
+    assert!(m.text.contains("i64.checked_add"), "{}", m.text);
+    assert!(m.clean, "{}", m.after);
+    let src = "fn main() { let g = i64.r#checkd_add; println(1); }\n";
+    assert_eq!(mend("rawvalue", src).text, src);
+}
