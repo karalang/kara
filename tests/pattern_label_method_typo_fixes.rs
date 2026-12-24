@@ -173,3 +173,13 @@ fn a_trait_candidate_already_held_is_not_offered() {
         "7\n",
     );
 }
+
+#[test]
+fn payload_and_covered_variants_get_no_machine_rename() {
+    let src = "enum E { Alpha(i64), Beta }\n\nfn main() { let e = E.Alpha(7); match e { Alpa => println(1), Beta => println(2) } }\n";
+    let m = mend("payloadpattern", src);
+    assert_eq!(m.text, src);
+    let src = "enum E { Alpha, Beta }\n\nfn main() { let e = E.Beta; match e { Alpha => println(1), Alpa => println(2), Beta => println(3) } }\n";
+    let m = mend("coveredpattern", src);
+    assert_eq!(m.text, src);
+}
