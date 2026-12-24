@@ -1696,7 +1696,24 @@ impl Session {
             }
             ":end-provide" => result(self.end_provider(rest)),
             other => MagicOutput::error(format!(
-                "unknown meta-command '{other}'. Try :help for the supported list."
+                "unknown meta-command '{other}'{}. Try :help for the supported list.",
+                match crate::edit_distance::suggest_similar(
+                    other,
+                    &[
+                        ":help",
+                        ":quit",
+                        ":type",
+                        ":effects",
+                        ":save",
+                        ":reset",
+                        ":dep",
+                        ":provide",
+                        ":end-provide",
+                    ],
+                ) {
+                    Some(near) => format!("; did you mean '{near}'?"),
+                    None => String::new(),
+                }
             )),
         }
     }

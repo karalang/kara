@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 309 |
 | perf | 233 |
 | other | 180 |
-| soundness | 161 |
+| soundness | 162 |
 | miscompile | 125 |
 | run-vs-build | 90 |
 | crash | 82 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1103 |
+| typecheck | 1104 |
 | mir | 389 |
 | mir-llvm | 383 |
 | cli | 360 |
@@ -2705,6 +2705,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-12-4 | mir-llvm+runtime | low | VecDeque push_back/pop_front hot loop (kata 1871 BFS arm) runs about 1.54x Rust's VecDeque: kara 0.427s vs rust 0.278s | NOT REPRODUCED / no gap (profile 2026-12-13): VecDeque push… |
 | B-2026-12-21-1 | typecheck | low | Empty list literal in ?? tuple default does not infer element type from stack element type | 0eb02cf538442011e488c8235d6aaaa045c3b4b5 |
 | B-2026-12-21-3 | runtime | low | No std gcd for integers | d76ce204921e6a0baca4b668099a2dcc5b27ec7a |
+| B-2026-12-23-1 | typecheck | medium | Unknown supertrait bounds silently accepted (ordinary and marker traits) | Fixed in PR #31: validate_supertraits shared by ordinary an… |
 | B-2026-12-23-2 | other | low | Parallel tooling sentence tests share source and output paths in their link probe | Fixed in the tooling probe isolation change: unique per-tes… |
 
 </details>
