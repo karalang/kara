@@ -71,14 +71,53 @@ use crate::mir::interp::{self, Program};
 use crate::mir::layout::{self, Layout};
 use crate::mir::ty::{FloatTy, IntrinsicTy, TyKind};
 use crate::mir::{
-    AggregateKind, Body, Const, ConstKind, Operand, Place, Rvalue, StatementKind, TerminatorKind,
-    Ty, TyInterner,
+    AggregateKind, BinOp, Body, Const, ConstKind, Operand, Place, Rvalue, StatementKind,
+    TerminatorKind, Ty, TyInterner,
 };
 
 /// The largest body, in blocks and in statements, that is hinted for
 /// inlining ([`Cx::lower_body`]).
 const INLINE_HINT_MAX_BLOCKS: usize = 32;
 const INLINE_HINT_MAX_STATEMENTS: usize = 32;
+
+/// Only the very large branchy remainder bodies benefit from tightening
+/// a Vec's length range (B-2026-12-04-26). Smaller bodies keep the
+/// existing range: changing the inferred induction bounds can defeat
+/// LLVM's presized fill vectorization (B-2026-11-09-26).
+/// The MIR block/remainder counts are an inexpensive prefilter; the
+/// LLVM pass selection separately checks its final block count and uses.
+fn sized_vec_len_body(body: &Body) -> bool {
+    static MODE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let mode = *MODE.get_or_init(
+        || match std::env::var("KARAC_MIR_SIZED_VEC_LEN").as_deref() {
+            Ok("0") => Some(false),
+            Ok("1") => Some(true),
+            _ => None,
+        },
+    );
+    if let Some(on) = mode {
+        return on;
+    }
+    const MIN_MIR_BLOCKS: usize = 1024;
+    const MIN_REMAINDERS: usize = 256;
+    body.blocks.len() >= MIN_MIR_BLOCKS
+        && body
+            .blocks
+            .iter()
+            .flat_map(|b| &b.statements)
+            .filter(|s| {
+                matches!(
+                    s.kind,
+                    StatementKind::Assign(
+                        _,
+                        Rvalue::BinaryOp(BinOp::Rem, ..) | Rvalue::CheckedBinaryOp(BinOp::Rem, ..)
+                    )
+                )
+            })
+            .take(MIN_REMAINDERS)
+            .count()
+            == MIN_REMAINDERS
+}
 
 pub(crate) type R<T> = Result<T, String>;
 
@@ -450,6 +489,8 @@ pub struct Cx<'ctx, 'p> {
     /// The locals of the body being lowered that hold a length
     /// ([`crate::mir::guard_bounds::length_locals`]).
     lengths: Vec<bool>,
+    /// Whether the body being lowered benefits from the sized Vec range.
+    sized_vec_len: bool,
     /// For each local of the body being lowered that a char's
     /// `to_string()` fills only to be lent, the frame's 4-byte buffer its
     /// UTF-8 bytes go in ([`crate::mir::char_strs`], B-2026-11-10-25).
@@ -521,6 +562,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             hot_swap_table: None,
             upper_proven: false,
             lengths: Vec::new(),
+            sized_vec_len: false,
             char_bufs: Vec::new(),
             cut_views: Vec::new(),
             untested: Vec::new(),
@@ -1808,6 +1850,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         let start = self.body_start(body);
         self.debug_enter(name, &fn_symbol(name), start, f);
         self.body = Some(body);
+        self.sized_vec_len = sized_vec_len_body(body);
         self.site_params = None;
         if self.lfns.get(name) == Some(&f) {
             let n = f.count_params();
@@ -2039,6 +2082,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         }
         self.debug_leave();
         self.body = None;
+        self.sized_vec_len = false;
         self.site_params = None;
         self.lengths.clear();
         Ok(())

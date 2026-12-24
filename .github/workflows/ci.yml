@@ -9,10 +9,10 @@ on:
   # Nightly backfill: `cancel-in-progress` (below) deliberately trades
   # per-commit signal on `main` for queue health, so a push burst can leave
   # the final main state as the only tested commit — and a red intermediate
-  # state invisible. A scheduled full run every 6 hours guarantees main gets
+  # state invisible. A scheduled full run twice daily guarantees main gets
   # a complete, uncancelled verdict regardless of the push pattern
-  # (project-review-2026-08-16 item 6; every 6 h since 2026-10-26, ADR-1
-  # revisit: a daily run covered ~200 commits and let a red sit ~19 h).
+  # (project-review-2026-08-16 item 6; ADR-1 revisit: a daily run covered
+  # ~200 commits and let a red sit ~19 h).
   # :17 past the hour, off the :00 spike.
   schedule:
     - cron: "17 10 * * *"
@@ -65,17 +65,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Ubuntu sharded x4 (2026-12-17): test run was 1h59m of a 2h05m
-          # job, build only 3m. macOS/Windows stay single until proven.
-          - { os: ubuntu-latest, shard: 0 }
-          - { os: ubuntu-latest, shard: 1 }
-          - { os: ubuntu-latest, shard: 2 }
-          - { os: ubuntu-latest, shard: 3 }
-          - { os: windows-latest, shard: 0 }
-          - { os: windows-latest, shard: 1 }
-          - { os: windows-latest, shard: 2 }
-          - { os: windows-latest, shard: 3 }
+        # Ready PRs, scheduled backfills and manual runs test both OSes.
+        # Main pushes repeat only the Ubuntu shards: Windows Clippy still
+        # runs below, and the four native Windows shards remain part of
+        # the ready-PR gate and scheduled/manual backfills.
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        shard: [0, 1, 2, 3]
     # About 650 test binaries link here. With full debuginfo they outgrew the
     # ubuntu runner's free disk, and `cargo test --all` died at link with
     # `ld terminated with signal 7 [Bus error]` (CLAUDE.md: a red gate with no
@@ -1478,8 +1473,8 @@ jobs:
   stable-drift:
     name: Toolchain drift canary (floating stable)
     # Schedule/dispatch only (2026-12-17): full suite ~2h14m, continue-on-error,
-    # never gates a push — running it per push only lengthens the wait.
-    if: github.event_name != 'push' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    # never runs on push/PR — running it per push/PR only lengthens the wait.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     continue-on-error: true
     # The same disk shape as the test job's (see its env): full debuginfo
