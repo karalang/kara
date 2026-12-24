@@ -67,7 +67,7 @@ fn assert_mended(m: &Mended, fixed: &str, out: &str) {
 }
 
 #[test]
-fn a_mistyped_pattern_variant_is_renamed_by_the_fix() {
+fn a_mistyped_pattern_variant_names_the_candidate() {
     let m = mend(
         "patvariant",
         "enum E { Alpha, Beta }\n\nfn main() { let e = E.Alpha; match e { Alpa => println(1), Beta => println(2) } }\n",
@@ -82,10 +82,10 @@ fn a_mistyped_pattern_variant_is_renamed_by_the_fix() {
         "{:?}",
         m.diags[0]
     );
-    assert_mended(
-        &m,
-        "enum E { Alpha, Beta }\n\nfn main() { let e = E.Alpha; match e { Alpha => println(1), Beta => println(2) } }\n",
-        "1\n",
+    assert!(
+        m.text.contains("Alpa =>"),
+        "pattern rename is help-only: {}",
+        m.text
     );
 }
 
@@ -182,4 +182,12 @@ fn payload_and_covered_variants_get_no_machine_rename() {
     let src = "enum E { Alpha, Beta }\n\nfn main() { let e = E.Beta; match e { Alpha => println(1), Alpa => println(2), Beta => println(3) } }\n";
     let m = mend("coveredpattern", src);
     assert_eq!(m.text, src);
+}
+
+#[test]
+fn later_arm_and_competing_pattern_typos_get_no_rename() {
+    let src = "enum E { Alpha, Beta }\n\nfn main() { let e = E.Beta; match e { Alpa => println(1), Alpha => println(2), Beta => println(3) } }\n";
+    assert_eq!(mend("laterarm", src).text, src);
+    let src = "enum E { Alpha, Beta }\n\nfn main() { let e = E.Beta; match e { Alpa => println(1), Alph => println(2), Beta => println(3) } }\n";
+    assert_eq!(mend("twotypos", src).text, src);
 }

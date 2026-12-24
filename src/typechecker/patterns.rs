@@ -1612,33 +1612,9 @@ impl<'a> super::TypeChecker<'a> {
                                  variant of the scrutinee's enum, and a binding's name \
                                  starts with a lowercase letter (design.md CN-2)"
                             );
-                            // Only a unit variant not already covered
-                            // gets a machine rename: a payload variant
-                            // bare is invalid shape, and renaming into
-                            // an already-covered arm discards it.
-                            let unit_variants: Vec<&str> = info
-                                .variants
-                                .iter()
-                                .filter(|(_, i)| matches!(i, VariantTypeInfo::Unit))
-                                .map(|(v, _)| v.as_str())
-                                .collect();
-                            let covered = |c: &str| {
-                                self.variant_patterns
-                                    .values()
-                                    .any(|(en, v)| en == enum_name && v == c)
-                            };
+                            // Help only: coverage is match-local; this
+                            // site cannot see all arms/guards/competing typos.
                             match crate::edit_distance::suggest_similar(name, &variants) {
-                                Some(c) if unit_variants.contains(&c.as_str()) && !covered(&c) => {
-                                    self.type_error_with_fix_it(
-                                        format!("{message}; did you mean `{c}`?"),
-                                        pattern.span,
-                                        TypeErrorKind::PatternScrutineeMismatch,
-                                        super::FixIt {
-                                            span: pattern.span,
-                                            replacement: c.to_string(),
-                                        },
-                                    )
-                                }
                                 Some(c) => self.type_error(
                                     format!("{message}; did you mean `{c}`?"),
                                     pattern.span,
