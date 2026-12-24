@@ -58,18 +58,52 @@ concurrency:
 # cancels the previous run via the existing per-ref concurrency group.
 # A skipped draft check is not evidence of a tested ready PR.
 jobs:
+  # Windows-shard classifier (ready PRs only): outputs windows_full.
+  # Fail-open — error/empty/unknown/label/sensitive path all run full;
+  # skip only when every changed file is allowlisted. Classifier runs
+  # from the base ref so a PR cannot weaken its own gate. Audit line
+  # in the log: windows_full=<bool> because <reason>.
+  changes:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    name: Classify Windows shards
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      windows_full: ${{ steps.classify.outputs.windows_full }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - name: Classify changed files
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --paginate --slurp > /tmp/pr-files.json || echo '[]' > /tmp/pr-files.json
+          if [ -f scripts/ci-windows-full.py ]; then
+            python3 scripts/ci-windows-full.py --files-json /tmp/pr-files.json --labels "$PR_LABELS"
+          else
+            echo "windows_full=true because classifier not on base yet (fail-open)"
+            echo "windows_full=true" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result == 'success' || needs.changes.result == 'skipped')
     name: Test (${{ matrix.os }}${{ matrix.shard != 'all' && format(' shard {0}/4', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # Ready PRs, scheduled backfills and manual runs test both OSes.
-        # Main pushes repeat only the Ubuntu shards: Windows Clippy still
-        # runs below, and the four native Windows shards remain part of
-        # the ready-PR gate and scheduled/manual backfills.
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        # Scheduled backfills and manual runs test both OSes. Main
+        # pushes repeat only the Ubuntu shards. Ready PRs test both
+        # OSes unless the classifier proved every changed file is
+        # platform-independent (windows_full=false); Windows Clippy
+        # still runs below on every ready PR.
+        os: ${{ fromJSON((github.event_name == 'push' || (github.event_name == 'pull_request' && needs.changes.outputs.windows_full == 'false')) && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
         shard: [0, 1, 2, 3]
     # About 650 test binaries link here. With full debuginfo they outgrew the
     # ubuntu runner's free disk, and `cargo test --all` died at link with
