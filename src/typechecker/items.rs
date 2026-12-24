@@ -5927,10 +5927,24 @@ impl<'a> super::TypeChecker<'a> {
                 continue;
             };
             if !declared.contains(&b.name) {
+                // A name close to a declared associated type the
+                // impl does not already bind is that type mistyped;
+                // name it. No rename fix: the binding carries no
+                // name span to anchor one.
+                let names: Vec<&str> = declared.iter().map(String::as_str).collect();
+                let near = crate::edit_distance::suggest_similar(&b.name, &names).filter(|near| {
+                    !imp.items
+                        .iter()
+                        .any(|it| matches!(it, ImplItem::AssocType(other) if other.name == *near))
+                });
+                let help = match near {
+                    Some(near) => format!("; did you mean '{near}'?"),
+                    None => String::new(),
+                };
                 found.push((
                     format!(
                         "impl of trait '{trait_name}' for '{type_name}' defines associated \
-                         type '{}', which '{trait_name}' does not declare",
+                         type '{}', which '{trait_name}' does not declare{help}",
                         b.name
                     ),
                     b.span,

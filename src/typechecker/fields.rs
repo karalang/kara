@@ -200,20 +200,41 @@ impl<'a> super::TypeChecker<'a> {
                     .iter()
                     .any(|(t, _, _)| *t == name.as_str())
             {
-                let known: Vec<&str> = crate::prelude::PRIMITIVE_CONSTS
+                // Candidates are constants and native methods alike:
+                // `i64.abss` as a value is `abs` mistyped.
+                let mut known: Vec<&str> = crate::prelude::PRIMITIVE_CONSTS
                     .iter()
                     .filter(|(t, _, _)| *t == name.as_str())
                     .map(|(_, c, _)| *c)
                     .collect();
-                let hint = match crate::edit_distance::suggest_similar(field, &known) {
-                    Some(c) => format!("; did you mean `{name}.{c}`?"),
-                    None => format!("; its constants are {}", known.join(", ")),
-                };
-                self.type_error(
-                    format!("no associated constant `{field}` on `{name}`{hint}"),
-                    *span,
-                    TypeErrorKind::TypeMismatch,
-                );
+                let consts = known.join(", ");
+                known.extend(super::method_ufcs::builtin_type_methods(name));
+                match crate::edit_distance::suggest_similar(field, &known) {
+                    Some(c) => self.type_error_with_fix_it(
+                        format!(
+                            "no associated constant `{field}` on `{name}`; did you mean \
+                             `{name}.{c}`?"
+                        ),
+                        *span,
+                        TypeErrorKind::TypeMismatch,
+                        super::FixIt {
+                            span: Span {
+                                offset: span.offset + span.length - field.len(),
+                                length: field.len(),
+                                ..*span
+                            },
+                            replacement: c.to_string(),
+                        },
+                    ),
+                    None => self.type_error(
+                        format!(
+                            "no associated constant `{field}` on `{name}`; its constants \
+                             are {consts}"
+                        ),
+                        *span,
+                        TypeErrorKind::TypeMismatch,
+                    ),
+                }
                 return Type::Error;
             }
         }
