@@ -193,3 +193,11 @@ fn qualified_payload_and_covered_variants_get_no_machine_rename() {
     let m = mend("qcovered", src);
     assert!(!m.text.contains("E.Alpha => println(2)"), "{}", m.text);
 }
+
+#[test]
+fn raw_trait_bounds_get_no_machine_rename() {
+    let src = "fn dup[T: r#Clon](x: T) -> i64 { 1 }\n\nfn main() { println(1); }\n";
+    assert_eq!(mend("rawinlinebound", src).text, src);
+    let src = "fn dup[T](x: T) -> i64 where T: r#Clon { 1 }\n\nfn main() { println(1); }\n";
+    assert_eq!(mend("rawwherebound", src).text, src);
+}

@@ -3134,16 +3134,6 @@ impl<'a> super::TypeChecker<'a> {
                 if let Some(info) = self.env.enums.get(name) {
                     let variants: Vec<&str> =
                         info.variants.iter().map(|(v, _)| v.as_str()).collect();
-                    let unit = |c: &str| {
-                        info.variants
-                            .iter()
-                            .any(|(v, i)| v == c && matches!(i, VariantTypeInfo::Unit))
-                    };
-                    let covered = |c: &str| {
-                        self.variant_patterns
-                            .values()
-                            .any(|(en, v)| en == name && v == c)
-                    };
                     // Help only: coverage is match-local and this
                     // emitter cannot see all arms/guards/competing typos.
                     if let Some(c) = crate::edit_distance::suggest_similar(variant_name, &variants)

@@ -873,19 +873,25 @@ impl<'a> super::TypeChecker<'a> {
         known.dedup();
         let names: Vec<&str> = known.iter().map(String::as_str).collect();
         match crate::edit_distance::suggest_similar(trait_name, &names) {
-            Some(c) if bound.path.len() == 1 => self.type_error_with_fix_it(
+            Some(c) if bound.path.len() == 1 && bound.span.length == trait_name.len() => self
+                .type_error_with_fix_it(
+                    format!("{message}; did you mean '{c}'?"),
+                    bound.span,
+                    TypeErrorKind::TypeMismatch,
+                    super::FixIt {
+                        span: Span {
+                            length: trait_name.len(),
+                            ..bound.span
+                        },
+                        replacement: c.to_string(),
+                    },
+                ),
+            Some(c) => self.type_error(
                 format!("{message}; did you mean '{c}'?"),
                 bound.span,
                 TypeErrorKind::TypeMismatch,
-                super::FixIt {
-                    span: Span {
-                        length: trait_name.len(),
-                        ..bound.span
-                    },
-                    replacement: c.to_string(),
-                },
             ),
-            _ => self.type_error(message, bound.span, TypeErrorKind::TypeMismatch),
+            None => self.type_error(message, bound.span, TypeErrorKind::TypeMismatch),
         }
     }
 
