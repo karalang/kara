@@ -76,6 +76,16 @@ const KNOWN_PACKAGE_KEYS: &[&str] = &[
     "public_effects",
 ];
 
+/// `; did you mean 'x'?` when an unknown manifest key is close to a
+/// known one, empty otherwise — a typo'd key is silently ignored, so
+/// naming the likely intent is the whole value of the warning.
+fn did_you_mean_suffix(key: &str, known: &[&str]) -> String {
+    match crate::edit_distance::suggest_similar(key, known) {
+        Some(near) => format!("; did you mean '{near}'?"),
+        None => String::new(),
+    }
+}
+
 /// Target execution environment — constrains which effects are legal at
 /// `extern` declaration sites and which stdlib layers are available.
 ///
@@ -1136,7 +1146,8 @@ pub fn parse_manifest(path: &Path, source: &str) -> Result<Manifest, ManifestErr
             warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown table `[{key}]` — ignored in 0.8 (recognized: {})",
+                    "unknown table `[{key}]`{} — ignored in 0.8 (recognized: {})",
+                    did_you_mean_suffix(key, KNOWN_TOP_LEVEL_KEYS),
                     KNOWN_TOP_LEVEL_KEYS.join(", ")
                 ),
             });
@@ -1147,7 +1158,8 @@ pub fn parse_manifest(path: &Path, source: &str) -> Result<Manifest, ManifestErr
             warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[package].{key}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[package].{key}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(key, KNOWN_PACKAGE_KEYS)
                 ),
             });
         }
@@ -1388,7 +1400,8 @@ fn parse_profile_table(
                         warnings.push(ManifestWarning {
                             line: None,
                             message: format!(
-                                "unknown key `[profile.dev].{key}` — ignored in 0.8 (reserved for a later release)"
+                                "unknown key `[profile.dev].{key}`{} — ignored in 0.8 (reserved for a later release)",
+                                    did_you_mean_suffix(key, &["runtime_debug_metadata"])
                             ),
                         });
                     }
@@ -1406,7 +1419,11 @@ fn parse_profile_table(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[profile].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[profile].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(
+                        other,
+                        &["panic", "panic_on_alloc_failure", "release", "dev"],
+                    )
                 ),
             }),
         }
@@ -1468,7 +1485,8 @@ fn parse_link_table(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[link].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[link].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(other, &["libs", "search-paths"])
                 ),
             }),
         }
@@ -1546,7 +1564,8 @@ fn parse_lib_table(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[lib].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[lib].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(other, &["name", "crate-type"])
                 ),
             }),
         }
@@ -1708,7 +1727,20 @@ fn parse_release_keys(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[{prefix}].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[{prefix}].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(
+                        other,
+                        if prefix == "profile.release" {
+                            &[
+                                "cpu-baseline",
+                                "target-cpu",
+                                "target-features",
+                                "runtime_debug_metadata",
+                            ][..]
+                        } else {
+                            &["cpu-baseline", "target-cpu", "target-features"][..]
+                        },
+                    )
                 ),
             }),
         }
@@ -1833,7 +1865,8 @@ fn parse_toolchain_table(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[toolchain].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[toolchain].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(other, &["wasm-tools"])
                 ),
             }),
         }
@@ -1907,7 +1940,8 @@ fn parse_wasm_table(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[wasm].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[wasm].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(other, &["pool-size", "fallback", "max-memory-pages"])
                 ),
             }),
         }
@@ -1950,7 +1984,8 @@ fn parse_lints_table(
             other => warnings.push(ManifestWarning {
                 line: None,
                 message: format!(
-                    "unknown key `[lints].{other}` — ignored in 0.8 (reserved for a later release)"
+                    "unknown key `[lints].{other}`{} — ignored in 0.8 (reserved for a later release)",
+                    did_you_mean_suffix(other, &["allow_unstable_api"])
                 ),
             }),
         }
@@ -2090,7 +2125,8 @@ fn parse_target_tables(
                 warnings.push(ManifestWarning {
                     line: None,
                     message: format!(
-                        "unknown key `[target.{triple}].{key}` — ignored in 0.8 (recognized: dependencies, dev-dependencies, profile)"
+                        "unknown key `[target.{triple}].{key}`{} — ignored in 0.8 (recognized: dependencies, dev-dependencies, profile)",
+                            did_you_mean_suffix(key, &["dependencies", "dev-dependencies", "profile"])
                     ),
                 });
             }
@@ -2675,7 +2711,10 @@ fn parse_dependency_inline_table(
         }
         warnings.push(ManifestWarning {
             line: None,
-            message: format!("unknown key `[{table}].{name}.{key}` — ignored in 0.8"),
+            message: format!(
+                "unknown key `[{table}].{name}.{key}`{} — ignored in 0.8",
+                did_you_mean_suffix(key, KNOWN_DEPENDENCY_KEYS)
+            ),
         });
     }
 
@@ -2932,6 +2971,91 @@ homepage = "https://example.com"
         assert_eq!(m.name, "hello");
         assert_eq!(m.warnings.len(), 1);
         assert!(m.warnings[0].message.contains("homepage"));
+    }
+
+    #[test]
+    fn mistyped_package_key_names_the_candidate() {
+        let src = "[package]\nname = \"hello\"\nversoin = \"0.1.0\"\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        assert_eq!(m.warnings.len(), 1);
+        assert!(
+            m.warnings[0]
+                .message
+                .contains("unknown key `[package].versoin`; did you mean 'version'?"),
+            "got: {}",
+            m.warnings[0].message
+        );
+    }
+
+    #[test]
+    fn mistyped_top_level_table_names_the_candidate() {
+        let src = "[package]\nname = \"hello\"\n[dependecies]\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        assert!(
+            m.warnings.iter().any(|w| w
+                .message
+                .contains("unknown table `[dependecies]`; did you mean 'dependencies'?")),
+            "got: {:?}",
+            m.warnings
+        );
+    }
+
+    #[test]
+    fn far_package_key_gets_no_suggestion() {
+        let src = "[package]\nname = \"hello\"\nhomepage = \"https://example.com\"\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        assert_eq!(m.warnings.len(), 1);
+        assert!(
+            !m.warnings[0].message.contains("did you mean"),
+            "got: {}",
+            m.warnings[0].message
+        );
+    }
+
+    #[test]
+    fn mistyped_table_keys_name_the_candidate() {
+        let src = "[package]\nname = \"hello\"\n[link]\nlib = [\"m\"]\n[lib]\ncrate-tyep = \"staticlib\"\n[dependencies]\nfoo = { version = \"1.0\", versoin = \"1.0\" }\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        for want in [
+            "unknown key `[link].lib`; did you mean 'libs'?",
+            "unknown key `[lib].crate-tyep`; did you mean 'crate-type'?",
+            "unknown key `[dependencies].foo.versoin`; did you mean 'version'?",
+        ] {
+            assert!(
+                m.warnings.iter().any(|w| w.message.contains(want)),
+                "missing {want:?} in {:?}",
+                m.warnings
+            );
+        }
+    }
+
+    #[test]
+    fn mistyped_profile_keys_name_accepted_candidates() {
+        let src = "[package]\nname = \"hello\"\n[profile]\npanic_on_alloc_failur = true\n[profile.release]\nruntime_debug_metadat = true\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        for want in [
+            "did you mean 'panic_on_alloc_failure'?",
+            "did you mean 'runtime_debug_metadata'?",
+        ] {
+            assert!(
+                m.warnings.iter().any(|w| w.message.contains(want)),
+                "missing {want:?} in {:?}",
+                m.warnings
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_release_does_not_suggest_runtime_debug_metadata() {
+        let src = "[package]\nname = \"hello\"\n[release]\nruntime_debug_metadat = true\n";
+        let m = parse_manifest(&p(), src).unwrap();
+        assert!(
+            !m.warnings
+                .iter()
+                .any(|w| w.message.contains("did you mean 'runtime_debug_metadata'")),
+            "got: {:?}",
+            m.warnings
+        );
     }
 
     #[test]

@@ -19,6 +19,14 @@ fn did_you_mean(value: &str, candidates: &[&str]) -> String {
     }
 }
 
+/// Every user-facing subcommand, for unknown-command and
+/// unknown-help-topic suggestions.
+const COMMANDS: &[&str] = &[
+    "run", "check", "build", "query", "fmt", "debug", "fix", "migrate", "init", "new", "test",
+    "repl", "doc", "cache", "clean", "install", "vendor", "update", "resolve", "explain", "lint",
+    "catalog", "help", "version",
+];
+
 /// The long flags each subcommand accepts, for the unknown-flag
 /// did-you-mean. Scoped per subcommand so a suggestion is always a
 /// flag that subcommand would take; `--help` and `--emit-timings`
@@ -97,11 +105,19 @@ const QUERY_AFFECTED_FLAGS: &[&str] = &["--direction", "--tests-only", "--tool"]
 /// empty otherwise.
 fn unknown_flag_suffix(flag: &str, accepted: &[&str]) -> String {
     let name = flag.split('=').next().unwrap_or(flag);
-    if !name.starts_with("--") {
-        return String::new();
-    }
     let mut candidates: Vec<&str> = accepted.to_vec();
     candidates.extend(["--help", "--emit-timings"]);
+    if !name.starts_with("--") {
+        // A long flag typed with one dash (`-output=json`) names the
+        // double-dash spelling it almost certainly meant.
+        if name.starts_with('-') && name.len() > 2 {
+            let doubled = format!("-{name}");
+            if candidates.contains(&doubled.as_str()) {
+                return format!("; did you mean '{doubled}'?");
+            }
+        }
+        return String::new();
+    }
     did_you_mean(name, &candidates)
 }
 
@@ -148,9 +164,26 @@ pub fn parse_args(args: &[String]) -> Command {
 
     let subcmd = args[1].as_str();
 
-    // Top-level help / version short-circuit.
+    // Top-level help / version short-circuit. `help <command>` prints
+    // that subcommand's scoped help; an unknown topic errors with a
+    // suggestion instead of silently printing the general help.
     match subcmd {
-        "help" | "--help" | "-h" => return Command::Help,
+        "help" => match args.get(2).map(String::as_str) {
+            None => return Command::Help,
+            Some(topic) if COMMANDS.contains(&topic) => {
+                print_subcommand_help(topic);
+                process::exit(0);
+            }
+            Some(topic) => {
+                eprintln!(
+                    "error: unknown help topic '{topic}'{}",
+                    did_you_mean(topic, COMMANDS)
+                );
+                eprintln!("Run 'karac help' for usage.");
+                process::exit(1);
+            }
+        },
+        "--help" | "-h" => return Command::Help,
         "version" | "--version" | "-V" => return Command::Version,
         _ => {}
     }
@@ -181,6 +214,16 @@ pub fn parse_args(args: &[String]) -> Command {
                     "--check" => check = true,
                     "--write" => write = true,
                     a if a.starts_with("--") => {
+                        eprintln!(
+                            "error: unknown flag '{a}'{} for `karac fmt`",
+                            unknown_flag_suffix(a, FMT_FLAGS)
+                        );
+                        process::exit(1);
+                    }
+                    // A single-dash spelling of an accepted long flag
+                    // (`-check`) is a typo, not a path; other
+                    // dash-prefixed names stay paths.
+                    a if matches!(a, "-check" | "-write" | "-help") => {
                         eprintln!(
                             "error: unknown flag '{a}'{} for `karac fmt`",
                             unknown_flag_suffix(a, FMT_FLAGS)
@@ -475,14 +518,7 @@ pub fn parse_args(args: &[String]) -> Command {
         other => {
             eprintln!(
                 "error: unknown command '{other}'{}",
-                did_you_mean(
-                    other,
-                    &[
-                        "run", "check", "build", "query", "fmt", "debug", "fix", "migrate", "init",
-                        "new", "test", "repl", "doc", "cache", "clean", "install", "vendor",
-                        "update", "resolve", "explain", "lint", "catalog", "help", "version",
-                    ],
-                )
+                did_you_mean(other, COMMANDS)
             );
             eprintln!("Run 'karac help' for usage.");
             process::exit(1);
@@ -2166,7 +2202,10 @@ fn parse_lint_command(args: &[String]) -> Command {
             "--list" => list = true,
             "--output=json" => output = OutputMode::Json,
             other => {
-                eprintln!("error: unexpected argument '{other}' for `karac lint`");
+                eprintln!(
+                    "error: unexpected argument '{other}'{} for `karac lint`",
+                    unknown_flag_suffix(other, &["--list", "--output"])
+                );
                 eprintln!("  help: `karac lint --list` lists every lint and its default level");
                 process::exit(1);
             }
