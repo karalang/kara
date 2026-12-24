@@ -191,3 +191,9 @@ fn later_arm_and_competing_pattern_typos_get_no_rename() {
     let src = "enum E { Alpha, Beta }\n\nfn main() { let e = E.Beta; match e { Alpa => println(1), Alph => println(2), Beta => println(3) } }\n";
     assert_eq!(mend("twotypos", src).text, src);
 }
+
+#[test]
+fn a_raw_argument_label_gets_no_machine_rename() {
+    let src = "fn f(value: i64) -> i64 { value }\n\nfn main() { println(f(r#valu: 7)); }\n";
+    assert_eq!(mend("rawlabel", src).text, src);
+}

@@ -54,7 +54,17 @@ impl<'a> super::TypeChecker<'a> {
                                 param_names.iter().flatten().any(|other| other == label);
                             let close =
                                 crate::edit_distance::suggest_similar(label, &[pname.as_str()]);
+                            // Exact label token only when the value
+                            // follows `label:`/`label: ` directly; raw
+                            // `r#label` or odd spacing is help-only.
+                            let gap = arg.value.span.offset.saturating_sub(arg.span.offset);
+                            let exact = gap == label.len() + 1 || gap == label.len() + 2;
                             match (names_another, close) {
+                                (false, Some(_)) if !exact => self.type_error(
+                                    format!("{message}; did you mean '{pname}'?"),
+                                    arg.span,
+                                    TypeErrorKind::LabelMismatch,
+                                ),
                                 (false, Some(_)) => self.type_error_with_fix_it(
                                     format!("{message}; did you mean '{pname}'?"),
                                     arg.span,
