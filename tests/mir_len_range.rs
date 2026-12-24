@@ -95,3 +95,74 @@ fn mir_len_range_marks_length_loads() {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
+
+#[test]
+fn mir_len_range_uses_vector_element_size_without_narrowing_zsts() {
+    const SRC: &str = r#"struct Empty {}
+fn words(v: ref Vec[i64]) -> i64 { v.len() }
+fn bytes(v: ref Vec[u8]) -> i64 { v.len() }
+fn empty(v: ref Vec[Empty]) -> i64 { v.len() }
+fn main() {
+    let ws: Vec[i64] = [1, 2];
+    let bs: Vec[u8] = [1, 2, 3];
+    let es: Vec[Empty] = [Empty {}, Empty {}];
+    println(words(ws)); println(bytes(bs)); println(empty(es));
+}
+"#;
+    for (label, mode) in [
+        ("sized", Some("1")),
+        ("unsized", Some("0")),
+        ("ordinary", None),
+    ] {
+        let enabled = mode == Some("1");
+        let d = dir(label);
+        let file = d.join("main.kara");
+        std::fs::write(&file, SRC).unwrap();
+        let exe = d.join("main");
+        let mut build = karac();
+        build
+            .env("KARAC_MIR_LL", d.join("main.ll"))
+            .env("KARAC_MIR_LEN_RANGE", "1")
+            .env_remove("KARAC_MIR_SIZED_VEC_LEN");
+        if let Some(mode) = mode {
+            build.env("KARAC_MIR_SIZED_VEC_LEN", mode);
+        }
+        let built = build
+            .args(["build", file.to_str().unwrap(), "-o", exe.to_str().unwrap()])
+            .output()
+            .unwrap();
+        let Some(()) = common::build_or_skip(&built) else {
+            return;
+        };
+        let ran = Command::new(&exe).output().unwrap();
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert_eq!(ran.stdout, b"2\n3\n2\n");
+        let ir = std::fs::read_to_string(d.join("main.ll")).unwrap();
+        for (name, end) in [
+            ("words", if enabled { 1u64 << 60 } else { i64::MAX as u64 }),
+            ("bytes", i64::MAX as u64),
+            ("empty", i64::MAX as u64),
+        ] {
+            let body = ir
+                .lines()
+                .skip_while(|l| !(l.starts_with("define") && l.contains(&format!("@kara.{name}("))))
+                .take_while(|l| *l != "}")
+                .collect::<Vec<_>>();
+            assert!(!body.is_empty(), "no {name} body");
+            let id = body
+                .iter()
+                .find_map(|line| line.split_once("!range !").map(|(_, id)| id))
+                .expect("length load has range metadata");
+            assert!(
+                ir.lines()
+                    .any(|line| line == format!("!{id} = !{{i64 0, i64 {end}}}")),
+                "{name}: expected range end {end}, metadata {id}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

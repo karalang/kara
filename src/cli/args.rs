@@ -19,6 +19,14 @@ fn did_you_mean(value: &str, candidates: &[&str]) -> String {
     }
 }
 
+/// Every user-facing subcommand, for unknown-command and
+/// unknown-help-topic suggestions.
+const COMMANDS: &[&str] = &[
+    "run", "check", "build", "query", "fmt", "debug", "fix", "migrate", "init", "new", "test",
+    "repl", "doc", "cache", "clean", "install", "vendor", "update", "resolve", "explain", "lint",
+    "catalog", "help", "version",
+];
+
 /// The long flags each subcommand accepts, for the unknown-flag
 /// did-you-mean. Scoped per subcommand so a suggestion is always a
 /// flag that subcommand would take; `--help` and `--emit-timings`
@@ -156,9 +164,26 @@ pub fn parse_args(args: &[String]) -> Command {
 
     let subcmd = args[1].as_str();
 
-    // Top-level help / version short-circuit.
+    // Top-level help / version short-circuit. `help <command>` prints
+    // that subcommand's scoped help; an unknown topic errors with a
+    // suggestion instead of silently printing the general help.
     match subcmd {
-        "help" | "--help" | "-h" => return Command::Help,
+        "help" => match args.get(2).map(String::as_str) {
+            None => return Command::Help,
+            Some(topic) if COMMANDS.contains(&topic) => {
+                print_subcommand_help(topic);
+                process::exit(0);
+            }
+            Some(topic) => {
+                eprintln!(
+                    "error: unknown help topic '{topic}'{}",
+                    did_you_mean(topic, COMMANDS)
+                );
+                eprintln!("Run 'karac help' for usage.");
+                process::exit(1);
+            }
+        },
+        "--help" | "-h" => return Command::Help,
         "version" | "--version" | "-V" => return Command::Version,
         _ => {}
     }
@@ -493,14 +518,7 @@ pub fn parse_args(args: &[String]) -> Command {
         other => {
             eprintln!(
                 "error: unknown command '{other}'{}",
-                did_you_mean(
-                    other,
-                    &[
-                        "run", "check", "build", "query", "fmt", "debug", "fix", "migrate", "init",
-                        "new", "test", "repl", "doc", "cache", "clean", "install", "vendor",
-                        "update", "resolve", "explain", "lint", "catalog", "help", "version",
-                    ],
-                )
+                did_you_mean(other, COMMANDS)
             );
             eprintln!("Run 'karac help' for usage.");
             process::exit(1);

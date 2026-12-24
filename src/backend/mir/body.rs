@@ -1046,9 +1046,12 @@ impl<'ctx> Cx<'ctx, '_> {
                 let pty = self.place_type(place)?;
                 let n = match self.tys.kind(pty) {
                     TyKind::Array(_, n) => self.i64(n),
+                    TyKind::Intrinsic(crate::mir::ty::IntrinsicTy::Vec(el)) => {
+                        let p = self.place_ptr(place)?;
+                        self.load_vec_len(self.offset(p, 8)?, el)?
+                    }
                     TyKind::Slice(_)
                     | TyKind::Str
-                    | TyKind::Intrinsic(crate::mir::ty::IntrinsicTy::Vec(_))
                     | TyKind::Intrinsic(crate::mir::ty::IntrinsicTy::String) => {
                         let p = self.place_ptr(place)?;
                         self.load_len(self.offset(p, 8)?)?

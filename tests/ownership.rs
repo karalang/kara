@@ -14369,3 +14369,53 @@ fn test_if_let_and_while_let_bindings_shadow_a_moved_local() {
         .iter()
         .any(|e| e.kind == OwnershipErrorKind::UseAfterMove));
 }
+
+/// Nested shadowing of an immutable let by a mutable one: writes in the
+/// inner block bind the inner declaration, and the outer immutable
+/// binding is restored when the block ends, so a later write is
+/// refused (B-2026-12-04-75 undo-log regression).
+#[test]
+fn immutable_outer_mutable_inner_shadow_restores_outer() {
+    let errors = ownership_errors(
+        "fn main() {\n    let x = 1;\n    {\n        let mut x = 2;\n        x = 3;\n        println(x);\n    }\n    x = 4;\n}\n",
+    );
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].kind, OwnershipErrorKind::ReassignToImmutable);
+    assert_eq!(errors[0].span.line, 8, "{errors:?}");
+    assert!(
+        errors[0].message.contains("declared without `mut`"),
+        "{errors:?}"
+    );
+}
+
+/// The other direction: a mutable outer shadowed by an immutable
+/// inner; the inner write is refused, the outer write after the block
+/// is allowed again.
+#[test]
+fn mutable_outer_immutable_inner_shadow_restores_outer() {
+    let errors = ownership_errors(
+        "fn main() {\n    let mut x = 1;\n    {\n        let x = 2;\n        x = 3;\n        println(x);\n    }\n    x = 4;\n    println(x);\n}\n",
+    );
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].kind, OwnershipErrorKind::ReassignToImmutable);
+    assert_eq!(errors[0].span.line, 5, "{errors:?}");
+    assert!(
+        errors[0].message.contains("declared without `mut`"),
+        "{errors:?}"
+    );
+}
+
+/// Three levels plus a loop body: each block restores exactly the
+/// binding it shadowed.
+#[test]
+fn triple_nested_shadow_and_loop_restore_each_level() {
+    ownership_ok(
+        "fn main() {\n    let mut x = 1;\n    {\n        let x = 2;\n        {\n            let mut x = 3;\n            x = 4;\n            println(x);\n        }\n        println(x);\n    }\n    for i in 0..3 {\n        let x = i;\n        println(x);\n    }\n    x = 5;\n    println(x);\n}\n",
+    );
+    let errors = ownership_errors(
+        "fn main() {\n    let x = 1;\n    {\n        let mut x = 2;\n        {\n            let x = 3;\n            println(x);\n        }\n        x = 4;\n        println(x);\n    }\n    x = 5;\n}\n",
+    );
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].kind, OwnershipErrorKind::ReassignToImmutable);
+    assert_eq!(errors[0].span.line, 12, "{errors:?}");
+}
