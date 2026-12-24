@@ -2247,21 +2247,15 @@ impl<'a> super::TypeChecker<'a> {
                     hint.is_empty(),
                     crate::edit_distance::suggest_similar(member, &candidate_refs),
                 ) {
-                    (true, Some(c)) => self.type_error_with_fix_it(
+                    // Help only: no parser-recorded member span, and
+                    // whitespace/alias make an anchored span unsafe.
+                    (true, Some(c)) => self.type_error(
                         format!(
                             "no associated function '{}' on type '{}'; did you mean '{c}'?",
                             member, type_name
                         ),
                         *span,
                         TypeErrorKind::NoMethodFound,
-                        super::FixIt {
-                            span: Span {
-                                offset: span.offset + type_name.len() + 1,
-                                length: member.len(),
-                                ..*span
-                            },
-                            replacement: c.to_string(),
-                        },
                     ),
                     _ => self.type_error(
                         format!(

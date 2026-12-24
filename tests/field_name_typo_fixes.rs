@@ -183,7 +183,7 @@ fn a_mistyped_variant_literal_field_is_renamed_by_the_fix() {
 }
 
 #[test]
-fn a_mistyped_variant_is_renamed_by_the_fix() {
+fn a_mistyped_variant_names_the_candidate() {
     let m = mend(
         "variant",
         "enum E { Alpha, Beta }\n\nfn main() { let e = E.Alpa; println(1); }\n",
@@ -198,10 +198,10 @@ fn a_mistyped_variant_is_renamed_by_the_fix() {
         "{:?}",
         m.diags[0]
     );
-    assert_mended(
-        &m,
-        "enum E { Alpha, Beta }\n\nfn main() { let e = E.Alpha; println(1); }\n",
-        "1\n",
+    assert!(
+        m.text.contains("E.Alpa"),
+        "assoc rename is help-only: {}",
+        m.text
     );
 }
 
@@ -220,7 +220,13 @@ fn a_mistyped_associated_function_call_is_renamed_by_the_fix() {
     let src = "struct P { port: i64 }\n\nimpl P {\n    fn make() -> i64 { 7 }\n}\n\nfn main() { println(P.maek()); }\n";
     let m = mend("assoccall", src);
     assert_eq!(m.diags.len(), 1, "{:?}", m.diags);
-    assert_mended(&m, &src.replace("maek", "make"), "7\n");
+    assert_eq!(
+        m.text, src,
+        "assoc rename is help-only (no exact member span)"
+    );
+    let src = src.replace("P.maek()", "P . maek(7)");
+    let m = mend("assoccallws", &src);
+    assert_eq!(m.text, src);
 }
 
 #[test]
