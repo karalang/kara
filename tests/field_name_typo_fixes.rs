@@ -258,3 +258,12 @@ fn variant_shorthand_and_competing_typos_are_safe() {
     let m = mend("variantcompeting", src);
     assert_eq!(m.text, src);
 }
+
+#[test]
+fn raw_literal_fields_get_no_machine_rename() {
+    let src = "struct P { port: i64 }\n\nfn main() { let p = P { r#poort: 7 }; println(1); }\n";
+    assert_eq!(mend("rawliteral", src).text, src);
+    let src =
+        "enum E { V { port: i64 } }\n\nfn main() { let e = E.V { r#poort: 7 }; println(1); }\n";
+    assert_eq!(mend("rawvariantliteral", src).text, src);
+}

@@ -1910,7 +1910,15 @@ impl<'a> super::TypeChecker<'a> {
                     .collect();
                 let message = format!("unknown field '{}' in struct '{}'", f.name, struct_name);
                 match crate::edit_distance::suggest_similar(&f.name, &candidates) {
-                    Some(c) if claimed.get(&c).copied().unwrap_or(0) <= 1 => {
+                    Some(c)
+                        if claimed.get(&c).copied().unwrap_or(0) <= 1
+                            && (if f.shorthand {
+                                f.span.length == f.name.len()
+                            } else {
+                                let g = f.value.span.offset.saturating_sub(f.span.offset);
+                                g == f.name.len() + 1 || g == f.name.len() + 2
+                            }) =>
+                    {
                         self.type_error_with_fix_it(
                             format!("{message}; did you mean '{c}'?"),
                             f.span,
@@ -2653,8 +2661,16 @@ impl<'a> super::TypeChecker<'a> {
                     f.name
                 );
                 match crate::edit_distance::suggest_similar(&f.name, &candidates) {
-                    Some(c) if claimed.get(&c).copied().unwrap_or(0) <= 1 => self
-                        .type_error_with_fix_it(
+                    Some(c)
+                        if claimed.get(&c).copied().unwrap_or(0) <= 1
+                            && (if f.shorthand {
+                                f.span.length == f.name.len()
+                            } else {
+                                let g = f.value.span.offset.saturating_sub(f.span.offset);
+                                g == f.name.len() + 1 || g == f.name.len() + 2
+                            }) =>
+                    {
+                        self.type_error_with_fix_it(
                             format!("{message}; did you mean '{c}'?"),
                             f.span,
                             TypeErrorKind::ExtraField,
@@ -2669,7 +2685,8 @@ impl<'a> super::TypeChecker<'a> {
                                     c.to_string()
                                 },
                             },
-                        ),
+                        )
+                    }
                     Some(c) => self.type_error(
                         format!("{message}; did you mean '{c}'?"),
                         f.span,
