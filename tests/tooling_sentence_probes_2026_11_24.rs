@@ -55,8 +55,9 @@ fn probe(script: &str) {
 }
 
 /// Skips when this checkout cannot link a program.
-fn can_link() -> bool {
-    let dir = std::env::temp_dir().join(format!("karac-tooling-probe-{}", std::process::id()));
+fn can_link(tag: &str) -> bool {
+    let dir =
+        std::env::temp_dir().join(format!("karac-tooling-probe-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = dir.join("hi.kara");
     std::fs::write(&src, "fn main() {\n    println(\"hi\");\n}\n").unwrap();
@@ -65,26 +66,27 @@ fn can_link() -> bool {
         .arg(dir.join("hi"))
         .output()
         .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
     common::build_or_skip(&built).is_some()
 }
 
 #[test]
 fn tooling_probes_structured_output_stream_query_fix_fmt_lints() {
-    if can_link() {
+    if can_link("17") {
         probe("cases17.py");
     }
 }
 
 #[test]
 fn tooling_probes_caps_levels_queries_test_and_run_records() {
-    if can_link() {
+    if can_link("17b") {
         probe("cases17b.py");
     }
 }
 
 #[test]
 fn tooling_probes_sentence_map_gaps() {
-    if can_link() {
+    if can_link("17c") {
         probe("cases17c.py");
     }
 }
