@@ -2256,7 +2256,7 @@ impl<'a> super::TypeChecker<'a> {
                         TypeErrorKind::NoMethodFound,
                         super::FixIt {
                             span: Span {
-                                offset: span.offset + span.length - member.len(),
+                                offset: span.offset + type_name.len() + 1,
                                 length: member.len(),
                                 ..*span
                             },

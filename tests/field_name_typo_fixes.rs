@@ -214,3 +214,41 @@ fn a_mistyped_primitive_constant_is_renamed_by_the_fix() {
     assert_eq!(m.text, fixed);
     assert!(m.clean, "the fixed text does not check clean:\n{}", m.after);
 }
+
+#[test]
+fn a_mistyped_associated_function_call_is_renamed_by_the_fix() {
+    let src = "struct P { port: i64 }\n\nimpl P {\n    fn make() -> i64 { 7 }\n}\n\nfn main() { println(P.maek()); }\n";
+    let m = mend("assoccall", src);
+    assert_eq!(m.diags.len(), 1, "{:?}", m.diags);
+    assert_mended(&m, &src.replace("maek", "make"), "7\n");
+}
+
+#[test]
+fn shorthand_and_competing_typos_are_safe() {
+    let src = "struct P { port: i64 }\n\nfn main() { let prot: i64 = 7; let p = P { prot }; println(p.port); }\n";
+    let m = mend("shorthand", src);
+    assert!(m.text.contains("P { port: prot }"), "{}", m.text);
+    assert!(m.clean, "{}", m.after);
+    assert_eq!(m.out, "7\n");
+
+    let src = "struct P { port: i64 }\n\nfn main() { let p = P { prot: 7, porrt: 8 }; println(p.port); }\n";
+    let m = mend("competing", src);
+    assert_eq!(m.text, src, "competing renames must not be applied");
+    assert!(
+        m.diags
+            .iter()
+            .all(|d| d.get("replacement").is_none_or(|r| r.is_null())),
+        "{:?}",
+        m.diags
+    );
+}
+
+#[test]
+fn variant_shorthand_and_competing_typos_are_safe() {
+    let src = "enum Shape { Rect { width: i64 }, Dot }\n\nfn main() { let widht: i64 = 3; let s = Shape.Rect { widht }; println(1); }\n";
+    let m = mend("variantshorthand", src);
+    assert!(m.text.contains("Rect { width: widht }"), "{}", m.text);
+    let src = "enum Shape { Rect { width: i64 }, Dot }\n\nfn main() { let s = Shape.Rect { widht: 3, widht2: 4 }; println(1); }\n";
+    let m = mend("variantcompeting", src);
+    assert_eq!(m.text, src);
+}
