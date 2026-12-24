@@ -57,15 +57,13 @@ fn move_errors(body: &Body, tys: &TyInterner) -> Result<Vec<String>, Vec<String>
         }
         let mut st = states[bi].clone();
         for (si, s) in block.statements.iter().enumerate() {
-            let at = format!("bb{bi}[{si}]");
             for p in statement_uses(&s.kind) {
-                check_use(body, tys, &paths, &st, &p, &at, &mut errs);
+                check_use(body, tys, &paths, &st, &p, (bi, Some(si)), &mut errs);
             }
             apply(&paths, &mut st, &stmt_effects[bi][si]);
         }
-        let at = format!("bb{bi}[term]");
         for p in terminator_uses(&block.terminator.kind) {
-            check_use(body, tys, &paths, &st, &p, &at, &mut errs);
+            check_use(body, tys, &paths, &st, &p, (bi, None), &mut errs);
         }
     }
     Ok(errs)
@@ -137,7 +135,7 @@ fn check_use(
     paths: &MovePaths,
     st: &State,
     place: &Place,
-    at: &str,
+    at: (usize, Option<usize>),
     errs: &mut Vec<String>,
 ) {
     let bad = match paths.lookup(place) {
@@ -155,6 +153,10 @@ fn check_use(
         }
     };
     if bad {
+        let at = match at {
+            (bi, Some(si)) => format!("bb{bi}[{si}]"),
+            (bi, None) => format!("bb{bi}[term]"),
+        };
         errs.push(format!(
             "{at}: use of {}, which may have been moved or never initialized",
             show_place(body, tys, place)
