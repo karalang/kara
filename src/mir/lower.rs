@@ -546,7 +546,7 @@ fn lower_program_inner<'a>(
         errors: Vec::new(),
         variants: FxHashMap::default(),
         generic_drops: FxHashMap::default(),
-        registered: FxHashSet::default(),
+        registered: FxHashMap::default(),
         proj_adts: FxHashSet::default(),
         proj_instances: FxHashSet::default(),
         keep_param_projs: false,
@@ -1660,8 +1660,9 @@ struct Lcx<'a> {
     errors: Vec<String>,
     /// A variant's enum and its index there.
     variants: FxHashMap<DefId, (DefId, u32)>,
-    /// ADTs whose definition (and `Drop` body) has been registered.
-    registered: FxHashSet<DefId>,
+    /// ADTs whose definition (and `Drop` body) is being registered or has
+    /// been registered, with their shared-handle classification.
+    registered: FxHashMap<DefId, bool>,
     /// Generic ADTs with a field typed by a projection of a parameter
     /// (`prev: Option[I.Item]`), whose instances normalize it, and the
     /// instances done (B-2026-10-18-23).
@@ -3798,6 +3799,12 @@ impl<'a> Lcx<'a> {
     /// Register the definition of the ADT `def` (and its `Drop` body),
     /// once. Returns whether it is `shared`.
     fn register_adt(&mut self, def: DefId) -> Result<bool, String> {
+        // The checker definitions are fixed for this lowering context. A
+        // repeat needs only the shared classification, not another clone of
+        // the generic parameters and field types (B-2026-12-05-2).
+        if let Some(&shared) = self.registered.get(&def) {
+            return Ok(shared);
+        }
         let name = self.def_name(def);
         let tc = self.tc;
         let (generics, variants, shared, copy): (_, Vec<CheckedVariant>, _, _) =
@@ -3869,9 +3876,9 @@ impl<'a> Lcx<'a> {
             } else {
                 return Err(format!("no definition for type `{name}`"));
             };
-        if !self.registered.insert(def) {
-            return Ok(shared);
-        }
+        // Record before converting fields, just as the previous visited set
+        // did: recursive references see the same handle classification.
+        self.registered.insert(def, shared);
         let is_enum = tc.enum_info.contains_key(&name);
         let mut vdefs = Vec::new();
         for (i, (vname, fields)) in variants.iter().enumerate() {
