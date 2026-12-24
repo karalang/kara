@@ -1473,8 +1473,8 @@ jobs:
   stable-drift:
     name: Toolchain drift canary (floating stable)
     # Schedule/dispatch only (2026-12-17): full suite ~2h14m, continue-on-error,
-    # never gates a push — running it per push only lengthens the wait.
-    if: github.event_name != 'push' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    # never runs on push/PR — running it per push/PR only lengthens the wait.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     continue-on-error: true
     # The same disk shape as the test job's (see its env): full debuginfo
