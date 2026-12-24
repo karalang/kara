@@ -38,16 +38,41 @@ impl<'a> super::TypeChecker<'a> {
                 if i < param_names.len() {
                     if let Some(ref pname) = param_names[i] {
                         if label != pname {
-                            self.type_error(
-                                format!(
-                                    "label '{}' does not match parameter '{}' at position {}",
-                                    label,
-                                    pname,
-                                    i + 1
-                                ),
-                                arg.span,
-                                TypeErrorKind::LabelMismatch,
+                            let message = format!(
+                                "label '{}' does not match parameter '{}' at position {}",
+                                label,
+                                pname,
+                                i + 1
                             );
+                            // A label close to this position's parameter
+                            // is that name mistyped, and the fix renames
+                            // it. A label that exactly names another
+                            // parameter is a reordering attempt, which
+                            // renaming would silently re-mean, so it
+                            // keeps the bare error.
+                            let names_another =
+                                param_names.iter().flatten().any(|other| other == label);
+                            let close =
+                                crate::edit_distance::suggest_similar(label, &[pname.as_str()]);
+                            match (names_another, close) {
+                                (false, Some(_)) => self.type_error_with_fix_it(
+                                    format!("{message}; did you mean '{pname}'?"),
+                                    arg.span,
+                                    TypeErrorKind::LabelMismatch,
+                                    super::FixIt {
+                                        // `arg.span` covers `label: value`;
+                                        // the rename is the label alone.
+                                        span: Span {
+                                            length: label.len(),
+                                            ..arg.span
+                                        },
+                                        replacement: pname.clone(),
+                                    },
+                                ),
+                                _ => {
+                                    self.type_error(message, arg.span, TypeErrorKind::LabelMismatch)
+                                }
+                            }
                         }
                     } else {
                         self.type_error(
