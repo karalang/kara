@@ -7,11 +7,11 @@
 
 use crate::ast::*;
 use crate::cfg::ConsumeOrigin;
-use crate::rc_predicate::run_predicate_for_function_with;
+use crate::rc_predicate::run_predicate_classified;
 use crate::resolver::SpanKey;
 use crate::token::Span;
 use crate::typechecker::{FloatSize, IntSize, Type, TypeCheckResult, UIntSize};
-use crate::use_classifier::{classify_function_body_with, ClassifierPrelude};
+use crate::use_classifier::ClassifierPrelude;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::{HashMap, HashSet};
 
@@ -2476,6 +2476,12 @@ pub struct OwnershipChecker<'a> {
     /// {Uninit, InitOnce}`, which predates this map and already reports the
     /// same `ReassignToImmutable` diagnostic on the second write.
     pub(crate) immutable_lets: FxHashMap<String, Span>,
+    /// What `immutable_lets` held before each change, so ending a
+    /// block replays its changes back instead of cloning the whole
+    /// map at every block (quadratic in a long function: 3200
+    /// closure blocks each cloned a map of thousands of lets,
+    /// B-2026-12-04-75).
+    immutable_lets_undo: Vec<(String, Option<Span>)>,
     /// `unused_mut`: the current function's `let mut` statements, keyed by
     /// the statement's offset (a loop body is walked more than once). A
     /// write to a name marks every one of them that binds it, so a shadowed
@@ -3011,9 +3017,10 @@ impl<'a> OwnershipChecker<'a> {
                 .mut_ref_binding_spans
                 .contains(&crate::resolver::SpanKey::from_span(&at));
             if is_mut || mut_ref {
-                self.immutable_lets.remove(&name);
+                self.clear_immutable_let(&name);
             } else {
-                self.immutable_lets.insert(name, *span);
+                let prev = self.immutable_lets.insert(name.clone(), *span);
+                self.immutable_lets_undo.push((name, prev));
             }
         }
     }
@@ -3076,6 +3083,7 @@ impl<'a> OwnershipChecker<'a> {
             binding_type_names: FxHashMap::default(),
             binding_types: FxHashMap::default(),
             immutable_lets: FxHashMap::default(),
+            immutable_lets_undo: Vec::new(),
             fn_mut_lets: FxHashMap::default(),
             fn_unused_mut_level: None,
             fn_allows_deprecated: false,
@@ -4149,6 +4157,7 @@ impl<'a> OwnershipChecker<'a> {
         // B-2026-07-27-9 — binding names are function-local, so an immutable
         // `let x` in one function must not make `x` unwritable in the next.
         self.immutable_lets.clear();
+        self.immutable_lets_undo.clear();
         // Slice 2 — reset per-function active borrow tracking. The
         // result-surfaced `slice_borrow_sources` is NOT cleared (it
         // accumulates across the program); the other maps are function-
@@ -4224,7 +4233,7 @@ impl<'a> OwnershipChecker<'a> {
         // signal — see round 12.20).
         let errors_before = self.errors.len();
         self.fn_non_move_sources.clear();
-        self.populate_predicate_outputs(f, &fn_key, prelude);
+        let classification = self.populate_predicate_outputs(f, &fn_key, prelude);
 
         // Phase-7-codegen.md line 45 — compute the use-classifier's
         // `Classification` once per function and stash it on `self`
@@ -4234,14 +4243,8 @@ impl<'a> OwnershipChecker<'a> {
         // walk `ValueState::Moved` table. The classification is
         // cleared at function-exit so it doesn't leak to peer
         // functions.
-        let param_types_for_classifier =
-            crate::use_classifier::param_types_for_function(f, self.typecheck_result);
-        let classification = classify_function_body_with(
-            prelude,
-            self.typecheck_result,
-            &f.body,
-            param_types_for_classifier,
-        );
+        // The classification comes from the predicate pre-pass
+        // above, which classified this same body.
         self.core_non_move_sources
             .extend(classification.core_borrowed_spans.iter().copied());
         self.fn_non_move_sources
@@ -4560,9 +4563,9 @@ impl<'a> OwnershipChecker<'a> {
         f: &Function,
         fn_key: &str,
         prelude: &ClassifierPrelude,
-    ) {
-        let (cfg, dom, rc_witnesses) =
-            run_predicate_for_function_with(prelude, self.typecheck_result, f);
+    ) -> crate::cfg::Classification {
+        let (cfg, dom, rc_witnesses, classification) =
+            run_predicate_classified(prelude, self.typecheck_result, f);
         self.map_assign_keys
             .extend(cfg.index_assigns.iter().map(|(k, (value, stmt, hoisted))| {
                 (
@@ -4950,6 +4953,7 @@ impl<'a> OwnershipChecker<'a> {
                 consume_span: Some(w.consume_span),
             });
         }
+        classification
     }
 
     /// Whether the value at `span` has a `.clone()` method — the gate for BOTH
@@ -5089,6 +5093,31 @@ impl<'a> OwnershipChecker<'a> {
         }
     }
 
+    fn clear_immutable_let(&mut self, name: &str) {
+        if let Some(prev) = self.immutable_lets.remove(name) {
+            self.immutable_lets_undo
+                .push((name.to_string(), Some(prev)));
+        }
+    }
+
+    /// Undo `immutable_lets` changes back to `mark` (a block's entry).
+    pub(crate) fn restore_immutable_lets(&mut self, mark: usize) {
+        for (name, prev) in self.immutable_lets_undo.drain(mark..).rev() {
+            match prev {
+                Some(span) => {
+                    self.immutable_lets.insert(name, span);
+                }
+                None => {
+                    self.immutable_lets.remove(&name);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn immutable_lets_mark(&self) -> usize {
+        self.immutable_lets_undo.len()
+    }
+
     /// Define every binding a pattern introduces as `Live`.
     ///
     /// Takes `&mut self` so it can also **clear** each name from
@@ -5107,7 +5136,7 @@ impl<'a> OwnershipChecker<'a> {
         states: &mut HashMap<String, ValueState>,
     ) {
         for name in pattern.binding_names() {
-            self.immutable_lets.remove(&name);
+            self.clear_immutable_let(&name);
         }
         match &pattern.kind {
             PatternKind::Binding(name) => {
