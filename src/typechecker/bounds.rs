@@ -779,6 +779,63 @@ impl<'a> super::TypeChecker<'a> {
         );
     }
 
+    /// Validate a trait's supertrait bounds (`trait Loud: Greeter`).
+    /// Supertraits were never checked, so a mistyped name was silently
+    /// accepted and the constraint simply vanished. A close name gets a
+    /// rename fix, like the other unknown-name diagnostics.
+    pub(super) fn validate_supertraits(
+        &mut self,
+        name: &str,
+        supertraits: &[crate::ast::TraitBound],
+    ) {
+        for bound in supertraits {
+            let trait_name = bound.path.last().cloned().unwrap_or_default();
+            if self.is_trait_alias(&trait_name) {
+                self.report_trait_alias_use(&trait_name, &bound.span);
+            } else if !self.is_known_trait(&trait_name) {
+                let mut candidates: Vec<String> = self.env.traits.keys().cloned().collect();
+                candidates.extend(self.program.items.iter().filter_map(|item| match item {
+                    Item::TraitDef(td) => Some(td.name.clone()),
+                    Item::MarkerTrait(td) => Some(td.name.clone()),
+                    _ => None,
+                }));
+                candidates.sort();
+                candidates.dedup();
+                let refs: Vec<&str> = candidates.iter().map(String::as_str).collect();
+                let near = crate::edit_distance::suggest_similar(&trait_name, &refs);
+                match near {
+                    Some(near)
+                        if bound.path.len() == 1 && bound.span.length == trait_name.len() =>
+                    {
+                        self.type_error_with_fix_it(
+                            format!(
+                                "unknown trait '{trait_name}' in supertrait bound on trait \
+                                 '{}'; did you mean '{near}'?",
+                                name
+                            ),
+                            bound.span,
+                            TypeErrorKind::TypeMismatch,
+                            super::FixIt {
+                                span: bound.span,
+                                replacement: near,
+                            },
+                        );
+                    }
+                    _ => {
+                        self.type_error(
+                            format!(
+                                "unknown trait '{trait_name}' in supertrait bound on trait '{}'",
+                                name
+                            ),
+                            bound.span,
+                            TypeErrorKind::TypeMismatch,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// Validate inline bounds on generic parameters (e.g. `fn sort[T: Ord]`).
     /// Emits an error when a bound names an unknown trait.
     fn validate_inline_generic_bounds(&mut self, generics: &Option<GenericParams>) {
