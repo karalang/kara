@@ -205,15 +205,33 @@ impl<'a> super::TypeChecker<'a> {
                     .filter(|(t, _, _)| *t == name.as_str())
                     .map(|(_, c, _)| *c)
                     .collect();
-                let hint = match crate::edit_distance::suggest_similar(field, &known) {
-                    Some(c) => format!("; did you mean `{name}.{c}`?"),
-                    None => format!("; its constants are {}", known.join(", ")),
-                };
-                self.type_error(
-                    format!("no associated constant `{field}` on `{name}`{hint}"),
-                    *span,
-                    TypeErrorKind::TypeMismatch,
-                );
+                match crate::edit_distance::suggest_similar(field, &known) {
+                    Some(c) => self.type_error_with_fix_it(
+                        format!(
+                            "no associated constant `{field}` on `{name}`; did you mean \
+                             `{name}.{c}`?"
+                        ),
+                        *span,
+                        TypeErrorKind::TypeMismatch,
+                        super::FixIt {
+                            span: Span {
+                                offset: span.offset + span.length - field.len(),
+                                length: field.len(),
+                                ..*span
+                            },
+                            replacement: c.to_string(),
+                        },
+                    ),
+                    None => self.type_error(
+                        format!(
+                            "no associated constant `{field}` on `{name}`; its constants \
+                             are {}",
+                            known.join(", ")
+                        ),
+                        *span,
+                        TypeErrorKind::TypeMismatch,
+                    ),
+                }
                 return Type::Error;
             }
         }
@@ -510,16 +528,28 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
             let available: Vec<&str> = fields.iter().map(|(n, _, _)| n.as_str()).collect();
-            self.type_error(
-                format!(
-                    "no field '{}' on union '{}', available fields: {}",
-                    field,
-                    type_name,
-                    available.join(", ")
-                ),
-                *span,
-                TypeErrorKind::UndefinedField,
+            let message = format!(
+                "no field '{}' on union '{}', available fields: {}",
+                field,
+                type_name,
+                available.join(", ")
             );
+            match crate::edit_distance::suggest_similar(field, &available) {
+                Some(c) => self.type_error_with_fix_it(
+                    format!("{message}; did you mean '{c}'?"),
+                    *span,
+                    TypeErrorKind::UndefinedField,
+                    super::FixIt {
+                        span: Span {
+                            offset: span.offset + span.length - field.len(),
+                            length: field.len(),
+                            ..*span
+                        },
+                        replacement: c.to_string(),
+                    },
+                ),
+                None => self.type_error(message, *span, TypeErrorKind::UndefinedField),
+            }
             return Type::Error;
         }
 
@@ -712,7 +742,22 @@ impl<'a> super::TypeChecker<'a> {
                         replacement: "().unwrap_or(-1)".to_string(),
                     },
                 ),
-                _ => self.type_error(message, *span, TypeErrorKind::UndefinedField),
+                _ => match crate::edit_distance::suggest_similar(field, &available) {
+                    Some(c) => self.type_error_with_fix_it(
+                        format!("{message}; did you mean '{c}'?"),
+                        *span,
+                        TypeErrorKind::UndefinedField,
+                        super::FixIt {
+                            span: Span {
+                                offset: span.offset + span.length - field.len(),
+                                length: field.len(),
+                                ..*span
+                            },
+                            replacement: c.to_string(),
+                        },
+                    ),
+                    None => self.type_error(message, *span, TypeErrorKind::UndefinedField),
+                },
             }
             Type::Error
         } else if self.env.enums.contains_key(&type_name) {
@@ -1836,11 +1881,34 @@ impl<'a> super::TypeChecker<'a> {
                 self.check_cross_module_field_access(&struct_name, &f.name, &f.span);
             }
             if !expected_fields.contains(f.name.as_str()) {
-                self.type_error(
-                    format!("unknown field '{}' in struct '{}'", f.name, struct_name),
-                    f.span,
-                    TypeErrorKind::ExtraField,
-                );
+                // A name close to a field the literal does not already
+                // give is that field mistyped, and renaming it also
+                // answers the missing-field error beside this one; a
+                // candidate already given would duplicate it.
+                let candidates: Vec<&str> = struct_info
+                    .fields
+                    .iter()
+                    .map(|(n, _, _)| n.as_str())
+                    .filter(|n| !provided_fields.contains(n))
+                    .collect();
+                let message = format!("unknown field '{}' in struct '{}'", f.name, struct_name);
+                match crate::edit_distance::suggest_similar(&f.name, &candidates) {
+                    Some(c) => self.type_error_with_fix_it(
+                        format!("{message}; did you mean '{c}'?"),
+                        f.span,
+                        TypeErrorKind::ExtraField,
+                        super::FixIt {
+                            // `f.span` covers the whole `name: value`
+                            // init; the rename is the name alone.
+                            span: Span {
+                                length: f.name.len(),
+                                ..f.span
+                            },
+                            replacement: c.to_string(),
+                        },
+                    ),
+                    None => self.type_error(message, f.span, TypeErrorKind::ExtraField),
+                }
             }
         }
 
@@ -2534,14 +2602,32 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 }
             } else {
-                self.type_error(
-                    format!(
-                        "unknown field '{}' in enum variant '{enum_name}.{variant}'",
-                        f.name
-                    ),
-                    f.span,
-                    TypeErrorKind::ExtraField,
+                let candidates: Vec<&str> = declared_fields
+                    .iter()
+                    .map(|(n, _)| n.as_str())
+                    .filter(|n| !provided.contains(n))
+                    .collect();
+                let message = format!(
+                    "unknown field '{}' in enum variant '{enum_name}.{variant}'",
+                    f.name
                 );
+                match crate::edit_distance::suggest_similar(&f.name, &candidates) {
+                    Some(c) => self.type_error_with_fix_it(
+                        format!("{message}; did you mean '{c}'?"),
+                        f.span,
+                        TypeErrorKind::ExtraField,
+                        super::FixIt {
+                            // `f.span` covers the whole `name: value`
+                            // init; the rename is the name alone.
+                            span: Span {
+                                length: f.name.len(),
+                                ..f.span
+                            },
+                            replacement: c.to_string(),
+                        },
+                    ),
+                    None => self.type_error(message, f.span, TypeErrorKind::ExtraField),
+                }
                 self.infer_expr(&f.value);
             }
         }

@@ -2231,14 +2231,47 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     _ => "",
                 };
-                self.type_error(
-                    format!(
-                        "no associated function '{}' on type '{}'{hint}",
-                        member, type_name
+                // A member close to a variant or associated function
+                // the type does declare is that name mistyped
+                // (`E.Alpa`), and the fix renames it; the special-case
+                // hints above already say what to write instead.
+                let mut candidates: Vec<String> = self
+                    .env
+                    .enums
+                    .get(type_name)
+                    .map(|e| e.variants.iter().map(|(v, _)| v.clone()).collect())
+                    .unwrap_or_default();
+                candidates.extend(self.env.collect_method_names(type_name, &[]));
+                let candidate_refs: Vec<&str> = candidates.iter().map(|n| n.as_str()).collect();
+                match (
+                    hint.is_empty(),
+                    crate::edit_distance::suggest_similar(member, &candidate_refs),
+                ) {
+                    (true, Some(c)) => self.type_error_with_fix_it(
+                        format!(
+                            "no associated function '{}' on type '{}'; did you mean '{c}'?",
+                            member, type_name
+                        ),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
+                        super::FixIt {
+                            span: Span {
+                                offset: span.offset + span.length - member.len(),
+                                length: member.len(),
+                                ..*span
+                            },
+                            replacement: c.to_string(),
+                        },
                     ),
-                    *span,
-                    TypeErrorKind::NoMethodFound,
-                );
+                    _ => self.type_error(
+                        format!(
+                            "no associated function '{}' on type '{}'{hint}",
+                            member, type_name
+                        ),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
+                    ),
+                }
                 return Type::Error;
             }
         }
