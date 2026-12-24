@@ -130,3 +130,11 @@ fn bound_or_competing_assoc_typos_get_no_machine_rename() {
     let m = mend("assoccompeting", src);
     assert_eq!(m.text, src);
 }
+
+#[test]
+fn repeated_and_explicit_where_assoc_typos_get_no_rename() {
+    let src = "fn first[I: Iterator[Itm = i64, Itm = bool]](it: I) -> i64 { 1 }\n\nfn main() { println(1); }\n";
+    assert_eq!(mend("assocrepeat", src).text, src);
+    let src = "fn first[I: Iterator[Itm = bool]](it: I) -> i64 where I.Item = i64 { 1 }\n\nfn main() { println(1); }\n";
+    assert_eq!(mend("assocexplicit", src).text, src);
+}

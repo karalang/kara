@@ -429,6 +429,7 @@ impl<'a> super::TypeChecker<'a> {
         // equality constraint.
         let claimed = |c: &str| {
             siblings.iter().any(|n| n == c)
+                || siblings.iter().filter(|n| n.as_str() == assoc).count() > 1
                 || siblings.iter().filter(|n| n.as_str() != assoc).any(|n| {
                     crate::edit_distance::suggest_similar(n, &declared).as_deref() == Some(c)
                 })
