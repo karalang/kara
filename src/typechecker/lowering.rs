@@ -414,15 +414,29 @@ impl<'a> super::TypeChecker<'a> {
         } else {
             format!("`{trait_name}` declares: {}", declared.join(", "))
         };
-        self.type_error(
-            format!(
-                "error[E_UNKNOWN_ASSOC_TYPE_BINDING]: `{assoc}` is not an associated \
-                 type of trait `{trait_name}`, so the binding `{assoc} = ...` \
-                 constrains nothing — {known}"
-            ),
-            span,
-            TypeErrorKind::TypeMismatch,
+        let message = format!(
+            "error[E_UNKNOWN_ASSOC_TYPE_BINDING]: `{assoc}` is not an associated \
+             type of trait `{trait_name}`, so the binding `{assoc} = ...` \
+             constrains nothing — {known}"
         );
+        // A binding name within did-you-mean distance of a declared
+        // associated type is that type mistyped, and the fix renames
+        // it (the binding span starts at the name).
+        match crate::edit_distance::suggest_similar(assoc, &declared) {
+            Some(c) => self.type_error_with_fix_it(
+                format!("{message}; did you mean `{c}`?"),
+                span,
+                TypeErrorKind::TypeMismatch,
+                super::FixIt {
+                    span: Span {
+                        length: assoc.len(),
+                        ..span
+                    },
+                    replacement: c.to_string(),
+                },
+            ),
+            None => self.type_error(message, span, TypeErrorKind::TypeMismatch),
+        }
     }
 
     fn trait_first_rpitit_method(
