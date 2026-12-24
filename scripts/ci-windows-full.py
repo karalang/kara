@@ -3,26 +3,30 @@
 
 Conservative, fail-open policy. The Windows shards may be omitted only
 when a successful classification of the exact immutable base/head diff
-proves every changed file is in one of these deliberately certified
-classes:
+proves every changed file is a known documentation / ledger file that
+already exists in the merge-base tree:
 
-* known documentation / ledger files: ``docs/**/*.md``,
-  ``brainstorming/**/*.md``, the exact root documents below, and
-  ``docs/bugs-v2.jsonl``;
-* a diagnostic-text-only change to one exact front-end source file
-  below, or to an existing ``tests/*.rs`` file, where the changed
-  lines keep an identical code skeleton outside string/char literals
-  and comments (a path alone never certifies a mixed-purpose file).
+* ``docs/**/*.md`` and ``brainstorming/**/*.md`` regular files that
+  exist at the merge-base (a newly added document is NOT certified);
+* the exact root documents below, likewise existing at the merge-base;
+* ``docs/bugs-v2.jsonl`` / ``docs/bugs-v2.md``.
 
-Everything else runs full Windows: runtime/codegen/ABI/platform/TLS,
-dependency/build/workflow/script changes, new or deleted source/test
-paths, renames whose either side is uncertified, mode/type changes,
-binary files, the ``ci:windows-full`` label, an empty diff, and any
-error or ambiguity in reading the exact diff.
+No source or test change is certified, however small: a literal-only
+edit in a mixed-purpose compiler or test file can change platform
+selection (``#[cfg(target_os = ...)]``), keyword recognition,
+``include_str!`` build inputs, or a test oracle, and no lexical
+heuristic proves otherwise. Everything else runs full Windows:
+runtime/codegen/ABI/platform/TLS, any ``src/`` or ``tests/`` change,
+dependency/build/workflow/script changes, new paths, renames whose
+either side is uncertified (including a rename to a new document
+path), mode/type changes, binary files, the ``ci:windows-full``
+label, an empty diff, and any error or ambiguity in reading the
+exact diff.
 
 The diff is computed locally from the immutable event base/head SHAs
-(merge-base..head, rename old/new paths both checked). No mutable or
-capped PR-files API is consulted.
+(merge-base..head, rename old/new paths both checked, base-tree
+existence checked per path). No mutable or capped PR-files API is
+consulted.
 
 Audit line: windows_full=<bool> because <reason>
 """
@@ -34,7 +38,7 @@ import sys
 
 LABEL = "ci:windows-full"
 
-# Exact known documentation / ledger files (root).
+# Exact known documentation / ledger files (root + ledger).
 EXACT_DOCS = {
     "README.md",
     "CHANGELOG.md",
@@ -44,119 +48,37 @@ EXACT_DOCS = {
     "docs/bugs-v2.jsonl",
     "docs/bugs-v2.md",
 }
-# Markdown-only documentation trees. Extension-constrained: a script,
-# fixture, or data file under these trees is NOT certified.
+# Markdown-only documentation trees. Extension-constrained and, in
+# classify(), existence-constrained to the merge-base tree: a script,
+# fixture, data file, or newly added document under these trees is
+# NOT certified.
 DOC_TREES = ("docs/", "brainstorming/")
-
-# Exact front-end files eligible for diagnostic-text-only changes.
-# Eligibility additionally requires the skeleton check in
-# diagnostic_text_only(); listing here certifies nothing by itself.
-DIAGNOSTIC_CANDIDATES = {
-    "src/diagnostic_class.rs",
-    "src/diagnostic_attrs_lint.rs",
-    "src/cli/help.rs",
-    "src/lexer.rs",
-    "src/parser.rs",
-    "src/resolver.rs",
-    "src/typechecker.rs",
-    "src/effectchecker.rs",
-    "src/ownership.rs",
-    "src/formatter.rs",
-}
 
 # Reason-only labels for the audit line; the decision is full either
 # way (unknown paths also run full).
 SENSITIVE_PREFIXES = (
-    "runtime/", "src/backend/", "src/mir/", "src/concurrency",
-    "src/cli/", "kernel/", "selfhost/", "lsp/", "playground/",
-    "registry-proxy/", "hash/", ".github/", "scripts/", "hooks/",
-    "docker/", "conformance/", "fuzz/", ".cargo/",
+    "runtime/", "src/", "tests/", "kernel/", "selfhost/", "lsp/",
+    "playground/", "registry-proxy/", "hash/", ".github/", "scripts/",
+    "hooks/", "docker/", "conformance/", "fuzz/", ".cargo/",
 )
 SENSITIVE_EXACT = {
     "Cargo.toml", "Cargo.lock", "build.rs", "rust-toolchain.toml",
-    "deny.toml", "src/lib.rs", "src/main.rs", "src/cfg.rs",
-    "src/target.rs", "src/host_cpu.rs", "src/stack_grow.rs",
-    "src/tls_conn.rs", "src/manifest.rs", "src/lockfile.rs",
+    "deny.toml",
 }
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-STRING_RE = re.compile(
-    r'"(?:\\.|[^"\\])*"'          # "..." with escapes
-    r"|r(#+)\"(?:.|\n)*?\"\1"     # raw string on one line
-    r"|'(?:\\.|[^'\\])'"          # char literal
-)
 
 
-def is_doc(path):
+def is_doc_pattern(path):
     if path in EXACT_DOCS:
         return True
     return path.endswith(".md") and path.startswith(DOC_TREES)
 
 
-def is_diagnostic_candidate(path):
-    if path in DIAGNOSTIC_CANDIDATES:
-        return True
-    # Existing top-level test files may ride along only with the same
-    # skeleton-identical text change; added/deleted/renamed tests are
-    # rejected by status before this is consulted.
-    return (
-        path.startswith("tests/")
-        and path.endswith(".rs")
-        and "/" not in path[len("tests/"):]
-    )
-
-
-def skeleton(line):
-    """Line with literal contents blanked and whitespace collapsed.
-
-    Returns None when the line is not a comment, blank, or a line
-    containing at least one string/char literal.
-    """
-    stripped = line.strip()
-    if not stripped:
-        return ""
-    if stripped.startswith("//"):
-        return "//"
-    if stripped.startswith("/*") or stripped.startswith("*/") or stripped == "*":
-        return "/*"
-    if stripped.startswith("* "):
-        return "*"
-    if not STRING_RE.search(line):
-        return None
-    blanked = STRING_RE.sub('""', line)
-    return re.sub(r"\s+", " ", blanked).strip()
-
-
-def diagnostic_text_only(removed, added):
-    """True iff the change alters only literal/comment text.
-
-    Equal counts: each removed/added pair (diff order) must share an
-    identical skeleton, so only literal or comment contents changed.
-    Unequal counts: every changed line must be blank, a comment, or a
-    pure literal line (e.g. a wrapped message continuation); adding or
-    removing a whole code line is never certified.
-    """
-    if not removed and not added:
-        return False
-    if len(removed) == len(added):
-        for old, new in zip(removed, added):
-            old_skel, new_skel = skeleton(old), skeleton(new)
-            if old_skel is None or new_skel is None or old_skel != new_skel:
-                return False
-        return True
-    for line in removed + added:
-        stripped = line.strip()
-        if not stripped or stripped.startswith(("//", "/*", "*/", "* ")):
-            continue
-        if STRING_RE.fullmatch(stripped.rstrip(",;)]}")):
-            continue
-        return False
-    return True
-
-
 def classify(entries, labels=()):
     """entries: dicts with status, old, new, old_mode, new_mode,
-    removed, added. Returns (windows_full, reason)."""
+    base_paths (paths of this entry present in the merge-base tree).
+    Returns (windows_full, reason)."""
     if LABEL in labels:
         return True, f"label {LABEL}"
     if not entries:
@@ -185,19 +107,14 @@ def classify(entries, labels=()):
         modes = {e.get("old_mode"), e.get("new_mode")} - {"000000", None}
         if modes != {"100644"}:
             return True, f"mode {sorted(modes)} for {paths} (fail-open)"
-        if all(is_doc(p) for p in paths):
-            continue
-        if status == "M" and len(paths) == 1 and is_diagnostic_candidate(paths[0]):
-            if diagnostic_text_only(e.get("removed", []), e.get("added", [])):
-                continue
-            return True, f"non-diagnostic-text change in {paths[0]}"
-        if status == "R" and all(
-            p in DIAGNOSTIC_CANDIDATES for p in paths
-        ) and diagnostic_text_only(e.get("removed", []), e.get("added", [])):
-            continue
+        # Sensitive paths are denied before any allow path is
+        # considered; no source/test change is ever certified.
         for path in paths:
             if path in SENSITIVE_EXACT or path.startswith(SENSITIVE_PREFIXES):
                 return True, f"sensitive path {path}"
+        base_paths = set(e.get("base_paths") or ())
+        if all(is_doc_pattern(p) and p in base_paths for p in paths):
+            continue
         return True, f"uncertified path {paths} status {status} (fail-open)"
     return False, f"all {len(entries)} changed file(s) certified low-risk"
 
@@ -248,26 +165,27 @@ def read_entries(repo, base, head):
         entries.append({
             "status": status, "old": old, "new": new,
             "old_mode": parts[0][1:], "new_mode": parts[1],
-            "removed": [], "added": [],
+            "base_paths": [],
         })
-    # Changed lines only where the skeleton check may apply.
+    # Which of each entry's paths already exist as regular files in
+    # the merge-base tree. Only those can be certified documents; a
+    # path absent from the base (new document, rename target) cannot.
     for e in entries:
-        paths = [p for p in (e["old"], e["new"]) if p]
-        if e["status"] in ("M", "R") and any(
-            is_diagnostic_candidate(p) for p in paths
-        ):
-            spec = [f":(literal){p}" for p in paths]
-            diff = git(repo, "diff", "-M", "-U0", "--no-color",
-                       merge_base, head, "--", *spec)
-            if diff.returncode != 0 or "Binary files" in diff.stdout:
-                raise ValueError(f"git diff failed for {paths}")
-            for line in diff.stdout.splitlines():
-                if line.startswith("---") or line.startswith("+++"):
-                    continue
-                if line.startswith("-"):
-                    e["removed"].append(line[1:])
-                elif line.startswith("+"):
-                    e["added"].append(line[1:])
+        for path in (e["old"], e["new"]):
+            if not path:
+                continue
+            ls = git(repo, "ls-tree", "-z", merge_base, "--",
+                     f":(literal){path}")
+            if ls.returncode != 0:
+                raise ValueError(f"git ls-tree failed for {path}")
+            record = ls.stdout.rstrip("\0")
+            if not record:
+                continue
+            # "<mode> <type> <sha>\t<path>"
+            meta, _, listed = record.partition("\t")
+            mode = meta.split()[0] if meta.split() else ""
+            if listed == path and mode == "100644":
+                e["base_paths"].append(path)
     return entries
 
 
