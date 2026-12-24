@@ -493,6 +493,37 @@ unsafe fn regs_call<T>(f: *const std::ffi::c_void, i: &[u64; 8], x: &[f64; 8]) -
     )
 }
 
+/// AArch64 passes a large aggregate indirectly, unlike System V's stack
+/// blob. Use one overflow scalar per word to copy the stack image verbatim
+/// instead, including the packed arguments on Apple arm64. The surrogate
+/// return type still puts an indirect result pointer in x8.
+#[cfg(target_arch = "aarch64")]
+unsafe fn stack_call<T>(f: *const c_void, i: &[u64; 8], x: &[f64; 8], stack: &[u64]) -> T {
+    let mut s = [0; STACK_WORDS_MAX];
+    s[..stack.len()].copy_from_slice(stack);
+    macro_rules! call {
+        ($($slot:expr),*) => {{
+            let g = std::mem::transmute::<
+                *const c_void,
+                extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64,
+                              f64, f64, f64, f64, f64, f64, f64, f64,
+                              $(call!(@word $slot)),*) -> T,
+            >(f);
+            g(i[0], i[1], i[2], i[3], i[4], i[5], i[6], i[7],
+              x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7],
+              $(s[$slot]),*)
+        }};
+        (@word $slot:expr) => { u64 };
+    }
+    call!(
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+        25, 26, 27, 28, 29, 30, 31
+    )
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+const STACK_WORDS_MAX: usize = 32;
+
 /// The registers a C function's result comes back in, for
 /// [`call_shaped`]: what [`super::c_abi`] makes of the result type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -516,12 +547,13 @@ pub const MEMORY_RESULT_MAX: usize = 512;
 
 /// [`call_mixed`] for any [`RetShape`]: the result's register images in
 /// order, each 8 bytes (4 for an `f32` HFA member), or the `Memory` slot's
-/// bytes.
+/// bytes. `stack` is the outgoing stack image in native-endian words.
 ///
 /// # Safety
 ///
-/// As for [`call_mixed`], and the function's result is the C type `shape`
-/// was classified from.
+/// The argument register and stack images must match the C function's ABI,
+/// all pointers must be valid for the call, and the result must be the C
+/// type `shape` was classified from.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 pub unsafe fn call_shaped(
     f: *const std::ffi::c_void,
@@ -551,6 +583,7 @@ pub unsafe fn call_shaped(
     struct Mem([u64; MEMORY_RESULT_MAX / 8]);
     /// The stack arguments, in order: on x86-64 System V every one takes
     /// whole eightbytes, so their words laid end to end are the stack.
+    #[cfg(target_arch = "x86_64")]
     #[repr(C)]
     #[derive(Clone, Copy)]
     struct Blob<const N: usize>([u64; N]);
@@ -561,9 +594,9 @@ pub unsafe fn call_shaped(
             floats.len()
         ));
     }
-    if !stack.is_empty() && (cfg!(not(target_arch = "x86_64")) || stack.len() > 32) {
+    if stack.len() > STACK_WORDS_MAX {
         return Err(format!(
-            "{} words of stack arguments (the interpreter passes up to 32, on x86-64)",
+            "{} words of stack arguments (the interpreter passes up to {STACK_WORDS_MAX})",
             stack.len()
         ));
     }
@@ -576,6 +609,7 @@ pub unsafe fn call_shaped(
     let five = matches!(shape, RetShape::Memory(_)) && cfg!(target_arch = "x86_64");
     // SAFETY (both): the caller's contract, as for `call_mixed`; every
     // integer register is taken, so the blob goes on the stack.
+    #[cfg(target_arch = "x86_64")]
     unsafe fn go_n<T, const N: usize>(
         f: *const std::ffi::c_void,
         i: &[u64; 8],
@@ -610,8 +644,9 @@ pub unsafe fn call_shaped(
         i: &[u64; 8],
         x: &[f64; 8],
         s: &[u64],
-        five: bool,
+        #[cfg_attr(target_arch = "aarch64", allow(unused_variables))] five: bool,
     ) -> T {
+        #[cfg(target_arch = "x86_64")]
         macro_rules! blob {
             ($($n:literal)*) => {
                 match s.len() {
@@ -620,9 +655,12 @@ pub unsafe fn call_shaped(
                 }
             };
         }
+        #[cfg(target_arch = "x86_64")]
         blob!(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
-        // AArch64's `sret` pointer goes in x8, apart from the argument
-        // registers.
+        #[cfg(target_arch = "aarch64")]
+        if !s.is_empty() {
+            return stack_call(f, i, x, s);
+        }
         regs_call::<T>(f, i, x)
     }
     let w = |v: u64| v.to_ne_bytes().to_vec();
