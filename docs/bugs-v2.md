@@ -62,7 +62,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | false-positive | 465 |
 | missing-feature | 309 |
 | perf | 233 |
-| other | 179 |
+| other | 182 |
 | soundness | 162 |
 | miscompile | 125 |
 | run-vs-build | 90 |
@@ -82,17 +82,17 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | cli | 360 |
 | parser | 195 |
 | ownership | 155 |
-| runtime | 134 |
+| runtime | 135 |
 | interp | 132 |
 | effect | 86 |
 | resolver | 68 |
-| other | 62 |
+| other | 64 |
 | codegen | 22 |
 | autopar | 7 |
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-23). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-24). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -2706,6 +2706,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-21-1 | typecheck | low | Empty list literal in ?? tuple default does not infer element type from stack element type | 0eb02cf538442011e488c8235d6aaaa045c3b4b5 |
 | B-2026-12-21-3 | runtime | low | No std gcd for integers | d76ce204921e6a0baca4b668099a2dcc5b27ec7a |
 | B-2026-12-23-1 | typecheck | medium | Unknown supertrait bounds silently accepted (ordinary and marker traits) | Fixed in PR #31: validate_supertraits shared by ordinary an… |
+| B-2026-12-23-3 | other | low | Compiled UDP send-parking regression depends on unrelated socket and external route backpressure | Fixed in the compiled test fixture: force transient send ba… |
+| B-2026-12-23-2 | other | low | Parallel tooling sentence tests share source and output paths in their link probe | Fixed in the tooling probe isolation change: unique per-tes… |
+| B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
 
 </details>
 

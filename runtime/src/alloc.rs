@@ -1187,31 +1187,32 @@ mod tests {
     #[test]
     fn small_lists_hand_a_freed_chunk_back_for_its_size() {
         small::start_for_tests();
-        // Drain this size class first: a reused harness thread can carry
-        // a full list (KEEP chunks) from earlier tests, and then
-        // `karac_free(p)` hands `p` to libc instead of the list, where
-        // tcache/fastbin consolidation can keep the exact chunk from
-        // ever coming back (CI flakes 2026-12-14, 2026-12-16; collecting
-        // mallocs until `p` returned was not enough). With the class
-        // drained, `p` lands at the list head and `take` is exact:
-        // harness allocations use libc malloc, not these lists, so
-        // nothing can steal it in between.
+        let p = karac_malloc(40);
+        assert!(!p.is_null());
+        // glibc may hand back a larger, unsplittable chunk than the
+        // requested 40 bytes. The cache correctly keys its list by the
+        // actual usable size, not the size we asked malloc for.
+        let usable = unsafe { buf_cache::usable_size(p) };
+        assert!((40..=small::MAX).contains(&usable));
+        // A reused harness thread may have a full list for that actual
+        // size. Drain it before freeing p, so the list must keep p rather
+        // than send it to libc.
         let mut drained = Vec::with_capacity(128);
         loop {
-            let c = small::take(40);
+            let c = small::take(usable);
             if c.is_null() {
                 break;
             }
             drained.push(c);
         }
-        let p = karac_malloc(40);
         karac_free(p);
-        // glibc's chunk for 40 bytes serves 33..=40.
-        assert_eq!(small::take(33), p);
+        // On glibc, a chunk of this usable size serves requests in the
+        // last eight bytes of its size class (e.g. 33..=40).
+        assert_eq!(small::take(usable - 7), p);
         karac_free(p);
-        let q = karac_malloc(41);
+        let q = karac_malloc(usable + 1);
         assert_ne!(q, p);
-        assert_eq!(small::take(40), p);
+        assert_eq!(small::take(usable), p);
         let big = karac_malloc(small::MAX + 1);
         karac_free(big);
         assert!(small::take(small::MAX + 1).is_null());
@@ -1229,15 +1230,29 @@ mod tests {
     fn a_small_resize_keeps_the_old_chunk_on_the_lists() {
         small::start_for_tests();
         let p = karac_malloc(100);
+        assert!(!p.is_null());
+        let usable = unsafe { buf_cache::usable_size(p) };
+        assert!((100..200).contains(&usable));
+        let mut drained = Vec::with_capacity(128);
+        loop {
+            let c = small::take(usable);
+            if c.is_null() {
+                break;
+            }
+            drained.push(c);
+        }
         unsafe { *p = 7 };
         let q = karac_realloc_or_panic(p, 200);
         assert_ne!(q, p);
         assert_eq!(unsafe { *q }, 7);
         // From the list itself, not from glibc's tcache, which would hand
-        // `p` back to a `malloc` as well.
-        assert_eq!(small::take(100), p);
+        // p back to a malloc as well. Use the old chunk's actual class.
+        assert_eq!(small::take(usable), p);
         karac_free(p);
         karac_free(q);
+        for c in drained {
+            karac_free(c);
+        }
     }
 
     /// The macOS lists key a chunk by `malloc_size`: a freed chunk serves a
