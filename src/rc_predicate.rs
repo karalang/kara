@@ -858,6 +858,23 @@ pub fn run_predicate_for_function_with(
     tc: &TypeCheckResult,
     f: &Function,
 ) -> (Cfg, DominatorTree, HashMap<String, RcWitness>) {
+    let (cfg, dom, witnesses, _) = run_predicate_classified(prelude, tc, f);
+    (cfg, dom, witnesses)
+}
+
+/// As [`run_predicate_for_function_with`], also returning the body's
+/// classification, for a caller that would otherwise classify the
+/// same body again (the ownership walk does, B-2026-12-04-75).
+pub fn run_predicate_classified(
+    prelude: &ClassifierPrelude,
+    tc: &TypeCheckResult,
+    f: &Function,
+) -> (
+    Cfg,
+    DominatorTree,
+    HashMap<String, RcWitness>,
+    crate::cfg::Classification,
+) {
     let param_types = param_types_for_function(f, tc);
     let classification = classify_function_body_with(prelude, tc, &f.body, param_types);
     let param_names = param_binding_names(f);
@@ -879,7 +896,7 @@ pub fn run_predicate_for_function_with(
         }
         witnesses.insert(binding, w);
     }
-    (cfg, dom, witnesses)
+    (cfg, dom, witnesses, classification)
 }
 
 /// Whole-program driver: run the predicate pipeline for every

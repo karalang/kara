@@ -57,7 +57,7 @@ impl<'a> super::OwnershipChecker<'a> {
         let entered_depth = self.current_scope_depth;
         // A `let` inside the block ends with it: an inner `let x = 3;` must
         // not leave an outer `let mut x` unwritable after the block.
-        let lets_at_entry = self.immutable_lets.clone();
+        let lets_at_entry = self.immutable_lets_mark();
         // The slice bindings this block's `let`s made, each with the index
         // of its `let`.
         let mut holders: Vec<(String, usize)> = Vec::new();
@@ -128,7 +128,7 @@ impl<'a> super::OwnershipChecker<'a> {
             }
         }
         self.current_scope_depth = entered_depth - 1;
-        self.immutable_lets = lets_at_entry;
+        self.restore_immutable_lets(lets_at_entry);
     }
 
     /// Ends the slice borrow a binding of this block holds once nothing in
