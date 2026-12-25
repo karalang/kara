@@ -18,7 +18,7 @@ printed after each step.
 - `VecDeque[i64]`: both pushes and pops, `front`, `back`, `get` at every
   index and one past each end, `insert` and `remove` at legal indices,
   `swap`, `retain`, `truncate` (negative and past the end too),
-  `contains`, `extend`.
+  `contains`, `extend`, and `from` a vector.
 - `PriorityQueue[i64]`, smallest-first and largest-first, from `new` and
   from a vector: `push`, `pop`, `peek`, `len`, and `into_sorted_vec`.
 - Drop order with a `Drop` element (core-semantics §7.8): `SortedMap` in
@@ -188,7 +188,12 @@ def dq_case(rng, c):
         st.append(f'    println(f"{c} {tag} {{{kexpr}}}");')
         want.append(f"{c} {tag} {w}")
 
-    st.append("    let mut d: VecDeque[i64] = VecDeque.new();")
+    if rng.random() < 0.5:
+        d = [rng.randrange(-20, 20) for _ in range(rng.randrange(0, 6))]
+        src = "[" + ", ".join(map(str, d)) + "].to_vec()" if d else "Vec.new()"
+        st.append(f"    let mut d: VecDeque[i64] = VecDeque.from({src});")
+    else:
+        st.append("    let mut d: VecDeque[i64] = VecDeque.new();")
     for _ in range(rng.randrange(5, 30)):
         op = rng.randrange(14)
         v = rng.randrange(-20, 20)
