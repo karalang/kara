@@ -231,7 +231,7 @@ const RULES: &[Rule] = &[
     r("clamp", On::Number, "", "lo: S, hi: S", "S"),
     // Logarithms, roots and bits.
     r("ilog", On::Int, "", "b: S", "i64"),
-    r("ilog2 ilog10", On::Int, "", "", "i64"),
+    r("ilog2 ilog10 bit_length", On::Int, "", "", "i64"),
     r("isqrt", On::Int64, "", "", "S"),
     r("reverse_bits swap_bytes", On::Int, "", "", "S"),
     r("leading_ones trailing_ones", On::Int, "", "", "i64"),
