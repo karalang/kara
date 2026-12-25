@@ -6931,7 +6931,8 @@ impl<'a> super::TypeChecker<'a> {
                         (Type::Named { name, .. }, BinOp::BitAnd)
                             if name == "Set" || name == "SortedSet" =>
                         {
-                            "; a set intersection is `a.intersection(b)`                              (library/collections.md)"
+                            "; a set intersection is `a.intersection(b)` \
+                             (library/collections.md)"
                         }
                         (Type::Named { name, .. }, BinOp::BitOr)
                             if name == "Set" || name == "SortedSet" =>
