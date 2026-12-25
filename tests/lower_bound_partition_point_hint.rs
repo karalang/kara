@@ -15,11 +15,14 @@ fn check(src: &str) -> String {
         .output()
         .unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    format!(
+    assert!(!out.status.success(), "unknown method should fail");
+    let diagnostic = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
-    )
+    );
+    assert!(diagnostic.contains("E0236"), "{diagnostic}");
+    diagnostic
 }
 
 #[test]
@@ -30,5 +33,8 @@ fn lower_and_upper_bound_name_partition_point() {
     assert!(out.contains("partition_point(|t| *t <= value)"), "{out}");
     let out =
         check("fn main() { let v = [1, 2, 3]; let s = v[0..2]; println(s.lower_bound(2)); }\n");
-    assert!(out.contains("partition_point"), "{out}");
+    assert!(out.contains("partition_point(|t| *t < value)"), "{out}");
+    let out =
+        check("fn main() { let v = [1, 2, 3]; let s = v[0..2]; println(s.upper_bound(2)); }\n");
+    assert!(out.contains("partition_point(|t| *t <= value)"), "{out}");
 }
