@@ -285,7 +285,7 @@ def drop_case(rng, c):
     end of its statement."""
     st, want = [], []
     T = lambda k: f"Tag {{ c: {c}, k: {k} }}"
-    kind = rng.randrange(3)
+    kind = rng.randrange(4)
     keys = rng.sample(range(0, 40), rng.randrange(0, 8))
     if kind == 0:
         st.append("    let mut m: SortedMap[Tag, Tag] = SortedMap.new();")
@@ -314,6 +314,29 @@ def drop_case(rng, c):
         st.append(f'    println("{c} end");')
         want.append(f"{c} end")
         want += [f"{c} drop {k}" for k in sorted(keys)]
+    elif kind == 3:
+        # VecDeque.from moves each element once: no drop at
+        # construction, popped ends drop at statement end, the rest
+        # front to back on clear or scope exit (B-2026-12-24-2).
+        ks = keys if keys else [1, 2, 3]
+        lit = ", ".join(T(k) for k in ks)
+        st.append(f"    let mut d: VecDeque[Tag] = VecDeque.from([{lit}]);")
+        st.append(f'    println("{c} built");')
+        want.append(f"{c} built")
+        d = list(ks)
+        if len(d) > 1:
+            st.append("    d.pop_front();")
+            want.append(f"{c} drop {d.pop(0)}")
+        if len(d) > 1:
+            st.append("    d.pop_back();")
+            want.append(f"{c} drop {d.pop()}")
+        if rng.random() < 0.5:
+            st.append("    d.clear();")
+            want += [f"{c} drop {x}" for x in d]
+            d = []
+        st.append(f'    println("{c} end");')
+        want.append(f"{c} end")
+        want += [f"{c} drop {x}" for x in d]
     else:
         st.append(f"    let mut d: VecDeque[Tag] = VecDeque.with_capacity({rng.randrange(0, 6)});")
         d, n = [], 0
