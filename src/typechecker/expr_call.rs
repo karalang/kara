@@ -132,16 +132,6 @@ impl<'a> super::TypeChecker<'a> {
         } else {
             None
         };
-        if let Some(replacement) = &replacement {
-            self.error_fix_diffs.insert(
-                SpanKey::from_span(span),
-                vec![crate::resolver::TextEdit {
-                    offset: span.offset,
-                    length: span.length,
-                    replacement: replacement.clone(),
-                }],
-            );
-        }
         let hint = replacement
             .as_deref()
             .map(|r| format!("; write `{r}`"))
