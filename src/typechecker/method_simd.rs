@@ -41,11 +41,11 @@ impl<'a> super::TypeChecker<'a> {
         // through to a silent `Type::Error` (B-2026-11-26-77).
         let peeled = match obj_ty {
             Type::Ref(inner) | Type::MutRef(inner) if matches!(**inner, Type::Vector { .. }) => {
-                (**inner).clone()
+                inner.as_ref()
             }
-            other => other.clone(),
+            other => other,
         };
-        if let Type::Vector { element, lanes } = &peeled {
+        if let Type::Vector { element, lanes } = peeled {
             // Record the receiver vector type for the SIMD scalarization
             // analysis before delegating — the method-call node is about to
             // overwrite this span in `expr_types` with the method's *result*
