@@ -104,6 +104,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `with_capacity` | `fn with_capacity(cap: i64) -> Vec[T]` | Preallocates `cap` slots. `cap < 0` counts as 0, as in `filled` |
 | `filled` | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | `n` copies of `val`. `n < 0` counts as 0 |
 | `from_fn` | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | `n` elements computed from their index. `n < 0` counts as 0, as in `resize` |
+| `filled_with` | `fn filled_with(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | As `from_fn` (B-2026-12-24-12) |
 | `as_slice` | `fn as_slice(self) -> Slice[T]` | The whole vector as a `Slice[T]` value |
 | `as_ptr` | `fn as_ptr(self) -> *const T` | The address of element 0, for FFI ([design.md §15](../design.md#15-unsafe-ffi-and-layout-control)); `as_mut_ptr` gives `*mut T`. Also on `Array[T, N]`. Valid to hold for an empty vector, never to read through. The pointer holds no borrow, so the vector must outlive every use, and a push may move its buffer |
 | `push` | `fn push(mut ref self, val: own T)` | Appends |
