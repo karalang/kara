@@ -235,8 +235,8 @@ impl<'a> super::TypeChecker<'a> {
             }
         }
         let mut t = self.lower_type_expr(bound.fn_sig.as_ref()?, &scope);
-        if let Some(receiver_subs) = self.call_bound_receiver_subs.clone() {
-            t = super::inference::substitute_type_params(&t, &receiver_subs);
+        if let Some(receiver_subs) = &self.call_bound_receiver_subs {
+            t = super::inference::substitute_type_params(&t, receiver_subs);
         }
         t = self.normalize_enclosing_assoc_eqs(&t);
         let subs: std::collections::HashMap<String, super::types::SubstValue> = name_to_id
