@@ -13987,10 +13987,6 @@ impl<'a> Interp<'a> {
                 } >> (128 - bits);
                 Ok(Value::Int(at_width(r as i128, bits, signed)))
             }
-            // The floor of the logarithm, an `i64` count; a value not
-            // positive or a base below 2 panics, as Rust's `ilog` does, and
-            // the `checked_` forms give `None` there (B-2026-11-21-58). The
-            // bits of a `u128` past `i128::MAX` read through `raw`.
             ("bit_length", [a]) => {
                 // Bits to write |x| in binary; 0 for 0 (B-2026-12-24-9).
                 let mag = if signed && *a < 0 {
@@ -14000,6 +13996,10 @@ impl<'a> Interp<'a> {
                 };
                 Ok(Value::Int(i128::from(128 - mag.leading_zeros())))
             }
+            // The floor of the logarithm, an `i64` count; a value not
+            // positive or a base below 2 panics, as Rust's `ilog` does, and
+            // the `checked_` forms give `None` there (B-2026-11-21-58). The
+            // bits of a `u128` past `i128::MAX` read through `raw`.
             (
                 "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
                 [a, rest @ ..],
