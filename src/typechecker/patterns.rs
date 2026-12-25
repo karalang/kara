@@ -1603,17 +1603,29 @@ impl<'a> super::TypeChecker<'a> {
                         name: enum_name, ..
                     } = peeled
                     {
-                        if self.env.enums.contains_key(enum_name) {
-                            self.type_error(
-                                format!(
-                                    "`{enum_name}` has no variant `{name}`: a bare name \
-                                     in a pattern that starts with a capital letter is a \
-                                     variant of the scrutinee's enum, and a binding's name \
-                                     starts with a lowercase letter (design.md CN-2)"
-                                ),
-                                pattern.span,
-                                TypeErrorKind::PatternScrutineeMismatch,
+                        if let Some(info) = self.env.enums.get(enum_name) {
+                            let variants: Vec<&str> =
+                                info.variants.iter().map(|(v, _)| v.as_str()).collect();
+                            let message = format!(
+                                "`{enum_name}` has no variant `{name}`: a bare name \
+                                 in a pattern that starts with a capital letter is a \
+                                 variant of the scrutinee's enum, and a binding's name \
+                                 starts with a lowercase letter (design.md CN-2)"
                             );
+                            // Help only: coverage is match-local; this
+                            // site cannot see all arms/guards/competing typos.
+                            match crate::edit_distance::suggest_similar(name, &variants) {
+                                Some(c) => self.type_error(
+                                    format!("{message}; did you mean `{c}`?"),
+                                    pattern.span,
+                                    TypeErrorKind::PatternScrutineeMismatch,
+                                ),
+                                None => self.type_error(
+                                    message,
+                                    pattern.span,
+                                    TypeErrorKind::PatternScrutineeMismatch,
+                                ),
+                            }
                             return;
                         }
                     }
