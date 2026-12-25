@@ -836,6 +836,30 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A where clause naming a type parameter the item does not
+    /// declare: a name within did-you-mean distance of a declared
+    /// parameter is that parameter mistyped, so the diagnostic
+    /// names the candidate, help only (the constraint span covers
+    /// the whole constraint, so raw token width is unproven). A far name — the usual
+    /// single-letter `U` for `T` included — keeps the bare error.
+    fn unknown_where_param_error(&mut self, type_name: &str, span: Span, generic_scope: &[String]) {
+        let names: Vec<&str> = generic_scope.iter().map(String::as_str).collect();
+        let message = format!(
+            "where clause references unknown type parameter '{}'",
+            type_name
+        );
+        // Help only: constraint span covers the whole constraint, so
+        // raw `r#Name` token width cannot be proven.
+        match crate::edit_distance::suggest_similar(type_name, &names) {
+            Some(c) => self.type_error(
+                format!("{message}; did you mean '{c}'?"),
+                span,
+                TypeErrorKind::TypeMismatch,
+            ),
+            None => self.type_error(message, span, TypeErrorKind::TypeMismatch),
+        }
+    }
+
     /// Validate inline bounds on generic parameters (e.g. `fn sort[T: Ord]`).
     /// An unknown trait in a bound: a name within did-you-mean
     /// distance of a known trait is that trait mistyped, so the
@@ -1030,14 +1054,7 @@ impl<'a> super::TypeChecker<'a> {
                 } => {
                     // Verify the type parameter exists in generic scope
                     if !generic_scope.contains(type_name) {
-                        self.type_error(
-                            format!(
-                                "where clause references unknown type parameter '{}'",
-                                type_name
-                            ),
-                            *span,
-                            TypeErrorKind::TypeMismatch,
-                        );
+                        self.unknown_where_param_error(type_name, *span, generic_scope);
                     }
                     // Verify each bound trait is a known trait or built-in
                     for bound in bounds {
@@ -1061,14 +1078,7 @@ impl<'a> super::TypeChecker<'a> {
                 } => {
                     // Verify the type parameter exists
                     if !generic_scope.contains(type_name) {
-                        self.type_error(
-                            format!(
-                                "where clause references unknown type parameter '{}'",
-                                type_name
-                            ),
-                            *span,
-                            TypeErrorKind::TypeMismatch,
-                        );
+                        self.unknown_where_param_error(type_name, *span, generic_scope);
                     }
                     // Resolve the associated type expression
                     self.lower_type_expr(ty, generic_scope);
