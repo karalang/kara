@@ -4881,6 +4881,12 @@ impl<'a> super::TypeChecker<'a> {
             );
         }
         match ty {
+            // Python's set difference (B-2026-12-25-13).
+            Type::Named { name, .. }
+                if (name == "Set" || name == "SortedSet") && matches!(op, BinOp::Sub) =>
+            {
+                format!("{base}: a set difference is `a.difference(b)` (library/collections.md)")
+            }
             Type::Named { name, .. } if name == "Vec" || name == "VecDeque" => format!(
                 "{base}; there is deliberately no `impl {trait_name} for {name}[T]` — \
                  use `a.extend(b)` to append b's elements to a"
@@ -6920,9 +6926,23 @@ impl<'a> super::TypeChecker<'a> {
                             )
                         })
                         .unwrap_or_default();
+                    // Python's set operators (B-2026-12-25-13).
+                    let set_op = match (&left_ty, op) {
+                        (Type::Named { name, .. }, BinOp::BitAnd)
+                            if name == "Set" || name == "SortedSet" =>
+                        {
+                            "; a set intersection is `a.intersection(b)`                              (library/collections.md)"
+                        }
+                        (Type::Named { name, .. }, BinOp::BitOr)
+                            if name == "Set" || name == "SortedSet" =>
+                        {
+                            "; a set union is `a.union(b)` (library/collections.md)"
+                        }
+                        _ => "",
+                    };
                     self.type_error(
                         format!(
-                            "bitwise operator requires integer type, found '{}'{bound}",
+                            "bitwise operator requires integer type, found '{}'{bound}{set_op}",
                             type_display(&left_ty)
                         ),
                         left.span,
