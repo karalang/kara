@@ -394,6 +394,12 @@ pub fn boxed_field(tys: &TyInterner, t: Ty, variant: Option<u32>, f: u32) -> boo
     if matches!(tys.adt(a).name.as_str(), "Option" | "Result") || library_cell(tys, t).is_some() {
         return false;
     }
+    // Layout and offset queries repeatedly visit the same concrete field,
+    // particularly in deep adapter towers (B-2026-12-05-2).
+    tys.memo_boxed_field(t, variant, f, || boxed_field_uncached(tys, t, variant, f))
+}
+
+fn boxed_field_uncached(tys: &TyInterner, t: Ty, variant: Option<u32>, f: u32) -> bool {
     let Some(ft) = tys.field_ty(t, variant, f) else {
         return false;
     };
@@ -433,5 +439,46 @@ fn holds(tys: &TyInterner, x: Ty, target: Ty, seen: &mut Vec<Ty>) -> bool {
             }
         },
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::DefId;
+    use crate::mir::ty::{AdtDef, VariantDef};
+
+    #[test]
+    fn boxed_field_cache_invalidates_indirect_cycles() {
+        let tys = TyInterner::new();
+        let owner = tys.tcx().adt(DefId(1), &[]);
+        let child = tys.tcx().adt(DefId(2), &[]);
+        let define = |def, name: &str, field| {
+            tys.add_adt(AdtDef {
+                def,
+                name: name.into(),
+                is_enum: false,
+                variants: vec![VariantDef {
+                    name: name.into(),
+                    fields: vec![("field".into(), field)],
+                }],
+                has_drop_impl: false,
+                is_copy: false,
+                user: true,
+                sync: false,
+            });
+        };
+        define(DefId(1), "Owner", child);
+        define(DefId(2), "Child", tys.unit());
+        // Cache the non-recursive result.
+        assert!(!boxed_field(&tys, owner, None, 0));
+        assert!(!boxed_field(&tys, owner, None, 0));
+        // Replacing a different definition closes a cycle.
+        define(DefId(2), "Child", owner);
+        assert!(boxed_field(&tys, owner, None, 0));
+        assert!(boxed_field(&tys, owner, None, 0));
+        // The reverse update must invalidate a cached positive too.
+        define(DefId(2), "Child", tys.unit());
+        assert!(!boxed_field(&tys, owner, None, 0));
     }
 }
