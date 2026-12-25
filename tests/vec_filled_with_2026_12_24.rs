@@ -1,38 +1,53 @@
-//! B-2026-12-24-12: `Vec.filled_with(n, f)` computes each element
-//! from its index, as `Vec.from_fn` does, on every backend.
+//! B-2026-12-24-12: `Vec.filled_with(n, f)` is not a constructor;
+//! `Vec.from_fn(n, |i| ...)` is, with `|_|` for a nullary generator.
+//! The diagnostic names it and the fix rewrites both spellings.
 
-use std::process::{Command, Stdio};
+fn fixed(src: &str) -> String {
+    let mut edits: Vec<karac::SourceFix> = karac::check_source(src)
+        .into_iter()
+        .flat_map(|d| d.fixes)
+        .collect();
+    edits.sort_by_key(|e| std::cmp::Reverse(e.offset));
+    let mut out = src.to_string();
+    for e in edits {
+        out.replace_range(e.offset..e.offset + e.length, &e.replacement);
+    }
+    out
+}
+
+fn messages(src: &str) -> Vec<String> {
+    karac::check_source(src)
+        .into_iter()
+        .filter(|d| d.severity == "error")
+        .map(|d| d.message)
+        .collect()
+}
 
 #[test]
-fn vec_filled_with_index() {
-    let src = "fn main() {\n    let v: Vec[i64] = Vec.filled_with(5, |i| i * i);\n    println(f\"{v}\");\n    let w: Vec[i64] = Vec.filled_with(3, |_| 7);\n    println(f\"{w}\");\n    let e: Vec[i64] = Vec.filled_with(-2, |i| i);\n    println(f\"{e} {e.len()}\");\n    let mut n = 0;\n    let s: Vec[String] = Vec.filled_with(3, |i| { n += 1; f\"{i}:{n}\" });\n    println(f\"{s}\");\n}\n";
-    let want = "[0, 1, 4, 9, 16]\n[7, 7, 7]\n[] 0\n[0:1, 1:2, 2:3]\n";
-    let backends: &[&str] = if cfg!(feature = "llvm") {
-        &["__mir-run", "__mir-llvm-run"]
-    } else {
-        &["__mir-run"]
-    };
-    for b in backends {
-        let path = std::env::temp_dir().join(format!(
-            "karac-vec-filled-with-{b}-{}.kara",
-            std::process::id()
-        ));
-        std::fs::write(&path, src).expect("write");
-        let out = Command::new(env!("CARGO_BIN_EXE_karac"))
-            .arg(b)
-            .arg(&path)
-            .stdin(Stdio::null())
-            .output()
-            .expect("karac");
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(
-            (
-                out.status.code(),
-                String::from_utf8_lossy(&out.stdout).as_ref()
-            ),
-            (Some(0), want),
-            "{b}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+fn vec_filled_with_is_named_and_fixed_to_from_fn() {
+    let src = "fn main() {\n    let v: Vec[i64] = Vec.filled_with(3, || 7);\n    let w: Vec[i64] = Vec.filled_with(4, |i| i * i);\n    println(f\"{v} {w}\");\n}\n";
+    let said = messages(src);
+    assert_eq!(said.len(), 2, "one error per call: {said:?}");
+    assert!(
+        said.iter().all(
+            |m| m.contains("no associated function 'filled_with' on type 'Vec'")
+                && m.contains("Vec.from_fn(n, |i| ...)")
+        ),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|m| m.contains("write `Vec.from_fn(3, |_| 7)`")),
+        "{said:?}"
+    );
+    let out = fixed(src);
+    for want in ["Vec.from_fn(3, |_| 7)", "Vec.from_fn(4, |i| i * i)"] {
+        assert!(out.contains(want), "missing {want:?} in:\n{out}");
     }
+    assert!(
+        messages(&out).is_empty(),
+        "the fixed source checks clean:\n{out}"
+    );
+    let run = karac::mir::lower::run_source(&out).unwrap_or_else(|e| panic!("build: {e}"));
+    assert_eq!(run.output, "[7, 7, 7] [0, 1, 4, 9]\n");
 }

@@ -617,13 +617,6 @@ impl[T] Vec[T] {
         self.len() == 0
     }
 
-    /// `n` elements computed from their index: `filled_with` is the
-    /// spelling kata code reaches for, `from_fn` the same constructor
-    /// (B-2026-12-24-12). `n < 0` counts as 0, as in `from_fn`.
-    fn filled_with(n: i64, f: own MutFn(i64) -> T) -> Vec[T] {
-        Vec.from_fn(n, f)
-    }
-
     /// The first element, borrowed, or `None` when the vector is empty.
     fn first(ref self) -> Option[ref T] {
         self.get(0)
