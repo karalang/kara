@@ -278,6 +278,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir::karac_mir_bytes_eq,
         mir::karac_mir_bytes_cmp,
         mir::karac_mir_str_test,
+        mir::karac_mir_str_count,
         mir::karac_mir_str_map,
         mir::karac_mir_str_slice,
         mir::karac_mir_str_view,
