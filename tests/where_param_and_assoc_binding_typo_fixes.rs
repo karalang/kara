@@ -64,18 +64,17 @@ fn assert_mended(m: &Mended, fixed: &str, out: &str) {
 }
 
 #[test]
-fn a_mistyped_where_parameter_is_renamed_by_the_fix() {
+fn a_mistyped_where_parameter_names_the_candidate() {
     let m = mend(
         "whereparam",
         "fn dup[Value](x: own Value) -> Value where Valu: Clone { x }\n\nfn main() { println(dup(7)); }\n",
     );
     assert_eq!(m.diags.len(), 1, "{:?}", m.diags);
-    assert_eq!(m.diags[0]["replacement"]["text"], "Value");
-    assert_mended(
-        &m,
-        "fn dup[Value](x: own Value) -> Value where Value: Clone { x }\n\nfn main() { println(dup(7)); }\n",
-        "7\n",
-    );
+    assert!(m.diags[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("did you mean 'Value'?"));
+    assert!(m.text.contains("where Valu:"), "help-only: {}", m.text);
 }
 
 #[test]
@@ -92,19 +91,18 @@ fn a_far_where_parameter_keeps_the_bare_error_and_no_edit() {
 }
 
 #[test]
-fn a_mistyped_assoc_binding_is_renamed_by_the_fix() {
+fn a_mistyped_assoc_binding_names_the_candidate() {
     let m = mend(
         "assocbind",
         "fn first[I: Iterator[Itm = i64]](it: I) -> i64 { 1 }\n\nfn main() { println(1); }\n",
     );
     assert_eq!(m.diags.len(), 1, "{:?}", m.diags);
     assert_eq!(m.diags[0]["code"], "E_UNKNOWN_ASSOC_TYPE_BINDING");
-    assert_eq!(m.diags[0]["replacement"]["text"], "Item");
-    assert_mended(
-        &m,
-        "fn first[I: Iterator[Item = i64]](it: I) -> i64 { 1 }\n\nfn main() { println(1); }\n",
-        "1\n",
-    );
+    assert!(m.diags[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("did you mean `Item`?"));
+    assert!(m.text.contains("Itm = i64"), "help-only: {}", m.text);
 }
 
 #[test]
@@ -137,4 +135,13 @@ fn repeated_and_explicit_where_assoc_typos_get_no_rename() {
     assert_eq!(mend("assocrepeat", src).text, src);
     let src = "fn first[I: Iterator[Itm = bool]](it: I) -> i64 where I.Item = i64 { 1 }\n\nfn main() { println(1); }\n";
     assert_eq!(mend("assocexplicit", src).text, src);
+}
+
+#[test]
+fn raw_where_and_assoc_typos_get_no_machine_rename() {
+    let src = "fn dup[Value](x: own Value) -> Value where r#Valu: Clone { x }\n\nfn main() { println(dup(7)); }\n";
+    assert_eq!(mend("rawwhereparam", src).text, src);
+    let src =
+        "fn first[I: Iterator[r#Itm = i64]](it: I) -> i64 { 1 }\n\nfn main() { println(1); }\n";
+    assert_eq!(mend("rawassocbind", src).text, src);
 }

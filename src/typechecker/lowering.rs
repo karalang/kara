@@ -440,17 +440,11 @@ impl<'a> super::TypeChecker<'a> {
                 span,
                 TypeErrorKind::TypeMismatch,
             ),
-            Some(c) => self.type_error_with_fix_it(
+            // Help only: binding span covers `Name = Ty`, raw width unproven.
+            Some(c) => self.type_error(
                 format!("{message}; did you mean `{c}`?"),
                 span,
                 TypeErrorKind::TypeMismatch,
-                super::FixIt {
-                    span: Span {
-                        length: assoc.len(),
-                        ..span
-                    },
-                    replacement: c.to_string(),
-                },
             ),
             None => self.type_error(message, span, TypeErrorKind::TypeMismatch),
         }

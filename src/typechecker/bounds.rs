@@ -848,18 +848,13 @@ impl<'a> super::TypeChecker<'a> {
             "where clause references unknown type parameter '{}'",
             type_name
         );
+        // Help only: constraint span covers the whole constraint, so
+        // raw `r#Name` token width cannot be proven.
         match crate::edit_distance::suggest_similar(type_name, &names) {
-            Some(c) => self.type_error_with_fix_it(
+            Some(c) => self.type_error(
                 format!("{message}; did you mean '{c}'?"),
                 span,
                 TypeErrorKind::TypeMismatch,
-                super::FixIt {
-                    span: Span {
-                        length: type_name.len(),
-                        ..span
-                    },
-                    replacement: c.to_string(),
-                },
             ),
             None => self.type_error(message, span, TypeErrorKind::TypeMismatch),
         }
