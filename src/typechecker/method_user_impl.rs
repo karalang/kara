@@ -606,7 +606,13 @@ impl<'a> super::TypeChecker<'a> {
         // its method calls take the impl's own arguments, so a callee's `R`
         // is the caller's (`self.read(..)` in `impl[R] BufReader[R]`,
         // B-2026-11-11-62).
-        let receiver_for_lookup = &self.impl_self_with_args(receiver_for_lookup.clone());
+        let normalized_receiver;
+        let receiver_for_lookup = if matches!(self.current_impl_target, Some(Type::Named { .. })) {
+            normalized_receiver = self.impl_self_with_args(receiver_for_lookup.clone());
+            &normalized_receiver
+        } else {
+            receiver_for_lookup
+        };
         // `Iterator.cycle` restarts from a copy of the iterator (`where Self:
         // Clone`, B-2026-11-17-80, -97). A library adaptor that is not `Clone`
         // holds a closure: name it and the two rewrites. A program's own
@@ -1097,10 +1103,10 @@ impl<'a> super::TypeChecker<'a> {
         // nominal type is never in that map, so a concrete receiver argument
         // still has its bounds checked here rather than silently deferred.
         let type_args: Vec<Type> = type_args
-            .iter()
-            .map(|a| match self.type_param_name(a) {
+            .into_iter()
+            .map(|a| match self.type_param_name(&a) {
                 Some(name) => Type::TypeParam(name.clone()),
-                None => a.clone(),
+                None => a,
             })
             .collect();
 
@@ -1481,20 +1487,23 @@ impl<'a> super::TypeChecker<'a> {
                 // one, which a library impl written over any hasher
                 // (`impl[K, V, H: BuildHasher] Map[K, V, H]`) binds its `H` to
                 // (B-2026-11-21-3).
-                let type_args: Vec<Type> = match super::types::hasher_slot(&type_name) {
+                let padded_args;
+                let type_args: &[Type] = match super::types::hasher_slot(&type_name) {
                     Some(n) if type_args.len() == n => {
                         let mut padded = type_args.clone();
                         padded.push(super::types::default_hasher());
-                        padded
+                        padded_args = padded;
+                        &padded_args
                     }
                     // An array's length after its element, as its impl's
                     // written target carries it.
                     _ if type_name == "Array" && type_args.len() == 1 && array_len.is_some() => {
                         let mut with_len = type_args.clone();
                         with_len.extend(array_len.clone());
-                        with_len
+                        padded_args = with_len;
+                        &padded_args
                     }
-                    _ => type_args.clone(),
+                    _ => &type_args,
                 };
                 let recv_subs: HashMap<String, SubstValue> = if imp.target_generic_args.is_empty() {
                     imp.generic_params
@@ -1509,7 +1518,7 @@ impl<'a> super::TypeChecker<'a> {
                         .unwrap_or_default()
                 } else {
                     let mut bound = HashMap::new();
-                    super::env::bind_impl_params(&imp.target_generic_args, &type_args, &mut bound);
+                    super::env::bind_impl_params(&imp.target_generic_args, type_args, &mut bound);
                     bound
                         .into_iter()
                         .map(|(p, t)| (p, SubstValue::Type(t)))

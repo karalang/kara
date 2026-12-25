@@ -361,6 +361,13 @@ pub enum IntrinsicTy {
     SortedSet(Ty),
 }
 
+/// The recursive-field decision for a concrete ADT instance and field.
+#[derive(Default)]
+struct BoxedFieldCache {
+    generation: u64,
+    fields: rustc_hash::FxHashMap<(Ty, Option<u32>, u32), bool>,
+}
+
 /// MIR's handle on the shared type context.
 #[derive(Default)]
 pub struct TyInterner {
@@ -369,6 +376,9 @@ pub struct TyInterner {
     /// bumps the generation: naming a deep adapter tower per function
     /// is quadratic in the chain (B-2026-12-05-2).
     display_cache: std::cell::RefCell<(u64, rustc_hash::FxHashMap<Ty, std::rc::Rc<str>>)>,
+    // A field may recursively hold its owner through another definition;
+    // replacing any ADT invalidates both positive and negative answers.
+    boxed_fields: std::cell::RefCell<BoxedFieldCache>,
 }
 
 impl std::fmt::Debug for TyInterner {
@@ -387,6 +397,7 @@ impl TyInterner {
         TyInterner {
             tcx,
             display_cache: Default::default(),
+            boxed_fields: Default::default(),
         }
     }
 
@@ -674,6 +685,30 @@ impl TyInterner {
     /// enum), or `None` when `t` has no such field.
     pub fn field_ty(&self, t: Ty, variant: Option<u32>, f: u32) -> Option<Ty> {
         self.tcx.field_ty(t, variant, f)
+    }
+
+    pub(super) fn memo_boxed_field(
+        &self,
+        ty: Ty,
+        variant: Option<u32>,
+        field: u32,
+        compute: impl FnOnce() -> bool,
+    ) -> bool {
+        let generation = self.tcx.adt_generation();
+        let key = (ty, variant, field);
+        {
+            let mut cache = self.boxed_fields.borrow_mut();
+            if cache.generation != generation {
+                cache.generation = generation;
+                cache.fields.clear();
+            }
+            if let Some(&boxed) = cache.fields.get(&key) {
+                return boxed;
+            }
+        }
+        let boxed = compute();
+        self.boxed_fields.borrow_mut().fields.insert(key, boxed);
+        boxed
     }
 
     /// The MIR text form of `t`.
