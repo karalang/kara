@@ -207,6 +207,11 @@ pub const STARTER_LINTS: &[LintInfo] = &[
              starting with a number literal; `karac fix` writes `(a ?? 0) + c`.",
     },
     LintInfo {
+        name: "entry_copy_let_mut",
+        default_level: LintLevel::Warn,
+        description: "`let mut v = m.entry(k).or_insert(x)`: `or_insert` gives a `mut ref`, and              `let mut` of a reference to a `Copy` value copies it, so writes to `v` never reach              the map. Write `let v = ...; *v += 1` or annotate `let mut v: mut ref T`.",
+    },
+    LintInfo {
         name: "usize_outside_ffi",
         default_level: LintLevel::Warn,
         description: "An `as usize` or `as isize` cast used as an index or bound by a `let`, in a program with no FFI surface (no \
