@@ -79,6 +79,11 @@ use crate::mir::{
 /// inlining ([`Cx::lower_body`]).
 const INLINE_HINT_MAX_BLOCKS: usize = 32;
 const INLINE_HINT_MAX_STATEMENTS: usize = 32;
+// Keep sparse call boundaries in deep materialized map towers. Construction
+// and drop are cold relative to repeated next calls, so bound their inlining
+// much earlier; leave the hot path inline until a substantially deeper tower.
+const MAP_BUILD_DROP_INLINE_INTERVAL: usize = 32;
+const MAP_NEXT_INLINE_INTERVAL: usize = 256;
 
 /// Only the very large branchy remainder bodies benefit from tightening
 /// a Vec's length range (B-2026-12-04-26). Smaller bodies keep the
@@ -386,6 +391,8 @@ pub struct Cx<'ctx, 'p> {
     pub program: &'p Program,
     pub tys: &'p TyInterner,
     layouts: std::cell::RefCell<LayoutCache>,
+    // Concrete depths of materialized library map-adapter towers.
+    map_depths: HashMap<Ty, usize>,
     /// The `shared` types some `weak` type names, whose boxes carry a weak
     /// count after the strong one; every other box has the strong count
     /// alone ([`Cx::shared_header`]). Taken once, before any code, so each
@@ -526,6 +533,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             program,
             tys,
             layouts: Default::default(),
+            map_depths: HashMap::new(),
             weak_shared: tys.weak_targets(),
             fns: HashMap::new(),
             forwarders: HashMap::new(),
@@ -1790,6 +1798,106 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         }
     }
 
+    // Follow the concrete library iterator's first type argument. Check
+    // the nominal definition before reading its arguments; ordinary
+    // types never populate the chain cache.
+    fn map_inner(&self, ty: Ty) -> Option<Ty> {
+        let tcx = self.tys.tcx();
+        let crate::ty::TyKind::Adt { def, args } = tcx.kind(ty) else {
+            return None;
+        };
+        let adt = tcx.adt_def(def)?;
+        let name = adt.library_name()?;
+        // The library item is renamed if the user's program declares
+        // an IterMap of its own (see rename_clashing_library_items).
+        if name != "IterMap"
+            && !name
+                .strip_prefix("IterMap__lib")
+                .is_some_and(|tail| tail.bytes().all(|b| b == b'_'))
+        {
+            return None;
+        }
+        tcx.with_list(args, |args| {
+            if let [inner, _, _] = args {
+                Some(*inner)
+            } else {
+                None
+            }
+        })
+    }
+
+    // Cache each suffix of an adapter tower, so querying all generated
+    // map/next/drop instances does not repeat the walk.
+    fn map_depth(&mut self, mut ty: Ty) -> usize {
+        if let Some(&depth) = self.map_depths.get(&ty) {
+            return depth;
+        }
+        let Some(mut inner) = self.map_inner(ty) else {
+            return 0;
+        };
+        let mut pending = Vec::new();
+        let mut depth = loop {
+            pending.push(ty);
+            ty = inner;
+            if let Some(&depth) = self.map_depths.get(&ty) {
+                break depth;
+            }
+            let Some(next) = self.map_inner(ty) else {
+                break 0;
+            };
+            inner = next;
+        };
+        for ty in pending.into_iter().rev() {
+            depth += 1;
+            self.map_depths.insert(ty, depth);
+        }
+        depth
+    }
+
+    /// Deep materialized map chains contain a distinct instance at every
+    /// nesting level. Inlining every suffix repeats increasingly large
+    /// amounts of LLVM work (B-2026-12-05-2). Keep sparse boundaries in
+    /// construction/drop and wider boundaries in the hot next path.
+    fn map_body_boundary(&mut self, body: &Body) -> bool {
+        let Some(receiver) = body.locals.get(1).map(|local| local.ty) else {
+            return false;
+        };
+        let (interval, depth) = match self.tys.tcx().kind(receiver) {
+            crate::ty::TyKind::MutRef(inner)
+                if body.arg_count == 1 && body.instance.name.ends_with(".next") =>
+            {
+                (MAP_NEXT_INLINE_INTERVAL, self.map_depth(inner))
+            }
+            crate::ty::TyKind::Adt { .. }
+                if body.arg_count == 2 && body.instance.name.contains("].map[") =>
+            {
+                let depth = self.map_depth(receiver);
+                if depth == 0 || self.map_depth(body.locals[0].ty) != depth + 1 {
+                    return false;
+                }
+                (MAP_BUILD_DROP_INLINE_INTERVAL, depth)
+            }
+            _ => return false,
+        };
+        // The receiver must be a library adapter; also require a library
+        // body so a user extension on that type keeps its normal policy.
+        // Use the first located statement, not the possibly empty end span.
+        depth != 0 && depth.is_multiple_of(interval) && !self.in_user_source(self.body_start(body))
+    }
+
+    fn map_drop_boundary(&mut self, ty: Ty) -> bool {
+        let depth = self.map_depth(ty);
+        depth != 0 && depth.is_multiple_of(MAP_BUILD_DROP_INLINE_INTERVAL)
+    }
+
+    fn keep_map_boundary(&self, f: FunctionValue<'ctx>) {
+        let kind = Attribute::get_named_enum_kind_id("noinline");
+        f.add_attribute(
+            AttributeLoc::Function,
+            self.llcx.create_enum_attribute(kind, 0),
+        );
+    }
+
     /// Lowers `body` into its declared function: an `alloca` per local
     /// that is not the return place or an argument, an LLVM block per MIR
     /// block, then each block's statements and terminator.
@@ -1836,7 +1944,9 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
                 _ => true,
             })
             .count();
-        if blocks <= INLINE_HINT_MAX_BLOCKS
+        if self.map_body_boundary(body) {
+            self.keep_map_boundary(f);
+        } else if blocks <= INLINE_HINT_MAX_BLOCKS
             && statements <= INLINE_HINT_MAX_STATEMENTS
             && std::env::var("KARAC_MIR_INLINEHINT").as_deref() != Ok("0")
         {

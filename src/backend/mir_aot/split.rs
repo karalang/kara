@@ -70,6 +70,19 @@ fn requested_units() -> Option<usize> {
         .map(|n| n.max(1))
 }
 
+/// Choose the normal unit budget, except for a single huge native body
+/// with too little independent work to justify even one further unit. Each
+/// unit would still parse a copy of that whole body just to discard it
+/// (B-2026-12-04-26). Only apply this once the body itself reaches the
+/// ordinary maximum-unit budget; smaller and more balanced modules keep
+/// the usual split.
+fn automatic_units(total: usize, largest: usize, threads: usize, native: bool) -> usize {
+    if native && largest >= MAX_UNITS * MIN_UNIT_INSTS && total - largest < MIN_UNIT_INSTS {
+        return 1;
+    }
+    (total / MIN_UNIT_INSTS).min(threads).min(MAX_UNITS)
+}
+
 /// Every function and global the module defines, functions first, in module
 /// order (which a bitcode round trip keeps).
 unsafe fn definitions(m: LLVMModuleRef) -> Vec<LLVMValueRef> {
@@ -194,7 +207,14 @@ pub(super) fn plan(m: LLVMModuleRef) -> Option<Plan> {
         let total: usize = size.iter().sum();
         let threads = std::thread::available_parallelism().map_or(1, |p| p.get());
         let units = requested
-            .unwrap_or_else(|| (total / MIN_UNIT_INSTS).min(threads))
+            .unwrap_or_else(|| {
+                automatic_units(
+                    total,
+                    size.iter().copied().max().unwrap_or(0),
+                    threads,
+                    crate::target::active_target() == "native",
+                )
+            })
             .min(MAX_UNITS);
         if std::env::var("KARAC_MIR_TIME").as_deref() == Ok("1") {
             eprintln!("[mir-time] codegen units: {units} for {total} instructions");
@@ -622,5 +642,32 @@ pub(super) fn partial_link(obj: &Path, parts: &[PathBuf]) -> Result<(), String> 
             "cc -r: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ))
+    }
+}
+
+#[cfg(test)]
+mod unit_budget_tests {
+    use super::*;
+
+    #[test]
+    fn a_huge_native_body_with_little_other_work_stays_whole() {
+        let huge = MAX_UNITS * MIN_UNIT_INSTS;
+        assert_eq!(automatic_units(huge + 8, huge, 8, true), 1);
+        assert_eq!(automatic_units(huge + MIN_UNIT_INSTS - 1, huge, 8, true), 1);
+        assert_eq!(
+            automatic_units(huge + MIN_UNIT_INSTS, huge, 8, true),
+            MAX_UNITS
+        );
+    }
+
+    #[test]
+    fn balanced_smaller_and_wasm_modules_keep_the_normal_budget() {
+        let huge = MAX_UNITS * MIN_UNIT_INSTS;
+        assert_eq!(automatic_units(2 * huge, huge, 4, true), 4);
+        assert_eq!(
+            automatic_units(3 * MIN_UNIT_INSTS, 2 * MIN_UNIT_INSTS, 8, true),
+            3
+        );
+        assert_eq!(automatic_units(huge + 8, huge, 8, false), MAX_UNITS);
     }
 }

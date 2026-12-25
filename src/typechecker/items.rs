@@ -5635,10 +5635,24 @@ impl<'a> super::TypeChecker<'a> {
                 continue;
             }
             let names: Vec<&str> = methods.iter().map(String::as_str).collect();
-            let help = match crate::edit_distance::suggest_similar(&m.name, &names) {
+            // A name close to a trait method the impl does not already
+            // hold is that method mistyped; one it already holds is an
+            // extra method, and suggesting the held name misleads.
+            let near = crate::edit_distance::suggest_similar(&m.name, &names).filter(|near| {
+                !imp.items.iter().any(|it| {
+                    matches!(it, ImplItem::Method(other) if other.name == *near
+                        // Synthesized trait defaults lie outside impl span.
+                        && other.span.offset >= imp.span.offset
+                        && other.span.offset < imp.span.offset + imp.span.length)
+                })
+            });
+            let help = match near {
                 Some(near) => format!("did you mean '{near}'?"),
                 None => format!("move it to an inherent `impl {type_name}`"),
             };
+            // No rename fix: `Function` carries no name span, and the
+            // method span starts at `fn`, so the name's offset is not
+            // determined when spacing varies.
             self.type_error(
                 format!(
                     "method '{}' is not a member of trait '{trait_name}': an impl of \
