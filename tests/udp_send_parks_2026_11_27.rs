@@ -5,7 +5,14 @@
 //! socket blocked, so with one worker no other task ran until the burst
 //! was out.
 //!
-//! The send buffer fills only on a route that leaves the machine: loopback
+//! On Linux/glibc, the compiled regression forces one send to answer
+//! EAGAIN and its next readiness probe to answer not ready. The real
+//! reactor then wakes the task on a loopback socket; one byte must arrive
+//! and the other task must run before the send completes. This does not
+//! depend on another socket's earlier readiness or an external route.
+//!
+//! The original burst probe (other hosts and the interpreter) uses a
+//! route that leaves the machine: loopback
 //! hands each datagram to its receiver (or drops it) inside the send, so
 //! its buffer never fills. The program sends to 192.0.2.1 (TEST-NET-1,
 //! RFC 5737, which nothing answers), and the test first asks the host
@@ -116,6 +123,7 @@ fn main() {
 /// With one worker, the ticker runs while the burst waits for room, so it
 /// prints before the burst ends. Before the fix it printed after: `burst`,
 /// `sent 480000000`, `tick`.
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 #[test]
 fn a_udp_send_into_a_full_buffer_parks_and_lets_another_task_run() {
     if !host_fills_a_udp_send_buffer() {
@@ -155,6 +163,138 @@ fn a_udp_send_into_a_full_buffer_parks_and_lets_another_task_run() {
         assert_eq!(
             String::from_utf8(out.stdout).unwrap(),
             "burst\ntick\nsent 480000000\n"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// The socket remains a real, writable UDP socket. Simulate only the
+// transient backpressure at the syscall boundary: the first one-byte
+// loopback send returns EAGAIN and the retry's poll reports not ready.
+// The reactor's real readiness event can then wake the task. The markers
+// also ensure neither interposed call was silently bypassed.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const FORCE_WOULD_BLOCK: &str = r#"
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <stdatomic.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static _Atomic int blocked_fd = -1;
+static _Atomic int reported_not_ready;
+
+ssize_t sendto(int fd, const void *buf, size_t len, int flags,
+               const struct sockaddr *addr, socklen_t addrlen) {
+    ssize_t (*real_sendto)(int, const void *, size_t, int,
+                           const struct sockaddr *, socklen_t)
+        = dlsym(RTLD_NEXT, "sendto");
+    int expected = -1;
+    if (addr && addrlen >= sizeof(struct sockaddr_in)
+        && addr->sa_family == AF_INET && len == 1
+        && ntohl(((const struct sockaddr_in *)addr)->sin_addr.s_addr) == INADDR_LOOPBACK
+        && atomic_compare_exchange_strong(&blocked_fd, &expected, fd)) {
+        static const char marker[] = "forced UDP EAGAIN\n";
+        write(2, marker, sizeof(marker) - 1);
+        errno = EAGAIN;
+        return -1;
+    }
+    return real_sendto(fd, buf, len, flags, addr, addrlen);
+}
+
+int poll(struct pollfd *fds, nfds_t n, int timeout) {
+    int (*real_poll)(struct pollfd *, nfds_t, int) = dlsym(RTLD_NEXT, "poll");
+    if (n == 1 && timeout == 0 && fds[0].events == POLLOUT
+        && fds[0].fd == atomic_load(&blocked_fd)
+        && !atomic_exchange(&reported_not_ready, 1)) {
+        fds[0].revents = 0;
+        static const char marker[] = "forced UDP non-readiness\n";
+        write(2, marker, sizeof(marker) - 1);
+        return 0;
+    }
+    return real_poll(fds, n, timeout);
+}
+"#;
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const LOOPBACK: &str = r#"
+import std.sync.{TaskGroup};
+fn ticker() {
+    println("tick");
+}
+fn main() {
+    let r = UdpSocket.bind("127.0.0.1:0").unwrap();
+    let addr = r.local_addr().unwrap();
+    let s = UdpSocket.bind("127.0.0.1:0").unwrap();
+    let group = TaskGroup.new();
+    let t = group.spawn(|| ticker());
+    println("burst");
+    match s.send_to([7u8].as_slice(), addr) {
+        Ok(n) => println(f"sent {n}"),
+        Err(_) => println("send failed")
+    }
+    t.join();
+    let mut buf: Array[u8, 1] = [0u8; 1];
+    println(r.recv(mut buf).unwrap());
+    println(buf[0]);
+}
+"#;
+
+/// The same task-parking assertion as the live-burst fixture, without
+/// relying on a congested external route or a race between two sockets.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn a_udp_send_into_a_full_buffer_parks_and_lets_another_task_run() {
+    let (dir, file) = scratch("built", LOOPBACK);
+    let exe = dir.join("main");
+    let built = karac(&file, &["build", "--mir"])
+        .arg("-o")
+        .arg(&exe)
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&built.stderr).to_string();
+    assert!(
+        built.status.success() || err.contains("Linker failed"),
+        "does not build: {err}"
+    );
+    if common::link_or_skip(if built.status.success() {
+        Ok(())
+    } else {
+        Err(err)
+    })
+    .is_some()
+    {
+        // cc is already needed to link the compiled test above.
+        std::fs::write(dir.join("wait.c"), FORCE_WOULD_BLOCK).unwrap();
+        let shim = dir.join("wait.so");
+        let cc = Command::new("cc")
+            .current_dir(&dir)
+            .args(["-O2", "-shared", "-fPIC", "-o", "wait.so", "wait.c", "-ldl"])
+            .output()
+            .unwrap();
+        assert!(
+            cc.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cc.stderr)
+        );
+        let mut cmd = Command::new(&exe);
+        cmd.env("KARAC_THREADS", "1").env("LD_PRELOAD", shim);
+        let out = run("built", cmd);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            String::from_utf8(out.stderr).unwrap(),
+            "forced UDP EAGAIN\nforced UDP non-readiness\n"
+        );
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            "burst\ntick\nsent 1\n1\n7\n"
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
