@@ -839,8 +839,8 @@ impl<'a> super::TypeChecker<'a> {
     /// A where clause naming a type parameter the item does not
     /// declare: a name within did-you-mean distance of a declared
     /// parameter is that parameter mistyped, so the diagnostic
-    /// names the candidate and carries a rename fix (the
-    /// constraint span starts at the name). A far name — the usual
+    /// names the candidate, help only (the constraint span covers
+    /// the whole constraint, so raw token width is unproven). A far name — the usual
     /// single-letter `U` for `T` included — keeps the bare error.
     fn unknown_where_param_error(&mut self, type_name: &str, span: Span, generic_scope: &[String]) {
         let names: Vec<&str> = generic_scope.iter().map(String::as_str).collect();
