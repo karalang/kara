@@ -58,9 +58,9 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 879 |
+| diagnostics | 881 |
 | false-positive | 465 |
-| missing-feature | 309 |
+| missing-feature | 320 |
 | perf | 233 |
 | other | 182 |
 | soundness | 162 |
@@ -76,16 +76,16 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1104 |
+| typecheck | 1107 |
 | mir | 389 |
 | mir-llvm | 383 |
 | cli | 360 |
 | parser | 195 |
 | ownership | 155 |
-| runtime | 135 |
+| runtime | 144 |
 | interp | 132 |
 | effect | 86 |
-| resolver | 68 |
+| resolver | 69 |
 | other | 64 |
 | codegen | 22 |
 | autopar | 7 |
@@ -105,6 +105,19 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13 closures family near-linear after 2026-12-19 structural fixes (live-loan skip, literal-var compression, scope bitset, dominator predecessors, effects shadow index, live bitset, in-scope candidate): debug N=800/1600/3200 total 0.86/1.89/4.99s, was 30.1s at N=3200 on 2026-12-19 morning; remainder typecheck 1.56s + ownership/mir 2.02s + effects 0.73s at N=3200 | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
+| B-2026-12-24-2 | 2026-12-24 | typecheck | low | VecDeque lacks annotated list construction and a direct from(list) convenience; empty list mismatch could suggest new() | — |
+| B-2026-12-24-3 | 2026-12-24 | runtime | low | PriorityQueue has no exact remove(value): removing an arbitrary element is rejected E0236, forcing lazy deletion or another structure | — |
+| B-2026-12-24-4 | 2026-12-24 | runtime | low | String has no count(needle) substring count: s.count("1") rejected E0236 | — |
+| B-2026-12-24-5 | 2026-12-24 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | — |
+| B-2026-12-24-6 | 2026-12-24 | resolver | low | No standard BitSet for growable packed-bit operations used by bitset DP | — |
+| B-2026-12-24-7 | 2026-12-24 | typecheck | low | Vec.lower_bound has no diagnostic pointing to partition_point | — |
+| B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
+| B-2026-12-24-9 | 2026-12-24 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | — |
+| B-2026-12-24-10 | 2026-12-24 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | — |
+| B-2026-12-24-11 | 2026-12-24 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | — |
+| B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
+| B-2026-12-24-13 | 2026-12-24 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | — |
+| B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
 
 ### Relocated
 
