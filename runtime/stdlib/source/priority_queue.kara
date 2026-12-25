@@ -191,7 +191,7 @@ impl[T: Ord] PriorityQueue[T] {
             match self.xs.get(i) {
                 Some(e) => {
                     if e == x {
-                        let _gone = self.xs.swap_remove(i);
+                        drop(self.xs.swap_remove(i));
                         self.heapify();
                         return true;
                     }

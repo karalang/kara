@@ -356,7 +356,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `iter` | `fn iter(self) -> VecIter[T]` | Every element once, in the queue's own order, not pop order |
 | `into_vec` | `fn into_vec(own self) -> Vec[T]` | The backing vector, in `iter`'s order, unsorted |
 
-The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes and pops that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
+The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes, pops and removals that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
 
 ```kara
 let mut pq: PriorityQueue[i64] = PriorityQueue.new();
