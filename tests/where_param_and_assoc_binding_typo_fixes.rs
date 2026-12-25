@@ -1,8 +1,7 @@
 //! Round six of the determined-edit rule: a where-clause type
 //! parameter or an associated-type binding within did-you-mean
 //! distance of a name the context declares is that name mistyped,
-//! so the diagnostic names the candidate and `karac fix` renames
-//! it. A far name keeps the bare error and no edit.
+//! so the diagnostic names the candidate (help only). A far name keeps the bare error and no edit.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,9 +23,6 @@ fn karac(dir: &Path, args: &[&str]) -> (bool, String, String) {
 struct Mended {
     diags: Vec<serde_json::Value>,
     text: String,
-    clean: bool,
-    after: String,
-    out: String,
 }
 
 fn mend(name: &str, src: &str) -> Mended {
@@ -41,26 +37,8 @@ fn mend(name: &str, src: &str) -> Mended {
     let diags = json["diagnostics"].as_array().unwrap().clone();
     karac(&dir, &["fix", "cell.kara"]);
     let text = std::fs::read_to_string(&file).unwrap();
-    let (_, after, after_err) = karac(&dir, &["check", "--output=json", "cell.kara"]);
-    let clean = serde_json::from_str::<serde_json::Value>(&after)
-        .ok()
-        .and_then(|j| j["diagnostics"].as_array().map(|d| d.is_empty()))
-        .unwrap_or(false);
-    let (_, out, _) = karac(&dir, &["__mir-run", "cell.kara"]);
     let _ = std::fs::remove_dir_all(&dir);
-    Mended {
-        diags,
-        text,
-        clean,
-        after: format!("{after}{after_err}"),
-        out,
-    }
-}
-
-fn assert_mended(m: &Mended, fixed: &str, out: &str) {
-    assert_eq!(m.text, fixed);
-    assert!(m.clean, "the fixed text does not check clean:\n{}", m.after);
-    assert_eq!(m.out, out);
+    Mended { diags, text }
 }
 
 #[test]

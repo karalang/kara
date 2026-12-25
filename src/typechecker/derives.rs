@@ -2175,27 +2175,17 @@ impl<'a> super::TypeChecker<'a> {
     /// clause for those and applies the return-position check
     /// (`check_trait_declares_assoc_type`, E_UNKNOWN_ASSOC_TYPE_BINDING).
     pub(super) fn validate_bound_assoc_bindings(&mut self) {
-        fn collect(wc: &Option<WhereClause>, out: &mut Vec<(usize, String, String, String, Span)>) {
-            let group = out.len();
+        fn collect(wc: &Option<WhereClause>, out: &mut Vec<(String, String, Span)>) {
             let Some(wc) = wc else { return };
             for c in &wc.constraints {
                 if let WhereConstraint::AssocTypeEq {
-                    type_name,
                     assoc_name,
                     span,
-                    trait_name,
+                    trait_name: Some(t),
                     ..
                 } = c
                 {
-                    // Explicit where bindings (trait None) ride along
-                    // as collision siblings only.
-                    out.push((
-                        group,
-                        trait_name.clone().unwrap_or_default(),
-                        type_name.clone(),
-                        assoc_name.clone(),
-                        *span,
-                    ));
+                    out.push((t.clone(), assoc_name.clone(), *span));
                 }
             }
         }
@@ -2224,16 +2214,8 @@ impl<'a> super::TypeChecker<'a> {
                 _ => {}
             }
         }
-        for (group, t, ty, assoc, span) in &found {
-            if t.is_empty() {
-                continue;
-            }
-            let siblings: Vec<String> = found
-                .iter()
-                .filter(|(g, ft, fty, _, _)| g == group && fty == ty && (ft == t || ft.is_empty()))
-                .map(|(_, _, _, a, _)| a.clone())
-                .collect();
-            self.check_trait_declares_assoc_type(t, assoc, *span, &siblings);
+        for (t, assoc, span) in found {
+            self.check_trait_declares_assoc_type(&t, &assoc, span);
         }
     }
 
