@@ -5639,9 +5639,12 @@ impl<'a> super::TypeChecker<'a> {
             // hold is that method mistyped; one it already holds is an
             // extra method, and suggesting the held name misleads.
             let near = crate::edit_distance::suggest_similar(&m.name, &names).filter(|near| {
-                !imp.items
-                    .iter()
-                    .any(|it| matches!(it, ImplItem::Method(other) if other.name == *near))
+                !imp.items.iter().any(|it| {
+                    matches!(it, ImplItem::Method(other) if other.name == *near
+                        // Synthesized trait defaults lie outside impl span.
+                        && other.span.offset >= imp.span.offset
+                        && other.span.offset < imp.span.offset + imp.span.length)
+                })
             });
             let help = match near {
                 Some(near) => format!("did you mean '{near}'?"),
