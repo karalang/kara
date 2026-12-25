@@ -1038,8 +1038,7 @@ pub unsafe extern "C" fn karac_mir_str_test(
     })
 }
 
-/// Non-overlapping occurrences of `b` in `a` (B-2026-12-24-4); an empty
-/// needle counts Unicode scalar values plus one, matching Rust `matches("")`.
+/// Non-overlapping occurrences of `b` in `a` (B-2026-12-24-4); empty needle counts len+1, matching Rust `matches("")`.
 ///
 /// # Safety
 /// Each pointer is readable for its length, of UTF-8.

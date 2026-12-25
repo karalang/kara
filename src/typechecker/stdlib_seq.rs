@@ -368,7 +368,7 @@ impl<'a> super::TypeChecker<'a> {
                 // count(substr: String) -> i64 — non-overlapping occurrences (B-2026-12-24-4).
                 if args.len() != 1 {
                     self.type_error(
-                        format!("'count' expects 1 argument, found {}", args.len()),
+                        format!("'contains' expects 1 argument, found {}", args.len()),
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -381,7 +381,7 @@ impl<'a> super::TypeChecker<'a> {
                     } else if !is_str_like(&arg_ty) {
                         self.type_error(
                             format!(
-                                "'count' expects a String substring, found '{}'",
+                                "'contains' expects a String substring, found '{}'",
                                 type_display(&arg_ty)
                             ),
                             args[0].value.span,
