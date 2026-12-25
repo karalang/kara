@@ -83,33 +83,6 @@ fn automatic_units(total: usize, largest: usize, threads: usize, native: bool) -
     (total / MIN_UNIT_INSTS).min(threads).min(MAX_UNITS)
 }
 
-#[cfg(test)]
-mod unit_budget_tests {
-    use super::*;
-
-    #[test]
-    fn a_huge_native_body_with_little_other_work_stays_whole() {
-        let huge = MAX_UNITS * MIN_UNIT_INSTS;
-        assert_eq!(automatic_units(huge + 8, huge, 8, true), 1);
-        assert_eq!(automatic_units(huge + MIN_UNIT_INSTS - 1, huge, 8, true), 1);
-        assert_eq!(
-            automatic_units(huge + MIN_UNIT_INSTS, huge, 8, true),
-            MAX_UNITS
-        );
-    }
-
-    #[test]
-    fn balanced_smaller_and_wasm_modules_keep_the_normal_budget() {
-        let huge = MAX_UNITS * MIN_UNIT_INSTS;
-        assert_eq!(automatic_units(2 * huge, huge, 4, true), 4);
-        assert_eq!(
-            automatic_units(3 * MIN_UNIT_INSTS, 2 * MIN_UNIT_INSTS, 8, true),
-            3
-        );
-        assert_eq!(automatic_units(huge + 8, huge, 8, false), MAX_UNITS);
-    }
-}
-
 /// Every function and global the module defines, functions first, in module
 /// order (which a bitcode round trip keeps).
 unsafe fn definitions(m: LLVMModuleRef) -> Vec<LLVMValueRef> {
@@ -669,5 +642,32 @@ pub(super) fn partial_link(obj: &Path, parts: &[PathBuf]) -> Result<(), String> 
             "cc -r: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ))
+    }
+}
+
+#[cfg(test)]
+mod unit_budget_tests {
+    use super::*;
+
+    #[test]
+    fn a_huge_native_body_with_little_other_work_stays_whole() {
+        let huge = MAX_UNITS * MIN_UNIT_INSTS;
+        assert_eq!(automatic_units(huge + 8, huge, 8, true), 1);
+        assert_eq!(automatic_units(huge + MIN_UNIT_INSTS - 1, huge, 8, true), 1);
+        assert_eq!(
+            automatic_units(huge + MIN_UNIT_INSTS, huge, 8, true),
+            MAX_UNITS
+        );
+    }
+
+    #[test]
+    fn balanced_smaller_and_wasm_modules_keep_the_normal_budget() {
+        let huge = MAX_UNITS * MIN_UNIT_INSTS;
+        assert_eq!(automatic_units(2 * huge, huge, 4, true), 4);
+        assert_eq!(
+            automatic_units(3 * MIN_UNIT_INSTS, 2 * MIN_UNIT_INSTS, 8, true),
+            3
+        );
+        assert_eq!(automatic_units(huge + 8, huge, 8, false), MAX_UNITS);
     }
 }
