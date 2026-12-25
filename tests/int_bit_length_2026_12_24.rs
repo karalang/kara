@@ -1,5 +1,7 @@
 //! B-2026-12-24-9: `bit_length()` on integers, interp + JIT + AOT.
+#[cfg(feature = "llvm")]
 use std::path::PathBuf;
+#[cfg(feature = "llvm")]
 use std::process::Command;
 const PROGRAM: &str = "fn main() {
     println((0).bit_length());
@@ -22,6 +24,7 @@ const PROGRAM: &str = "fn main() {
 }
 ";
 const EXPECTED: &str = "0\n1\n8\n8\n64\n128\n128\n8\n4\n3\ntrue\n";
+#[cfg(feature = "llvm")]
 fn program() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-bit-length-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -30,6 +33,7 @@ fn program() -> PathBuf {
     std::fs::write(&file, PROGRAM).unwrap();
     file
 }
+#[cfg(feature = "llvm")]
 fn karac(args: &[&str]) -> (bool, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_karac"))
         .args(args)
@@ -56,9 +60,11 @@ fn int_bit_length_interp() {
 fn int_bit_length_jit_and_aot() {
     let file = program();
     let f = file.to_str().unwrap();
-    let (ok, out) = karac(&["run", f]);
-    assert!(ok, "{out}");
-    assert_eq!(out, EXPECTED);
+    for mode in ["run", "__mir-llvm-run"] {
+        let (ok, out) = karac(&[mode, f]);
+        assert!(ok, "{mode}: {out}");
+        assert_eq!(out, EXPECTED, "{mode}");
+    }
     let dir = file.parent().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_karac"))
         .current_dir(dir)
@@ -73,4 +79,5 @@ fn int_bit_length_jit_and_aot() {
     let out = Command::new(dir.join("main")).output().expect("aot exe");
     assert!(out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stdout), EXPECTED);
+    let _ = std::fs::remove_dir_all(dir);
 }
