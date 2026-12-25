@@ -122,3 +122,44 @@ fn mir_abs_overflows_only_at_the_minimum() {
         assert!(err.contains("integer overflow"), "{err}");
     }
 }
+
+const CHAR_MIXED: &str = r#"fn char_piece(a: char, b: char, n: i64) -> String {
+    f"[{a}{n}{b}]"
+}
+fn fallback(c: char, flag: bool) -> String {
+    f"{c}:{flag}"
+}
+struct P { n: i64 }
+impl Display for P { fn to_string(ref self) -> String { f"p{self.n}" } }
+fn main() {
+    let zero = char.try_from(0 as u32).unwrap();
+    println(char_piece('a', 'é', -7));
+    println(char_piece('界', '😀', 42));
+    println(char_piece(zero, 'z', 0));
+    let mut out = String.new();
+    for c in "aé界😀".chars() {
+        out.push_str(char_piece(c, c, 9));
+    }
+    println(out);
+    println(fallback('é', true));
+    let p = P { n: 7 };
+    println(f"{p}{'界'}");
+}
+"#;
+
+#[test]
+fn mir_format_direct_writes_utf8_char_pieces() {
+    let want = "[a-7é]\n[界42😀]\n[\u{0}0z]\n[a9a][é9é][界9界][😀9😀]\né:true\np7界\n";
+    let interp = karac::mir::lower::run_source(CHAR_MIXED).expect("MIR interpreter");
+    assert_eq!(interp.output, want);
+    let text = ir(CHAR_MIXED);
+    let piece = body(&text, "char_piece");
+    assert!(!piece.contains("karac_mir_fmt_begin"), "{piece}");
+    assert!(!piece.contains("karac_mir_fmt_char"), "{piece}");
+    assert_eq!(piece.matches("call ptr @malloc(").count(), 1, "{piece}");
+    assert!(body(&text, "fallback").contains("karac_mir_fmt_begin"));
+    if let Some((code, out, err)) = compiled(CHAR_MIXED, "char-mixed") {
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(out, want);
+    }
+}
