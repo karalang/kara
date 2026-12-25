@@ -200,8 +200,6 @@ impl<'a> super::TypeChecker<'a> {
                     .iter()
                     .any(|(t, _, _)| *t == name.as_str())
             {
-                // Candidates are constants and native methods alike:
-                // `i64.abss` as a value is `abs` mistyped.
                 let mut known: Vec<&str> = crate::prelude::PRIMITIVE_CONSTS
                     .iter()
                     .filter(|(t, _, _)| *t == name.as_str())
@@ -223,13 +221,8 @@ impl<'a> super::TypeChecker<'a> {
                         }),
                 );
                 match crate::edit_distance::suggest_similar(field, &known) {
-                    // Raw spelling: suffix edit would keep `r#`, which
-                    // the generated-wrapper scanner rejects. Help only.
                     Some(c) if span.length > name.len() + 1 + field.len() => self.type_error(
-                        format!(
-                            "no associated constant `{field}` on `{name}`; did you mean \
-                             `{name}.{c}`?"
-                        ),
+                        format!("no associated constant `{field}` on `{name}`; did you mean `{name}.{c}`?"),
                         *span,
                         TypeErrorKind::TypeMismatch,
                     ),
@@ -554,16 +547,28 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
             let available: Vec<&str> = fields.iter().map(|(n, _, _)| n.as_str()).collect();
-            self.type_error(
-                format!(
-                    "no field '{}' on union '{}', available fields: {}",
-                    field,
-                    type_name,
-                    available.join(", ")
-                ),
-                *span,
-                TypeErrorKind::UndefinedField,
+            let message = format!(
+                "no field '{}' on union '{}', available fields: {}",
+                field,
+                type_name,
+                available.join(", ")
             );
+            match crate::edit_distance::suggest_similar(field, &available) {
+                Some(c) => self.type_error_with_fix_it(
+                    format!("{message}; did you mean '{c}'?"),
+                    *span,
+                    TypeErrorKind::UndefinedField,
+                    super::FixIt {
+                        span: Span {
+                            offset: span.offset + span.length - field.len(),
+                            length: field.len(),
+                            ..*span
+                        },
+                        replacement: c.to_string(),
+                    },
+                ),
+                None => self.type_error(message, *span, TypeErrorKind::UndefinedField),
+            }
             return Type::Error;
         }
 
@@ -756,7 +761,22 @@ impl<'a> super::TypeChecker<'a> {
                         replacement: "().unwrap_or(-1)".to_string(),
                     },
                 ),
-                _ => self.type_error(message, *span, TypeErrorKind::UndefinedField),
+                _ => match crate::edit_distance::suggest_similar(field, &available) {
+                    Some(c) => self.type_error_with_fix_it(
+                        format!("{message}; did you mean '{c}'?"),
+                        *span,
+                        TypeErrorKind::UndefinedField,
+                        super::FixIt {
+                            span: Span {
+                                offset: span.offset + span.length - field.len(),
+                                length: field.len(),
+                                ..*span
+                            },
+                            replacement: c.to_string(),
+                        },
+                    ),
+                    None => self.type_error(message, *span, TypeErrorKind::UndefinedField),
+                },
             }
             Type::Error
         } else if self.env.enums.contains_key(&type_name) {
@@ -1871,6 +1891,23 @@ impl<'a> super::TypeChecker<'a> {
         // Only a field without `pub` can be out of view, as at a field read
         // (B-2026-11-07-22: every field of another package's struct was
         // refused, `pub` ones included).
+        // Competing typos claiming one candidate get no machine edit:
+        // two renames to the same field would silently merge them.
+        let mut claimed: HashMap<String, usize> = HashMap::new();
+        for f in fields
+            .iter()
+            .filter(|f| !expected_fields.contains(f.name.as_str()))
+        {
+            let cands: Vec<&str> = struct_info
+                .fields
+                .iter()
+                .map(|(n, _, _)| n.as_str())
+                .filter(|n| !provided_fields.contains(n))
+                .collect();
+            if let Some(c) = crate::edit_distance::suggest_similar(&f.name, &cands) {
+                *claimed.entry(c).or_default() += 1;
+            }
+        }
         for f in fields {
             let is_pub = struct_info
                 .fields
@@ -1880,11 +1917,52 @@ impl<'a> super::TypeChecker<'a> {
                 self.check_cross_module_field_access(&struct_name, &f.name, &f.span);
             }
             if !expected_fields.contains(f.name.as_str()) {
-                self.type_error(
-                    format!("unknown field '{}' in struct '{}'", f.name, struct_name),
-                    f.span,
-                    TypeErrorKind::ExtraField,
-                );
+                // A name close to a field the literal does not already
+                // give is that field mistyped, and renaming it also
+                // answers the missing-field error beside this one; a
+                // candidate already given would duplicate it.
+                let candidates: Vec<&str> = struct_info
+                    .fields
+                    .iter()
+                    .map(|(n, _, _)| n.as_str())
+                    .filter(|n| !provided_fields.contains(n))
+                    .collect();
+                let message = format!("unknown field '{}' in struct '{}'", f.name, struct_name);
+                match crate::edit_distance::suggest_similar(&f.name, &candidates) {
+                    Some(c)
+                        if claimed.get(&c).copied().unwrap_or(0) <= 1
+                            && (if f.shorthand {
+                                f.span.length == f.name.len()
+                            } else {
+                                let g = f.value.span.offset.saturating_sub(f.span.offset);
+                                g == f.name.len() + 1 || g == f.name.len() + 2
+                            }) =>
+                    {
+                        self.type_error_with_fix_it(
+                            format!("{message}; did you mean '{c}'?"),
+                            f.span,
+                            TypeErrorKind::ExtraField,
+                            super::FixIt {
+                                span: Span {
+                                    length: f.name.len(),
+                                    ..f.span
+                                },
+                                // Shorthand: preserve the original value.
+                                replacement: if f.shorthand {
+                                    format!("{c}: {}", f.name)
+                                } else {
+                                    c.to_string()
+                                },
+                            },
+                        )
+                    }
+                    Some(c) => self.type_error(
+                        format!("{message}; did you mean '{c}'?"),
+                        f.span,
+                        TypeErrorKind::ExtraField,
+                    ),
+                    None => self.type_error(message, f.span, TypeErrorKind::ExtraField),
+                }
             }
         }
 
@@ -2440,6 +2518,20 @@ impl<'a> super::TypeChecker<'a> {
         // keyed by its enum.
         self.check_deprecated_variant_use(enum_name, variant, span);
         let provided: HashSet<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+        let mut claimed: HashMap<String, usize> = HashMap::new();
+        for f in fields
+            .iter()
+            .filter(|f| !declared_fields.iter().any(|(n, _)| n == &f.name))
+        {
+            let cands: Vec<&str> = declared_fields
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .filter(|n| !provided.contains(n))
+                .collect();
+            if let Some(c) = crate::edit_distance::suggest_similar(&f.name, &cands) {
+                *claimed.entry(c).or_default() += 1;
+            }
+        }
         for (fname, _) in declared_fields {
             if !provided.contains(fname.as_str()) {
                 self.type_error(
@@ -2578,14 +2670,49 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 }
             } else {
-                self.type_error(
-                    format!(
-                        "unknown field '{}' in enum variant '{enum_name}.{variant}'",
-                        f.name
-                    ),
-                    f.span,
-                    TypeErrorKind::ExtraField,
+                let candidates: Vec<&str> = declared_fields
+                    .iter()
+                    .map(|(n, _)| n.as_str())
+                    .filter(|n| !provided.contains(n))
+                    .collect();
+                let message = format!(
+                    "unknown field '{}' in enum variant '{enum_name}.{variant}'",
+                    f.name
                 );
+                match crate::edit_distance::suggest_similar(&f.name, &candidates) {
+                    Some(c)
+                        if claimed.get(&c).copied().unwrap_or(0) <= 1
+                            && (if f.shorthand {
+                                f.span.length == f.name.len()
+                            } else {
+                                let g = f.value.span.offset.saturating_sub(f.span.offset);
+                                g == f.name.len() + 1 || g == f.name.len() + 2
+                            }) =>
+                    {
+                        self.type_error_with_fix_it(
+                            format!("{message}; did you mean '{c}'?"),
+                            f.span,
+                            TypeErrorKind::ExtraField,
+                            super::FixIt {
+                                span: Span {
+                                    length: f.name.len(),
+                                    ..f.span
+                                },
+                                replacement: if f.shorthand {
+                                    format!("{c}: {}", f.name)
+                                } else {
+                                    c.to_string()
+                                },
+                            },
+                        )
+                    }
+                    Some(c) => self.type_error(
+                        format!("{message}; did you mean '{c}'?"),
+                        f.span,
+                        TypeErrorKind::ExtraField,
+                    ),
+                    None => self.type_error(message, f.span, TypeErrorKind::ExtraField),
+                }
                 self.infer_expr(&f.value);
             }
         }
