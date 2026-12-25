@@ -348,6 +348,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `push` | `fn push(mut ref self, x: own T)` | O(log n) |
 | `peek` | `fn peek(self) -> Option[ref T]` | The next element, without removing it |
 | `pop` | `fn pop(mut ref self) -> Option[T]` | Removes and returns the next element |
+| `remove` | `fn remove(mut ref self, x: ref T) -> bool` | Removes one occurrence of the exact value `x`, returning whether one was present. O(n) (B-2026-12-24-3) |
 | `len` | `fn len(self) -> i64` | |
 | `is_empty` | `fn is_empty(self) -> bool` | |
 | `clear` | `fn clear(mut ref self)` | Drops every element, in the order `iter()` visits them |

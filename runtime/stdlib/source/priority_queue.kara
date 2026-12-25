@@ -180,6 +180,29 @@ impl[T: Ord] PriorityQueue[T] {
         top
     }
 
+    // Remove one occurrence of the exact value `x`, returning whether
+    // one was present (B-2026-12-24-3). The scan is O(n), and the
+    // heapify that restores the property after the swap-remove is
+    // O(n) too, so the whole operation is O(n).
+    fn remove(mut ref self, x: ref T) -> bool {
+        let n = self.xs.len();
+        let mut i = 0;
+        while i < n {
+            match self.xs.get(i) {
+                Some(e) => {
+                    if e == x {
+                        let _gone = self.xs.swap_remove(i);
+                        self.heapify();
+                        return true;
+                    }
+                }
+                None => {}
+            }
+            i = i + 1;
+        }
+        false
+    }
+
     // Floyd's pop, as Rust's `BinaryHeap::pop` and Python's `heapq` do
     // it: see `pq_sift_to_bottom`.
     fn sift_down_to_bottom(mut ref self, start: i64) {
