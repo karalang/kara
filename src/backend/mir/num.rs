@@ -1751,10 +1751,11 @@ impl<'ctx> Cx<'ctx, '_> {
                 };
                 Some(y)
             }
-            ("ilog2" | "ilog10" | "checked_ilog2" | "checked_ilog10", []) => None,
+            ("ilog2" | "ilog10" | "checked_ilog2" | "checked_ilog10" | "bit_length", []) => None,
             _ => return Ok(None),
         };
         let checked = method.starts_with("checked_");
+        let bit_length = method == "bit_length";
         let (gt, ne) = if it.signed() {
             (IntPredicate::SGT, IntPredicate::SGT)
         } else {
@@ -1769,7 +1770,7 @@ impl<'ctx> Cx<'ctx, '_> {
             Some(y) => Some(self.builder.build_int_compare(gt, y, one, "").map_err(e)?),
             None => None,
         };
-        if !checked {
+        if !checked && !bit_length {
             if let Some(ok) = base_ok {
                 self.abort_unless(ok, "base of integer logarithm must be at least 2")?;
             }
@@ -1781,11 +1782,28 @@ impl<'ctx> Cx<'ctx, '_> {
         };
         let i64t = self.llcx.i64_type();
         let b = &self.builder;
-        let xs = b
-            .build_select(valid, x, one, "")
-            .map_err(e)?
-            .into_int_value();
-        let n = if matches!(method, "ilog2" | "checked_ilog2") {
+        let xs = if bit_length && it.signed() {
+            let z = xt.const_zero();
+            let neg = b.build_int_sub(z, x, "").map_err(e)?;
+            let lt = b
+                .build_int_compare(IntPredicate::SLT, x, z, "")
+                .map_err(e)?;
+            b.build_select(lt, neg, x, "").map_err(e)?.into_int_value()
+        } else if bit_length {
+            x
+        } else {
+            b.build_select(valid, x, one, "")
+                .map_err(e)?
+                .into_int_value()
+        };
+        let n = if bit_length {
+            let f = self.llcx.bool_type().const_zero();
+            let lz = self.int_intrinsic("ctlz", &[xs.into(), f.into()], xt)?;
+            let b = &self.builder;
+            let lz = b.build_int_cast_sign_flag(lz, i64t, false, "").map_err(e)?;
+            b.build_int_sub(i64t.const_int(u64::from(it.bits()), false), lz, "")
+                .map_err(e)?
+        } else if matches!(method, "ilog2" | "checked_ilog2") {
             let f = self.llcx.bool_type().const_zero();
             let lz = self.int_intrinsic("ctlz", &[xs.into(), f.into()], xt)?;
             let b = &self.builder;
@@ -1933,7 +1951,13 @@ impl<'ctx> Cx<'ctx, '_> {
         }
         if matches!(
             method,
-            "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog"
+            "ilog2"
+                | "ilog10"
+                | "ilog"
+                | "checked_ilog2"
+                | "checked_ilog10"
+                | "checked_ilog"
+                | "bit_length"
         ) {
             return self.int_ilog(it, method, args, dest);
         }

@@ -4313,7 +4313,7 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
+                | "div_ceil" | "gcd" | "bit_length" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
                 | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
@@ -13986,6 +13986,15 @@ impl<'a> Interp<'a> {
                     x.reverse_bits()
                 } >> (128 - bits);
                 Ok(Value::Int(at_width(r as i128, bits, signed)))
+            }
+            ("bit_length", [a]) => {
+                // Bits to write |x| in binary; 0 for 0 (B-2026-12-24-9).
+                let mag = if signed && *a < 0 {
+                    (-(a + 1)) as u128 + 1
+                } else {
+                    raw(*a)
+                };
+                Ok(Value::Int(i128::from(128 - mag.leading_zeros())))
             }
             // The floor of the logarithm, an `i64` count; a value not
             // positive or a base below 2 panics, as Rust's `ilog` does, and
