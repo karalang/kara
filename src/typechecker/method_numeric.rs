@@ -106,11 +106,13 @@ pub(crate) const INT_METHODS: &[&str] = &[
     "div_ceil",
     "div_euclid",
     "gcd",
+    "is_coprime",
     "ilog",
     "ilog10",
     "ilog2",
     "isqrt",
     "leading_ones",
+    "lcm",
     "leading_zeros",
     "max",
     "min",
@@ -595,7 +597,7 @@ impl<'a> super::TypeChecker<'a> {
                 receiver_for_lookup,
                 Type::Int(_) | Type::UInt(_) | Type::Float(_)
             ))
-            || (matches!(method, "div_ceil" | "gcd")
+            || (matches!(method, "div_ceil" | "gcd" | "lcm" | "is_coprime")
                 && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
         {
             if args.len() != 1 {
@@ -611,8 +613,19 @@ impl<'a> super::TypeChecker<'a> {
             let float = matches!(receiver_for_lookup, Type::Float(_));
             if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(float) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
-                self.record_expr_type(args_close_span, receiver_for_lookup);
-                return Some(receiver_for_lookup.clone());
+                self.record_expr_type(
+                    args_close_span,
+                    if method == "is_coprime" {
+                        &Type::Bool
+                    } else {
+                        receiver_for_lookup
+                    },
+                );
+                return Some(if method == "is_coprime" {
+                    Type::Bool
+                } else {
+                    receiver_for_lookup.clone()
+                });
             }
             if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
                 self.type_error(
@@ -626,8 +639,19 @@ impl<'a> super::TypeChecker<'a> {
                 );
                 return Some(Type::Error);
             }
-            self.record_expr_type(args_close_span, receiver_for_lookup);
-            return Some(receiver_for_lookup.clone());
+            self.record_expr_type(
+                args_close_span,
+                if method == "is_coprime" {
+                    &Type::Bool
+                } else {
+                    receiver_for_lookup
+                },
+            );
+            return Some(if method == "is_coprime" {
+                Type::Bool
+            } else {
+                receiver_for_lookup.clone()
+            });
         }
         // Overflow-aware integer arithmetic — `{checked,saturating,overflowing}_{add,sub,mul}`
         // (design.md § Arithmetic Overflow): the explicit-overflow siblings of the
