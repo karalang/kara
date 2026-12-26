@@ -1723,6 +1723,195 @@ impl<'ctx> Cx<'ctx, '_> {
         Ok((av, ov))
     }
 
+    /// Multiply two residues less than a non-zero modulus. Up to 64 bits,
+    /// a double-width product is exact. At 128 bits do binary multiplication
+    /// with modular addition, avoiding both overflow and an i256 remainder.
+    fn int_mul_mod(
+        &mut self,
+        x: IntValue<'ctx>,
+        y: IntValue<'ctx>,
+        modulus: IntValue<'ctx>,
+    ) -> R<IntValue<'ctx>> {
+        let xt = x.get_type();
+        let b = &self.builder;
+        let wide = match xt.get_bit_width() {
+            8 => Some(self.llcx.i16_type()),
+            16 => Some(self.llcx.i32_type()),
+            32 => Some(self.llcx.i64_type()),
+            64 => Some(self.llcx.i128_type()),
+            _ => None,
+        };
+        if let Some(wide) = wide {
+            let x = b.build_int_z_extend(x, wide, "").map_err(e)?;
+            let y = b.build_int_z_extend(y, wide, "").map_err(e)?;
+            let m = b.build_int_z_extend(modulus, wide, "").map_err(e)?;
+            let product = b.build_int_mul(x, y, "").map_err(e)?;
+            let result = b.build_int_unsigned_rem(product, m, "").map_err(e)?;
+            return b.build_int_truncate(result, xt, "").map_err(e);
+        }
+        // a+b mod m without overflow: when a >= m-b, subtract the gap;
+        // otherwise a+b is below m. The unselected add/sub may wrap, but
+        // these LLVM operations have no no-wrap flags.
+        let add_mod = |a, v| -> R<IntValue<'ctx>> {
+            let gap = b.build_int_sub(modulus, v, "").map_err(e)?;
+            let reduce = b
+                .build_int_compare(IntPredicate::UGE, a, gap, "")
+                .map_err(e)?;
+            let down = b.build_int_sub(a, gap, "").map_err(e)?;
+            let up = b.build_int_add(a, v, "").map_err(e)?;
+            Ok(b.build_select(reduce, down, up, "")
+                .map_err(e)?
+                .into_int_value())
+        };
+        let z = xt.const_zero();
+        let one = xt.const_int(1, false);
+        let pre = b.get_insert_block().ok_or("no block")?;
+        let f = self.cur_fn()?;
+        let head = self.llcx.append_basic_block(f, "mulmod.head");
+        let step = self.llcx.append_basic_block(f, "mulmod.step");
+        let done = self.llcx.append_basic_block(f, "mulmod.done");
+        b.build_unconditional_branch(head).map_err(e)?;
+        b.position_at_end(head);
+        let acc = b.build_phi(xt, "mulmod.acc").map_err(e)?;
+        let base = b.build_phi(xt, "mulmod.base").map_err(e)?;
+        let left = b.build_phi(xt, "mulmod.left").map_err(e)?;
+        let (av, bv, lv) = (
+            acc.as_basic_value().into_int_value(),
+            base.as_basic_value().into_int_value(),
+            left.as_basic_value().into_int_value(),
+        );
+        let more = b
+            .build_int_compare(IntPredicate::NE, lv, z, "")
+            .map_err(e)?;
+        b.build_conditional_branch(more, step, done).map_err(e)?;
+        b.position_at_end(step);
+        let low = b.build_and(lv, one, "").map_err(e)?;
+        let odd = b
+            .build_int_compare(IntPredicate::NE, low, z, "")
+            .map_err(e)?;
+        let sum = add_mod(av, bv)?;
+        let a2 = b
+            .build_select(odd, sum, av, "")
+            .map_err(e)?
+            .into_int_value();
+        let b2 = add_mod(bv, bv)?;
+        let l2 = b.build_right_shift(lv, one, false, "").map_err(e)?;
+        acc.add_incoming(&[(&z, pre), (&a2, step)]);
+        base.add_incoming(&[(&x, pre), (&b2, step)]);
+        left.add_incoming(&[(&y, pre), (&l2, step)]);
+        b.build_unconditional_branch(head).map_err(e)?;
+        b.position_at_end(done);
+        Ok(av)
+    }
+
+    /// Modular square-and-multiply. All intermediate values are residues,
+    /// so even a signed MIN base is valid with a positive modulus. The u64
+    /// exponent has its own width independently of Self (B-2026-12-24-11).
+    fn int_pow_mod(&mut self, it: IntTy, args: &[Operand], dest: &Place) -> R<Option<()>> {
+        let [a, exponent, m] = args else {
+            return Ok(None);
+        };
+        let x = self.operand_scalar(a)?.into_int_value();
+        // The checker permits lossless numeric widening for the modulus.
+        // A narrower value reaches the native at its own width (including
+        // a scalar read from a reference), so extend with its own sign.
+        let mt = self.operand_type(m)?;
+        let TyKind::Int(mi) = self.tys.kind(mt) else {
+            return Ok(None);
+        };
+        let modulus = self.operand_scalar(m)?.into_int_value();
+        let n = self.operand_scalar(exponent)?.into_int_value();
+        let xt = x.get_type();
+        let modulus = self
+            .builder
+            .build_int_cast_sign_flag(modulus, xt, mi.signed(), "")
+            .map_err(e)?;
+        let nt = self.llcx.i64_type();
+        let z = xt.const_zero();
+        let nz = nt.const_zero();
+        let one = nt.const_int(1, false);
+        let b = &self.builder;
+        let n = b.build_int_cast_sign_flag(n, nt, false, "").map_err(e)?;
+        let pred = if it.signed() {
+            IntPredicate::SGT
+        } else {
+            IntPredicate::NE
+        };
+        let valid = b.build_int_compare(pred, modulus, z, "").map_err(e)?;
+        self.abort_unless(valid, "modulus of modular exponentiation must be positive")?;
+        let b = &self.builder;
+        let x = if it.signed() {
+            let rem = b.build_int_signed_rem(x, modulus, "").map_err(e)?;
+            let neg = b
+                .build_int_compare(IntPredicate::SLT, rem, z, "")
+                .map_err(e)?;
+            let adjusted = b.build_int_add(rem, modulus, "").map_err(e)?;
+            b.build_select(neg, adjusted, rem, "")
+                .map_err(e)?
+                .into_int_value()
+        } else {
+            b.build_int_unsigned_rem(x, modulus, "").map_err(e)?
+        };
+        let init = b
+            .build_int_unsigned_rem(xt.const_int(1, false), modulus, "")
+            .map_err(e)?;
+        let pre = b.get_insert_block().ok_or("no block")?;
+        let f = self.cur_fn()?;
+        let head = self.llcx.append_basic_block(f, "powmod.head");
+        let step = self.llcx.append_basic_block(f, "powmod.step");
+        let multiply = self.llcx.append_basic_block(f, "powmod.multiply");
+        let next = self.llcx.append_basic_block(f, "powmod.next");
+        let square = self.llcx.append_basic_block(f, "powmod.square");
+        let done = self.llcx.append_basic_block(f, "powmod.done");
+        b.build_unconditional_branch(head).map_err(e)?;
+        b.position_at_end(head);
+        let acc = b.build_phi(xt, "powmod.acc").map_err(e)?;
+        let base = b.build_phi(xt, "powmod.base").map_err(e)?;
+        let left = b.build_phi(nt, "powmod.left").map_err(e)?;
+        let (av, bv, lv) = (
+            acc.as_basic_value().into_int_value(),
+            base.as_basic_value().into_int_value(),
+            left.as_basic_value().into_int_value(),
+        );
+        let more = b
+            .build_int_compare(IntPredicate::NE, lv, nz, "")
+            .map_err(e)?;
+        b.build_conditional_branch(more, step, done).map_err(e)?;
+        b.position_at_end(step);
+        let low = b.build_and(lv, one, "").map_err(e)?;
+        let odd = b
+            .build_int_compare(IntPredicate::NE, low, nz, "")
+            .map_err(e)?;
+        b.build_conditional_branch(odd, multiply, next).map_err(e)?;
+        b.position_at_end(multiply);
+        let product = self.int_mul_mod(av, bv, modulus)?;
+        let b = &self.builder;
+        let mul_end = b.get_insert_block().ok_or("no block")?;
+        b.build_unconditional_branch(next).map_err(e)?;
+        b.position_at_end(next);
+        let a2 = b.build_phi(xt, "powmod.result").map_err(e)?;
+        a2.add_incoming(&[(&av, step), (&product, mul_end)]);
+        let a2 = a2.as_basic_value().into_int_value();
+        let l2 = b.build_right_shift(lv, one, false, "").map_err(e)?;
+        let more = b
+            .build_int_compare(IntPredicate::NE, l2, nz, "")
+            .map_err(e)?;
+        b.build_conditional_branch(more, square, done).map_err(e)?;
+        b.position_at_end(square);
+        let b2 = self.int_mul_mod(bv, bv, modulus)?;
+        let b = &self.builder;
+        let square_end = b.get_insert_block().ok_or("no block")?;
+        acc.add_incoming(&[(&init, pre), (&a2, square_end)]);
+        base.add_incoming(&[(&x, pre), (&b2, square_end)]);
+        left.add_incoming(&[(&n, pre), (&l2, square_end)]);
+        b.build_unconditional_branch(head).map_err(e)?;
+        b.position_at_end(done);
+        let result = b.build_phi(xt, "powmod.done.result").map_err(e)?;
+        result.add_incoming(&[(&av, head), (&a2, next)]);
+        self.store_int_as(dest, result.as_basic_value().into_int_value(), it.signed())?;
+        Ok(Some(()))
+    }
+
     /// The floor of the logarithm of `args[0]` to base 2, 10 or `args[1]`,
     /// at every width, stored as an `i64`, or as an `Option[i64]` for the
     /// `checked_` forms. A base below 2, then a value not positive, aborts
@@ -1857,6 +2046,9 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     fn int_op(&mut self, it: IntTy, method: &str, args: &[Operand], dest: &Place) -> R<Option<()>> {
+        if method == "pow_mod" {
+            return self.int_pow_mod(it, args, dest);
+        }
         if self.int_overflow_op(it, method, args, dest)?.is_some() {
             return Ok(Some(()));
         }

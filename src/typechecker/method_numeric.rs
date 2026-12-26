@@ -124,6 +124,7 @@ pub(crate) const INT_METHODS: &[&str] = &[
     "overflowing_shr",
     "overflowing_sub",
     "pow",
+    "pow_mod",
     "rem_euclid",
     "reverse_bits",
     "rotate_left",
@@ -182,6 +183,24 @@ pub(super) fn number_method_suggestion(method: &str, ty: &Type) -> Option<String
 }
 
 impl<'a> super::TypeChecker<'a> {
+    /// A bare literal in u128's upper half has a synthetic suffix from
+    /// parsing. Recognize it as a literal at a u128 method parameter, so
+    /// `record_promoted_literal` judges it in its actual context rather
+    /// than the deferred default-i64 range check (B-2026-12-26-1).
+    fn method_num_literal(&self, e: &Expr, peer: &Type) -> Option<bool> {
+        if matches!(peer, Type::UInt(UIntSize::U128))
+            && matches!(
+                e.kind,
+                ExprKind::Integer(_, Some(crate::token::IntSuffix::U128))
+            )
+            && self.is_unsuffixed_u128_literal(&e.span)
+        {
+            Some(false)
+        } else {
+            Self::unsuffixed_num_literal(e, peer)
+        }
+    }
+
     /// Type a built-in method on a scalar primitive receiver.
     ///
     /// Returns `Some(ty)` when this surface claims `method` (including
@@ -339,7 +358,7 @@ impl<'a> super::TypeChecker<'a> {
                         // B-2026-11-07-18); otherwise it must match exactly.
                         let arg = &args[0].value;
                         let arg_ty = self.infer_expr(arg);
-                        if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(true) {
+                        if self.method_num_literal(arg, receiver_for_lookup) == Some(true) {
                             self.record_promoted_literal(arg, receiver_for_lookup);
                             return Some(receiver_for_lookup.clone());
                         }
@@ -556,7 +575,7 @@ impl<'a> super::TypeChecker<'a> {
             }
             let arg = &args[0].value;
             let arg_ty = self.infer_expr(arg);
-            if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(false) {
+            if self.method_num_literal(arg, receiver_for_lookup) == Some(false) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
                 return Some(receiver_for_lookup.clone());
             }
@@ -609,7 +628,7 @@ impl<'a> super::TypeChecker<'a> {
             let arg = &args[0].value;
             let arg_ty = self.infer_expr(arg);
             let float = matches!(receiver_for_lookup, Type::Float(_));
-            if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(float) {
+            if self.method_num_literal(arg, receiver_for_lookup) == Some(float) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
                 self.record_expr_type(args_close_span, receiver_for_lookup);
                 return Some(receiver_for_lookup.clone());
@@ -734,7 +753,7 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 // Suffix-free integer literal arg promotes to the receiver type
                 // (mirrors `wrapping_*`); otherwise it must match exactly.
-                if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(false) {
+                if self.method_num_literal(arg, receiver_for_lookup) == Some(false) {
                     self.record_promoted_literal(arg, receiver_for_lookup);
                 } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
                     self.type_error(
@@ -801,7 +820,7 @@ impl<'a> super::TypeChecker<'a> {
                 if let Some(arg) = args.first().map(|a| &a.value) {
                     let arg_ty = self.infer_expr(arg);
                     if matches!(op, "div" | "rem") {
-                        if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(false) {
+                        if self.method_num_literal(arg, receiver_for_lookup) == Some(false) {
                             self.record_promoted_literal(arg, receiver_for_lookup);
                         } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
                             self.type_error(
@@ -854,7 +873,7 @@ impl<'a> super::TypeChecker<'a> {
             }
             let arg = &args[0].value;
             let arg_ty = self.infer_expr(arg);
-            if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(true) {
+            if self.method_num_literal(arg, receiver_for_lookup) == Some(true) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
             } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
                 self.type_error(
@@ -872,6 +891,48 @@ impl<'a> super::TypeChecker<'a> {
                 name: "Ordering".to_string(),
                 args: vec![],
             });
+        }
+        // Modular exponentiation takes a non-negative 64-bit exponent (larger
+        // than `pow`'s u32 is useful here because the result stays bounded)
+        // and a modulus of Self. Both arguments use ordinary numeric
+        // widening/literal promotion (B-2026-12-24-11).
+        if method == "pow_mod" && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)) {
+            if args.len() != 2 {
+                self.type_error(
+                    format!("pow_mod expects 2 arguments, got {}", args.len()),
+                    *span,
+                    TypeErrorKind::WrongNumberOfArgs,
+                );
+                return Some(Type::Error);
+            }
+            let u64_ty = Type::UInt(UIntSize::U64);
+            for (arg, want) in args.iter().zip([&u64_ty, receiver_for_lookup]) {
+                let arg = &arg.value;
+                let arg_ty = self.infer_expr(arg);
+                if self.method_num_literal(arg, want) == Some(false) {
+                    if let Some(value) = Self::unsuffixed_int_literal_value(arg) {
+                        if i64::try_from(value).is_ok()
+                            && !self.is_unsuffixed_u128_literal(&arg.span)
+                        {
+                            self.check_int_literal_fits(value, want, &arg.span, None);
+                        }
+                    }
+                    self.record_promoted_literal(arg, want);
+                } else if self.numeric_arg_mismatch(&arg_ty, want) {
+                    self.type_error(
+                        format!(
+                            "pow_mod expects an argument of type `{}`, got `{}`",
+                            type_display(want),
+                            type_display(&arg_ty)
+                        ),
+                        arg.span,
+                        TypeErrorKind::TypeMismatch,
+                    );
+                    return Some(Type::Error);
+                }
+            }
+            self.record_expr_type(args_close_span, receiver_for_lookup);
+            return Some(receiver_for_lookup.clone());
         }
         if method == "pow" && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)) {
             if args.len() != 1 {
@@ -941,7 +1002,7 @@ impl<'a> super::TypeChecker<'a> {
             {
                 arg_ty = self.resolved_now(&arg_ty);
             }
-            let is_bare_num_lit = Self::unsuffixed_num_literal(arg, receiver_for_lookup).is_some();
+            let is_bare_num_lit = self.method_num_literal(arg, receiver_for_lookup).is_some();
             if is_bare_num_lit {
                 self.record_promoted_literal(arg, receiver_for_lookup);
             } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
@@ -1042,8 +1103,7 @@ impl<'a> super::TypeChecker<'a> {
             for arg in args.iter() {
                 let arg = &arg.value;
                 let arg_ty = self.infer_expr(arg);
-                let is_bare_num_lit =
-                    Self::unsuffixed_num_literal(arg, receiver_for_lookup).is_some();
+                let is_bare_num_lit = self.method_num_literal(arg, receiver_for_lookup).is_some();
                 if is_bare_num_lit {
                     self.record_promoted_literal(arg, receiver_for_lookup);
                 } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
@@ -1222,7 +1282,7 @@ impl<'a> super::TypeChecker<'a> {
             if let Some(arg) = args.first() {
                 let arg = &arg.value;
                 let arg_ty = self.infer_expr(arg);
-                if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(false) {
+                if self.method_num_literal(arg, receiver_for_lookup) == Some(false) {
                     self.record_promoted_literal(arg, receiver_for_lookup);
                 } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
                     self.type_error(
@@ -1270,7 +1330,7 @@ impl<'a> super::TypeChecker<'a> {
             let arg_ty = self.infer_expr(arg);
             // A suffix-free integer literal arg promotes to the receiver type;
             // otherwise it must match exactly (mirrors `checked_*`).
-            if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(false) {
+            if self.method_num_literal(arg, receiver_for_lookup) == Some(false) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
             } else if self.numeric_arg_mismatch(&arg_ty, receiver_for_lookup) {
                 self.type_error(
@@ -1464,7 +1524,7 @@ impl<'a> super::TypeChecker<'a> {
             let arg = &args[0].value;
             let arg_ty = self.infer_expr(arg);
             let byte = matches!(receiver_for_lookup, Type::UInt(_));
-            if byte && Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(false) {
+            if byte && self.method_num_literal(arg, receiver_for_lookup) == Some(false) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
             } else if !matches!(arg_ty, Type::Error)
                 && (if byte {
