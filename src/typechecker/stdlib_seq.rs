@@ -2169,7 +2169,7 @@ impl<'a> super::TypeChecker<'a> {
             // B-2026-08-11-7: `sort` needs a total order on the element type;
             // `reverse` compares nothing, so it stays ungated (they shared an
             // arm, which is part of why the check was never added).
-            "sort" => {
+            "sort" | "sort_desc" => {
                 self.expect_no_args("Vec.sort", args, span);
                 self.require_ord_element(&elem, "Vec", "sort", span);
                 Type::Unit

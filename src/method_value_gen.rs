@@ -363,7 +363,7 @@ const RULES: &[Rule] = &[
     rm("swap", On::Vec, "[T]", "i: i64, j: i64", ""),
     rm("reverse", On::Vec, "[T]", "", ""),
     rm("rotate_left rotate_right", On::Vec, "[T]", "n: i64", ""),
-    rm("sort", On::Vec, "[T: Ord]", "", ""),
+    rm("sort sort_desc", On::Vec, "[T: Ord]", "", ""),
     // The arguments these read (collections.md: bare, a borrow under D5;
     // B-2026-11-26-70).
     r("binary_search", On::Vec, "[T: Ord]", "v: T", "Option[i64]"),

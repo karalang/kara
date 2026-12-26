@@ -4901,7 +4901,7 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| Stop::Error(format!("{name} needs its closure's type")))
         };
         match (method, &args[1..]) {
-            ("sort" | "sort_unstable", []) => {
+            ("sort" | "sort_unstable" | "sort_desc", []) => {
                 let et = self.vec_elem_ty(arg_tys, &name)?;
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
@@ -4909,6 +4909,11 @@ impl<'a> Interp<'a> {
                         me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
                     })?;
                     self.permute(id, &order)?;
+                    if method == "sort_desc" {
+                        let n = self.vec_elems(id)?.len();
+                        let rev: Vec<usize> = (0..n).rev().collect();
+                        self.permute(id, &rev)?;
+                    }
                     return Ok(Value::Unit);
                 }
                 let elems = self.vec_elems(id)?.clone();
@@ -4919,6 +4924,11 @@ impl<'a> Interp<'a> {
                 let order =
                     self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
                 self.permute(id, &order)?;
+                if method == "sort_desc" {
+                    let n = self.vec_elems(id)?.len();
+                    let rev: Vec<usize> = (0..n).rev().collect();
+                    self.permute(id, &rev)?;
+                }
                 Ok(Value::Unit)
             }
             ("is_sorted", []) => {
@@ -23743,6 +23753,7 @@ const FS_METHODS: &[&str] = &[
 
 const VEC_MORE_METHODS: &[&str] = &[
     "sort",
+    "sort_desc",
     "sort_unstable",
     "is_sorted",
     "sort_by",

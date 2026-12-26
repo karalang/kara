@@ -2580,6 +2580,10 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.drop_moved(&args[1..])?;
             }
             ("sort" | "sort_unstable", []) => self.sort_own_order(p, n, el, size)?,
+            ("sort_desc", []) => {
+                self.sort_own_order(p, n, el, size)?;
+                self.reverse_elems(p, n, el, size)?
+            }
             (
                 "sort_by"
                 | "sort_unstable_by"

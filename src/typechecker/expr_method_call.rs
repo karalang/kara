@@ -169,6 +169,7 @@ pub(crate) const VEC_METHOD_NAMES: &[&str] = &[
     "reverse",
     "sort",
     "sort_by",
+    "sort_desc",
     "sort_by_key",
     "sorted",
     "sorted_by",
