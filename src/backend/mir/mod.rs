@@ -1026,6 +1026,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             Some(triple) => {
                 (triple.starts_with("aarch64-") || triple.starts_with("arm64-"))
                     && (triple.contains("-apple-darwin") || triple.contains("-linux-"))
+                    && !triple.contains("-android")
             }
             None => {
                 cfg!(target_arch = "aarch64")

@@ -238,6 +238,7 @@ fn cross_target_wide_return_abi_is_narrow_and_reversible() {
         ("aarch64-apple-darwin", "1", true),
         ("aarch64-unknown-linux-gnu", "1", true),
         ("x86_64-unknown-linux-gnu", "1", false),
+        ("aarch64-linux-android", "1", false),
         ("aarch64-apple-darwin", "0", false),
     ]
     .into_iter()
