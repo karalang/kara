@@ -84,6 +84,7 @@ pub(crate) const FLOAT_METHODS: &[&str] = &[
 /// The value-receiver methods every integer has, as [`FLOAT_METHODS`].
 pub(crate) const INT_METHODS: &[&str] = &[
     "abs_diff",
+    "bit_length",
     "bits_as_f32",
     "bits_as_f64",
     "checked_add",
@@ -1200,7 +1201,13 @@ impl<'a> super::TypeChecker<'a> {
         if matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_))
             && matches!(
                 method,
-                "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog"
+                "ilog2"
+                    | "ilog10"
+                    | "ilog"
+                    | "checked_ilog2"
+                    | "checked_ilog10"
+                    | "checked_ilog"
+                    | "bit_length"
             )
         {
             let wants = usize::from(matches!(method, "ilog" | "checked_ilog"));
