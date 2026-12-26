@@ -112,6 +112,46 @@ impl<'a> super::TypeChecker<'a> {
         ty
     }
 
+    /// `Vec.filled_with(n, f)` (B-2026-12-24-12): no such constructor;
+    /// `Vec.from_fn(n, |i| ...)` is the indexed spelling, `|_|` when
+    /// the index is unused. Recognized closure forms get illustrative
+    /// help, not a Mend edit; the unsupported call remains a type error.
+    pub(super) fn check_vec_filled_with(&mut self, args: &[CallArg], span: &Span) -> Type {
+        for arg in args {
+            self.infer_expr(&arg.value);
+        }
+        let replacement = if args.len() == 2 {
+            let n = crate::formatter::render_expr(&args[0].value);
+            match &args[1].value.kind {
+                ExprKind::Closure { params, body, .. } if params.is_empty() => Some(format!(
+                    "Vec.from_fn({n}, |_| {})",
+                    crate::formatter::render_expr(body)
+                )),
+                ExprKind::Closure { params, .. } if params.len() == 1 => Some(format!(
+                    "Vec.from_fn({n}, {})",
+                    crate::formatter::render_expr(&args[1].value)
+                )),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let hint = replacement
+            .as_deref()
+            .map(|r| format!("; write `{r}`"))
+            .unwrap_or_default();
+        self.type_error(
+            format!(
+                "no associated function 'filled_with' on type 'Vec': the index-generated \
+                 constructor is `Vec.from_fn(n, |i| ...)` (`|_|` when the index is \
+                 unused){hint} (library/collections.md)"
+            ),
+            *span,
+            TypeErrorKind::NoMethodFound,
+        );
+        Type::Error
+    }
+
     /// `Array.from_fn(n, f)` against `expected`, an `Array[T, N]` when the
     /// call has one: `f` is `Fn(i64) -> T` and `n` must be `N`. Without one
     /// `n` is an integer literal, which is the length (B-2026-10-21-30).
@@ -2978,6 +3018,9 @@ impl<'a> super::TypeChecker<'a> {
             }
         }
         if let ExprKind::Path { segments, .. } = &callee.kind {
+            if segments.len() == 2 && segments[0] == "Vec" && segments[1] == "filled_with" {
+                return self.check_vec_filled_with(args, span);
+            }
             if segments.len() == 2 && segments[0] == "Vec" && segments[1] == "from_fn" {
                 if args.len() != 2 {
                     self.type_error(
