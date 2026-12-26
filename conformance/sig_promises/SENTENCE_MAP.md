@@ -178,43 +178,44 @@ section, or from conformance/sig_promises/owners.toml.
 | 313 | `fn new() -> VecDeque[T]` | VecDeque[T] | cell |
 | 314 | `fn with_capacity(cap: i64) -> VecDeque[T]` | VecDeque[T] | cell |
 | 315 | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | VecDeque[T] | cell |
-| 316 | `fn push_back(mut ref self, val: own T)` | VecDeque[T] | cell |
-| 317 | `fn push_front(mut ref self, val: own T)` | VecDeque[T] | cell |
-| 318 | `fn pop_back(mut ref self) -> Option[T]` | VecDeque[T] | cell |
-| 319 | `fn pop_front(mut ref self) -> Option[T]` | VecDeque[T] | cell |
-| 320 | `fn front(self) -> Option[ref T]` | VecDeque[T] | cell |
-| 321 | `fn back(self) -> Option[ref T]` | VecDeque[T] | cell |
-| 322 | `fn get(self, idx: i64) -> Option[ref T]` | VecDeque[T] | cell |
-| 323 | `fn len(self) -> i64` | VecDeque[T] | cell |
-| 324 | `fn is_empty(self) -> bool` | VecDeque[T] | cell |
-| 325 | `fn clear(mut ref self)` | VecDeque[T] | cell |
-| 326 | `fn contains(self, val: T) -> bool where T: PartialEq` | VecDeque[T] | cell |
-| 327 | `fn insert(mut ref self, idx: i64, val: own T)` | VecDeque[T] | cell |
-| 328 | `fn remove(mut ref self, idx: i64) -> T` | VecDeque[T] | cell |
-| 329 | `fn swap(mut ref self, i: i64, j: i64)` | VecDeque[T] | cell |
-| 330 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | VecDeque[T] | cell |
-| 331 | `fn truncate(mut ref self, len: i64)` | VecDeque[T] | cell |
-| 332 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | VecDeque[T] | cell |
-| 346 | `fn new() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 347 | `fn max_first() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 348 | `fn from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 349 | `fn max_first_from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 350 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
-| 351 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
-| 352 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
-| 353 | `fn remove(mut ref self, x: ref T) -> bool` | PriorityQueue[T] | cell |
-| 354 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
-| 355 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
-| 356 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
-| 357 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 358 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
-| 359 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 388 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
-| 462 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
-| 462 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 474 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
-| 475 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
-| 487 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
+| 316 | `fn from(v: own Vec[T]) -> VecDeque[T]` | VecDeque[T] | cell |
+| 317 | `fn push_back(mut ref self, val: own T)` | VecDeque[T] | cell |
+| 318 | `fn push_front(mut ref self, val: own T)` | VecDeque[T] | cell |
+| 319 | `fn pop_back(mut ref self) -> Option[T]` | VecDeque[T] | cell |
+| 320 | `fn pop_front(mut ref self) -> Option[T]` | VecDeque[T] | cell |
+| 321 | `fn front(self) -> Option[ref T]` | VecDeque[T] | cell |
+| 322 | `fn back(self) -> Option[ref T]` | VecDeque[T] | cell |
+| 323 | `fn get(self, idx: i64) -> Option[ref T]` | VecDeque[T] | cell |
+| 324 | `fn len(self) -> i64` | VecDeque[T] | cell |
+| 325 | `fn is_empty(self) -> bool` | VecDeque[T] | cell |
+| 326 | `fn clear(mut ref self)` | VecDeque[T] | cell |
+| 327 | `fn contains(self, val: T) -> bool where T: PartialEq` | VecDeque[T] | cell |
+| 328 | `fn insert(mut ref self, idx: i64, val: own T)` | VecDeque[T] | cell |
+| 329 | `fn remove(mut ref self, idx: i64) -> T` | VecDeque[T] | cell |
+| 330 | `fn swap(mut ref self, i: i64, j: i64)` | VecDeque[T] | cell |
+| 331 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | VecDeque[T] | cell |
+| 332 | `fn truncate(mut ref self, len: i64)` | VecDeque[T] | cell |
+| 333 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | VecDeque[T] | cell |
+| 347 | `fn new() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 348 | `fn max_first() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 349 | `fn from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 350 | `fn max_first_from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 351 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
+| 352 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
+| 353 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
+| 354 | `fn remove(mut ref self, x: ref T) -> bool` | PriorityQueue[T] | cell |
+| 355 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
+| 356 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
+| 357 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
+| 358 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 359 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
+| 360 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 389 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
+| 463 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
+| 463 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 475 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
+| 476 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
+| 488 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
 
 ## concurrency.md
 

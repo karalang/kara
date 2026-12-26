@@ -2825,6 +2825,17 @@ impl[T] VecDeque[T] {
         VecDeque.new()
     }
 
+    /// A deque of the vector's elements, front to back in the vector's
+    /// order (B-2026-12-24-2), as `Set.from` and `PriorityQueue.from`
+    /// build theirs.
+    fn from(v: own Vec[T]) -> VecDeque[T] {
+        let mut out: VecDeque[T] = VecDeque.with_capacity(v.len());
+        for x in v.into_iter() {
+            out.push_back(x);
+        }
+        out
+    }
+
     // The rest of collections.md's surface (B-2026-10-26-18), on the
     // native ends: an element moves by rotating the ring through
     // `pop_front` / `push_back`, which never reallocates.
