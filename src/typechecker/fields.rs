@@ -200,12 +200,32 @@ impl<'a> super::TypeChecker<'a> {
                     .iter()
                     .any(|(t, _, _)| *t == name.as_str())
             {
-                let known: Vec<&str> = crate::prelude::PRIMITIVE_CONSTS
+                let mut known: Vec<&str> = crate::prelude::PRIMITIVE_CONSTS
                     .iter()
                     .filter(|(t, _, _)| *t == name.as_str())
                     .map(|(_, c, _)| *c)
                     .collect();
+                let consts = known.join(", ");
+                known.extend(
+                    super::method_ufcs::builtin_type_methods(name)
+                        .into_iter()
+                        .filter(|m| {
+                            crate::method_value_gen::wrapper_source(name, m).is_some()
+                                || include_str!("../../runtime/stdlib/source/method_values.kara")
+                                    .contains(&format!("fn method_value_{name}_{m}("))
+                                || self
+                                    .env
+                                    .functions
+                                    .contains_key(&format!("method_value_{name}_{m}"))
+                                || (*m == "total_cmp" && matches!(name.as_str(), "f64" | "f32"))
+                        }),
+                );
                 match crate::edit_distance::suggest_similar(field, &known) {
+                    Some(c) if span.length > name.len() + 1 + field.len() => self.type_error(
+                        format!("no associated constant `{field}` on `{name}`; did you mean `{name}.{c}`?"),
+                        *span,
+                        TypeErrorKind::TypeMismatch,
+                    ),
                     Some(c) => self.type_error_with_fix_it(
                         format!(
                             "no associated constant `{field}` on `{name}`; did you mean \
@@ -225,8 +245,7 @@ impl<'a> super::TypeChecker<'a> {
                     None => self.type_error(
                         format!(
                             "no associated constant `{field}` on `{name}`; its constants \
-                             are {}",
-                            known.join(", ")
+                             are {consts}"
                         ),
                         *span,
                         TypeErrorKind::TypeMismatch,
