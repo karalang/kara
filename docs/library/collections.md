@@ -235,6 +235,7 @@ A B-tree map, `K: Ord`. Every operation is O(log n), and iteration is in ascendi
 | `range` | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to)`, half-open like `from..to`. Empty if `from >= to` |
 | `range_inclusive` | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to]`, like `from..=to`. Empty if `from > to` |
 | `range_from` | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys `>= from`, ascending, like Rust's `range(from..)`: a prefix scan is `range_from(prefix).take_while(\|(k, _)\| k.starts_with(prefix))` |
+| `rank` | `fn rank(self, key: K) -> i64` | How many keys are `< key` (B-2026-12-24-13) |
 | `floor` | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `<= key` |
 | `ceiling` | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | The entry with the smallest key `>= key` |
 | `lower` | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `< key`. Rust's `range(..k).next_back()` |
