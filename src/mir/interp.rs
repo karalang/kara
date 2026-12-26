@@ -13902,10 +13902,22 @@ impl<'a> Interp<'a> {
                 return Ok(Value::Bool(a == 1));
             }
             let result = if method == "lcm" {
-                magnitude(*ints.first().unwrap())
-                    .checked_div(a)
-                    .and_then(|q| q.checked_mul(magnitude(*ints.get(1).unwrap())))
-                    .unwrap_or(if a == 0 { 0 } else { u128::MAX })
+                if a == 0 {
+                    0
+                } else {
+                    match magnitude(*ints.first().unwrap())
+                        .checked_div(a)
+                        .and_then(|q| q.checked_mul(magnitude(*ints.get(1).unwrap())))
+                    {
+                        Some(r) => r,
+                        None => {
+                            if self.trace {
+                                self.events.push(Event::Abort(AbortReason::Overflow));
+                            }
+                            return Err(Stop::Abort(AbortReason::Overflow));
+                        }
+                    }
+                }
             } else {
                 a
             };
