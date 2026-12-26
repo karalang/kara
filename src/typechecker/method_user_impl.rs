@@ -2874,6 +2874,16 @@ pub(super) fn rust_sequence_method_twin(type_name: &str, method: &str) -> Option
              or off a char boundary, or by `s.substring(a, b)`, an owned copy \
              whose bounds saturate (library/strings.md)"
         }
+        // C++'s sorted-range bounds (B-2026-12-24-7): the index is
+        // `partition_point` with the comparison as a closure.
+        ("Vec" | "Slice", "lower_bound") => {
+            "the first index not less than a value is \
+             `partition_point(|t| *t < value)` (library/collections.md)"
+        }
+        ("Vec" | "Slice", "upper_bound") => {
+            "the first index greater than a value is \
+             `partition_point(|t| *t <= value)` (library/collections.md)"
+        }
         _ => return None,
     })
 }
