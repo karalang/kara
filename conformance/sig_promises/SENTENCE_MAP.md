@@ -38,14 +38,14 @@ section, or from conformance/sig_promises/owners.toml.
 | 69 | `fn split(self, pred: own MutFn(T) -> bool) -> Vec[Slice[T]]` | Slice[T] | cell |
 | 70 | `fn chunk_by(self, same: own MutFn(T, T) -> bool) -> Vec[Slice[T]]` | Slice[T] | cell |
 | 71 | `fn to_vec(self) -> Vec[T] where T: Clone` | Slice[T] | cell |
-| 72 | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | Slice[T] | cell |
-| 73 | `fn join(self, sep: Str) -> String where T: Display` | Slice[T] | cell |
-| 74 | `fn concat(self) -> Vec[U]` | Slice[T] | non-cell: two forms the element type chooses (`Vec[U]` or `String`), written in prose around the signature |
-| 81 | `fn sort(mut ref self) where T: Ord` | Slice[T] | cell |
-| 82 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
-| 83 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
-| 84 | `fn reverse(mut ref self)` | Slice[T] | cell |
-| 85 | `fn reversed(ref self) -> Vec[T] where T: Clone` | Slice[T] | cell |
+| 72 | `fn reversed(ref self) -> Vec[T] where T: Clone` | Slice[T] | cell |
+| 73 | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | Slice[T] | cell |
+| 74 | `fn join(self, sep: Str) -> String where T: Display` | Slice[T] | cell |
+| 75 | `fn concat(self) -> Vec[U]` | Slice[T] | non-cell: two forms the element type chooses (`Vec[U]` or `String`), written in prose around the signature |
+| 82 | `fn sort(mut ref self) where T: Ord` | Slice[T] | cell |
+| 83 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
+| 84 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
+| 85 | `fn reverse(mut ref self)` | Slice[T] | cell |
 | 86 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
 | 87 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
 | 88 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
@@ -971,39 +971,40 @@ section, or from conformance/sig_promises/owners.toml.
 | 73 | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | Str | cell |
 | 74 | `fn to_uppercase(self) -> String` | Str | cell |
 | 75 | `fn repeat(self, n: i64) -> String` | Str | cell |
-| 76 | `fn sorted(self) -> String` | Str | cell |
-| 77 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
-| 78 | `fn to_lowercase(self) -> String` | Str | cell |
-| 79 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
-| 80 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
-| 81 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
-| 82 | `fn to_string(self) -> String` | Str | cell |
-| 83 | `fn clone(self) -> String` | Str | cell |
-| 84 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
-| 86 | `fn substring(self, start: i64) -> String` | Str | cell |
-| 86 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
-| 87 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
-| 97 | `fn new() -> String` | String | cell |
-| 98 | `fn with_capacity(cap: i64) -> String` | String | cell |
-| 99 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
-| 100 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
-| 101 | `fn as_str(self) -> Str` | String | cell |
-| 102 | `fn push(mut ref self, c: char)` | String | cell |
-| 103 | `fn push_str(mut ref self, s: Str)` | String | cell |
-| 104 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
-| 105 | `fn clear(mut ref self)` | String | cell |
-| 106 | `fn retain(mut ref self, pred: own MutFn(char) -> bool)` | String | cell |
-| 107 | `fn pop(mut ref self) -> Option[char]` | String | cell |
-| 108 | `fn truncate(mut ref self, len: i64)` | String | cell |
-| 109 | `fn reserve(mut ref self, additional: i64)` | String | cell |
-| 110 | `fn add(self, other: String) -> String` | String | cell |
-| 138 | `fn as_ptr(self) -> *const u8` | CStr | cell |
-| 139 | `fn len(self) -> i64` | CStr | cell |
-| 140 | `fn is_empty(self) -> bool` | CStr | cell |
-| 141 | `fn bytes(self) -> Slice[u8]` | CStr | cell |
-| 142 | `fn to_str(self) -> Result[Str, Utf8Error]` | CStr | cell |
-| 143 | `fn to_string(self) -> Result[String, Utf8Error]` | CStr | cell |
-| 144 | `fn to_string_lossy(self) -> String` | CStr | cell |
+| 76 | `fn reversed(ref self) -> String` | Str | cell |
+| 77 | `fn sorted(self) -> String` | Str | cell |
+| 78 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
+| 79 | `fn to_lowercase(self) -> String` | Str | cell |
+| 80 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
+| 81 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
+| 82 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
+| 83 | `fn to_string(self) -> String` | Str | cell |
+| 84 | `fn clone(self) -> String` | Str | cell |
+| 85 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
+| 87 | `fn substring(self, start: i64) -> String` | Str | cell |
+| 87 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
+| 88 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
+| 98 | `fn new() -> String` | String | cell |
+| 99 | `fn with_capacity(cap: i64) -> String` | String | cell |
+| 100 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
+| 101 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
+| 102 | `fn as_str(self) -> Str` | String | cell |
+| 103 | `fn push(mut ref self, c: char)` | String | cell |
+| 104 | `fn push_str(mut ref self, s: Str)` | String | cell |
+| 105 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
+| 106 | `fn clear(mut ref self)` | String | cell |
+| 107 | `fn retain(mut ref self, pred: own MutFn(char) -> bool)` | String | cell |
+| 108 | `fn pop(mut ref self) -> Option[char]` | String | cell |
+| 109 | `fn truncate(mut ref self, len: i64)` | String | cell |
+| 110 | `fn reserve(mut ref self, additional: i64)` | String | cell |
+| 111 | `fn add(self, other: String) -> String` | String | cell |
+| 139 | `fn as_ptr(self) -> *const u8` | CStr | cell |
+| 140 | `fn len(self) -> i64` | CStr | cell |
+| 141 | `fn is_empty(self) -> bool` | CStr | cell |
+| 142 | `fn bytes(self) -> Slice[u8]` | CStr | cell |
+| 143 | `fn to_str(self) -> Result[Str, Utf8Error]` | CStr | cell |
+| 144 | `fn to_string(self) -> Result[String, Utf8Error]` | CStr | cell |
+| 145 | `fn to_string_lossy(self) -> String` | CStr | cell |
 
 ## time-random-env.md
 
