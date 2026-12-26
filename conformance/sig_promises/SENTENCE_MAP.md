@@ -201,18 +201,19 @@ section, or from conformance/sig_promises/owners.toml.
 | 349 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
 | 350 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
 | 351 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
-| 352 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
-| 353 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
-| 354 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
-| 355 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 356 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
-| 357 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 386 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
-| 460 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
-| 460 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 472 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
-| 473 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
-| 485 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
+| 352 | `fn remove(mut ref self, x: ref T) -> bool` | PriorityQueue[T] | cell |
+| 353 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
+| 354 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
+| 355 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
+| 356 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 357 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
+| 358 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 387 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
+| 461 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
+| 461 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 473 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
+| 474 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
+| 486 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
 
 ## concurrency.md
 
