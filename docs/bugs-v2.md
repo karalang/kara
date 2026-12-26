@@ -109,7 +109,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-6 | 2026-12-24 | resolver | low | No standard BitSet for growable packed-bit operations used by bitset DP | — |
 | B-2026-12-24-7 | 2026-12-24 | typecheck | low | Vec.lower_bound has no diagnostic pointing to partition_point | — |
 | B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
-| B-2026-12-24-9 | 2026-12-24 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | — |
 | B-2026-12-24-10 | 2026-12-24 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | — |
 | B-2026-12-24-11 | 2026-12-24 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
@@ -2734,6 +2733,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
 | B-2026-12-24-3 | runtime | low | PriorityQueue has no exact remove(value): removing an arbitrary element is rejected E0236, forcing lazy deletion or another structure | 6e70f02e3d4a0e9a3c90b801644b9aea2bf07e39 |
 | B-2026-12-24-4 | runtime | low | String has no count(needle) substring count: s.count("1") rejected E0236 | c9485e00de7f8cd2355e8a3673ffb2aa4f631933 |
+| B-2026-12-24-9 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | 68abb1550e68ed92e16699bdd2e918d960cfae2a |
 | B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
 
 </details>
