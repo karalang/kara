@@ -3054,15 +3054,17 @@ pub unsafe extern "C" fn karac_mir_sort_int(buf: *mut u8, n: u64, kind: i64) {
 /// As [`karac_mir_sort_int`].
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_sort_int_desc(buf: *mut u8, n: u64, kind: i64) {
+    let n = n as usize;
     if n < 2 {
         return;
     }
-    // SAFETY: caller's contract.
+    // SAFETY: caller's contract. Panic-free int_sort (B-2026-11-04-31),
+    // then reverse; equal primitives are indistinguishable.
     unsafe {
         macro_rules! desc {
             ($t:ty) => {{
-                std::slice::from_raw_parts_mut(buf as *mut $t, n as usize)
-                    .sort_unstable_by(|a, b| b.cmp(a));
+                crate::int_sort::sort(buf as *mut $t, n);
+                std::slice::from_raw_parts_mut(buf as *mut $t, n).reverse();
             }};
         }
         match kind {
@@ -3074,7 +3076,12 @@ pub unsafe extern "C" fn karac_mir_sort_int_desc(buf: *mut u8, n: u64, kind: i64
             272 => desc!(i16),
             288 => desc!(i32),
             320 => desc!(i64),
-            _ => {}
+            _ => {
+                crate::fatal::write_stderr(
+                    b"fatal runtime error: karac_mir_sort_int_desc: no such integer kind\n",
+                );
+                std::process::abort()
+            }
         }
     }
 }

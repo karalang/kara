@@ -18,12 +18,26 @@ fn main() {
     let mut ints = [3, 1, 2, 3, -1];
     ints.sort_desc();
     println(ints);
+    let mut big: Vec[i64] = [];
+    let mut i = 0;
+    while i < 1000 { big.push(i % 97 - 48); i = i + 1; }
+    big.sort_desc();
+    println(f\"{big[0]} {big[999]} {big.len()}\");
+    let mut arr: Array[i64, 4] = [1, 4, 2, 4];
+    arr.sort_desc();
+    println(arr);
+    let mut holder: Vec[i64] = [5, 9, 5, -2];
+    { let sl: mut Slice[i64] = holder.as_slice_mut(); sl.sort_desc(); }
+    println(holder);
 }
 ";
 const EXPECTED: &str = "1 3 0 2
 0
 b
 [3, 3, 2, 1, -1]
+48 -48 1000
+[4, 4, 2, 1]
+[9, 5, 5, -2]
 ";
 fn program() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-bit-length-{}", std::process::id()));

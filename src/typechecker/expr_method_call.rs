@@ -3743,7 +3743,10 @@ impl<'a> super::TypeChecker<'a> {
         // An `Array[T, N]` has every `Slice[T]` method (library/collections.md).
         // Its reads go through the slice surface for every element type, as
         // `.as_slice()` would (B-2026-10-24-23, B-2026-11-21-2).
-        if matches!(method, "get" | "first" | "last" | "contains" | "is_sorted") {
+        if matches!(
+            method,
+            "get" | "first" | "last" | "contains" | "is_sorted" | "sort_desc"
+        ) {
             let array_elem = match &obj_ty {
                 Type::Array { element, .. } => Some(element.clone()),
                 Type::Ref(inner) | Type::MutRef(inner) => match inner.as_ref() {
@@ -3753,7 +3756,14 @@ impl<'a> super::TypeChecker<'a> {
                 _ => None,
             };
             if let Some(element) = array_elem {
-                return self.infer_slice_method(&element, false, object, method, args, span);
+                return self.infer_slice_method(
+                    &element,
+                    method == "sort_desc",
+                    object,
+                    method,
+                    args,
+                    span,
+                );
             }
         }
 
