@@ -1713,6 +1713,7 @@ mod number_method_table_tests {
         ("atan", "x.atan()"),
         ("atan2", "x.atan2(x)"),
         ("atanh", "x.atanh()"),
+        ("bit_length", "n.bit_length() u.bit_length()"),
         ("bits_as_f32", "n.bits_as_f32() u.bits_as_f32()"),
         ("bits_as_f64", "n.bits_as_f64() u.bits_as_f64()"),
         ("cbrt", "x.cbrt()"),
