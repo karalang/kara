@@ -49,6 +49,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `bytes` | `fn bytes(self) -> Slice[u8]` | The raw UTF-8 bytes. `s.bytes()[i]` is a `u8` and panics if out of bounds. Use it for protocols and binary formats, not text |
 | `char_at` | `fn char_at(self, i: i64) -> Option[char]` | The `i`-th scalar value. O(n); `None` if out of range. For many indexed reads, collect once (`let cs: Vec[char] = s.chars().collect();`) and index the `Vec`, where indexing really is O(1). For a pass over every character, `for c in s.chars()` is O(n) in total |
 | `contains` | `fn contains(self, pat: Str) -> bool` | Substring search. An empty `pat` is in every text: `"abc".contains("")` is `true` |
+| `count` | `fn count(self, pat: Str) -> i64` | Non-overlapping occurrences of `pat`, as `s.matches(pat).count()`: `"aaa".count("aa")` is 1, `"abc".count("")` is 4 |
 | `starts_with` | `fn starts_with(self, pat: Str) -> bool` | `true` for an empty `pat` |
 | `ends_with` | `fn ends_with(self, pat: Str) -> bool` | `true` for an empty `pat` |
 | `eq_ignore_ascii_case` | `fn eq_ignore_ascii_case(self, other: Str) -> bool` | Rust's: the same byte length, and each byte equal once ASCII letters are put in lower case, so `"Content-Type"` matches `"content-type"` and `"É"` does not match `"é"`. For HTTP header names and other ASCII tokens (B-2026-11-25-81) |
