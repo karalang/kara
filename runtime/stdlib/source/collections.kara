@@ -757,6 +757,19 @@ impl[T] Vec[T] {
 }
 
 impl[T: PartialEq] Vec[T] {
+    /// Index of the first element equal to `x`, or `None`
+    /// (B-2026-12-25-11).
+    fn position(ref self, x: ref T) -> Option[i64] {
+        let mut i = 0;
+        for e in self.iter() {
+            if e == x {
+                return Some(i);
+            }
+            i = i + 1;
+        }
+        None
+    }
+
     /// Whether some element equals `x`.
     fn contains(ref self, x: ref T) -> bool {
         for e in self.iter() {
