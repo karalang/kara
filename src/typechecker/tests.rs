@@ -1804,6 +1804,7 @@ mod number_method_table_tests {
             "n.overflowing_shr(3) u.overflowing_shr(2 as u32)",
         ),
         ("pow", "x.pow(x) n.pow(2) u.pow(2)"),
+        ("pow_mod", "n.pow_mod(2,n) u.pow_mod(2,u)"),
         ("powi", "x.powi(2)"),
         ("recip", "x.recip()"),
         (

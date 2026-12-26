@@ -308,8 +308,8 @@ section, or from conformance/sig_promises/owners.toml.
 | 107 | `fn min[T: PartialOrd](a: own T, b: own T) -> T` |  | cell |
 | 108 | `fn max[T: PartialOrd](a: own T, b: own T) -> T` |  | cell |
 | 109 | `fn clamp[T: Ord](value: own T, low: own T, high: own T) -> T` |  | cell |
-| 168 | `fn total_cmp(self, other: Self) -> Ordering` |  | non-cell: a prose mention, not a statement of the signature |
-| 179 | `fn parse(s: Str) -> Result[Self, ParseError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 170 | `fn total_cmp(self, other: Self) -> Ordering` |  | non-cell: a prose mention, not a statement of the signature |
+| 181 | `fn parse(s: Str) -> Result[Self, ParseError]` |  | non-cell: a prose mention, not a statement of the signature |
 
 ## crypto.md
 
