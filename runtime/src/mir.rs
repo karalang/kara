@@ -3007,6 +3007,21 @@ pub unsafe extern "C" fn karac_mir_sort(
     unsafe { merge_sort(buf, n, size, &mut |a, b| cmp(a, b)) };
 }
 
+/// [`karac_mir_sort`] descending, stable for equal elements.
+///
+/// # Safety
+/// As [`karac_mir_sort`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_sort_desc(
+    buf: *mut u8,
+    n: u64,
+    size: u64,
+    cmp: unsafe extern "C" fn(*const u8, *const u8) -> i32,
+) {
+    // SAFETY: the caller's contract.
+    unsafe { merge_sort(buf, n as usize, size as usize, &mut |a, b| cmp(b, a)) };
+}
+
 /// Sorts `n` integers at `buf` in their numeric order: `kind` is the
 /// width in bits (8, 16, 32 or 64), plus 256 when signed. Equal integers
 /// cannot be told apart, so this agrees with the stable sort.
@@ -3037,6 +3052,45 @@ pub unsafe extern "C" fn karac_mir_sort_int(buf: *mut u8, n: u64, kind: i64) {
             _ => {
                 crate::fatal::write_stderr(
                     b"fatal runtime error: karac_mir_sort_int: no such integer kind\n",
+                );
+                std::process::abort()
+            }
+        }
+    }
+}
+
+/// [`karac_mir_sort_int`] descending; equal primitives are
+/// indistinguishable, so reversing the ascending sort is exact.
+///
+/// # Safety
+/// As [`karac_mir_sort_int`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_sort_int_desc(buf: *mut u8, n: u64, kind: i64) {
+    let n = n as usize;
+    if n < 2 {
+        return;
+    }
+    // SAFETY: caller's contract. Panic-free int_sort (B-2026-11-04-31),
+    // then reverse; equal primitives are indistinguishable.
+    unsafe {
+        macro_rules! desc {
+            ($t:ty) => {{
+                crate::int_sort::sort(buf as *mut $t, n);
+                std::slice::from_raw_parts_mut(buf as *mut $t, n).reverse();
+            }};
+        }
+        match kind {
+            8 => desc!(u8),
+            16 => desc!(u16),
+            32 => desc!(u32),
+            64 => desc!(u64),
+            264 => desc!(i8),
+            272 => desc!(i16),
+            288 => desc!(i32),
+            320 => desc!(i64),
+            _ => {
+                crate::fatal::write_stderr(
+                    b"fatal runtime error: karac_mir_sort_int_desc: no such integer kind\n",
                 );
                 std::process::abort()
             }

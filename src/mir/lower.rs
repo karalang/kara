@@ -22838,7 +22838,7 @@ impl<'l, 'a> Bx<'l, 'a> {
     fn queue_for_native(&mut self, name: &str, args: &[Operand]) {
         // A sort of elements with a user `Ord` orders them by its `cmp`, as
         // do the searches that assume that order (B-2026-10-06-109).
-        if [".sort", ".sort_unstable", ".is_sorted", ".binary_search"]
+        if [".sort", ".sort_unstable", ".sort_desc", ".is_sorted", ".binary_search"]
             .iter()
             .any(|m| name.ends_with(m))
         {

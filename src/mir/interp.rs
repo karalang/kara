@@ -4901,12 +4901,16 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| Stop::Error(format!("{name} needs its closure's type")))
         };
         match (method, &args[1..]) {
-            ("sort" | "sort_unstable", []) => {
+            ("sort" | "sort_unstable" | "sort_desc", []) => {
                 let et = self.vec_elem_ty(arg_tys, &name)?;
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
                     let order = self.merge_order(n, &mut |me, a, b| {
-                        me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        if method == "sort_desc" {
+                            me.ord_of(et, &Value::Ref(elem(b)), &Value::Ref(elem(a)))
+                        } else {
+                            me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        }
                     })?;
                     self.permute(id, &order)?;
                     return Ok(Value::Unit);
@@ -4916,8 +4920,13 @@ impl<'a> Interp<'a> {
                 for x in &elems {
                     keys.push(self.order_form(x, et)?);
                 }
-                let order =
-                    self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
+                let order = self.merge_order(elems.len(), &mut |_, a, b| {
+                    Ok(if method == "sort_desc" {
+                        cmp_key(&keys[b], &keys[a])
+                    } else {
+                        cmp_key(&keys[a], &keys[b])
+                    })
+                })?;
                 self.permute(id, &order)?;
                 Ok(Value::Unit)
             }
@@ -23754,6 +23763,7 @@ const FS_METHODS: &[&str] = &[
 
 const VEC_MORE_METHODS: &[&str] = &[
     "sort",
+    "sort_desc",
     "sort_unstable",
     "is_sorted",
     "sort_by",

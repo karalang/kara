@@ -169,6 +169,7 @@ pub(crate) const VEC_METHOD_NAMES: &[&str] = &[
     "reverse",
     "sort",
     "sort_by",
+    "sort_desc",
     "sort_by_key",
     "sorted",
     "sorted_by",
@@ -261,6 +262,7 @@ pub(crate) const SLICE_BUILTIN_METHODS: &[&str] = &[
     "sort",
     "sort_by",
     "sort_by_key",
+    "sort_desc",
     "split_at",
     "split_at_mut",
     "swap",
@@ -290,6 +292,7 @@ pub(crate) const SLICE_MUTATING_METHODS: &[&str] = &[
     "sort",
     "sort_by",
     "sort_by_key",
+    "sort_desc",
     "split_at_mut",
     "swap",
 ];
@@ -3741,7 +3744,10 @@ impl<'a> super::TypeChecker<'a> {
         // An `Array[T, N]` has every `Slice[T]` method (library/collections.md).
         // Its reads go through the slice surface for every element type, as
         // `.as_slice()` would (B-2026-10-24-23, B-2026-11-21-2).
-        if matches!(method, "get" | "first" | "last" | "contains" | "is_sorted") {
+        if matches!(
+            method,
+            "get" | "first" | "last" | "contains" | "is_sorted" | "sort_desc"
+        ) {
             let array_elem = match &obj_ty {
                 Type::Array { element, .. } => Some(element.clone()),
                 Type::Ref(inner) | Type::MutRef(inner) => match inner.as_ref() {
@@ -3751,7 +3757,14 @@ impl<'a> super::TypeChecker<'a> {
                 _ => None,
             };
             if let Some(element) = array_elem {
-                return self.infer_slice_method(&element, false, object, method, args, span);
+                return self.infer_slice_method(
+                    &element,
+                    method == "sort_desc",
+                    object,
+                    method,
+                    args,
+                    span,
+                );
             }
         }
 

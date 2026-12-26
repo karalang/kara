@@ -45,6 +45,7 @@ pub(super) const MUTATING_BUILTINS: &[&str] = &[
     "truncate",
     "sort",
     "sort_by",
+    "sort_desc",
     "sort_by_key",
     "reverse",
     "swap",
