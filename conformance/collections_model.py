@@ -18,7 +18,7 @@ printed after each step.
 - `VecDeque[i64]`: both pushes and pops, `front`, `back`, `get` at every
   index and one past each end, `insert` and `remove` at legal indices,
   `swap`, `retain`, `truncate` (negative and past the end too),
-  `contains`, `extend`.
+  `contains`, `extend`, and `from` a vector.
 - `PriorityQueue[i64]`, smallest-first and largest-first, from `new` and
   from a vector: `push`, `pop`, `peek`, `remove` (hit, miss and duplicate), `len`, and
   `into_sorted_vec`.
@@ -189,7 +189,12 @@ def dq_case(rng, c):
         st.append(f'    println(f"{c} {tag} {{{kexpr}}}");')
         want.append(f"{c} {tag} {w}")
 
-    st.append("    let mut d: VecDeque[i64] = VecDeque.new();")
+    if rng.random() < 0.5:
+        d = [rng.randrange(-20, 20) for _ in range(rng.randrange(0, 6))]
+        src = "[" + ", ".join(map(str, d)) + "].to_vec()" if d else "Vec.new()"
+        st.append(f"    let mut d: VecDeque[i64] = VecDeque.from({src});")
+    else:
+        st.append("    let mut d: VecDeque[i64] = VecDeque.new();")
     for _ in range(rng.randrange(5, 30)):
         op = rng.randrange(14)
         v = rng.randrange(-20, 20)
@@ -289,7 +294,7 @@ def drop_case(rng, c):
     end of its statement."""
     st, want = [], []
     T = lambda k: f"Tag {{ c: {c}, k: {k} }}"
-    kind = rng.randrange(4)
+    kind = rng.randrange(5)
     keys = rng.sample(range(0, 40), rng.randrange(0, 8))
     if kind == 0:
         st.append("    let mut m: SortedMap[Tag, Tag] = SortedMap.new();")
@@ -352,6 +357,29 @@ def drop_case(rng, c):
         st.append(f'    println("{c} end");')
         want.append(f"{c} end")
         want += [f"{c} drop {k}" for k in sorted(keys)]
+    elif kind == 4:
+        # VecDeque.from moves each element once: no drop at
+        # construction, popped ends drop at statement end, the rest
+        # front to back on clear or scope exit (B-2026-12-24-2).
+        ks = keys if keys else [1, 2, 3]
+        lit = ", ".join(T(k) for k in ks)
+        st.append(f"    let mut d: VecDeque[Tag] = VecDeque.from([{lit}]);")
+        st.append(f'    println("{c} built");')
+        want.append(f"{c} built")
+        d = list(ks)
+        if len(d) > 1:
+            st.append("    d.pop_front();")
+            want.append(f"{c} drop {d.pop(0)}")
+        if len(d) > 1:
+            st.append("    d.pop_back();")
+            want.append(f"{c} drop {d.pop()}")
+        if rng.random() < 0.5:
+            st.append("    d.clear();")
+            want += [f"{c} drop {x}" for x in d]
+            d = []
+        st.append(f'    println("{c} end");')
+        want.append(f"{c} end")
+        want += [f"{c} drop {x}" for x in d]
     else:
         st.append(f"    let mut d: VecDeque[Tag] = VecDeque.with_capacity({rng.randrange(0, 6)});")
         d, n = [], 0
