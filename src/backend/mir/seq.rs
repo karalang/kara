@@ -2581,8 +2581,11 @@ impl<'ctx> Cx<'ctx, '_> {
             }
             ("sort" | "sort_unstable", []) => self.sort_own_order(p, n, el, size)?,
             ("sort_desc", []) => {
-                self.sort_own_order(p, n, el, size)?;
-                self.reverse_elems(p, n, el, size)?
+                let cmp = self.sort_cmp(el);
+                self.rt(
+                    "sort_desc",
+                    &[p.into(), n.into(), self.i64(size).into(), cmp.into()],
+                )?
             }
             (
                 "sort_by"

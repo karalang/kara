@@ -2995,6 +2995,21 @@ pub unsafe extern "C" fn karac_mir_sort(
     unsafe { merge_sort(buf, n, size, &mut |a, b| cmp(a, b)) };
 }
 
+/// [`karac_mir_sort`] descending, stable for equal elements.
+///
+/// # Safety
+/// As [`karac_mir_sort`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_sort_desc(
+    buf: *mut u8,
+    n: u64,
+    size: u64,
+    cmp: unsafe extern "C" fn(*const u8, *const u8) -> i32,
+) {
+    // SAFETY: the caller's contract.
+    unsafe { merge_sort(buf, n as usize, size as usize, &mut |a, b| cmp(b, a)) };
+}
+
 /// Sorts `n` integers at `buf` in their numeric order: `kind` is the
 /// width in bits (8, 16, 32 or 64), plus 256 when signed. Equal integers
 /// cannot be told apart, so this agrees with the stable sort.

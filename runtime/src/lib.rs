@@ -339,6 +339,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir::karac_mir_str_split,
         mir::karac_mir_str_join,
         mir::karac_mir_sort,
+        mir::karac_mir_sort_desc,
         mir::karac_mir_sort_ctx,
         mir::karac_mir_sort_int,
         rotate::karac_mir_rotate_left,

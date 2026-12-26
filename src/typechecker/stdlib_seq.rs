@@ -2170,8 +2170,16 @@ impl<'a> super::TypeChecker<'a> {
             // `reverse` compares nothing, so it stays ungated (they shared an
             // arm, which is part of why the check was never added).
             "sort" | "sort_desc" => {
-                self.expect_no_args("Vec.sort", args, span);
-                self.require_ord_element(&elem, "Vec", "sort", span);
+                self.expect_no_args(
+                    if method == "sort_desc" {
+                        "Vec.sort_desc"
+                    } else {
+                        "Vec.sort"
+                    },
+                    args,
+                    span,
+                );
+                self.require_ord_element(&elem, "Vec", method, span);
                 Type::Unit
             }
             "reverse" => {

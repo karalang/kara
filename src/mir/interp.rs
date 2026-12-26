@@ -4906,14 +4906,13 @@ impl<'a> Interp<'a> {
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
                     let order = self.merge_order(n, &mut |me, a, b| {
-                        me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        if method == "sort_desc" {
+                            me.ord_of(et, &Value::Ref(elem(b)), &Value::Ref(elem(a)))
+                        } else {
+                            me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        }
                     })?;
                     self.permute(id, &order)?;
-                    if method == "sort_desc" {
-                        let n = self.vec_elems(id)?.len();
-                        let rev: Vec<usize> = (0..n).rev().collect();
-                        self.permute(id, &rev)?;
-                    }
                     return Ok(Value::Unit);
                 }
                 let elems = self.vec_elems(id)?.clone();
@@ -4921,14 +4920,14 @@ impl<'a> Interp<'a> {
                 for x in &elems {
                     keys.push(self.order_form(x, et)?);
                 }
-                let order =
-                    self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
+                let order = self.merge_order(elems.len(), &mut |_, a, b| {
+                    Ok(if method == "sort_desc" {
+                        cmp_key(&keys[b], &keys[a])
+                    } else {
+                        cmp_key(&keys[a], &keys[b])
+                    })
+                })?;
                 self.permute(id, &order)?;
-                if method == "sort_desc" {
-                    let n = self.vec_elems(id)?.len();
-                    let rev: Vec<usize> = (0..n).rev().collect();
-                    self.permute(id, &rev)?;
-                }
                 Ok(Value::Unit)
             }
             ("is_sorted", []) => {

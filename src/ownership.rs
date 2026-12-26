@@ -6005,6 +6005,7 @@ pub(crate) fn stdlib_method_self_borrow_kind(key: &str) -> Option<BorrowKind> {
         | "Vec.extend"
         | "Vec.extend_from_slice"
         | "Vec.sort"
+        | "Vec.sort_desc"
         | "Vec.sort_by"
         | "Vec.reverse"
         | "Vec.fill"
