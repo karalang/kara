@@ -214,33 +214,36 @@ impl TypeChecker<'_> {
                 );
                 // Rust-style `println("x={}", v)`: fill each `{}` with
                 // the next argument (B-2026-12-25-13).
-                if let ExprKind::StringLit(fmt) = &args[0].value.kind {
-                    let holes = fmt.matches("{}").count();
-                    if holes == args.len() - 1
-                        && holes > 0
-                        && !fmt.replace("{}", "").contains(['{', '}', '\\', '"'])
-                    {
-                        let mut out = fmt.clone();
-                        let mut ok = true;
-                        for a in &args[1..] {
-                            let t = render_expr_one_line(&a.value);
-                            if t.contains(['"', '{', '}', '\\']) || a.label.is_some() {
-                                ok = false;
-                                break;
+                if name == "println" && args[0].label.is_none() {
+                    if let ExprKind::StringLit(fmt) = &args[0].value.kind {
+                        let holes = fmt.matches("{}").count();
+                        if holes == args.len() - 1
+                            && holes > 0
+                            && !fmt.replace("{}", "").contains(['{', '}', '\\', '"'])
+                            && !fmt.chars().any(|c| c.is_control())
+                        {
+                            let mut out = fmt.clone();
+                            let mut ok = true;
+                            for a in &args[1..] {
+                                let t = render_expr_one_line(&a.value);
+                                if t.contains(['"', '{', '}', '\\']) || a.label.is_some() {
+                                    ok = false;
+                                    break;
+                                }
+                                out = out.replacen("{}", &format!("{{{t}}}"), 1);
                             }
-                            out = out.replacen("{}", &format!("{{{t}}}"), 1);
-                        }
-                        if ok {
-                            self.type_error_with_fix_it(
-                                message,
-                                *span,
-                                TypeErrorKind::WrongNumberOfArgs,
-                                FixIt {
-                                    span: *span,
-                                    replacement: format!("println(f\"{out}\")"),
-                                },
-                            );
-                            return Some(Type::Unit);
+                            if ok {
+                                self.type_error_with_fix_it(
+                                    message,
+                                    *span,
+                                    TypeErrorKind::WrongNumberOfArgs,
+                                    FixIt {
+                                        span: *span,
+                                        replacement: format!("println(f\"{out}\")"),
+                                    },
+                                );
+                                return Some(Type::Unit);
+                            }
                         }
                     }
                 }
