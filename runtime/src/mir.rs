@@ -4358,6 +4358,64 @@ pub unsafe extern "C" fn karac_mir_parse_f32(ptr: *const u8, len: u64, out: *mut
 ///
 /// # Safety
 /// `out` is writable.
+/// `a.pow_mod(e, m)` (B-2026-12-24-11): 0 with result at `out` (i128),
+/// 1 for non-positive modulus. Signed values arrive sign-extended.
+///
+/// # Safety
+/// `out` is writable for 16 bytes.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_ipow_mod(
+    a: i128,
+    e: u32,
+    m: i128,
+    signed: u8,
+    out: *mut i128,
+) -> u8 {
+    let (base, modulus) = if signed != 0 {
+        if m <= 0 {
+            return 1;
+        }
+        (a.rem_euclid(m) as u128, m as u128)
+    } else {
+        if m == 0 {
+            return 1;
+        }
+        ((a as u128) % (m as u128), m as u128)
+    };
+    let mulmod = |x: u128, y: u128| {
+        let (mut r, mut x, mut y) = (0u128, x % modulus, y);
+        while y > 0 {
+            if y & 1 == 1 {
+                r = if r >= modulus - x {
+                    r - (modulus - x)
+                } else {
+                    r + x
+                };
+            }
+            x = if x >= modulus - x {
+                x - (modulus - x)
+            } else {
+                x + x
+            };
+            y >>= 1;
+        }
+        r
+    };
+    let (mut result, mut cur, mut e) = (1 % modulus, base, e);
+    while e > 0 {
+        if e & 1 == 1 {
+            result = mulmod(result, cur);
+        }
+        cur = mulmod(cur, cur);
+        e >>= 1;
+    }
+    // SAFETY: caller's contract.
+    unsafe { *out = result as i128 };
+    0
+}
+
+/// # Safety
+/// `out` is writable.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_ipow(
     a: i64,

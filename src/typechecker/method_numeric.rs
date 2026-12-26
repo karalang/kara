@@ -84,7 +84,6 @@ pub(crate) const FLOAT_METHODS: &[&str] = &[
 /// The value-receiver methods every integer has, as [`FLOAT_METHODS`].
 pub(crate) const INT_METHODS: &[&str] = &[
     "abs_diff",
-    "bit_length",
     "bits_as_f32",
     "bits_as_f64",
     "checked_add",
@@ -124,6 +123,7 @@ pub(crate) const INT_METHODS: &[&str] = &[
     "overflowing_shr",
     "overflowing_sub",
     "pow",
+    "pow_mod",
     "rem_euclid",
     "reverse_bits",
     "rotate_left",
@@ -873,10 +873,13 @@ impl<'a> super::TypeChecker<'a> {
                 args: vec![],
             });
         }
-        if method == "pow" && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)) {
-            if args.len() != 1 {
+        if matches!(method, "pow" | "pow_mod")
+            && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_))
+        {
+            let want = if method == "pow_mod" { 2 } else { 1 };
+            if args.len() != want {
                 self.type_error(
-                    format!("pow expects 1 argument, got {}", args.len()),
+                    format!("{method} expects {want} argument(s), got {}", args.len()),
                     *span,
                     TypeErrorKind::WrongNumberOfArgs,
                 );
@@ -899,6 +902,23 @@ impl<'a> super::TypeChecker<'a> {
                 // unknown type (B-2026-11-20-149).
                 self.record_expr_type(args_close_span, receiver_for_lookup);
                 return Some(receiver_for_lookup.clone());
+            }
+            if method == "pow_mod" {
+                let marg = &args[1].value;
+                let mty = self.infer_expr(marg);
+                if matches!(&marg.kind, ExprKind::Integer(_, None)) {
+                    self.record_expr_type(&marg.span, receiver_for_lookup);
+                } else if mty != Type::Error && &mty != receiver_for_lookup {
+                    self.type_error(
+                        format!(
+                            "pow_mod expects a modulus of type `{}`, got `{}`",
+                            type_display(receiver_for_lookup),
+                            type_display(&mty)
+                        ),
+                        marg.span,
+                        TypeErrorKind::TypeMismatch,
+                    );
+                }
             }
             self.record_expr_type(args_close_span, receiver_for_lookup);
             return Some(receiver_for_lookup.clone());
@@ -1201,13 +1221,7 @@ impl<'a> super::TypeChecker<'a> {
         if matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_))
             && matches!(
                 method,
-                "ilog2"
-                    | "ilog10"
-                    | "ilog"
-                    | "checked_ilog2"
-                    | "checked_ilog10"
-                    | "checked_ilog"
-                    | "bit_length"
+                "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog"
             )
         {
             let wants = usize::from(matches!(method, "ilog" | "checked_ilog"));

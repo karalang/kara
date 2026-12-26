@@ -1751,11 +1751,10 @@ impl<'ctx> Cx<'ctx, '_> {
                 };
                 Some(y)
             }
-            ("ilog2" | "ilog10" | "checked_ilog2" | "checked_ilog10" | "bit_length", []) => None,
+            ("ilog2" | "ilog10" | "checked_ilog2" | "checked_ilog10", []) => None,
             _ => return Ok(None),
         };
         let checked = method.starts_with("checked_");
-        let bit_length = method == "bit_length";
         let (gt, ne) = if it.signed() {
             (IntPredicate::SGT, IntPredicate::SGT)
         } else {
@@ -1770,7 +1769,7 @@ impl<'ctx> Cx<'ctx, '_> {
             Some(y) => Some(self.builder.build_int_compare(gt, y, one, "").map_err(e)?),
             None => None,
         };
-        if !checked && !bit_length {
+        if !checked {
             if let Some(ok) = base_ok {
                 self.abort_unless(ok, "base of integer logarithm must be at least 2")?;
             }
@@ -1782,28 +1781,11 @@ impl<'ctx> Cx<'ctx, '_> {
         };
         let i64t = self.llcx.i64_type();
         let b = &self.builder;
-        let xs = if bit_length && it.signed() {
-            let z = xt.const_zero();
-            let neg = b.build_int_sub(z, x, "").map_err(e)?;
-            let lt = b
-                .build_int_compare(IntPredicate::SLT, x, z, "")
-                .map_err(e)?;
-            b.build_select(lt, neg, x, "").map_err(e)?.into_int_value()
-        } else if bit_length {
-            x
-        } else {
-            b.build_select(valid, x, one, "")
-                .map_err(e)?
-                .into_int_value()
-        };
-        let n = if bit_length {
-            let f = self.llcx.bool_type().const_zero();
-            let lz = self.int_intrinsic("ctlz", &[xs.into(), f.into()], xt)?;
-            let b = &self.builder;
-            let lz = b.build_int_cast_sign_flag(lz, i64t, false, "").map_err(e)?;
-            b.build_int_sub(i64t.const_int(u64::from(it.bits()), false), lz, "")
-                .map_err(e)?
-        } else if matches!(method, "ilog2" | "checked_ilog2") {
+        let xs = b
+            .build_select(valid, x, one, "")
+            .map_err(e)?
+            .into_int_value();
+        let n = if matches!(method, "ilog2" | "checked_ilog2") {
             let f = self.llcx.bool_type().const_zero();
             let lz = self.int_intrinsic("ctlz", &[xs.into(), f.into()], xt)?;
             let b = &self.builder;
@@ -1951,13 +1933,7 @@ impl<'ctx> Cx<'ctx, '_> {
         }
         if matches!(
             method,
-            "ilog2"
-                | "ilog10"
-                | "ilog"
-                | "checked_ilog2"
-                | "checked_ilog10"
-                | "checked_ilog"
-                | "bit_length"
+            "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog"
         ) {
             return self.int_ilog(it, method, args, dest);
         }
@@ -2134,6 +2110,37 @@ impl<'ctx> Cx<'ctx, '_> {
                 let r = phi.as_basic_value().into_int_value();
                 let r = self.builder.build_int_truncate(r, xt, "").map_err(e)?;
                 self.store_int_as(dest, r, it.signed())?;
+            }
+            ("pow_mod", [y, m]) => {
+                let i128t = self.llcx.i128_type();
+                let cast = |cx: &Self, v: IntValue<'ctx>| {
+                    cx.builder
+                        .build_int_cast_sign_flag(v, i128t, it.signed(), "")
+                        .map_err(e)
+                };
+                let a = cast(self, x)?;
+                let ev = self.operand_scalar(y)?.into_int_value();
+                let ev = self
+                    .builder
+                    .build_int_truncate(ev, self.llcx.i32_type(), "")
+                    .map_err(e)?;
+                let mv0 = self.operand_scalar(m)?.into_int_value();
+                let mv = cast(self, mv0)?;
+                let slot = self.entry_slot_aligned(16, 16, "pow_mod")?;
+                let sg = self.llcx.i8_type().const_int(u64::from(it.signed()), false);
+                let r = self.rt_u8(
+                    "ipow_mod",
+                    &[a.into(), ev.into(), mv.into(), sg.into(), slot.into()],
+                )?;
+                let ok = self.is_zero(r)?;
+                self.abort_unless(ok, "pow_mod modulus must be positive")?;
+                let v = self
+                    .builder
+                    .build_load(i128t, slot, "")
+                    .map_err(e)?
+                    .into_int_value();
+                let v = self.builder.build_int_truncate(v, xt, "").map_err(e)?;
+                self.store_int_as(dest, v, it.signed())?;
             }
             ("pow", [y]) if it.bits() > 64 => {
                 let n = self.operand_scalar(y)?.into_int_value();

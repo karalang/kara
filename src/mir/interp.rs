@@ -4313,7 +4313,7 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "bit_length" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
+                | "div_ceil" | "gcd" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
                 | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
@@ -4428,9 +4428,9 @@ impl<'a> Interp<'a> {
             }
             (
                 _,
-                "max" | "min" | "abs" | "pow" | "wrapping_add" | "wrapping_sub" | "wrapping_mul"
-                | "count_ones" | "signum" | "sqrt" | "floor" | "ceil" | "round" | "rem_euclid"
-                | "div_euclid" | "is_power_of_two" | "clamp",
+                "max" | "min" | "abs" | "pow" | "pow_mod" | "wrapping_add" | "wrapping_sub"
+                | "wrapping_mul" | "count_ones" | "signum" | "sqrt" | "floor" | "ceil" | "round"
+                | "rem_euclid" | "div_euclid" | "is_power_of_two" | "clamp",
             ) if args
                 .first()
                 .is_some_and(|a| matches!(a, Value::Int(_) | Value::Float(_))) =>
@@ -13987,15 +13987,6 @@ impl<'a> Interp<'a> {
                 } >> (128 - bits);
                 Ok(Value::Int(at_width(r as i128, bits, signed)))
             }
-            ("bit_length", [a]) => {
-                // Bits to write |x| in binary; 0 for 0 (B-2026-12-24-9).
-                let mag = if signed && *a < 0 {
-                    (-(a + 1)) as u128 + 1
-                } else {
-                    raw(*a)
-                };
-                Ok(Value::Int(i128::from(128 - mag.leading_zeros())))
-            }
             // The floor of the logarithm, an `i64` count; a value not
             // positive or a base below 2 panics, as Rust's `ilog` does, and
             // the `checked_` forms give `None` there (B-2026-11-21-58). The
@@ -14618,6 +14609,49 @@ impl<'a> Interp<'a> {
             },
             ("abs", [Value::Float(a)]) => Ok(Value::Float(a.abs())),
             ("signum", [Value::Int(a)]) => Ok(Value::Int(a.signum())),
+            ("pow_mod", [Value::Int(a), Value::Int(b), Value::Int(m)]) => {
+                let Ok(mut e) = u32::try_from(*b) else {
+                    return err(format!("{name}: exponent {b} out of range"));
+                };
+                let (base, modulus) = if matches!(it, Some(IntTy::U128)) {
+                    (*a as u128, *m as u128)
+                } else if *m <= 0 {
+                    return err(format!("{name}: modulus must be positive"));
+                } else {
+                    (a.rem_euclid(*m) as u128, *m as u128)
+                };
+                if modulus == 0 {
+                    return err(format!("{name}: modulus must be positive"));
+                }
+                let mulmod = |x: u128, y: u128| {
+                    let (mut r, mut x, mut y) = (0u128, x % modulus, y);
+                    while y > 0 {
+                        if y & 1 == 1 {
+                            r = if r >= modulus - x {
+                                r - (modulus - x)
+                            } else {
+                                r + x
+                            };
+                        }
+                        x = if x >= modulus - x {
+                            x - (modulus - x)
+                        } else {
+                            x + x
+                        };
+                        y >>= 1;
+                    }
+                    r
+                };
+                let (mut result, mut cur) = (1 % modulus, base);
+                while e > 0 {
+                    if e & 1 == 1 {
+                        result = mulmod(result, cur);
+                    }
+                    cur = mulmod(cur, cur);
+                    e >>= 1;
+                }
+                fit(self, result as i128)
+            }
             ("pow", [Value::Int(a), Value::Int(b)]) => {
                 let Ok(e) = u32::try_from(*b) else {
                     return err(format!("{name}: exponent {b} out of range"));

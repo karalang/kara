@@ -424,6 +424,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir::karac_mir_parse_f64,
         mir::karac_mir_parse_f32,
         mir::karac_mir_ipow,
+        mir::karac_mir_ipow_mod,
         mir::karac_mir_arena_new,
         mir::karac_mir_arena_free,
         mir::karac_mir_interner_new,
