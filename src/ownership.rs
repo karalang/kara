@@ -6098,6 +6098,8 @@ pub(crate) fn stdlib_method_self_borrow_kind(key: &str) -> Option<BorrowKind> {
         // An array's in-place `Slice[T]` methods write it, so they need
         // `let mut` as `Vec.sort` does (B-2026-10-21-30).
         "Array.sort"
+        | "Array.sort_desc"
+        | "Slice.sort_desc"
         | "Array.sort_by"
         | "Array.sort_by_key"
         | "Array.reverse"

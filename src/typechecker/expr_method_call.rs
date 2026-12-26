@@ -261,6 +261,7 @@ pub(crate) const SLICE_BUILTIN_METHODS: &[&str] = &[
     "sort",
     "sort_by",
     "sort_by_key",
+    "sort_desc",
     "split_at",
     "split_at_mut",
     "swap",
@@ -290,6 +291,7 @@ pub(crate) const SLICE_MUTATING_METHODS: &[&str] = &[
     "sort",
     "sort_by",
     "sort_by_key",
+    "sort_desc",
     "split_at_mut",
     "swap",
 ];

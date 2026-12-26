@@ -342,6 +342,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir::karac_mir_sort_desc,
         mir::karac_mir_sort_ctx,
         mir::karac_mir_sort_int,
+        mir::karac_mir_sort_int_desc,
         rotate::karac_mir_rotate_left,
         mir::karac_mir_deque_alloc,
         mir::karac_mir_fs,

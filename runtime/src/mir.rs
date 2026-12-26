@@ -3047,6 +3047,44 @@ pub unsafe extern "C" fn karac_mir_sort_int(buf: *mut u8, n: u64, kind: i64) {
     }
 }
 
+/// [`karac_mir_sort_int`] descending; equal primitives are
+/// indistinguishable, so reversing the ascending sort is exact.
+///
+/// # Safety
+/// As [`karac_mir_sort_int`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_sort_int_desc(buf: *mut u8, n: u64, kind: i64) {
+    if n < 2 {
+        return;
+    }
+    // SAFETY: caller's contract.
+    unsafe {
+        macro_rules! desc {
+            ($t:ty) => {{
+                let s = std::slice::from_raw_parts_mut(buf as *mut $t, n as usize);
+                for i in 1..s.len() {
+                    let mut j = i;
+                    while j > 0 && s[j] > s[j - 1] {
+                        s.swap(j, j - 1);
+                        j -= 1;
+                    }
+                }
+            }};
+        }
+        match kind {
+            8 => desc!(u8),
+            16 => desc!(u16),
+            32 => desc!(u32),
+            64 => desc!(u64),
+            264 => desc!(i8),
+            272 => desc!(i16),
+            288 => desc!(i32),
+            320 => desc!(i64),
+            _ => {}
+        }
+    }
+}
+
 /// [`karac_mir_sort`] with a comparator that also takes `ctx` (a
 /// `sort_by` closure's environment).
 ///

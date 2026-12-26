@@ -2581,11 +2581,30 @@ impl<'ctx> Cx<'ctx, '_> {
             }
             ("sort" | "sort_unstable", []) => self.sort_own_order(p, n, el, size)?,
             ("sort_desc", []) => {
-                let cmp = self.sort_cmp(el);
-                self.rt(
-                    "sort_desc",
-                    &[p.into(), n.into(), self.i64(size).into(), cmp.into()],
-                )?
+                let signed = match self.tys.kind(el) {
+                    TyKind::Int(IntTy::I128 | IntTy::U128) => None,
+                    TyKind::Int(i) => Some(i.signed()),
+                    TyKind::Char | TyKind::Bool => Some(false),
+                    _ => None,
+                };
+                match signed {
+                    Some(signed)
+                        if self.user_cmp_body(el).is_none() && matches!(size, 1 | 2 | 4 | 8) =>
+                    {
+                        let kind = size * 8 + if signed { 256 } else { 0 };
+                        self.rt(
+                            "sort_int_desc",
+                            &[p.into(), n.into(), self.i64(kind).into()],
+                        )?
+                    }
+                    _ => {
+                        let cmp = self.sort_cmp(el);
+                        self.rt(
+                            "sort_desc",
+                            &[p.into(), n.into(), self.i64(size).into(), cmp.into()],
+                        )?
+                    }
+                }
             }
             (
                 "sort_by"

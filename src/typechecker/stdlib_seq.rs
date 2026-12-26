@@ -1637,7 +1637,7 @@ impl<'a> super::TypeChecker<'a> {
                 vec
             }
             // Mutation methods (require mut Slice[T])
-            "sort" | "reverse" => {
+            "sort" | "sort_desc" | "reverse" => {
                 if !mutable {
                     self.read_only_slice_method_error(method, object, span);
                 }
@@ -1652,8 +1652,8 @@ impl<'a> super::TypeChecker<'a> {
                 // arm checked mutability only. `reverse` shares it but needs
                 // no order, so gate on the method name rather than splitting
                 // the (longer) mutability/arity preamble.
-                if method == "sort" {
-                    self.require_ord_element(&elem, "Slice", "sort", span);
+                if matches!(method, "sort" | "sort_desc") {
+                    self.require_ord_element(&elem, "Slice", method, span);
                 }
                 Type::Unit
             }
@@ -1829,6 +1829,7 @@ impl<'a> super::TypeChecker<'a> {
                     "reverse",
                     "sort",
                     "sort_by",
+                    "sort_desc",
                     "sort_by_key",
                     "split_at",
                     "split_at_mut",

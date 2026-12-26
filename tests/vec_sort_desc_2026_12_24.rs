@@ -15,11 +15,15 @@ fn main() {
     let mut s = [\"b\".to_string(), \"a\".to_string(), \"b\".to_string()];
     s.sort_desc();
     println(s[0]);
+    let mut ints = [3, 1, 2, 3, -1];
+    ints.sort_desc();
+    println(ints);
 }
 ";
 const EXPECTED: &str = "1 3 0 2
 0
 b
+[3, 3, 2, 1, -1]
 ";
 fn program() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-bit-length-{}", std::process::id()));
