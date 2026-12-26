@@ -14012,25 +14012,6 @@ impl<'a> super::TypeChecker<'a> {
                 ty,
                 value,
             } => {
-                // B-2026-12-24-8: `let mut v = m.entry(k).or_insert(0)`
-                // copies the `Copy` value out of the `mut ref`, so
-                // `v += 1` never reaches the map (Rust's entry habit).
-                if *is_mut && ty.is_none() {
-                    if let ExprKind::MethodCall { method, .. } = &value.kind {
-                        if method == "or_insert" || method == "or_insert_with" {
-                            if let PatternKind::Binding(name) = &pattern.kind {
-                                self.type_lint_warning(
-                                    format!(
-                                        "`let mut {name} = ...{method}(...)` copies the value                                          out of the `mut ref` it gives, so writes to `{name}`                                          never reach the map; write `let {name} = ...;                                          *{name} += 1`, or annotate `let mut {name}: mut ref T`"
-                                    ),
-                                    value.span,
-                                    TypeErrorKind::StyleLint,
-                                    "entry_copy_let_mut",
-                                );
-                            }
-                        }
-                    }
-                }
                 if ty.is_none() && matches!(value.kind, ExprKind::Cast { .. }) {
                     self.usize_let_cast_spans.insert(value.span.offset);
                     self.usize_cast_lets.push(value.clone());
@@ -14236,6 +14217,26 @@ impl<'a> super::TypeChecker<'a> {
                         if !matches!(**inner, Type::TypeParam(_) | Type::Error)
                             && self.is_copy_type_during_check(inner)
                         {
+                            // B-2026-12-24-8: only the resolved builtin
+                            // entry shape warns — initializer inferred
+                            // `mut ref` to a `Copy` value, so this
+                            // binding really copies.
+                            if matches!(expected_ty, Type::MutRef(_)) {
+                                if let ExprKind::MethodCall { method, .. } = &value.kind {
+                                    if method == "or_insert" || method == "or_insert_with" {
+                                        if let PatternKind::Binding(name) = &pattern.kind {
+                                            self.type_lint_warning(
+                                                format!(
+                                                    "`let mut {name} = ...{method}(...)` copies the value out of the `mut ref` it gives, so writes to `{name}` never reach the map; write `let {name} = ...; *{name} += 1`, or annotate `let mut {name}: mut ref T`"
+                                                ),
+                                                value.span,
+                                                TypeErrorKind::StyleLint,
+                                                "entry_copy_let_mut",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
                             expected_ty = (**inner).clone();
                         }
                     }
