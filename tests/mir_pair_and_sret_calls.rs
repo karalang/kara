@@ -1,6 +1,8 @@
 //! B-2026-11-04-39: a body whose result is a two-scalar tuple or struct
 //! returns it in a register pair, and a body whose result is larger takes
-//! a pointer to it first and keeps its parameters in registers. Either
+//! a pointer to it first and keeps its parameters in registers, except
+//! natural-layout integer records of three or four fields on AArch64 Linux
+//! and Apple targets, where the internal return ABI can carry all fields. Either
 //! result used to send the whole call through memory, so a `ref Vec`
 //! parameter arrived as a pointer to a slot holding the reference (katas
 //! 337 and 333's recursive walks). Each program prints what the MIR
@@ -69,6 +71,22 @@ fn info(nodes: ref Vec[Node], node: i64, best: mut ref i64) -> Info {
     return Info { bst: bst, size: size, lo: lo, hi: hi };
 }
 
+fn triple(n: i64) -> (i64, i64, i64) {
+    return (n, n + 1, n + 2);
+}
+
+fn five(n: i64) -> (i64, i64, i64, i64, i64) {
+    return (n, n + 1, n + 2, n + 3, n + 4);
+}
+
+fn info_sum(i: Info) -> i64 {
+    return i.size + i.lo + i.hi;
+}
+
+fn owned(n: i64) -> (String, i64) {
+    return (n.to_string(), n);
+}
+
 fn label(nodes: ref Vec[Node], node: i64, depth: i64) -> String {
     if node == -1 {
         return "-";
@@ -98,6 +116,19 @@ fn main() {
     let i = info(nodes, 0, mut best);
     println(i.size);
     println(best);
+    println(i.bst);
+    println(i.lo);
+    println(i.hi);
+    println(info_sum(i));
+    let (a, b, c) = triple(4);
+    println(f"{a} {b} {c}");
+    let fs: Vec[Fn(i64) -> (i64, i64, i64)] = vec![triple];
+    let (a, b, c) = fs[0](7);
+    println(f"{a} {b} {c}");
+    let (a, b, c, d, e) = five(10);
+    println(f"{a} {b} {c} {d} {e}");
+    let (text, n) = owned(19);
+    println(f"{text} {n}");
     println(label(nodes, 0, 0));
     let (b, d) = swap_pair((21, true));
     println(b);
@@ -105,7 +136,7 @@ fn main() {
 }
 "#;
 
-const WANT: &str = "15\n1\ntrue\n5\n5\n(((- 1@2 -) 3@1 -) 5@0 (- 8@1 (- 9@2 -)))\ntrue\n42\n";
+const WANT: &str = "15\n1\ntrue\n5\n5\ntrue\n1\n9\n15\n4 5 6\n7 8 9\n10 11 12 13 14\n19 19\n(((- 1@2 -) 3@1 -) 5@0 (- 8@1 (- 9@2 -)))\ntrue\n42\n";
 
 #[test]
 fn mir_pair_results_and_sret_results_keep_parameters_in_registers() {
@@ -117,7 +148,9 @@ fn mir_pair_results_and_sret_results_keep_parameters_in_registers() {
     for want in [
         "define internal { i64, i64 } @kara.pair(ptr",
         "define internal { i64, i8 } @kara.span(ptr",
-        "define internal void @kara.info(ptr",
+        "define internal i64 @kara.info_sum(ptr",
+        "define internal void @kara.five(ptr",
+        "define internal void @kara.owned(ptr",
         "define internal void @kara.label(ptr",
         "define internal { i8, i64 } @kara.swap_pair({ i64, i8 }",
         // The runtime keeps no pointer it is passed to grow a vector, so
@@ -127,22 +160,25 @@ fn mir_pair_results_and_sret_results_keep_parameters_in_registers() {
     ] {
         assert!(ir.contains(want), "no `{want}` in:\n{ir}");
     }
-    // `info` takes its result slot, then `nodes` and `best` as the
-    // references themselves (dereferenceable for a `Vec` and an `i64`,
-    // B-2026-11-05-4) and `node` as an integer.
-    // `nodes` is `noalias` as well, a `Vec` header frozen by its borrow
-    // (B-2026-11-09-8) and `readonly` (B-2026-11-09-22); `best`, a
-    // `mut ref i64`, takes no borrow flag and so stays unmarked
-    // (B-2026-11-09-2).
-    let refs = "ptr noalias readonly align 8 dereferenceable(24) %1, i64 %2, \
-                ptr align 8 dereferenceable(8) %3)";
-    assert!(
-        ir.contains(&format!("@kara.info(ptr noalias %0, {refs}"))
-            || ir.contains(&format!("@kara.info(ptr %0, {refs}")),
-        "info's parameters are not in registers:\n{ir}"
-    );
+    let wide = cfg!(target_arch = "aarch64")
+        && (cfg!(target_os = "macos") || cfg!(target_os = "linux"))
+        && std::env::var("KARAC_MIR_WIDE_RET_REGS").as_deref() != Ok("0");
+    check_info_abi(&ir, wide);
     let dir = std::env::temp_dir().join(format!("karac-mir-pair-sret-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("main.kara");
+    std::fs::write(&src, SRC).unwrap();
+    let jit = Command::new(env!("CARGO_BIN_EXE_karac"))
+        .arg("__mir-llvm-run")
+        .arg(&src)
+        .output()
+        .expect("LLVM JIT");
+    assert!(
+        jit.status.success(),
+        "{}",
+        String::from_utf8_lossy(&jit.stderr)
+    );
+    assert_eq!(String::from_utf8(jit.stdout).unwrap(), WANT);
     let (obj, exe) = (dir.join("main.o"), dir.join("main"));
     karac::backend::mir_aot::compile_object(&ir, &obj, 2).expect("object");
     let linked = common::link_or_skip(karac::backend::driver::link_executable(
@@ -159,4 +195,71 @@ fn mir_pair_results_and_sret_results_keep_parameters_in_registers() {
         assert_eq!(String::from_utf8(out.stdout).unwrap(), WANT);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The register-only result must not change the argument convention, and
+/// records containing String or larger than four fields still use memory.
+fn check_info_abi(ir: &str, wide: bool) {
+    if wide {
+        assert!(
+            ir.contains("define internal { i8, i64, i64, i64 } @kara.info(ptr noalias readonly align 8 dereferenceable(24) %0, i64 %1, ptr align 8 dereferenceable(8) %2)"),
+            "info must return in registers: {ir}"
+        );
+        assert!(ir.contains("define internal { i64, i64, i64 } @kara.triple(i64"));
+    } else {
+        let refs = "ptr noalias readonly align 8 dereferenceable(24) %1, i64 %2, \
+                    ptr align 8 dereferenceable(8) %3)";
+        assert!(
+            ir.contains(&format!("@kara.info(ptr noalias %0, {refs}"))
+                || ir.contains(&format!("@kara.info(ptr %0, {refs}")),
+            "info's parameters are not in registers: {ir}"
+        );
+        assert!(ir.contains("define internal void @kara.triple(ptr"));
+    }
+    // The function-value adapter and taking Info as a parameter retain the
+    // pointer convention, even when the direct return is a register record.
+    assert!(ir.contains("define internal void @kara.triple.ptr(ptr"));
+    for want in [
+        "define internal i64 @kara.info_sum(ptr",
+        "define internal void @kara.five(ptr",
+        "define internal void @kara.owned(ptr",
+    ] {
+        assert!(ir.contains(want), "missing {want}");
+    }
+}
+
+#[test]
+fn cross_target_wide_return_abi_is_narrow_and_reversible() {
+    let dir = std::env::temp_dir().join(format!("karac-wide-ret-cross-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("main.kara");
+    std::fs::write(&src, SRC).unwrap();
+    for (index, (target, enabled, wide)) in [
+        ("aarch64-apple-darwin", "1", true),
+        ("aarch64-unknown-linux-gnu", "1", true),
+        ("x86_64-unknown-linux-gnu", "1", false),
+        ("aarch64-apple-darwin", "0", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let ir_path = dir.join(format!("main-{index}.ll"));
+        // Deliberately stop at the linker: this host need not have the
+        // target runtime archive, nor execute code for another architecture.
+        let out = Command::new(env!("CARGO_BIN_EXE_karac"))
+            .current_dir(&dir)
+            .args(["build", "--release", "--target", target, "main.kara"])
+            .env("KARAC_MIR_WIDE_RET_REGS", enabled)
+            .env("KARAC_AUTO_PAR", "0")
+            .env("KARAC_MIR_LL", &ir_path)
+            .env("KARAC_RUNTIME", dir.join("missing-runtime.a"))
+            .output()
+            .expect("cross compile");
+        assert!(!out.status.success(), "{target}: expected a link refusal");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("error[link]"), "{target}: {stderr}");
+        let ir = std::fs::read_to_string(&ir_path).expect("cross-target IR");
+        check_info_abi(&ir, wide);
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }
