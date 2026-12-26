@@ -14,6 +14,14 @@ const PROGRAM: &str = "fn main() {
     println((0).is_coprime(1));
     let w: u8 = 12;
     println(w.lcm(18));
+    println((5).lcm(0));
+    println((0).lcm(0));
+    let b: bool = (8).is_coprime(9);
+    if b { println(\"coprime\"); }
+    let f: Fn(i64, i64) -> i64 = i64.lcm;
+    println(f(4, 6));
+    let g: Fn(i64, i64) -> bool = i64.is_coprime;
+    println(g(8, 9));
 }
 ";
 const EXPECTED: &str = "12
@@ -25,6 +33,11 @@ false
 true
 true
 36
+0
+0
+coprime
+12
+true
 ";
 #[cfg(feature = "llvm")]
 fn program() -> PathBuf {

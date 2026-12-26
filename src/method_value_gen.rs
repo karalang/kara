@@ -203,12 +203,13 @@ const RULES: &[Rule] = &[
         "(S, bool)",
     ),
     r(
-        "wrapping_div wrapping_rem saturating_div div_ceil gcd",
+        "wrapping_div wrapping_rem saturating_div div_ceil gcd lcm",
         On::Int,
         "",
         "y: S",
         "S",
     ),
+    r("is_coprime", On::Int, "", "y: S", "bool"),
     r("div_euclid rem_euclid", On::Number, "", "y: S", "S"),
     r("wrapping_neg", On::Int, "", "", "S"),
     r(

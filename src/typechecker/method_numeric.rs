@@ -613,7 +613,14 @@ impl<'a> super::TypeChecker<'a> {
             let float = matches!(receiver_for_lookup, Type::Float(_));
             if Self::unsuffixed_num_literal(arg, receiver_for_lookup) == Some(float) {
                 self.record_promoted_literal(arg, receiver_for_lookup);
-                self.record_expr_type(args_close_span, receiver_for_lookup);
+                self.record_expr_type(
+                    args_close_span,
+                    if method == "is_coprime" {
+                        &Type::Bool
+                    } else {
+                        receiver_for_lookup
+                    },
+                );
                 return Some(if method == "is_coprime" {
                     Type::Bool
                 } else {
@@ -632,7 +639,14 @@ impl<'a> super::TypeChecker<'a> {
                 );
                 return Some(Type::Error);
             }
-            self.record_expr_type(args_close_span, receiver_for_lookup);
+            self.record_expr_type(
+                args_close_span,
+                if method == "is_coprime" {
+                    &Type::Bool
+                } else {
+                    receiver_for_lookup
+                },
+            );
             return Some(if method == "is_coprime" {
                 Type::Bool
             } else {

@@ -1960,7 +1960,14 @@ impl<'ctx> Cx<'ctx, '_> {
                     .into_int_value();
                 let q = b.build_int_unsigned_div(ox, safe_gcd, "").map_err(e)?;
                 let prod = self.builder.build_int_mul(q, oy, "").map_err(e)?;
-                let back = b.build_int_unsigned_div(prod, oy, "").map_err(e)?;
+                let oy_zero_pre = b
+                    .build_int_compare(IntPredicate::EQ, oy, z, "")
+                    .map_err(e)?;
+                let safe_oy = b
+                    .build_select(oy_zero_pre, xt.const_int(1, false), oy, "")
+                    .map_err(e)?
+                    .into_int_value();
+                let back = b.build_int_unsigned_div(prod, safe_oy, "").map_err(e)?;
                 let ok = b
                     .build_int_compare(IntPredicate::EQ, back, q, "")
                     .map_err(e)?;

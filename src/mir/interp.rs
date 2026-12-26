@@ -13904,11 +13904,18 @@ impl<'a> Interp<'a> {
             let result = if method == "lcm" {
                 magnitude(*ints.first().unwrap())
                     .checked_div(a)
-                    .map_or(0, |q| q.saturating_mul(magnitude(*ints.get(1).unwrap())))
+                    .and_then(|q| q.checked_mul(magnitude(*ints.get(1).unwrap())))
+                    .unwrap_or(if a == 0 { 0 } else { u128::MAX })
             } else {
                 a
             };
-            let limit = if signed { hi as u128 } else { u128::MAX };
+            let limit = if signed {
+                hi as u128
+            } else if bits == 128 {
+                u128::MAX
+            } else {
+                (1u128 << bits) - 1
+            };
             if result > limit {
                 if self.trace {
                     self.events.push(Event::Abort(AbortReason::Overflow));
