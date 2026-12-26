@@ -358,7 +358,7 @@ impl[T] Slice[T] {
     }
 
     /// Every `k`-element combination eagerly (C(n,k) vectors,
-    /// factorial-scale allocation), in index order; empty when
+    /// k*C(n,k) cloned elements), in index order; empty when
     /// `k < 0` or `k > len`, one empty combination when `k == 0`
     /// (B-2026-12-24-14).
     fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone {
