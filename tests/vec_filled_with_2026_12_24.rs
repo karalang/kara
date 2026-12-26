@@ -58,7 +58,8 @@ fn vec_filled_with_wrong_arity_and_nonclosure_stay_help_only() {
     ] {
         let said = messages(src);
         assert!(
-            said.iter().any(|m| m.contains("filled_with")),
+            said.iter()
+                .any(|m| m.contains("filled_with") && !m.contains("write `Vec.from_fn(3, 7)`")),
             "{src}: {said:?}"
         );
         assert_eq!(fixed(src), src, "no Mend fix for {src}");

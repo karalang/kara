@@ -122,13 +122,17 @@ impl<'a> super::TypeChecker<'a> {
         }
         let replacement = if args.len() == 2 {
             let n = crate::formatter::render_expr(&args[0].value);
-            let f = match &args[1].value.kind {
-                ExprKind::Closure { params, body, .. } if params.is_empty() => {
-                    format!("|_| {}", crate::formatter::render_expr(body))
-                }
-                _ => crate::formatter::render_expr(&args[1].value),
-            };
-            Some(format!("Vec.from_fn({n}, {f})"))
+            match &args[1].value.kind {
+                ExprKind::Closure { params, body, .. } if params.is_empty() => Some(format!(
+                    "Vec.from_fn({n}, |_| {})",
+                    crate::formatter::render_expr(body)
+                )),
+                ExprKind::Closure { params, .. } if params.len() == 1 => Some(format!(
+                    "Vec.from_fn({n}, {})",
+                    crate::formatter::render_expr(&args[1].value)
+                )),
+                _ => None,
+            }
         } else {
             None
         };
