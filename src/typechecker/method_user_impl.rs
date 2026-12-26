@@ -2836,10 +2836,23 @@ impl<'a> super::TypeChecker<'a> {
 
 /// Rust's methods of a sequence that Kāra keeps on another sequence, as the
 /// rest of the sentence after "no method 'X' on type 'T'": edit distance
-/// offers nothing near, and the bare refusal reads as if the operation did
-/// not exist (katas 2164 and 2165).
+/// may miss or misleadingly suggest a method with different semantics (katas
+/// 2164 and 2165; B-2026-12-25-1).
 pub(super) fn rust_sequence_method_twin(type_name: &str, method: &str) -> Option<&'static str> {
     Some(match (type_name, method) {
+        // Foreign spellings are not typos of methods with different
+        // effects (B-2026-12-25-1). The result of C++ stack's top is the
+        // retained element, not a pop; Rust's rchunks groups at the end,
+        // not at the beginning. Name the distinction without a rename.
+        ("Vec", "top") => {
+            "read the stack's top without removing it with `v.last()` (an Option); \
+             `v.pop()` removes the element (library/collections.md)"
+        }
+        ("Vec" | "Slice" | "Array", "rchunks") => {
+            "`rchunks` groups from the end of the sequence; `chunks` groups from \
+             the start. Use an explicit end-to-start indexing loop when the right-aligned \
+             chunks are required (library/collections.md)"
+        }
         ("VecDeque", "drain") => {
             "a `VecDeque` is emptied into a `Vec` by `mem.take(mut dq)` \
              and `into_iter().collect()`, or one element at a time by \
@@ -2860,6 +2873,16 @@ pub(super) fn rust_sequence_method_twin(type_name: &str, method: &str) -> Option
             "a string is cut by `s[a..b]`, a `Str` view that panics out of range \
              or off a char boundary, or by `s.substring(a, b)`, an owned copy \
              whose bounds saturate (library/strings.md)"
+        }
+        // C++'s sorted-range bounds (B-2026-12-24-7): the index is
+        // `partition_point` with the comparison as a closure.
+        ("Vec" | "Slice", "lower_bound") => {
+            "the first index not less than a value is \
+             `partition_point(|t| *t < value)` (library/collections.md)"
+        }
+        ("Vec" | "Slice", "upper_bound") => {
+            "the first index greater than a value is \
+             `partition_point(|t| *t <= value)` (library/collections.md)"
         }
         _ => return None,
     })
