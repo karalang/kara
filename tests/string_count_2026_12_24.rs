@@ -1,5 +1,7 @@
-//! B-2026-12-24-4: `count()` on integers, interp + JIT + AOT.
+//! B-2026-12-24-4: `count()` on text, interp + JIT + AOT.
+#[cfg(feature = "llvm")]
 use std::path::PathBuf;
+#[cfg(feature = "llvm")]
 use std::process::Command;
 const PROGRAM: &str = "fn main() {
     println(\"111\".count(\"1\"));
@@ -8,6 +10,12 @@ const PROGRAM: &str = "fn main() {
     println(\"abc\".count(\"z\"));
     let s = \"ééé\".to_string();
     println(s.count(\"é\"));
+    println(\"é😀\".count(\"\"));
+    println(\"\".count(\"\"));
+    println(\"\".count(\"x\"));
+    let view: Str = s.as_str();
+    let needle = \"é\".to_string();
+    println(view.count(needle.as_str()));
     let f: Fn(String, Str) -> i64 = String.count;
     println(f(\"abab\".to_string(), \"ab\"));
 }
@@ -17,16 +25,22 @@ const EXPECTED: &str = "3
 4
 0
 3
+3
+1
+0
+3
 2
 ";
+#[cfg(feature = "llvm")]
 fn program() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("karac-bit-length-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("karac-string-count-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("main.kara");
     std::fs::write(&file, PROGRAM).unwrap();
     file
 }
+#[cfg(feature = "llvm")]
 fn karac(args: &[&str]) -> (bool, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_karac"))
         .args(args)
@@ -53,9 +67,11 @@ fn string_count_interp() {
 fn string_count_jit_and_aot() {
     let file = program();
     let f = file.to_str().unwrap();
-    let (ok, out) = karac(&["run", f]);
-    assert!(ok, "{out}");
-    assert_eq!(out, EXPECTED);
+    for mode in ["run", "__mir-llvm-run"] {
+        let (ok, out) = karac(&[mode, f]);
+        assert!(ok, "{mode}: {out}");
+        assert_eq!(out, EXPECTED, "{mode}");
+    }
     let dir = file.parent().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_karac"))
         .current_dir(dir)
@@ -70,4 +86,33 @@ fn string_count_jit_and_aot() {
     let out = Command::new(dir.join("main")).output().expect("aot exe");
     assert!(out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stdout), EXPECTED);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn string_count_invalid_arguments_name_count() {
+    for (source, wanted) in [
+        (
+            "fn main() { println(\"aa\".count()); }",
+            "'count' expects 1 argument",
+        ),
+        (
+            "fn main() { println(\"aa\".count(42)); }",
+            "'count' expects a String substring",
+        ),
+    ] {
+        let errors = karac::check_source(source);
+        assert!(
+            errors
+                .iter()
+                .any(|d| d.severity == "error" && d.message.contains(wanted)),
+            "{source}: {errors:?}"
+        );
+        assert!(
+            !errors
+                .iter()
+                .any(|d| d.message.contains("'contains' expects")),
+            "{source}: {errors:?}"
+        );
+    }
 }
