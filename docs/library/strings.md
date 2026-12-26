@@ -73,7 +73,6 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `replacen` | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | As `replace`, for the first `n` occurrences only, as Rust's `str::replacen`: `"banana".replacen("a", "o", 2)` is `"bonona"`. A count of zero or less replaces nothing. An empty `from` matches at char boundaries as for `replace`, so `"banana".replacen("", "-", 2)` is `"-b-anana"` |
 | `to_uppercase` | `fn to_uppercase(self) -> String` | Unicode uppercasing |
 | `repeat` | `fn repeat(self, n: i64) -> String` | The text `n` times over, a new `String`: `"ab".repeat(3)` is `"ababab"`; a count of zero or less returns the empty string. A length the allocator cannot hold is an allocation failure, as for any `String` |
-| `reversed` | `fn reversed(ref self) -> String` | A new string with the Unicode scalar values in reverse order, leaving the original untouched; not grapheme-cluster reversal (B-2026-12-24-10) |
 | `sorted` | `fn sorted(self) -> String` | The text's chars sorted by scalar value into a new `String`; `self` is unchanged. Not by grapheme or locale: `"bBaAéz".sorted()` is `"ABabzé"`. The sort is stable and O(n log n). The anagram key: two words are anagrams when their `sorted()` texts are equal. Rust's `str` has no such method (Rust collects the chars into a `Vec<char>`, sorts it and collects it back) |
 | `sorted_by` | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | As `sorted`, ordered by `cmp` over `char`, stable, so chars `cmp` calls equal keep their order: `"bBaA".sorted_by(\|a, b\| a.to_ascii_lowercase().cmp(b.to_ascii_lowercase()))` is `"aAbB"`. O(n log n). Rust's `str` has no such method |
 | `to_lowercase` | `fn to_lowercase(self) -> String` | Unicode lowercasing |
@@ -100,6 +99,7 @@ Parsing text into a number is `T.parse(s)` on the target type, which returns `Re
 | `from_utf8` | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | Checks that the bytes are valid UTF-8 |
 | `from_utf8_lossy` | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | Decodes the bytes, replacing each invalid sequence with U+FFFD, as Rust's `String::from_utf8_lossy`: `[104, 105, 255]` is `"hi\u{FFFD}"`. Borrows its bytes |
 | `as_str` | `fn as_str(self) -> Str` | The whole string as a `Str` value, for places other than call boundaries |
+| `reversed` | `fn reversed(ref self) -> String` | A new string with the Unicode scalar values in reverse order, leaving the original untouched; not grapheme-cluster reversal. For a `Str` view, use `s.to_string().reversed()` (B-2026-12-24-10) |
 | `push` | `fn push(mut ref self, c: char)` | Appends one scalar value, encoded as UTF-8 |
 | `push_str` | `fn push_str(mut ref self, s: Str)` | Appends text |
 | `extend` | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)`, and the same over `String` items | Appends every `char`, or every `String`, in order: `s.extend(t.chars())`. `String` implements both `Extend[char]` and `Extend[String]`, and a call picks the one its argument's items are |

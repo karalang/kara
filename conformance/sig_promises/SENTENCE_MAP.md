@@ -971,24 +971,24 @@ section, or from conformance/sig_promises/owners.toml.
 | 73 | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | Str | cell |
 | 74 | `fn to_uppercase(self) -> String` | Str | cell |
 | 75 | `fn repeat(self, n: i64) -> String` | Str | cell |
-| 76 | `fn reversed(ref self) -> String` | Str | cell |
-| 77 | `fn sorted(self) -> String` | Str | cell |
-| 78 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
-| 79 | `fn to_lowercase(self) -> String` | Str | cell |
-| 80 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
-| 81 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
-| 82 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
-| 83 | `fn to_string(self) -> String` | Str | cell |
-| 84 | `fn clone(self) -> String` | Str | cell |
-| 85 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
-| 87 | `fn substring(self, start: i64) -> String` | Str | cell |
-| 87 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
-| 88 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
-| 98 | `fn new() -> String` | String | cell |
-| 99 | `fn with_capacity(cap: i64) -> String` | String | cell |
-| 100 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
-| 101 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
-| 102 | `fn as_str(self) -> Str` | String | cell |
+| 76 | `fn sorted(self) -> String` | Str | cell |
+| 77 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
+| 78 | `fn to_lowercase(self) -> String` | Str | cell |
+| 79 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
+| 80 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
+| 81 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
+| 82 | `fn to_string(self) -> String` | Str | cell |
+| 83 | `fn clone(self) -> String` | Str | cell |
+| 84 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
+| 86 | `fn substring(self, start: i64) -> String` | Str | cell |
+| 86 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
+| 87 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
+| 97 | `fn new() -> String` | String | cell |
+| 98 | `fn with_capacity(cap: i64) -> String` | String | cell |
+| 99 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
+| 100 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
+| 101 | `fn as_str(self) -> Str` | String | cell |
+| 102 | `fn reversed(ref self) -> String` | String | cell |
 | 103 | `fn push(mut ref self, c: char)` | String | cell |
 | 104 | `fn push_str(mut ref self, s: Str)` | String | cell |
 | 105 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
