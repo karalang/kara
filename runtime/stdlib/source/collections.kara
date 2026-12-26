@@ -1393,6 +1393,12 @@ impl[K: Ord, V] SortedMap[K, V] {
     fn bound_index(ref self, key: K, past: bool) -> i64 {
         self.bound_at(key, past)
     }
+
+    /// How many keys are `< key`: the rank `key` holds or would take
+    /// (B-2026-12-24-13). One tree search, as `bound_index`.
+    fn rank(ref self, key: K) -> i64 {
+        self.bound_index(key, false)
+    }
 }
 
 /// The keys of a sorted map, ascending, each borrowed.
