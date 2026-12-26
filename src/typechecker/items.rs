@@ -14222,8 +14222,16 @@ impl<'a> super::TypeChecker<'a> {
                             // `mut ref` to a `Copy` value, so this
                             // binding really copies.
                             if matches!(expected_ty, Type::MutRef(_)) {
-                                if let ExprKind::MethodCall { method, .. } = &value.kind {
-                                    if method == "or_insert" || method == "or_insert_with" {
+                                if let ExprKind::MethodCall { object, method, .. } = &value.kind {
+                                    let builtin_entry =
+                                        matches!(
+                                            self.expr_types
+                                                .get(&SpanKey::from_span(&object.span)),
+                                            Some(Type::Named { name, .. }) if name == "Entry"
+                                        ) && !self.env.structs.contains_key("Entry");
+                                    if builtin_entry
+                                        && (method == "or_insert" || method == "or_insert_with")
+                                    {
                                         if let PatternKind::Binding(name) = &pattern.kind {
                                             self.type_lint_warning(
                                                 format!(
