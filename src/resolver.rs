@@ -2469,17 +2469,32 @@ impl<'a> Resolver<'a> {
                 .or_else(|| suggest_similar(name, &visible))
         };
         let mut message = format!("undefined name '{}'", name);
-        if let Some(ref s) = suggestion {
+        // B-2026-12-25-5: bare Python names name the Kara spelling.
+        let py_hint = match name {
+            "Counter" => Some(
+                "count with a `Map`: `let mut m = Map.new(); for x in xs { *m.entry(x).or_insert(0) += 1; }`",
+            ),
+            "hex" => Some("format with an f-string hex spec, `f\"{n:x}\"`"),
+            "reduce" => Some("fold the iterator: `xs.iter().fold(init, f)`"),
+            _ => None,
+        };
+        if let Some(hint) = py_hint {
+            message.push_str(&format!(": `{name}` is Python's; in Kara, {hint}"));
+        } else if let Some(ref s) = suggestion {
             message.push_str(&format!(", did you mean '{}'?", s));
         }
-        let replacement = suggestion
-            .as_ref()
-            .map(|s| Self::name_only_replacement(name, &span, s));
+        let replacement = if py_hint.is_some() {
+            None
+        } else {
+            suggestion
+                .as_ref()
+                .map(|s| Self::name_only_replacement(name, &span, s))
+        };
         self.errors.push(ResolveError {
             message,
             span,
             kind: ResolveErrorKind::UndefinedName,
-            suggestion,
+            suggestion: if py_hint.is_some() { None } else { suggestion },
             replacement,
             stub_hint: None,
         });
