@@ -6448,10 +6448,33 @@ impl<'a> super::TypeChecker<'a> {
                         let left_ends = left.span.offset + left.span.length <= right.span.offset
                             && !matches!(left.kind, ExprKind::MethodCall { .. });
                         let right_whole = !matches!(right.kind, ExprKind::MethodCall { .. });
-                        let message = "`s * n` is Python's string repetition: Kāra repeats \
-                                       text with `s.repeat(n)` (library/strings.md)"
-                            .to_string();
-                        if left_ends && right_whole {
+                        // Compound assignment checks the implied binary
+                        // operation, but replacing the whole statement by
+                        // the repeat call discards its result (B-2026-12-25-1).
+                        // Only duplicate an exact, simple binding, not an
+                        // indexed/field place with potentially effectful
+                        // evaluation, or a borrow whose assignment may differ.
+                        let compound =
+                            !left.id.is_dummy() && self.compound_assign_target == Some(left.id);
+                        let simple_left = matches!(&left.kind, ExprKind::Identifier(name)
+                            if left.span.length == name.len() && left_ty == Type::Str)
+                            && self.written_start(left) == left.span.offset;
+                        let simple_right = (matches!(&right.kind, ExprKind::Integer(..))
+                            || matches!(&right.kind, ExprKind::Identifier(name)
+                                if right.span.length == name.len()))
+                            && self.written_start(right) == right.span.offset
+                            && right.span.length == r.len()
+                            && right_ty == Type::Int(IntSize::I64);
+                        let message = if compound {
+                            "`s *= n` is Python's in-place string repetition: Kāra writes \
+                             `s = s.repeat(n)`; for a complex target, evaluate the place only once \
+                             (library/strings.md)"
+                        } else {
+                            "`s * n` is Python's string repetition: Kāra repeats \
+                             text with `s.repeat(n)` (library/strings.md)"
+                        }
+                        .to_string();
+                        if left_ends && right_whole && (!compound || simple_left && simple_right) {
                             self.type_error_with_fix_it(
                                 message,
                                 left.span,
@@ -6461,7 +6484,11 @@ impl<'a> super::TypeChecker<'a> {
                                         length: end.saturating_sub(left.span.offset),
                                         ..left.span
                                     },
-                                    replacement: format!("{l}.repeat({r})"),
+                                    replacement: if compound {
+                                        format!("{l} = {l}.repeat({r})")
+                                    } else {
+                                        format!("{l}.repeat({r})")
+                                    },
                                 },
                             );
                         } else {
