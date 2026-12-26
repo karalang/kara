@@ -11839,6 +11839,7 @@ fn a_chained_receiver_reads_the_callees_declared_return_type() {
     const DECLS: &str = "fn hand_out() -> Vec[Fn(i64) -> i64 with ()] { [dbl] }\n\
          fn hand_ok() -> Vec[Fn(i64) -> i64 with writes(UserDB)] { [dbl] }\n\
          struct Reg { items: Vec[Fn(i64) -> i64 with ()] }\n\
+         fn hand_reg() -> Reg { Reg { items: [dbl] } }\n\
          impl Reg {\n\
          fn part(mut ref self) -> Vec[Fn(i64) -> i64 with ()] { [dbl] }\n\
          }\n";
@@ -11848,13 +11849,24 @@ fn a_chained_receiver_reads_the_callees_declared_return_type() {
          hand_out().push(save);\n\
          let mut r: Reg = Reg {{ items: [dbl] }};\n\
          r.part().push(save);\n\
+         hand_reg().part().push(save);\n\
          }}\n"
     ));
-    assert_eq!(found.len(), 2, "free fn and method; got: {found:?}");
-    assert!(
-        found.iter().all(|m| m.contains("(..)")),
-        "the argument list is elided, not rendered; got: {found:?}"
+    assert_eq!(
+        found.len(),
+        3,
+        "free fn, method and chained method; got: {found:?}"
     );
+    for subject in [
+        "receiver `hand_out(..)`",
+        "receiver `r.part(..)`",
+        "receiver `hand_reg(..).part(..)`",
+    ] {
+        assert!(
+            found.iter().any(|m| m.contains(subject)),
+            "missing {subject}; got: {found:?}"
+        );
+    }
 
     // The row survives: a declared slot accepts the effectful value, and a
     // pure value fits the pure one.

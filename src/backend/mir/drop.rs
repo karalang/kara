@@ -251,6 +251,9 @@ impl<'ctx> Cx<'ctx, '_> {
         let f = self
             .module
             .add_function(&name, fn_ty, Some(Linkage::Internal));
+        if self.map_drop_boundary(ty) {
+            self.keep_map_boundary(f);
+        }
         self.glue.fns.insert(ty, f);
         self.glue.todo.push((ty, f, false));
         f

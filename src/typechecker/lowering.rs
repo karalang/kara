@@ -414,15 +414,20 @@ impl<'a> super::TypeChecker<'a> {
         } else {
             format!("`{trait_name}` declares: {}", declared.join(", "))
         };
-        self.type_error(
-            format!(
-                "error[E_UNKNOWN_ASSOC_TYPE_BINDING]: `{assoc}` is not an associated \
-                 type of trait `{trait_name}`, so the binding `{assoc} = ...` \
-                 constrains nothing — {known}"
-            ),
-            span,
-            TypeErrorKind::TypeMismatch,
+        let message = format!(
+            "error[E_UNKNOWN_ASSOC_TYPE_BINDING]: `{assoc}` is not an associated \
+             type of trait `{trait_name}`, so the binding `{assoc} = ...` \
+             constrains nothing — {known}"
         );
+        // Help only: binding span covers `Name = Ty`, raw width unproven.
+        match crate::edit_distance::suggest_similar(assoc, &declared) {
+            Some(c) => self.type_error(
+                format!("{message}; did you mean `{c}`?"),
+                span,
+                TypeErrorKind::TypeMismatch,
+            ),
+            None => self.type_error(message, span, TypeErrorKind::TypeMismatch),
+        }
     }
 
     fn trait_first_rpitit_method(

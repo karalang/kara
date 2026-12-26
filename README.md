@@ -186,7 +186,7 @@ More in [`examples/std_net`](examples/std_net).
 
 ## Performance
 
-The compiler is held to measured bars before each release: run time and build time against the earlier compiler, binary size, an automatic-parallelism speedup floor, and a load test of 100,000 idle connections with tail-latency limits. Cross-language benchmarks against Rust, C and Go live in **[kara-katas](https://github.com/karalang/kara-katas)**, with the data and chart generator versioned beside the code. From kara-katas' feed (`bench-results.json`, generated 2026-11-09 on an Apple M5 Pro; [BENCHMARKS.md](https://github.com/karalang/kara-katas/blob/main/BENCHMARKS.md)), 744 single-file algorithm programs, as Kāra's run time divided by the other language's, median:
+The compiler is held to measured bars before each release: run time and build time against the earlier compiler, binary size, an automatic-parallelism speedup floor, and a load test of 100,000 idle connections with tail-latency limits. Cross-language benchmarks against Rust, C and Go live in **[kara-katas](https://github.com/karalang/kara-katas)**, with the data and chart generator versioned beside the code. Historical results from kara-katas' feed (`bench-results.json`, generated 2026-11-09 on an Apple M5 Pro; [BENCHMARKS.md](https://github.com/karalang/kara-katas/blob/main/BENCHMARKS.md)): 739 katas, 744 paired single-file sequential programs, measured across multiple compiler builds between October 29 and November 8, 2026. These are not measurements of current main or the next release. Median Kāra run time divided by the other language's:
 
 | Lane | vs | Median |
 |---|---|---|
@@ -254,7 +254,7 @@ The Linux binaries need glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later);
 
 ### Build from source
 
-You need a [Rust toolchain](https://rustup.rs) and LLVM 23 (`llvm-23-dev libpolly-23-dev` from [apt.llvm.org](https://apt.llvm.org) on Debian/Ubuntu, or `bash scripts/ci-install-llvm23.sh`; `brew install llvm@23` on macOS; point `llvm-sys` at it with `LLVM_SYS_231_PREFIX=$(llvm-config-23 --prefix)` or `$(brew --prefix llvm@23)` if it is not found):
+You need a [Rust toolchain](https://rustup.rs) and LLVM 23. On Debian/Ubuntu, use `llvm-23 llvm-23-dev libzstd-dev zlib1g-dev libxml2-dev` from [apt.llvm.org](https://apt.llvm.org), or `bash scripts/ci-install-llvm23.sh`; on macOS, use `brew install llvm@23`. The default dynamic LLVM build does not require libPolly (the static LLVM build additionally needs `libpolly-23-dev` on Linux). Point `llvm-sys` at LLVM with `export LLVM_SYS_231_PREFIX=$(llvm-config-23 --prefix)` or `export LLVM_SYS_231_PREFIX=$(brew --prefix llvm@23)` if it is not found:
 
 ```bash
 git clone https://github.com/karalang/kara

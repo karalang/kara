@@ -87,23 +87,40 @@ fn peel_borrow(ty: TypeExpr) -> TypeExpr {
 /// every shape [`super::EffectChecker::receiver_declared_type`] declines, so
 /// the two stay in step by construction.
 fn receiver_place(expr: &Expr) -> Option<String> {
-    match &expr.kind {
-        ExprKind::Identifier(name) => Some(name.clone()),
-        ExprKind::SelfValue => Some("self".to_string()),
-        ExprKind::FieldAccess { object, field } => {
-            Some(format!("{}.{field}", receiver_place(object)?))
+    // Write each suffix onto the same string. Formatting a new prefix at
+    // every node copies the entire earlier chain again (B-2026-12-05-2).
+    fn append(expr: &Expr, out: &mut String) -> Option<()> {
+        match &expr.kind {
+            ExprKind::Identifier(name) => out.push_str(name),
+            ExprKind::SelfValue => out.push_str("self"),
+            ExprKind::FieldAccess { object, field } => {
+                append(object, out)?;
+                out.push('.');
+                out.push_str(field);
+            }
+            // Elide indices and arguments: the slot does not depend on
+            // their values, and the diagnostic span points at the value.
+            ExprKind::Index { object, .. } => {
+                append(object, out)?;
+                out.push_str("[..]");
+            }
+            ExprKind::Call { callee, .. } => {
+                append(callee, out)?;
+                out.push_str("(..)");
+            }
+            ExprKind::MethodCall { object, method, .. } => {
+                append(object, out)?;
+                out.push('.');
+                out.push_str(method);
+                out.push_str("(..)");
+            }
+            _ => return None,
         }
-        // The index EXPRESSION is elided rather than rendered: it can be any
-        // expression at all, the slot does not depend on which element was
-        // picked, and the span on the diagnostic already points at the value.
-        ExprKind::Index { object, .. } => Some(format!("{}[..]", receiver_place(object)?)),
-        // Arguments are elided for the same reason the index is.
-        ExprKind::Call { callee, .. } => Some(format!("{}(..)", receiver_place(callee)?)),
-        ExprKind::MethodCall { object, method, .. } => {
-            Some(format!("{}.{method}(..)", receiver_place(object)?))
-        }
-        _ => None,
+        Some(())
     }
+    let mut out = String::new();
+    append(expr, &mut out)?;
+    Some(out)
 }
 
 /// How a receiver is named in a slot diagnostic. A local is a `binding` (the
@@ -1331,20 +1348,32 @@ impl<'a> super::EffectChecker<'a> {
                 if let Some(callee_key) = self.resolve_method_callee_key(expr) {
                     // A position naming a variable the callee's `impl`
                     // declares is solved per receiver value instead.
-                    let in_own_impl = matches!(
-                        receiver_place(object),
-                        Some(p) if p == "self" || p.starts_with("self.")
-                    ) && w.self_type.as_deref()
-                        == self.interner.resolve(callee_key).split('.').next();
-                    let written = self.receiver_declared_type(object, w);
-                    let solved = self.bind_receiver_vars(
-                        callee_key,
-                        receiver_place(object),
-                        written,
-                        in_own_impl,
-                        args,
-                        &mut w.instances,
-                    );
+                    // Only a callee with receiver-bound effect variables
+                    // uses these inputs. Avoid rendering receiver chains
+                    // (or resolving their declared type) just to discard them.
+                    let (solved, in_own_impl) =
+                        if self.impl_effect_var_positions.contains_key(&callee_key) {
+                            let place = receiver_place(object);
+                            let in_own_impl = matches!(
+                                place.as_deref(),
+                                Some(p) if p == "self" || p.starts_with("self.")
+                            ) && w.self_type.as_deref()
+                                == self.interner.resolve(callee_key).split('.').next();
+                            let written = self.receiver_declared_type(object, w);
+                            (
+                                self.bind_receiver_vars(
+                                    callee_key,
+                                    place,
+                                    written,
+                                    in_own_impl,
+                                    args,
+                                    &mut w.instances,
+                                ),
+                                in_own_impl,
+                            )
+                        } else {
+                            (Vec::new(), false)
+                        };
                     self.check_call_args_subtyping(callee_key, args, &expr.span, &solved, w);
                     self.fit_spelled_args(callee_key, args, w);
                     // `bus.register(h)` adds `h` to what `bus` holds.
@@ -1358,10 +1387,15 @@ impl<'a> super::EffectChecker<'a> {
                 // list, which a baked stdlib method does not have. This one
                 // reads it off the RECEIVER's own annotation instead, which is
                 // where `v.push(save)`'s slot actually lives.
-                if let (Some(recv_ty), Some(subject)) = (
-                    self.receiver_declared_type(object, w),
-                    receiver_subject(object),
-                ) {
+                let slot = self.receiver_declared_type(object, w).and_then(|ty| {
+                    // Both slot checks return immediately for a non-generic
+                    // path. Only name the receiver when a slot can exist.
+                    if !matches!(&ty.kind, TypeKind::Path(p) if p.generic_args.is_some() && !p.segments.is_empty()) {
+                        return None;
+                    }
+                    receiver_subject(object).map(|subject| (ty, subject))
+                });
+                if let Some((recv_ty, subject)) = slot {
                     self.check_stored_arg_slots(&recv_ty, &subject, method, args);
                     self.check_generic_param_slots(&recv_ty, &subject, method, args);
                 }

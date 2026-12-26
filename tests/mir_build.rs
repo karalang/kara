@@ -11,6 +11,8 @@ mod cold_inline;
 mod common;
 #[path = "mir_build/direct_forwarders.rs"]
 mod direct_forwarders;
+#[path = "mir_build/map_chain_inline_boundaries.rs"]
+mod map_chain_inline_boundaries;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

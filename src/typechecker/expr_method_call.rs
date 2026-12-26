@@ -197,6 +197,7 @@ pub(crate) const STRING_BUILTIN_METHODS: &[&str] = &[
     "clone",
     "cmp",
     "contains",
+    "count",
     "ends_with",
     "eq_ignore_ascii_case",
     "find",

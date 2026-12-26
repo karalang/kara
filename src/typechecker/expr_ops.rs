@@ -559,14 +559,39 @@ impl<'a> super::TypeChecker<'a> {
         // B-2026-10-15-54: an integer literal past `i64` is legal beside a
         // peer whose range holds it (`a == 18446744073709551615` over a
         // `u64`), so the peer is what judges it.
-        if let Some(value) = Self::unsuffixed_int_literal_value(e) {
-            if i64::try_from(value).is_err() && matches!(ty, Type::Int(_) | Type::UInt(_)) {
+        let value = Self::unsuffixed_int_literal_value(e).or_else(|| match &e.kind {
+            // The parser gives a bare upper-half u128 literal a synthetic
+            // suffix. A typed peer can still judge its whole magnitude.
+            ExprKind::Integer(n, Some(crate::token::IntSuffix::U128))
+                if self.is_unsuffixed_u128_literal(&e.span) =>
+            {
+                Some(*n)
+            }
+            _ => None,
+        });
+        if let Some(value) = value {
+            if (i64::try_from(value).is_err() || self.is_unsuffixed_u128_literal(&e.span))
+                && matches!(ty, Type::Int(_) | Type::UInt(_))
+            {
                 self.check_int_literal_fits(value, ty, &e.span, None);
             }
         }
         self.record_expr_type(&e.span, ty);
+        // MIR uses the typed HIR node, not the span map, for integer
+        // widths. Leaving the synthesized i64 here silently truncated wide
+        // native-method arguments (B-2026-12-26-1). Only change integer
+        // literal nodes promoted to integer types: an integer spelling
+        // beside a float must retain its integer source representation so
+        // lowering can convert it, rather than emit a float-typed Scalar.
+        let integer_peer = value.is_some() && matches!(ty, Type::Int(_) | Type::UInt(_));
+        if integer_peer {
+            self.record_node_type(e.id, ty);
+        }
         if let ExprKind::Unary { operand, .. } = &e.kind {
             self.record_expr_type(&operand.span, ty);
+            if integer_peer {
+                self.record_node_type(operand.id, ty);
+            }
         }
     }
 
@@ -2231,14 +2256,41 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     _ => "",
                 };
-                self.type_error(
-                    format!(
-                        "no associated function '{}' on type '{}'{hint}",
-                        member, type_name
+                // A member close to a variant or associated function
+                // the type does declare is that name mistyped
+                // (`E.Alpa`), and the fix renames it; the special-case
+                // hints above already say what to write instead.
+                let mut candidates: Vec<String> = self
+                    .env
+                    .enums
+                    .get(type_name)
+                    .map(|e| e.variants.iter().map(|(v, _)| v.clone()).collect())
+                    .unwrap_or_default();
+                candidates.extend(self.env.collect_method_names(type_name, &[]));
+                let candidate_refs: Vec<&str> = candidates.iter().map(|n| n.as_str()).collect();
+                match (
+                    hint.is_empty(),
+                    crate::edit_distance::suggest_similar(member, &candidate_refs),
+                ) {
+                    // Help only: no parser-recorded member span, and
+                    // whitespace/alias make an anchored span unsafe.
+                    (true, Some(c)) => self.type_error(
+                        format!(
+                            "no associated function '{}' on type '{}'; did you mean '{c}'?",
+                            member, type_name
+                        ),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
                     ),
-                    *span,
-                    TypeErrorKind::NoMethodFound,
-                );
+                    _ => self.type_error(
+                        format!(
+                            "no associated function '{}' on type '{}'{hint}",
+                            member, type_name
+                        ),
+                        *span,
+                        TypeErrorKind::NoMethodFound,
+                    ),
+                }
                 return Type::Error;
             }
         }
@@ -4854,6 +4906,12 @@ impl<'a> super::TypeChecker<'a> {
             );
         }
         match ty {
+            // Python's set difference (B-2026-12-25-13).
+            Type::Named { name, .. }
+                if (name == "Set" || name == "SortedSet") && matches!(op, BinOp::Sub) =>
+            {
+                format!("{base}: a set difference is `a.difference(b)` (library/collections.md)")
+            }
             Type::Named { name, .. } if name == "Vec" || name == "VecDeque" => format!(
                 "{base}; there is deliberately no `impl {trait_name} for {name}[T]` — \
                  use `a.extend(b)` to append b's elements to a"
@@ -6415,10 +6473,33 @@ impl<'a> super::TypeChecker<'a> {
                         let left_ends = left.span.offset + left.span.length <= right.span.offset
                             && !matches!(left.kind, ExprKind::MethodCall { .. });
                         let right_whole = !matches!(right.kind, ExprKind::MethodCall { .. });
-                        let message = "`s * n` is Python's string repetition: Kāra repeats \
-                                       text with `s.repeat(n)` (library/strings.md)"
-                            .to_string();
-                        if left_ends && right_whole {
+                        // Compound assignment checks the implied binary
+                        // operation, but replacing the whole statement by
+                        // the repeat call discards its result (B-2026-12-25-1).
+                        // Only duplicate an exact, simple binding, not an
+                        // indexed/field place with potentially effectful
+                        // evaluation, or a borrow whose assignment may differ.
+                        let compound =
+                            !left.id.is_dummy() && self.compound_assign_target == Some(left.id);
+                        let simple_left = matches!(&left.kind, ExprKind::Identifier(name)
+                            if left.span.length == name.len() && left_ty == Type::Str)
+                            && self.written_start(left) == left.span.offset;
+                        let simple_right = (matches!(&right.kind, ExprKind::Integer(..))
+                            || matches!(&right.kind, ExprKind::Identifier(name)
+                                if right.span.length == name.len()))
+                            && self.written_start(right) == right.span.offset
+                            && right.span.length == r.len()
+                            && right_ty == Type::Int(IntSize::I64);
+                        let message = if compound {
+                            "`s *= n` is Python's in-place string repetition: Kāra writes \
+                             `s = s.repeat(n)`; for a complex target, evaluate the place only once \
+                             (library/strings.md)"
+                        } else {
+                            "`s * n` is Python's string repetition: Kāra repeats \
+                             text with `s.repeat(n)` (library/strings.md)"
+                        }
+                        .to_string();
+                        if left_ends && right_whole && (!compound || simple_left && simple_right) {
                             self.type_error_with_fix_it(
                                 message,
                                 left.span,
@@ -6428,7 +6509,11 @@ impl<'a> super::TypeChecker<'a> {
                                         length: end.saturating_sub(left.span.offset),
                                         ..left.span
                                     },
-                                    replacement: format!("{l}.repeat({r})"),
+                                    replacement: if compound {
+                                        format!("{l} = {l}.repeat({r})")
+                                    } else {
+                                        format!("{l}.repeat({r})")
+                                    },
                                 },
                             );
                         } else {
@@ -6893,9 +6978,24 @@ impl<'a> super::TypeChecker<'a> {
                             )
                         })
                         .unwrap_or_default();
+                    // Python's set operators (B-2026-12-25-13).
+                    let set_op = match (&left_ty, op) {
+                        (Type::Named { name, .. }, BinOp::BitAnd)
+                            if name == "Set" || name == "SortedSet" =>
+                        {
+                            "; a set intersection is `a.intersection(b)` \
+                             (library/collections.md)"
+                        }
+                        (Type::Named { name, .. }, BinOp::BitOr)
+                            if name == "Set" || name == "SortedSet" =>
+                        {
+                            "; a set union is `a.union(b)` (library/collections.md)"
+                        }
+                        _ => "",
+                    };
                     self.type_error(
                         format!(
-                            "bitwise operator requires integer type, found '{}'{bound}",
+                            "bitwise operator requires integer type, found '{}'{bound}{set_op}",
                             type_display(&left_ty)
                         ),
                         left.span,

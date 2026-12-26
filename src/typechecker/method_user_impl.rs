@@ -606,7 +606,13 @@ impl<'a> super::TypeChecker<'a> {
         // its method calls take the impl's own arguments, so a callee's `R`
         // is the caller's (`self.read(..)` in `impl[R] BufReader[R]`,
         // B-2026-11-11-62).
-        let receiver_for_lookup = &self.impl_self_with_args(receiver_for_lookup.clone());
+        let normalized_receiver;
+        let receiver_for_lookup = if matches!(self.current_impl_target, Some(Type::Named { .. })) {
+            normalized_receiver = self.impl_self_with_args(receiver_for_lookup.clone());
+            &normalized_receiver
+        } else {
+            receiver_for_lookup
+        };
         // `Iterator.cycle` restarts from a copy of the iterator (`where Self:
         // Clone`, B-2026-11-17-80, -97). A library adaptor that is not `Clone`
         // holds a closure: name it and the two rewrites. A program's own
@@ -1097,10 +1103,10 @@ impl<'a> super::TypeChecker<'a> {
         // nominal type is never in that map, so a concrete receiver argument
         // still has its bounds checked here rather than silently deferred.
         let type_args: Vec<Type> = type_args
-            .iter()
-            .map(|a| match self.type_param_name(a) {
+            .into_iter()
+            .map(|a| match self.type_param_name(&a) {
                 Some(name) => Type::TypeParam(name.clone()),
-                None => a.clone(),
+                None => a,
             })
             .collect();
 
@@ -1481,20 +1487,23 @@ impl<'a> super::TypeChecker<'a> {
                 // one, which a library impl written over any hasher
                 // (`impl[K, V, H: BuildHasher] Map[K, V, H]`) binds its `H` to
                 // (B-2026-11-21-3).
-                let type_args: Vec<Type> = match super::types::hasher_slot(&type_name) {
+                let padded_args;
+                let type_args: &[Type] = match super::types::hasher_slot(&type_name) {
                     Some(n) if type_args.len() == n => {
                         let mut padded = type_args.clone();
                         padded.push(super::types::default_hasher());
-                        padded
+                        padded_args = padded;
+                        &padded_args
                     }
                     // An array's length after its element, as its impl's
                     // written target carries it.
                     _ if type_name == "Array" && type_args.len() == 1 && array_len.is_some() => {
                         let mut with_len = type_args.clone();
                         with_len.extend(array_len.clone());
-                        with_len
+                        padded_args = with_len;
+                        &padded_args
                     }
-                    _ => type_args.clone(),
+                    _ => &type_args,
                 };
                 let recv_subs: HashMap<String, SubstValue> = if imp.target_generic_args.is_empty() {
                     imp.generic_params
@@ -1509,7 +1518,7 @@ impl<'a> super::TypeChecker<'a> {
                         .unwrap_or_default()
                 } else {
                     let mut bound = HashMap::new();
-                    super::env::bind_impl_params(&imp.target_generic_args, &type_args, &mut bound);
+                    super::env::bind_impl_params(&imp.target_generic_args, type_args, &mut bound);
                     bound
                         .into_iter()
                         .map(|(p, t)| (p, SubstValue::Type(t)))
@@ -2827,10 +2836,23 @@ impl<'a> super::TypeChecker<'a> {
 
 /// Rust's methods of a sequence that Kāra keeps on another sequence, as the
 /// rest of the sentence after "no method 'X' on type 'T'": edit distance
-/// offers nothing near, and the bare refusal reads as if the operation did
-/// not exist (katas 2164 and 2165).
+/// may miss or misleadingly suggest a method with different semantics (katas
+/// 2164 and 2165; B-2026-12-25-1).
 pub(super) fn rust_sequence_method_twin(type_name: &str, method: &str) -> Option<&'static str> {
     Some(match (type_name, method) {
+        // Foreign spellings are not typos of methods with different
+        // effects (B-2026-12-25-1). The result of C++ stack's top is the
+        // retained element, not a pop; Rust's rchunks groups at the end,
+        // not at the beginning. Name the distinction without a rename.
+        ("Vec", "top") => {
+            "read the stack's top without removing it with `v.last()` (an Option); \
+             `v.pop()` removes the element (library/collections.md)"
+        }
+        ("Vec" | "Slice" | "Array", "rchunks") => {
+            "`rchunks` groups from the end of the sequence; `chunks` groups from \
+             the start. Use an explicit end-to-start indexing loop when the right-aligned \
+             chunks are required (library/collections.md)"
+        }
         ("VecDeque", "drain") => {
             "a `VecDeque` is emptied into a `Vec` by `mem.take(mut dq)` \
              and `into_iter().collect()`, or one element at a time by \
@@ -2851,6 +2873,16 @@ pub(super) fn rust_sequence_method_twin(type_name: &str, method: &str) -> Option
             "a string is cut by `s[a..b]`, a `Str` view that panics out of range \
              or off a char boundary, or by `s.substring(a, b)`, an owned copy \
              whose bounds saturate (library/strings.md)"
+        }
+        // C++'s sorted-range bounds (B-2026-12-24-7): the index is
+        // `partition_point` with the comparison as a closure.
+        ("Vec" | "Slice", "lower_bound") => {
+            "the first index not less than a value is \
+             `partition_point(|t| *t < value)` (library/collections.md)"
+        }
+        ("Vec" | "Slice", "upper_bound") => {
+            "the first index greater than a value is \
+             `partition_point(|t| *t <= value)` (library/collections.md)"
         }
         _ => return None,
     })
