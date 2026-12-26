@@ -14305,6 +14305,7 @@ impl<'a> Interp<'a> {
                 self.option(ret, c)
             }
             "contains" => Ok(Value::Bool(s.contains(text(1)?))),
+            "count" => Ok(Value::Int(s.matches(text(1)?).count() as i128)),
             // A view of the string's text (core semantics §5.2).
             "as_str" => Ok(Value::Str(s.to_string())),
             "starts_with" => Ok(Value::Bool(s.starts_with(text(1)?))),
@@ -22899,6 +22900,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "cmp",
     "char_at",
     "contains",
+    "count",
     "starts_with",
     "ends_with",
     "eq_ignore_ascii_case",

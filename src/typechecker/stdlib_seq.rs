@@ -364,6 +364,33 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 Type::Bool
             }
+            "count" => {
+                // count(substr: String) -> i64 — non-overlapping occurrences (B-2026-12-24-4).
+                if args.len() != 1 {
+                    self.type_error(
+                        format!("'count' expects 1 argument, found {}", args.len()),
+                        *span,
+                        TypeErrorKind::WrongNumberOfArgs,
+                    );
+                    for arg in args {
+                        self.infer_expr(&arg.value);
+                    }
+                } else {
+                    let arg_ty = self.infer_expr(&args[0].value);
+                    if self.char_pattern_for_str(Some("count"), &args[0].value, &arg_ty) {
+                    } else if !is_str_like(&arg_ty) {
+                        self.type_error(
+                            format!(
+                                "'count' expects a String substring, found '{}'",
+                                type_display(&arg_ty)
+                            ),
+                            args[0].value.span,
+                            TypeErrorKind::TypeMismatch,
+                        );
+                    }
+                }
+                Type::Int(IntSize::I64)
+            }
             "cmp" => {
                 // cmp(other: String) -> Ordering — the total byte-lexicographic
                 // order, i.e. the method form of the `<`/`>` operators (which
