@@ -114,8 +114,8 @@ impl<'a> super::TypeChecker<'a> {
 
     /// `Vec.filled_with(n, f)` (B-2026-12-24-12): no such constructor;
     /// `Vec.from_fn(n, |i| ...)` is the indexed spelling, `|_|` when
-    /// the index is unused. The fix rewrites the call; it keeps its
-    /// `Vec` type so nothing after it cascades.
+    /// the index is unused. Recognized closure forms get illustrative
+    /// help, not a Mend edit; the unsupported call remains a type error.
     pub(super) fn check_vec_filled_with(&mut self, args: &[CallArg], span: &Span) -> Type {
         for arg in args {
             self.infer_expr(&arg.value);
