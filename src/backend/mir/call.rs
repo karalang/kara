@@ -525,8 +525,8 @@ impl<'ctx> Cx<'ctx, '_> {
 
     /// `format` without the runtime's format buffer, when its pieces
     /// allow: text pieces (literal text and `str` or `String` holes) and
-    /// integer holes below 128 bits, as one exact allocation, a copy of
-    /// each text piece and each integer's digits written in place (one
+    /// char holes and integer holes below 128 bits, as one exact allocation,
+    /// a copy of each text/char piece and each integer's digits written in place (one
     /// integer alone is [`Shim::StringOfInt`]). False, with nothing
     /// emitted, for any other pieces.
     fn format_direct(&mut self, args: &[Operand], dest: &Place) -> R<bool> {
@@ -536,7 +536,11 @@ impl<'ctx> Cx<'ctx, '_> {
                 TyKind::Str | TyKind::Intrinsic(IntrinsicTy::String)
             )
         };
-        // Each piece: text, or an integer (`Some(signed)`) below 128 bits.
+        enum Kind {
+            Text,
+            Char,
+            Int(IntTy),
+        }
         let mut kinds = Vec::with_capacity(args.len());
         for a in args {
             let t = self.operand_type(a)?;
@@ -545,12 +549,13 @@ impl<'ctx> Cx<'ctx, '_> {
                 _ => t,
             };
             kinds.push(match self.tys.kind(t) {
-                _ if text(self, t) => None,
-                TyKind::Int(i) if !matches!(i, IntTy::I128 | IntTy::U128) => Some(i),
+                _ if text(self, t) => Kind::Text,
+                TyKind::Char => Kind::Char,
+                TyKind::Int(i) if !matches!(i, IntTy::I128 | IntTy::U128) => Kind::Int(i),
                 _ => return Ok(false),
             });
         }
-        if let [Some(i)] = kinds.as_slice() {
+        if let [Kind::Int(i)] = kinds.as_slice() {
             let v = self.operand_scalar(&args[0])?.into_int_value();
             let w = self
                 .builder
@@ -573,11 +578,41 @@ impl<'ctx> Cx<'ctx, '_> {
         let mut total = self.i64(0);
         for (a, kind) in args.iter().zip(&kinds) {
             let part = match kind {
-                None => {
+                Kind::Text => {
                     let (p, n) = self.str_parts(a)?;
                     Part::Text(p, n)
                 }
-                Some(i) => {
+                Kind::Char => {
+                    // The slot lives in the entry block: a format in a loop
+                    // does not allocate fresh stack storage on every iteration.
+                    // Each char piece has a separate slot until the final copy.
+                    let p = self.entry_slot(4, "fmt.char")?;
+                    let c = self.operand_scalar(a)?.into_int_value();
+                    let i32t = self.llcx.i32_type();
+                    let k = |v| i32t.const_int(v, false);
+                    let b = &self.builder;
+                    // Match karac_mir_fmt_char's replacement for a non-scalar.
+                    let too_big = b
+                        .build_int_compare(IntPredicate::UGT, c, k(0x10ffff), "")
+                        .map_err(e)?;
+                    let at_least_surrogate = b
+                        .build_int_compare(IntPredicate::UGE, c, k(0xd800), "")
+                        .map_err(e)?;
+                    let at_most_surrogate = b
+                        .build_int_compare(IntPredicate::ULE, c, k(0xdfff), "")
+                        .map_err(e)?;
+                    let surrogate = b
+                        .build_and(at_least_surrogate, at_most_surrogate, "")
+                        .map_err(e)?;
+                    let invalid = b.build_or(too_big, surrogate, "").map_err(e)?;
+                    let c = b
+                        .build_select(invalid, k(0xfffd), c, "")
+                        .map_err(e)?
+                        .into_int_value();
+                    let n = self.char_utf8_in(p, c)?;
+                    Part::Text(p, n)
+                }
+                Kind::Int(i) => {
                     let v = self.operand_scalar(a)?.into_int_value();
                     let w = self
                         .builder
@@ -2513,6 +2548,16 @@ impl<'ctx> Cx<'ctx, '_> {
             .builder
             .build_int_cast_sign_flag(c, i32t, false, "")
             .map_err(e)?;
+        let len = self.char_utf8_in(buf, c)?;
+        let d = self.place_ptr(dest)?;
+        self.store(d, buf.into())?;
+        self.store(self.offset(d, 8)?, len.into())?;
+        self.store(self.offset(d, 16)?, self.i64(0).into())
+    }
+
+    /// Encode a scalar into a four-byte frame slot and return its byte length.
+    fn char_utf8_in(&mut self, buf: PointerValue<'ctx>, c: IntValue<'ctx>) -> R<IntValue<'ctx>> {
+        let i32t = self.llcx.i32_type();
         let f = self.cur_fn()?;
         let from = self
             .builder
@@ -2574,10 +2619,7 @@ impl<'ctx> Cx<'ctx, '_> {
         self.builder.position_at_end(done);
         let len = self.builder.build_phi(i64t, "char.len").map_err(e)?;
         len.add_incoming(&[(&i64t.const_int(1, false), from), (&n, wide)]);
-        let d = self.place_ptr(dest)?;
-        self.store(d, buf.into())?;
-        self.store(self.offset(d, 8)?, len.as_basic_value())?;
-        self.store(self.offset(d, 16)?, self.i64(0).into())
+        Ok(len.as_basic_value().into_int_value())
     }
 
     /// Calls the runtime's `karac_mir_{name}`, which returns a `u8` flag,

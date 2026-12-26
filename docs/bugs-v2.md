@@ -98,7 +98,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 
 | id | date | surface | sev | title | tracker |
 |---|---|---|---|---|---|
-| B-2026-11-04-33 | 2026-11-04 | mir-llvm | low | Kata 288 current-source uniqueabbr executes 1.283x legacy instructions on M5 at 6efeeb924a; historical 288 and 1665 now within the 1.15x bar | — |
 | B-2026-11-04-39 | 2026-11-04 | mir-llvm | low | Kata 333 still executes 1.240x legacy instructions on M5: recursive 32-byte Info uses a hidden result pointer versus legacy four-register return; other five within | — |
 | B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | SortedSet two-i64 keys: wider leaves reduce bulk and retained-tree churn by 8–17% CPU on paired x86 tests; pair/packed and Rust overhead remainder stays open | — |
@@ -118,7 +117,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
 | B-2026-12-24-13 | 2026-12-24 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
-| B-2026-12-25-1 | 2026-12-25 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | — |
 | B-2026-12-25-2 | 2026-12-25 | runtime | low | Documented index-based Vec.remove is a Python migration pitfall; consider explicit remove_value or intent-aware guidance | — |
 | B-2026-12-25-3 | 2026-12-25 | cli | low | karac fix did-you-mean rewrites that still fail: Vec.count, Rust-shape scan, chr/set/{x:?}/ceil/[0]*n/VecDeque.append, recursive-closure dfs->fs, tuple destructure, free-zip String hint | — |
 | B-2026-12-25-4 | 2026-12-25 | cli | low | Python composition/constructor spellings get defective fix cascades: map/list/dict/bin/islice/del/defaultdict/heapq/deque/@cache/@lru_cache/import/floor-div-assign | — |
@@ -695,6 +693,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-11-04-29 | effect | medium | Integer `/` and `%` and checked-mode overflow arithmetic are not `panics` atoms: `#[no_effect(panics)] fn f(a: i64, b: i64) -> i64 { a % b }` (and `a… | 98ef92e24b |
 | B-2026-11-04-31 | mir-llvm | low | Seq binaries of katas 297, 315, 330, 331, 332, 336 and 394 are still 319-336 KB on gd33cb285d and gf0017054a, after ad984ef96b took katas 38, 282 and… | 5984ed3080 |
 | B-2026-11-04-32 | mir-llvm | low | Kata 297's peak RSS is 1.35x Rust's (233-235 MiB vs 173 MiB) on the MIR backend, where the 2026-08-28 feed read 179.9 vs 174.3 MiB | 76e7c027a5 |
+| B-2026-11-04-33 | mir-llvm | low | Kata 288 current-source uniqueabbr executes 1.283x legacy instructions on M5 at 6efeeb924a; historical 288 and 1665 now within the 1.15x bar | 1d6c79e55eb4fd82958998d3d0a942d265288334 |
 | B-2026-11-04-34 | ownership | medium | A closure or task made in each arm of an `if`, each moving the same value in, is refused as "moved into a closure, used again here" (or "moved into a… | f575bce6f0 |
 | B-2026-11-04-35 | ownership | medium | `match p.c { C.At(s) => . | f575bce6f0 |
 | B-2026-11-04-36 | cli | low | `karac fmt` rewrites a script-mode file into an explicit `fn main()`, its top-level statements moved after every item; since B-2026-11-04-19 it also… | e5ccf4fc0c |
@@ -2735,6 +2734,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-23-3 | other | low | Compiled UDP send-parking regression depends on unrelated socket and external route backpressure | Fixed in the compiled test fixture: force transient send ba… |
 | B-2026-12-23-2 | other | low | Parallel tooling sentence tests share source and output paths in their link probe | Fixed in the tooling probe isolation change: unique per-tes… |
 | B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
+| B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
 
 </details>
 
