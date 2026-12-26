@@ -14228,7 +14228,8 @@ impl<'a> super::TypeChecker<'a> {
                                             self.expr_types
                                                 .get(&SpanKey::from_span(&object.span)),
                                             Some(Type::Named { name, .. }) if name == "Entry"
-                                        ) && !self.env.structs.contains_key("Entry");
+                                        ) && !self.env.structs.contains_key("Entry")
+                                            && !self.env.user_type_decl_spans.contains_key("Entry");
                                     if builtin_entry
                                         && (method == "or_insert" || method == "or_insert_with")
                                     {
