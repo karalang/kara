@@ -82,6 +82,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |
+| `reversed` | `fn reversed(ref self) -> Vec[T] where T: Clone` | A reversed copy; the original is untouched (B-2026-12-24-10). `String.reversed()` likewise returns the chars in reverse order |
 | `fill` | `fn fill(mut ref self, val: T) where T: Clone` | Sets every element to a copy of `val` |
 | `swap` | `fn swap(mut ref self, i: i64, j: i64)` | Exchanges the elements at `i` and `j`. Neither value is destroyed, so no `Drop` body runs. Panics if either index is out of bounds; `i == j` does nothing. This is the way to exchange two elements: `let t = xs[i]; xs[i] = xs[j]; xs[j] = t` is rejected for a non-`Copy` `T` |
 | `rotate_left` | `fn rotate_left(mut ref self, mid: i64)` | Turns the elements `mid` places toward the front: the element at `mid` comes first. Panics if `mid` is outside `0..=len`. On a `Vec`, an array, or a `mut Slice[T]` (`v[a..b].rotate_left(1)`, B-2026-11-15-35) |
@@ -348,7 +349,6 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `push` | `fn push(mut ref self, x: own T)` | O(log n) |
 | `peek` | `fn peek(self) -> Option[ref T]` | The next element, without removing it |
 | `pop` | `fn pop(mut ref self) -> Option[T]` | Removes and returns the next element |
-| `remove` | `fn remove(mut ref self, x: ref T) -> bool` | Removes one occurrence of the exact value `x`, returning whether one was present. O(n) (B-2026-12-24-3) |
 | `len` | `fn len(self) -> i64` | |
 | `is_empty` | `fn is_empty(self) -> bool` | |
 | `clear` | `fn clear(mut ref self)` | Drops every element, in the order `iter()` visits them |
@@ -356,7 +356,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `iter` | `fn iter(self) -> VecIter[T]` | Every element once, in the queue's own order, not pop order |
 | `into_vec` | `fn into_vec(own self) -> Vec[T]` | The backing vector, in `iter`'s order, unsorted |
 
-The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes, pops and removals that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
+The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes and pops that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
 
 ```kara
 let mut pq: PriorityQueue[i64] = PriorityQueue.new();
