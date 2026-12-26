@@ -117,7 +117,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
 | B-2026-12-24-13 | 2026-12-24 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
-| B-2026-12-25-1 | 2026-12-25 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | — |
 | B-2026-12-25-2 | 2026-12-25 | runtime | low | Documented index-based Vec.remove is a Python migration pitfall; consider explicit remove_value or intent-aware guidance | — |
 | B-2026-12-25-3 | 2026-12-25 | cli | low | karac fix did-you-mean rewrites that still fail: Vec.count, Rust-shape scan, chr/set/{x:?}/ceil/[0]*n/VecDeque.append, recursive-closure dfs->fs, tuple destructure, free-zip String hint | — |
 | B-2026-12-25-4 | 2026-12-25 | cli | low | Python composition/constructor spellings get defective fix cascades: map/list/dict/bin/islice/del/defaultdict/heapq/deque/@cache/@lru_cache/import/floor-div-assign | — |
@@ -2735,6 +2734,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-23-3 | other | low | Compiled UDP send-parking regression depends on unrelated socket and external route backpressure | Fixed in the compiled test fixture: force transient send ba… |
 | B-2026-12-23-2 | other | low | Parallel tooling sentence tests share source and output paths in their link probe | Fixed in the tooling probe isolation change: unique per-tes… |
 | B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
+| B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
 
 </details>
 
