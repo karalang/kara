@@ -577,13 +577,21 @@ impl<'a> super::TypeChecker<'a> {
             }
         }
         self.record_expr_type(&e.span, ty);
-        // MIR uses the typed HIR node, not the span map. Leaving the
-        // synthesized i64 here silently truncated wide native-method
-        // arguments even though the checker had promoted them (B-2026-12-26-1).
-        self.record_node_type(e.id, ty);
+        // MIR uses the typed HIR node, not the span map, for integer
+        // widths. Leaving the synthesized i64 here silently truncated wide
+        // native-method arguments (B-2026-12-26-1). Only change integer
+        // literal nodes promoted to integer types: an integer spelling
+        // beside a float must retain its integer source representation so
+        // lowering can convert it, rather than emit a float-typed Scalar.
+        let integer_peer = value.is_some() && matches!(ty, Type::Int(_) | Type::UInt(_));
+        if integer_peer {
+            self.record_node_type(e.id, ty);
+        }
         if let ExprKind::Unary { operand, .. } = &e.kind {
             self.record_expr_type(&operand.span, ty);
-            self.record_node_type(operand.id, ty);
+            if integer_peer {
+                self.record_node_type(operand.id, ty);
+            }
         }
     }
 

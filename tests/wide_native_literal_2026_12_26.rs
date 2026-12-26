@@ -25,6 +25,11 @@ const SOURCE: &str = r#"fn main() {
     println(high.gcd(340282366920938463463374607431768211297));
     println(high.gcd(340282366920938463463374607431768211297u128));
     println(high.abs_diff(340282366920938463463374607431768211297));
+    let mut f: f64 = 1.5;
+    f += 1;
+    println(f * 2);
+    println(-2 + f);
+    println(f + 2.0);
 }
 "#;
 const WANT: &str = concat!(
@@ -39,6 +44,7 @@ const WANT: &str = concat!(
     "170141183460469231731687303715884105677\n",
     "340282366920938463463374607431768211297\n",
     "340282366920938463463374607431768211297\n0\n",
+    "5.0\n0.5\n4.5\n",
 );
 
 fn program(tag: &str, source: &str) -> PathBuf {
