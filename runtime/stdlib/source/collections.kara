@@ -357,6 +357,74 @@ impl[T] Slice[T] {
         if pred(last) { base + 1 } else { base }
     }
 
+    /// Every `k`-element combination, in index order; empty when
+    /// `k < 0` or `k > len`, one empty combination when `k == 0`
+    /// (B-2026-12-24-14).
+    fn combinations(ref self, k: i64) -> Vec[Vec[T]] where T: Clone {
+        let n = self.len();
+        let mut out: Vec[Vec[T]] = Vec.new();
+        if k < 0 or k > n {
+            return out;
+        }
+        let mut idx: Vec[i64] = Vec.from_fn(k, |i| i);
+        while true {
+            let mut combo: Vec[T] = Vec.new();
+            for i in idx.iter() {
+                combo.push(self[i].clone());
+            }
+            out.push(combo);
+            let mut pos = k - 1;
+            while pos >= 0 and idx[pos] == n - k + pos {
+                pos = pos - 1;
+            }
+            if pos < 0 {
+                break;
+            }
+            idx[pos] = idx[pos] + 1;
+            let mut j = pos + 1;
+            while j < k {
+                idx[j] = idx[j - 1] + 1;
+                j = j + 1;
+            }
+        }
+        out
+    }
+
+    /// Every permutation of the elements, in index order
+    /// (B-2026-12-24-14). Duplicates are kept as distinct positions.
+    fn permutations(ref self) -> Vec[Vec[T]] where T: Clone {
+        let n = self.len();
+        let mut out: Vec[Vec[T]] = Vec.new();
+        let mut idx: Vec[i64] = Vec.from_fn(n, |i| i);
+        while true {
+            let mut perm: Vec[T] = Vec.new();
+            for i in idx.iter() {
+                perm.push(self[i].clone());
+            }
+            out.push(perm);
+            let mut pos = n - 2;
+            while pos >= 0 and idx[pos] > idx[pos + 1] {
+                pos = pos - 1;
+            }
+            if pos < 0 {
+                break;
+            }
+            let mut j = n - 1;
+            while idx[j] < idx[pos] {
+                j = j - 1;
+            }
+            idx.swap(pos, j);
+            let mut lo = pos + 1;
+            let mut hi = n - 1;
+            while lo < hi {
+                idx.swap(lo, hi);
+                lo = lo + 1;
+                hi = hi - 1;
+            }
+        }
+        out
+    }
+
     /// The elements turned `mid` places toward the front, in place: the
     /// element at `mid` comes first and the first `mid` go to the back, as
     /// `Vec.rotate_left` and Rust's `slice::rotate_left`. Panics if `mid` is
