@@ -14231,6 +14231,35 @@ impl<'a> super::TypeChecker<'a> {
                         if !matches!(**inner, Type::TypeParam(_) | Type::Error)
                             && self.is_copy_type_during_check(inner)
                         {
+                            // B-2026-12-24-8: only the resolved builtin
+                            // entry shape warns — initializer inferred
+                            // `mut ref` to a `Copy` value, so this
+                            // binding really copies.
+                            if matches!(expected_ty, Type::MutRef(_)) {
+                                if let ExprKind::MethodCall { object, method, .. } = &value.kind {
+                                    let builtin_entry =
+                                        matches!(
+                                            self.expr_types
+                                                .get(&SpanKey::from_span(&object.span)),
+                                            Some(Type::Named { name, .. }) if name == "Entry"
+                                        ) && !self.env.structs.contains_key("Entry")
+                                            && !self.env.user_type_decl_spans.contains_key("Entry");
+                                    if builtin_entry
+                                        && (method == "or_insert" || method == "or_insert_with")
+                                    {
+                                        if let PatternKind::Binding(name) = &pattern.kind {
+                                            self.type_lint_warning(
+                                                format!(
+                                                    "`let mut {name} = ...{method}(...)` copies the value out of the `mut ref` it gives, so writes to `{name}` never reach the map; write `let {name} = ...; *{name} += 1`, or annotate `let mut {name}: mut ref T`"
+                                                ),
+                                                value.span,
+                                                TypeErrorKind::StyleLint,
+                                                "entry_copy_let_mut",
+                                            );
+                                        }
+                                    }
+                                }
+                            }
                             expected_ty = (**inner).clone();
                         }
                     }
