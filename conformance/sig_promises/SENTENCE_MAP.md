@@ -45,8 +45,8 @@ section, or from conformance/sig_promises/owners.toml.
 | 82 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
 | 83 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
 | 84 | `fn reverse(mut ref self)` | Slice[T] | cell |
-| 85 | `fn combinations(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
-| 86 | `fn permutations(ref self) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
+| 85 | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
+| 86 | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
 | 87 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
 | 88 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
 | 89 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |

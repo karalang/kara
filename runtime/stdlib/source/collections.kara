@@ -357,10 +357,11 @@ impl[T] Slice[T] {
         if pred(last) { base + 1 } else { base }
     }
 
-    /// Every `k`-element combination, in index order; empty when
+    /// Every `k`-element combination eagerly (C(n,k) vectors,
+    /// factorial-scale allocation), in index order; empty when
     /// `k < 0` or `k > len`, one empty combination when `k == 0`
     /// (B-2026-12-24-14).
-    fn combinations(ref self, k: i64) -> Vec[Vec[T]] where T: Clone {
+    fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone {
         let n = self.len();
         let mut out: Vec[Vec[T]] = Vec.new();
         if k < 0 or k > n {
@@ -390,9 +391,9 @@ impl[T] Slice[T] {
         out
     }
 
-    /// Every permutation of the elements, in index order
+    /// Every permutation eagerly (n! vectors), in index order
     /// (B-2026-12-24-14). Duplicates are kept as distinct positions.
-    fn permutations(ref self) -> Vec[Vec[T]] where T: Clone {
+    fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone {
         let n = self.len();
         let mut out: Vec[Vec[T]] = Vec.new();
         let mut idx: Vec[i64] = Vec.from_fn(n, |i| i);
