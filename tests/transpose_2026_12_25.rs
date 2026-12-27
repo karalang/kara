@@ -50,7 +50,7 @@ fn transpose_rejects_scalar_vec() {
     assert_ne!(out.status.code(), Some(0), "scalar transpose must reject");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
-        err.contains("E0236") || err.contains("E0238"),
+        err.contains("E0236") && err.contains("no method 'transpose'"),
         "{err}"
     );
     assert!(!err.contains("E0516"), "{err}");
