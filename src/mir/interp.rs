@@ -4313,8 +4313,8 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "bit_length" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
-                | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "pow_mod" | "bit_length" | "ilog2" | "ilog10" | "ilog"
+                | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -13880,6 +13880,68 @@ impl<'a> Interp<'a> {
             Some(Value::Int(n)) => n.rem_euclid(i128::from(bits)) as u32,
             _ => 0,
         };
+        // The exponent is u64 independently of the receiver width. Work
+        // with non-negative residues; the signed modulus must be positive.
+        if method == "pow_mod" {
+            let [Value::Int(a), Value::Int(exp), Value::Int(m)] = args else {
+                return err(format!("{name} of {} arguments", args.len()));
+            };
+            let a = at_width(*a, bits, signed);
+            let m = at_width(*m, bits, signed);
+            if m == 0 || (signed && m < 0) {
+                self.panic_message =
+                    Some("modulus of modular exponentiation must be positive".to_string());
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Panic));
+                }
+                return Err(Stop::Abort(AbortReason::Panic));
+            }
+            let modulus = m as u128;
+            let mut base = if signed {
+                a.rem_euclid(m) as u128
+            } else {
+                a as u128 % modulus
+            };
+            let mut result = 1 % modulus;
+            let mut exponent = *exp as u64;
+            // A u128 product holds any two u64 residues. At the full
+            // width, fall back to binary modular multiplication if a
+            // product overflows; a + b is used only when it fits below m.
+            let add_mod = |a, b| {
+                let gap = modulus - b;
+                if a >= gap {
+                    a - gap
+                } else {
+                    a + b
+                }
+            };
+            let mul_mod = |mut a: u128, mut b: u128| {
+                if let Some(product) = a.checked_mul(b) {
+                    return product % modulus;
+                }
+                let mut out = 0;
+                while b != 0 {
+                    if b & 1 != 0 {
+                        out = add_mod(out, a);
+                    }
+                    b >>= 1;
+                    if b != 0 {
+                        a = add_mod(a, a);
+                    }
+                }
+                out
+            };
+            while exponent != 0 {
+                if exponent & 1 != 0 {
+                    result = mul_mod(result, base);
+                }
+                exponent >>= 1;
+                if exponent != 0 {
+                    base = mul_mod(base, base);
+                }
+            }
+            return Ok(Value::Int(result as i128));
+        }
         // Every argument is the receiver's type; a literal one past
         // `i64::MAX` arrives as an `i64` bit pattern (B-2026-10-15-54).
         let ints: Vec<i128> = args
