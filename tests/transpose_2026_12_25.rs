@@ -48,4 +48,10 @@ fn transpose_rejects_scalar_vec() {
         .expect("karac");
     let _ = std::fs::remove_file(&path);
     assert_ne!(out.status.code(), Some(0), "scalar transpose must reject");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("E0236") || err.contains("E0238"),
+        "{err}"
+    );
+    assert!(!err.contains("E0516"), "{err}");
 }
