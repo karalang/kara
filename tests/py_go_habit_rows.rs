@@ -582,3 +582,49 @@ fn string_repeat_is_documented_as_it_runs_b_2026_11_22_36() {
         "ababab\nxyxy\n0\n0\n",
     );
 }
+
+#[test]
+fn a_stack_top_is_not_mended_to_pop_b_2026_12_25_1() {
+    let m = mend("fn main() { let mut st = [0, 2, 5]; st.top(); println(st.len()); }\n");
+    assert!(!m.clean, "{}\n{}", m.first, m.text);
+    assert!(m.first.contains("v.last()"), "{}", m.first);
+    assert!(m.text.contains("st.top()"), "{}", m.text);
+    assert!(!m.text.contains("st.pop()"), "{}", m.text);
+}
+
+#[test]
+fn right_aligned_chunks_are_not_mended_to_left_aligned_chunks_b_2026_12_25_1() {
+    let m = mend("fn main() { let v = [0, 1, 2, 3, 4]; for c in v.rchunks(2) { println(c); } }\n");
+    assert!(!m.clean, "{}\n{}", m.first, m.text);
+    assert!(m.first.contains("groups from the end"), "{}", m.first);
+    assert!(m.text.contains("v.rchunks(2)"), "{}", m.text);
+    assert!(!m.text.contains("v.chunks(2)"), "{}", m.text);
+}
+
+#[test]
+fn string_compound_repeat_keeps_the_assignment_b_2026_12_25_1() {
+    mended(
+        "fn main() { let mut res = \"ab\"; res *= 2; println(res); }\n",
+        "res = res.repeat(2)",
+        "abab\n",
+    );
+    mended(
+        "fn main() { let mut res = \"é\"; let n: i64 = 3; res *= n; println(res); }\n",
+        "res = res.repeat(n)",
+        "ééé\n",
+    );
+}
+
+#[test]
+fn uncertain_compound_repeat_is_help_only_b_2026_12_25_1() {
+    for src in [
+        "fn main() { let mut res = \"ab\"; res *= (1 + 1); println(res); }\n",
+        "fn main() { let mut v: Vec[String] = [\"ab\"]; v[0] *= 2; println(v[0]); }\n",
+    ] {
+        let m = mend(src);
+        assert!(!m.clean, "{}\n{}", m.first, m.text);
+        assert!(m.first.contains("s = s.repeat(n)"), "{}", m.first);
+        assert!(m.text.contains("*="), "{}", m.text);
+        assert!(!m.text.contains(".repeat("), "{}", m.text);
+    }
+}

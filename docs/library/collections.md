@@ -311,6 +311,7 @@ A ring buffer with O(1) push and pop at both ends.
 | `new` | `fn new() -> VecDeque[T]` | Empty deque |
 | `with_capacity` | `fn with_capacity(cap: i64) -> VecDeque[T]` | Preallocates `cap` slots. `cap < 0` counts as 0, as for `Vec` |
 | `try_with_capacity` | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | As `with_capacity`, with allocation failure as an `Err` ([Fallible twins](#fallible-allocation)) |
+| `from` | `fn from(v: own Vec[T]) -> VecDeque[T]` | The vector's elements, front to back in the vector's order (B-2026-12-24-2) |
 | `push_back` | `fn push_back(mut ref self, val: own T)` | |
 | `push_front` | `fn push_front(mut ref self, val: own T)` | |
 | `pop_back` | `fn pop_back(mut ref self) -> Option[T]` | |
@@ -348,6 +349,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `push` | `fn push(mut ref self, x: own T)` | O(log n) |
 | `peek` | `fn peek(self) -> Option[ref T]` | The next element, without removing it |
 | `pop` | `fn pop(mut ref self) -> Option[T]` | Removes and returns the next element |
+| `remove` | `fn remove(mut ref self, x: ref T) -> bool` | Removes one occurrence of the exact value `x`, returning whether one was present. O(n) (B-2026-12-24-3) |
 | `len` | `fn len(self) -> i64` | |
 | `is_empty` | `fn is_empty(self) -> bool` | |
 | `clear` | `fn clear(mut ref self)` | Drops every element, in the order `iter()` visits them |
@@ -355,7 +357,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `iter` | `fn iter(self) -> VecIter[T]` | Every element once, in the queue's own order, not pop order |
 | `into_vec` | `fn into_vec(own self) -> Vec[T]` | The backing vector, in `iter`'s order, unsorted |
 
-The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes and pops that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
+The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes, pops and removals that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
 
 ```kara
 let mut pq: PriorityQueue[i64] = PriorityQueue.new();

@@ -18,9 +18,10 @@ printed after each step.
 - `VecDeque[i64]`: both pushes and pops, `front`, `back`, `get` at every
   index and one past each end, `insert` and `remove` at legal indices,
   `swap`, `retain`, `truncate` (negative and past the end too),
-  `contains`, `extend`.
+  `contains`, `extend`, and `from` a vector.
 - `PriorityQueue[i64]`, smallest-first and largest-first, from `new` and
-  from a vector: `push`, `pop`, `peek`, `len`, and `into_sorted_vec`.
+  from a vector: `push`, `pop`, `peek`, `remove` (hit, miss and duplicate), `len`, and
+  `into_sorted_vec`.
 - Drop order with a `Drop` element (core-semantics §7.8): `SortedMap` in
   key order with each key before its value (cs.599), at `clear` and at
   scope end, and a `pop_first`'s `(K, V)` tuple value first; `SortedSet` ascending; `VecDeque` front to
@@ -188,7 +189,12 @@ def dq_case(rng, c):
         st.append(f'    println(f"{c} {tag} {{{kexpr}}}");')
         want.append(f"{c} {tag} {w}")
 
-    st.append("    let mut d: VecDeque[i64] = VecDeque.new();")
+    if rng.random() < 0.5:
+        d = [rng.randrange(-20, 20) for _ in range(rng.randrange(0, 6))]
+        src = "[" + ", ".join(map(str, d)) + "].to_vec()" if d else "Vec.new()"
+        st.append(f"    let mut d: VecDeque[i64] = VecDeque.from({src});")
+    else:
+        st.append("    let mut d: VecDeque[i64] = VecDeque.new();")
     for _ in range(rng.randrange(5, 30)):
         op = rng.randrange(14)
         v = rng.randrange(-20, 20)
@@ -251,7 +257,7 @@ def pq_case(rng, c):
         h = []
     key = (lambda x: -x) if mx else (lambda x: x)
     for _ in range(rng.randrange(3, 20)):
-        op = rng.randrange(4)
+        op = rng.randrange(5)
         if op <= 1:
             v = rng.randrange(-10, 10)
             st.append(f"    q.push({v});")
@@ -262,6 +268,14 @@ def pq_case(rng, c):
             if h:
                 h.remove(b)
             tag, w, e = "pop", o(b), "o(q.pop())"
+        elif op == 3:
+            # A value present half the time (a duplicate when the queue
+            # holds it twice), else a likely miss.
+            v = rng.choice(h) if h and rng.random() < 0.5 else rng.randrange(-10, 10)
+            hit = v in h
+            if hit:
+                h.remove(v)
+            tag, w, e = "remove", str(hit).lower(), f"q.remove({v})"
         else:
             tag, w, e = "peek", f"{o(min(h, key=key) if h else None)}/{len(h)}", "o(q.peek())}/{q.len()"
         if tag:
@@ -280,7 +294,7 @@ def drop_case(rng, c):
     end of its statement."""
     st, want = [], []
     T = lambda k: f"Tag {{ c: {c}, k: {k} }}"
-    kind = rng.randrange(3)
+    kind = rng.randrange(5)
     keys = rng.sample(range(0, 40), rng.randrange(0, 8))
     if kind == 0:
         st.append("    let mut m: SortedMap[Tag, Tag] = SortedMap.new();")
@@ -302,6 +316,40 @@ def drop_case(rng, c):
         want.append(f"{c} end")
         for k in live:
             want += [f"{c} drop {k}", f"{c} drop {k + 500}"]
+    elif kind == 3:
+        # PriorityQueue.remove with a Drop element: the displaced
+        # element drops once, survivors stay live and drop once each
+        # (in pop order, then at clear), and a singleton removed to
+        # empty can be reused (B-2026-12-24-3).
+        ks = sorted(keys) or [7]
+        st.append("    let mut q: PriorityQueue[Tag] = PriorityQueue.new();")
+        for k in ks:
+            st.append(f"    q.push({T(k)});")
+        mid = ks[len(ks) // 2]
+        st.append(f'    println(f"{c} rm {{q.remove({T(mid)})}}");')
+        # The displaced element drops inside remove, before the
+        # println; the argument temporary after it.
+        want.append(f"{c} drop {mid}")
+        want.append(f"{c} rm true")
+        want.append(f"{c} drop {mid}")
+        st.append(f'    println(f"{c} rm {{q.remove({T(900)})}}");')
+        want.append(f"{c} rm false")
+        want.append(f"{c} drop 900")
+        live = [k for k in ks if k != mid]
+        while live:
+            st.append("    q.pop();")
+            want.append(f"{c} drop {live.pop(0)}")
+        st.append(f"    q.push({T(901)});")
+        st.append(f'    println(f"{c} rm {{q.remove({T(901)})}} {{q.len()}}");')
+        want.append(f"{c} drop 901")
+        want.append(f"{c} rm true 0")
+        want.append(f"{c} drop 901")
+        st.append(f"    q.push({T(902)});")
+        st.append(f"    q.push({T(903)});")
+        st.append("    q.clear();")
+        want += [f"{c} drop 902", f"{c} drop 903"]
+        st.append(f'    println("{c} end");')
+        want.append(f"{c} end")
     elif kind == 1:
         st.append("    let mut s: SortedSet[Tag] = SortedSet.new();")
         for k in keys:
@@ -309,6 +357,29 @@ def drop_case(rng, c):
         st.append(f'    println("{c} end");')
         want.append(f"{c} end")
         want += [f"{c} drop {k}" for k in sorted(keys)]
+    elif kind == 4:
+        # VecDeque.from moves each element once: no drop at
+        # construction, popped ends drop at statement end, the rest
+        # front to back on clear or scope exit (B-2026-12-24-2).
+        ks = keys if keys else [1, 2, 3]
+        lit = ", ".join(T(k) for k in ks)
+        st.append(f"    let mut d: VecDeque[Tag] = VecDeque.from([{lit}]);")
+        st.append(f'    println("{c} built");')
+        want.append(f"{c} built")
+        d = list(ks)
+        if len(d) > 1:
+            st.append("    d.pop_front();")
+            want.append(f"{c} drop {d.pop(0)}")
+        if len(d) > 1:
+            st.append("    d.pop_back();")
+            want.append(f"{c} drop {d.pop()}")
+        if rng.random() < 0.5:
+            st.append("    d.clear();")
+            want += [f"{c} drop {x}" for x in d]
+            d = []
+        st.append(f'    println("{c} end");')
+        want.append(f"{c} end")
+        want += [f"{c} drop {x}" for x in d]
     else:
         st.append(f"    let mut d: VecDeque[Tag] = VecDeque.with_capacity({rng.randrange(0, 6)});")
         d, n = [], 0
