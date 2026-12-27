@@ -311,6 +311,7 @@ A ring buffer with O(1) push and pop at both ends.
 | `new` | `fn new() -> VecDeque[T]` | Empty deque |
 | `with_capacity` | `fn with_capacity(cap: i64) -> VecDeque[T]` | Preallocates `cap` slots. `cap < 0` counts as 0, as for `Vec` |
 | `try_with_capacity` | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | As `with_capacity`, with allocation failure as an `Err` ([Fallible twins](#fallible-allocation)) |
+| `from` | `fn from(v: own Vec[T]) -> VecDeque[T]` | The vector's elements, front to back in the vector's order (B-2026-12-24-2) |
 | `push_back` | `fn push_back(mut ref self, val: own T)` | |
 | `push_front` | `fn push_front(mut ref self, val: own T)` | |
 | `pop_back` | `fn pop_back(mut ref self) -> Option[T]` | |

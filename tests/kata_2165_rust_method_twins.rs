@@ -3,7 +3,8 @@
 //! `rotate_left` / `rotate_right` (since B-2026-11-15-35, methods of their
 //! own) were refused with a bare "no method" or
 //! "no associated function", which reads as if the operation did not
-//! exist. Each refusal now names the Kāra spelling.
+//! exist. `VecDeque.from` is now supported (B-2026-12-24-2); remaining
+//! refusals name the Kāra spelling.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -23,15 +24,13 @@ fn check(tag: &str, src: &str) -> String {
 }
 
 #[test]
-fn kata_2165_vecdeque_from_names_collect() {
+fn kata_2165_vecdeque_from_accepts_vector() {
     let out = check(
         "from",
         "fn main() {\n    let v: Vec[i64] = vec![3, 1, 2];\n    let dq = VecDeque.from(v);\n    println(dq.len());\n}",
     );
-    assert!(
-        out.contains("no associated function 'from' on type 'VecDeque': a `VecDeque` is built from a list by `collect`"),
-        "{out}"
-    );
+    assert!(out.contains("All checks passed"), "{out}");
+    assert!(!out.contains("no associated function"), "{out}");
 }
 
 #[test]
