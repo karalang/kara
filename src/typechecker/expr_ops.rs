@@ -559,14 +559,39 @@ impl<'a> super::TypeChecker<'a> {
         // B-2026-10-15-54: an integer literal past `i64` is legal beside a
         // peer whose range holds it (`a == 18446744073709551615` over a
         // `u64`), so the peer is what judges it.
-        if let Some(value) = Self::unsuffixed_int_literal_value(e) {
-            if i64::try_from(value).is_err() && matches!(ty, Type::Int(_) | Type::UInt(_)) {
+        let value = Self::unsuffixed_int_literal_value(e).or_else(|| match &e.kind {
+            // The parser gives a bare upper-half u128 literal a synthetic
+            // suffix. A typed peer can still judge its whole magnitude.
+            ExprKind::Integer(n, Some(crate::token::IntSuffix::U128))
+                if self.is_unsuffixed_u128_literal(&e.span) =>
+            {
+                Some(*n)
+            }
+            _ => None,
+        });
+        if let Some(value) = value {
+            if (i64::try_from(value).is_err() || self.is_unsuffixed_u128_literal(&e.span))
+                && matches!(ty, Type::Int(_) | Type::UInt(_))
+            {
                 self.check_int_literal_fits(value, ty, &e.span, None);
             }
         }
         self.record_expr_type(&e.span, ty);
+        // MIR uses the typed HIR node, not the span map, for integer
+        // widths. Leaving the synthesized i64 here silently truncated wide
+        // native-method arguments (B-2026-12-26-1). Only change integer
+        // literal nodes promoted to integer types: an integer spelling
+        // beside a float must retain its integer source representation so
+        // lowering can convert it, rather than emit a float-typed Scalar.
+        let integer_peer = value.is_some() && matches!(ty, Type::Int(_) | Type::UInt(_));
+        if integer_peer {
+            self.record_node_type(e.id, ty);
+        }
         if let ExprKind::Unary { operand, .. } = &e.kind {
             self.record_expr_type(&operand.span, ty);
+            if integer_peer {
+                self.record_node_type(operand.id, ty);
+            }
         }
     }
 
@@ -4881,6 +4906,12 @@ impl<'a> super::TypeChecker<'a> {
             );
         }
         match ty {
+            // Python's set difference (B-2026-12-25-13).
+            Type::Named { name, .. }
+                if (name == "Set" || name == "SortedSet") && matches!(op, BinOp::Sub) =>
+            {
+                format!("{base}: a set difference is `a.difference(b)` (library/collections.md)")
+            }
             Type::Named { name, .. } if name == "Vec" || name == "VecDeque" => format!(
                 "{base}; there is deliberately no `impl {trait_name} for {name}[T]` — \
                  use `a.extend(b)` to append b's elements to a"
@@ -6947,9 +6978,24 @@ impl<'a> super::TypeChecker<'a> {
                             )
                         })
                         .unwrap_or_default();
+                    // Python's set operators (B-2026-12-25-13).
+                    let set_op = match (&left_ty, op) {
+                        (Type::Named { name, .. }, BinOp::BitAnd)
+                            if name == "Set" || name == "SortedSet" =>
+                        {
+                            "; a set intersection is `a.intersection(b)` \
+                             (library/collections.md)"
+                        }
+                        (Type::Named { name, .. }, BinOp::BitOr)
+                            if name == "Set" || name == "SortedSet" =>
+                        {
+                            "; a set union is `a.union(b)` (library/collections.md)"
+                        }
+                        _ => "",
+                    };
                     self.type_error(
                         format!(
-                            "bitwise operator requires integer type, found '{}'{bound}",
+                            "bitwise operator requires integer type, found '{}'{bound}{set_op}",
                             type_display(&left_ty)
                         ),
                         left.span,
