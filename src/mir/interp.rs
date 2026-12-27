@@ -14351,7 +14351,7 @@ impl<'a> Interp<'a> {
                 };
                 self.variant_named(ret, None, want, Vec::new())
             }
-            "find" => {
+            "find" | "index_of" => {
                 // The byte offset of the first occurrence of a String or
                 // char needle (legacy's `str::find`).
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
@@ -22958,6 +22958,7 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "index_of",
     "as_str",
     "cmp",
     "char_at",

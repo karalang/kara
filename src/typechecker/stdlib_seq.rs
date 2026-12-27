@@ -1049,7 +1049,7 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 Type::Unit
             }
-            "find" => {
+            "find" | "index_of" => {
                 // find(needle: String | char) -> Option[i64] — byte offset of
                 // the first occurrence of `needle`, or `None`. The companion of
                 // `slice` for the canonical `first_word` shape (design.md §

@@ -1594,7 +1594,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, v.into())?;
                 self.drop_moved(&args[1..])?;
             }
-            ("find", [s, needle]) => {
+            ("find" | "index_of", [s, needle]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
                 let (np, nn, c) = if matches!(self.tys.kind(nt), TyKind::Char) {
