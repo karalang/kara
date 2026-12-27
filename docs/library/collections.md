@@ -79,6 +79,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | Method | Signature | Notes |
 |---|---|---|
 | `sort` | `fn sort(mut ref self) where T: Ord` | Stable sort, ascending |
+| `transpose` | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Transpose `Vec[Vec[T]]`, ragged rows truncate to shortest (B-2026-12-25-12) |
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |

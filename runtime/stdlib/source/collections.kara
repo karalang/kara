@@ -756,6 +756,37 @@ impl[T] Vec[T] {
     }
 }
 
+impl[T: Clone] Vec[Vec[T]] {
+    /// Transpose a rectangular matrix; ragged rows truncate to the
+    /// shortest row (B-2026-12-25-12).
+    fn transpose(ref self) -> Vec[Vec[T]] {
+        if self.len() == 0 {
+            return Vec.new();
+        }
+        let mut cols = self[0].len();
+        let mut r = 1;
+        while r < self.len() {
+            if self[r].len() < cols {
+                cols = self[r].len();
+            }
+            r = r + 1;
+        }
+        let mut out: Vec[Vec[T]] = Vec.new();
+        let mut c = 0;
+        while c < cols {
+            let mut row: Vec[T] = Vec.new();
+            let mut i = 0;
+            while i < self.len() {
+                row.push(self[i][c].clone());
+                i = i + 1;
+            }
+            out.push(row);
+            c = c + 1;
+        }
+        out
+    }
+}
+
 impl[T: PartialEq] Vec[T] {
     /// Whether some element equals `x`.
     fn contains(ref self, x: ref T) -> bool {
