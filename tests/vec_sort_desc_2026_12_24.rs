@@ -51,9 +51,17 @@ fn main() {
     let mut holder: Vec[i64] = [5, 9, 5, -2];
     { let sl: mut Slice[i64] = holder.as_slice_mut(); sl.sort_desc(); }
     println(holder);
+    let mut from_value = [4, 6, 1, 3];
+    let desc: Fn(mut Slice[i64]) with () = Slice.sort_desc;
+    desc(mut from_value[..]);
+    println(from_value);
+    let mut from_vec_value: Vec[i64] = [2, 9, 5];
+    let desc_vec: Fn(mut ref Vec[i64]) with () = Vec.sort_desc;
+    desc_vec(mut from_vec_value);
+    println(from_vec_value);
 }
 "#;
-const EXPECTED: &str = "1 3 0 2\n0\n[7]\nb b a\n[3, 3, 2, 1, -1]\n48 -48 1000\ntrue -1005\ntrue\n[4, 4, 2, 1]\n[9, 5, 5, -2]\n";
+const EXPECTED: &str = "1 3 0 2\n0\n[7]\nb b a\n[3, 3, 2, 1, -1]\n48 -48 1000\ntrue -1005\ntrue\n[4, 4, 2, 1]\n[9, 5, 5, -2]\n[6, 4, 3, 1]\n[9, 5, 2]\n";
 
 fn program(tag: &str, src: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-sort-desc-{tag}-{}", std::process::id()));
