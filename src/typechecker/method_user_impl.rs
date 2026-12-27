@@ -663,6 +663,21 @@ impl<'a> super::TypeChecker<'a> {
             }
         }
         let (type_name, type_args) = match receiver_for_lookup {
+            Type::Unit => {
+                // A unit-returning call (e.g. `v.sort()`) is not the
+                // collection it modified. Diagnose the outer method here
+                // rather than returning silent poison which reaches MIR as
+                // an internal E0516 (B-2026-12-25-7).
+                for arg in args {
+                    self.infer_expr(&arg.value);
+                }
+                self.type_error(
+                    format!("no method '{method}' on type '()': unit carries no data"),
+                    *span,
+                    TypeErrorKind::NoMethodFound,
+                );
+                return Type::Error;
+            }
             Type::Named { name, args } => (name.clone(), args.clone()),
             // B-2026-08-12-32 — a `String` receiver reaching here has already
             // been declined by the builtin surface (the early return above
@@ -1737,6 +1752,22 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     for arg in args {
                         self.infer_expr(&arg.value);
+                    }
+                    // Without a well-formed argument list the method's own
+                    // generic parameters cannot be solved. Do not expose a
+                    // fabricated adaptor result to later method calls (e.g.
+                    // three-way `zip` followed by `map`, B-2026-12-25-7).
+                    // Retain recovery for a result fixed by the receiver.
+                    let mut unresolved = Vec::new();
+                    super::expr_method_call::collect_type_param_names(
+                        &return_type,
+                        &mut unresolved,
+                    );
+                    if unresolved
+                        .iter()
+                        .any(|name| sig.generic_params.contains(name))
+                    {
+                        return Type::Error;
                     }
                     return return_type;
                 }
