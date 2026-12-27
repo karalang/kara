@@ -79,7 +79,6 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | Method | Signature | Notes |
 |---|---|---|
 | `sort` | `fn sort(mut ref self) where T: Ord` | Stable sort, ascending |
-| `transpose` | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Transpose `Vec[Vec[T]]`, ragged rows truncate to shortest (B-2026-12-25-12) |
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |
@@ -128,6 +127,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `capacity` | `fn capacity(self) -> i64` | A lower bound, not an allocator promise: `capacity() >= len()` always, and `capacity() >= len() + n` after `reserve(n)`. The exact value is unspecified, so compare with `>=` |
 | `reserve` | `fn reserve(mut ref self, additional: i64)` | Makes room for `additional` more elements; it may over-allocate. `additional <= 0` does nothing. Never changes `len()` |
 | `reserve_exact` | `fn reserve_exact(mut ref self, additional: i64)` | As `reserve`, but asks for no slack beyond `len() + additional` |
+| `transpose` | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Only on nested `Vec[Vec[T]]`: transpose, ragged rows truncate to shortest, source unchanged (B-2026-12-25-12) |
 
 Build a `Vec` from an iterator with `collect` ([iterators.md](iterators.md)).
 

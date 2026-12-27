@@ -42,43 +42,43 @@ section, or from conformance/sig_promises/owners.toml.
 | 73 | `fn join(self, sep: Str) -> String where T: Display` | Slice[T] | cell |
 | 74 | `fn concat(self) -> Vec[U]` | Slice[T] | non-cell: two forms the element type chooses (`Vec[U]` or `String`), written in prose around the signature |
 | 81 | `fn sort(mut ref self) where T: Ord` | Slice[T] | cell |
-| 82 | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
-| 83 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
-| 84 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
-| 85 | `fn reverse(mut ref self)` | Slice[T] | cell |
-| 86 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
-| 87 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
-| 88 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
-| 89 | `fn rotate_right(mut ref self, k: i64)` | Slice[T] | cell |
-| 90 | `fn clone_from_slice(mut ref self, src: Slice[T]) where T: Clone` | Slice[T] | cell |
-| 92 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` | Slice[T] | cell |
-| 104 | `fn new() -> Vec[T]` | Vec[T] | cell |
-| 105 | `fn with_capacity(cap: i64) -> Vec[T]` | Vec[T] | cell |
-| 106 | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | Vec[T] | cell |
-| 107 | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | Vec[T] | cell |
-| 108 | `fn as_slice(self) -> Slice[T]` | Vec[T] | cell |
-| 109 | `fn as_ptr(self) -> *const T` | Vec[T] | cell |
-| 110 | `fn push(mut ref self, val: own T)` | Vec[T] | cell |
-| 111 | `fn pop(mut ref self) -> Option[T]` | Vec[T] | cell |
-| 112 | `fn insert(mut ref self, idx: i64, val: own T)` | Vec[T] | cell |
-| 113 | `fn remove(mut ref self, idx: i64) -> T` | Vec[T] | cell |
-| 114 | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Vec[T] | cell |
-| 115 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Vec[T] | cell |
-| 116 | `fn dedup(mut ref self) where T: PartialEq` | Vec[T] | cell |
-| 117 | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Vec[T] | cell |
-| 118 | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Vec[T] | cell |
-| 119 | `fn truncate(mut ref self, len: i64)` | Vec[T] | cell |
-| 120 | `unsafe fn set_len(mut ref self, n: i64)` | Vec[T] | cell |
-| 121 | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` | Vec[T] | cell |
-| 122 | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Vec[T] | cell |
-| 123 | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Vec[T] | cell |
-| 124 | `fn clear(mut ref self)` | Vec[T] | cell |
-| 125 | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Vec[T] | cell |
-| 126 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Vec[T] | cell |
-| 127 | `fn extend_from_slice(mut ref self, items: Slice[T]) where T: Clone` | Vec[T] | cell |
-| 128 | `fn capacity(self) -> i64` | Vec[T] | cell |
-| 129 | `fn reserve(mut ref self, additional: i64)` | Vec[T] | cell |
-| 130 | `fn reserve_exact(mut ref self, additional: i64)` | Vec[T] | cell |
+| 82 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
+| 83 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
+| 84 | `fn reverse(mut ref self)` | Slice[T] | cell |
+| 85 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
+| 86 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
+| 87 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
+| 88 | `fn rotate_right(mut ref self, k: i64)` | Slice[T] | cell |
+| 89 | `fn clone_from_slice(mut ref self, src: Slice[T]) where T: Clone` | Slice[T] | cell |
+| 91 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` | Slice[T] | cell |
+| 103 | `fn new() -> Vec[T]` | Vec[T] | cell |
+| 104 | `fn with_capacity(cap: i64) -> Vec[T]` | Vec[T] | cell |
+| 105 | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | Vec[T] | cell |
+| 106 | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | Vec[T] | cell |
+| 107 | `fn as_slice(self) -> Slice[T]` | Vec[T] | cell |
+| 108 | `fn as_ptr(self) -> *const T` | Vec[T] | cell |
+| 109 | `fn push(mut ref self, val: own T)` | Vec[T] | cell |
+| 110 | `fn pop(mut ref self) -> Option[T]` | Vec[T] | cell |
+| 111 | `fn insert(mut ref self, idx: i64, val: own T)` | Vec[T] | cell |
+| 112 | `fn remove(mut ref self, idx: i64) -> T` | Vec[T] | cell |
+| 113 | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Vec[T] | cell |
+| 114 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Vec[T] | cell |
+| 115 | `fn dedup(mut ref self) where T: PartialEq` | Vec[T] | cell |
+| 116 | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Vec[T] | cell |
+| 117 | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Vec[T] | cell |
+| 118 | `fn truncate(mut ref self, len: i64)` | Vec[T] | cell |
+| 119 | `unsafe fn set_len(mut ref self, n: i64)` | Vec[T] | cell |
+| 120 | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` | Vec[T] | cell |
+| 121 | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Vec[T] | cell |
+| 122 | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Vec[T] | cell |
+| 123 | `fn clear(mut ref self)` | Vec[T] | cell |
+| 124 | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Vec[T] | cell |
+| 125 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Vec[T] | cell |
+| 126 | `fn extend_from_slice(mut ref self, items: Slice[T]) where T: Clone` | Vec[T] | cell |
+| 127 | `fn capacity(self) -> i64` | Vec[T] | cell |
+| 128 | `fn reserve(mut ref self, additional: i64)` | Vec[T] | cell |
+| 129 | `fn reserve_exact(mut ref self, additional: i64)` | Vec[T] | cell |
+| 130 | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Vec[T] | cell |
 | 142 | `fn new() -> Map[K, V, H]` | Map[K, V, H] | cell |
 | 143 | `fn from(pairs: own Vec[(K, V)]) -> Map[K, V, H]` | Map[K, V, H] | cell |
 | 144 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | Map[K, V, H] | cell |
