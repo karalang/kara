@@ -24,5 +24,6 @@ fn most_common_hints() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(text.contains("sorted_by"), "{text}");
+    assert!(text.contains("E0236"), "{text}");
+    assert!(text.contains("take(n)"), "{text}");
 }
