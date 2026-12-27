@@ -63,7 +63,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 324 |
 | perf | 233 |
 | other | 182 |
-| soundness | 162 |
+| soundness | 163 |
 | miscompile | 126 |
 | run-vs-build | 90 |
 | crash | 82 |
@@ -76,14 +76,14 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1110 |
+| typecheck | 1111 |
 | mir | 390 |
-| mir-llvm | 383 |
+| mir-llvm | 384 |
 | cli | 363 |
 | parser | 196 |
 | ownership | 155 |
 | runtime | 149 |
-| interp | 132 |
+| interp | 133 |
 | effect | 86 |
 | resolver | 70 |
 | other | 64 |
@@ -118,12 +118,12 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-5 | 2026-12-25 | resolver | low | Bare Python module/constructor names E0100 with no Mend hint: Counter, itertools, os.path.commonprefix, math.dist/prod, statistics.median, chain.from_iterable, hex, reduce, most_common, float(inf) | — |
 | B-2026-12-25-6 | 2026-12-25 | parser | low | Python parse forms get bare E0002 cascades with no Mend hint: nested comprehension, reverse slice, sorted(key=lambda), zip(*grid), for i,v, ''.join, ++, sort(reverse=true) | — |
 | B-2026-12-25-7 | 2026-12-25 | typecheck | low | E0516 internal-error diagnostic and cascade diagnostics: method call on unit result, 3-way zip, max().cloned() | — |
-| B-2026-12-25-8 | 2026-12-25 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | — |
 | B-2026-12-25-9 | 2026-12-25 | runtime | low | No itertools-style iterator combinators: unique, cartesian_product, zip_longest, pairwise, accumulate | — |
 | B-2026-12-25-10 | 2026-12-25 | runtime | low | Integer math family beyond gcd/pow_mod: comb, is_coprime, lcm, mod_inverse, Fraction, divisors | — |
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
 | B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
+| B-2026-12-26-2 | 2026-12-26 | typecheck+mir-llvm+interp | high | Generic impl receiver shape matches owned scalar instead of nested borrowed/Vec payload: invalid Option[i64].cloned() typechecks, silently produces None or crashes in LLVM | — |
 
 ### Relocated
 
@@ -2735,6 +2735,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-9 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | 68abb1550e68ed92e16699bdd2e918d960cfae2a |
 | B-2026-12-24-11 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | a970627d67a13e9c753059458a23755694bcba10 |
 | B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
+| B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
 | B-2026-12-26-1 | mir | high | Unsuffixed wide integer arguments to native scalar methods can silently truncate to i64 despite the receiver fixing their i128/u128 type | a970627d67a13e9c753059458a23755694bcba10 |
 
 </details>
