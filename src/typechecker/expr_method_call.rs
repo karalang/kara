@@ -222,6 +222,7 @@ pub(crate) const STRING_BUILTIN_METHODS: &[&str] = &[
     "substring",
     "to_cstring",
     "to_lowercase",
+    "capitalize",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
     "to_string",

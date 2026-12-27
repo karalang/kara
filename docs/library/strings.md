@@ -77,6 +77,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `sorted` | `fn sorted(self) -> String` | The text's chars sorted by scalar value into a new `String`; `self` is unchanged. Not by grapheme or locale: `"bBaAéz".sorted()` is `"ABabzé"`. The sort is stable and O(n log n). The anagram key: two words are anagrams when their `sorted()` texts are equal. Rust's `str` has no such method (Rust collects the chars into a `Vec<char>`, sorts it and collects it back) |
 | `sorted_by` | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | As `sorted`, ordered by `cmp` over `char`, stable, so chars `cmp` calls equal keep their order: `"bBaA".sorted_by(\|a, b\| a.to_ascii_lowercase().cmp(b.to_ascii_lowercase()))` is `"aAbB"`. O(n log n). Rust's `str` has no such method |
 | `to_lowercase` | `fn to_lowercase(self) -> String` | Unicode lowercasing |
+| `capitalize` | `fn capitalize(self) -> String` | First char uppercased, rest lowercased (B-2026-12-25-11): `"hELLO".capitalize()` is `"Hello"` |
 | `to_ascii_uppercase` | `fn to_ascii_uppercase(self) -> String` | Rust's: ASCII letters put in upper case, every other byte kept, so the byte length is the same (`"é"` stays `"é"`). For protocol tokens such as LDAP attribute names (B-2026-11-26-63) |
 | `to_ascii_lowercase` | `fn to_ascii_lowercase(self) -> String` | Rust's: ASCII letters put in lower case, every other byte kept (B-2026-11-26-63) |
 | `normalize` | `fn normalize(self, form: NormalizationForm) -> String` | See [Equality and normalization](#equality-and-normalization) |

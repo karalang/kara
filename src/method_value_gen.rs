@@ -296,6 +296,7 @@ const RULES: &[Rule] = &[
         "p: Str",
         "Option[Str]",
     ),
+    r("capitalize", On::Text, "", "", "String"),
     r("repeat", On::Text, "", "n: i64", "String"),
     r("replace", On::Text, "", "from: Str, to: Str", "String"),
     r(

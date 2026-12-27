@@ -14385,6 +14385,14 @@ impl<'a> Interp<'a> {
                 let t = s.to_lowercase();
                 new_string(self, t)
             }
+            "capitalize" => {
+                let mut cs = s.chars();
+                let t = match cs.next() {
+                    Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                    None => String::new(),
+                };
+                new_string(self, t)
+            }
             // Rust's `str::to_ascii_{upper,lower}case`: only ASCII letters
             // change, so the byte length is kept (B-2026-11-26-63).
             "to_ascii_uppercase" => {
@@ -22969,6 +22977,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "trim",
     "to_uppercase",
     "to_lowercase",
+    "capitalize",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
     "replace",
@@ -23017,6 +23026,7 @@ const CHAR_METHODS: &[&str] = &[
     "is_ascii_punctuation",
     "is_ascii_whitespace",
     "to_lowercase",
+    "capitalize",
     "to_uppercase",
     "to_ascii_lowercase",
     "to_ascii_uppercase",

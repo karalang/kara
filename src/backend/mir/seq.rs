@@ -1196,6 +1196,7 @@ impl<'ctx> Cx<'ctx, '_> {
             // Rust's `str::to_ascii_{upper,lower}case` (B-2026-11-26-63).
             "to_ascii_uppercase" => Some(6),
             "to_ascii_lowercase" => Some(7),
+            "capitalize" => Some(8),
             _ => None,
         };
         match (method, args) {
