@@ -1,4 +1,4 @@
-//! B-2026-12-25-11: `count()` on text, interp + JIT + AOT.
+//! B-2026-12-25-11 (partial): `capitalize()` on text, interp + JIT + AOT.
 #[cfg(feature = "llvm")]
 use std::path::PathBuf;
 #[cfg(feature = "llvm")]
@@ -9,16 +9,26 @@ const PROGRAM: &str = "fn main() {
     println(\"éLAN\".capitalize());
     let f: Fn(String) -> String = String.capitalize;
     println(f(\"wORLD\".to_string()));
+    let owned: String = \"hELLO\".to_string();
+    println(f\"{owned.capitalize()} {owned}\");
+    let view: Str = \"aBC\";
+    println(view.capitalize());
+    println(\"ßETA\".capitalize());
+    println(\"ΟΣ\".capitalize());
 }
 ";
 const EXPECTED: &str = "Hello
 0
 Élan
 World
+Hello hELLO
+Abc
+SSeta
+Οσ
 ";
 #[cfg(feature = "llvm")]
 fn program() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("karac-string-count-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("karac-string-capitalize-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("main.kara");
@@ -68,22 +78,24 @@ fn string_capitalize_jit_and_aot() {
         String::from_utf8_lossy(&out.stderr).into_owned(),
     );
     assert!(ok, "{out}");
-    let out = Command::new(dir.join("main")).output().expect("aot exe");
+    let out = Command::new(dir.join(format!("main{}", std::env::consts::EXE_SUFFIX)))
+        .output()
+        .expect("aot exe");
     assert!(out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stdout), EXPECTED);
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn string_capitalize_invalid_arguments_name_count() {
+fn string_capitalize_invalid_argument_and_char_receiver() {
     for (source, wanted) in [
         (
-            "fn main() { println(\"aa\".count()); }",
-            "'count' expects 1 argument",
+            "fn main() { println(\"aa\".capitalize(42)); }",
+            "'capitalize' takes no arguments",
         ),
         (
-            "fn main() { println(\"aa\".count(42)); }",
-            "'count' expects a String substring",
+            "fn main() { println('a'.capitalize()); }",
+            "no method 'capitalize'",
         ),
     ] {
         let errors = karac::check_source(source);
@@ -94,9 +106,7 @@ fn string_capitalize_invalid_arguments_name_count() {
             "{source}: {errors:?}"
         );
         assert!(
-            !errors
-                .iter()
-                .any(|d| d.message.contains("'contains' expects")),
+            !errors.iter().any(|d| d.message.contains("'count' expects")),
             "{source}: {errors:?}"
         );
     }

@@ -23026,7 +23026,6 @@ const CHAR_METHODS: &[&str] = &[
     "is_ascii_punctuation",
     "is_ascii_whitespace",
     "to_lowercase",
-    "capitalize",
     "to_uppercase",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
