@@ -2103,7 +2103,18 @@ impl<'ctx> Cx<'ctx, '_> {
                 .build_int_cast_sign_flag(y, i128t, it.signed(), "")
                 .map_err(e)?;
             let slot = self.entry_slot(16, "comb")?;
-            let ok = self.rt_u8("comb", &[x128.into(), y128.into(), slot.into()])?;
+            let ok = self.rt_u8(
+                "comb",
+                &[
+                    x128.into(),
+                    y128.into(),
+                    self.llcx
+                        .i8_type()
+                        .const_int(u64::from(it.signed()), false)
+                        .into(),
+                    slot.into(),
+                ],
+            )?;
             let ok = self
                 .builder
                 .build_int_compare(IntPredicate::NE, ok, self.llcx.i8_type().const_zero(), "")

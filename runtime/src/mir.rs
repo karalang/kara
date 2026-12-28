@@ -1865,16 +1865,21 @@ mod big_stack {
 /// # Safety
 /// `out` is writable.
 #[no_mangle]
-pub unsafe extern "C" fn karac_mir_comb(n: i128, k: i128, out: *mut i128) -> u8 {
-    if n < 0 || k < 0 || k > n {
+pub unsafe extern "C" fn karac_mir_comb(n: i128, k: i128, signed: u8, out: *mut i128) -> u8 {
+    if signed != 0 && (n < 0 || k < 0 || k > n) {
         unsafe { out.write_unaligned(0) };
         return 1;
     }
-    let k = k.min(n - k) as u128;
+    let (n, k) = (n as u128, k as u128);
+    if k > n {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let k = k.min(n - k);
     let mut r: u128 = 1;
     let mut i: u128 = 1;
     while i <= k {
-        let mut num = n as u128 - k + i;
+        let mut num = n - k + i;
         let mut den = i;
         let g = gcd_u128(num, den);
         num /= g;
