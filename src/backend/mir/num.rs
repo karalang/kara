@@ -1308,7 +1308,7 @@ impl<'ctx> Cx<'ctx, '_> {
             return Ok(Some(v));
         }
         match (self.tys.kind(yt), y) {
-            (TyKind::Int(from), Operand::Const(_)) => Ok(Some(
+            (TyKind::Int(from), _) => Ok(Some(
                 self.builder
                     .build_int_cast_sign_flag(v, x.get_type(), from.signed(), "")
                     .map_err(e)?,
