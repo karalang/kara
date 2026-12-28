@@ -286,7 +286,7 @@ const RULES: &[Rule] = &[
     r("as_str", On::Text, "", "", "Str"),
     r("char_count", On::Text, "", "", "i64"),
     r("char_at", On::Text, "", "i: i64", "Option[char]"),
-    r("find", On::Text, "", "p: Str", "Option[i64]"),
+    r("find index_of", On::Text, "", "p: Str", "Option[i64]"),
     r("count", On::Text, "", "p: Str", "i64"),
     r("eq_ignore_ascii_case", On::Text, "", "o: Str", "bool"),
     r(
@@ -296,6 +296,7 @@ const RULES: &[Rule] = &[
         "p: Str",
         "Option[Str]",
     ),
+    r("capitalize", On::Text, "", "", "String"),
     r("repeat", On::Text, "", "n: i64", "String"),
     r("replace", On::Text, "", "from: Str, to: Str", "String"),
     r(
@@ -365,11 +366,10 @@ const RULES: &[Rule] = &[
     rm("swap", On::Vec, "[T]", "i: i64, j: i64", ""),
     rm("reverse", On::Vec, "[T]", "", ""),
     rm("rotate_left rotate_right", On::Vec, "[T]", "n: i64", ""),
-    rm("sort", On::Vec, "[T: Ord]", "", ""),
+    rm("sort sort_desc", On::Vec, "[T: Ord]", "", ""),
     // The arguments these read (collections.md: bare, a borrow under D5;
     // B-2026-11-26-70).
     r("binary_search", On::Vec, "[T: Ord]", "v: T", "Option[i64]"),
-    r("index_of", On::Vec, "[T: PartialEq]", "v: T", "Option[i64]"),
     r("cmp", On::Vec, "[T: Ord]", "o: Vec[T]", "Ordering"),
     rm("fill", On::Vec, "[T: Clone]", "v: T", ""),
     // The closure-taking, mutable-view and consuming methods

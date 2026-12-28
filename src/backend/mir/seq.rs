@@ -1196,6 +1196,7 @@ impl<'ctx> Cx<'ctx, '_> {
             // Rust's `str::to_ascii_{upper,lower}case` (B-2026-11-26-63).
             "to_ascii_uppercase" => Some(6),
             "to_ascii_lowercase" => Some(7),
+            "capitalize" => Some(8),
             _ => None,
         };
         match (method, args) {
@@ -1594,7 +1595,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, v.into())?;
                 self.drop_moved(&args[1..])?;
             }
-            ("find", [s, needle]) => {
+            ("find" | "index_of", [s, needle]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
                 let (np, nn, c) = if matches!(self.tys.kind(nt), TyKind::Char) {
@@ -2595,6 +2596,32 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.drop_moved(&args[1..])?;
             }
             ("sort" | "sort_unstable", []) => self.sort_own_order(p, n, el, size)?,
+            ("sort_desc", []) => {
+                let signed = match self.tys.kind(el) {
+                    TyKind::Int(IntTy::I128 | IntTy::U128) => None,
+                    TyKind::Int(i) => Some(i.signed()),
+                    TyKind::Char | TyKind::Bool => Some(false),
+                    _ => None,
+                };
+                match signed {
+                    Some(signed)
+                        if self.user_cmp_body(el).is_none() && matches!(size, 1 | 2 | 4 | 8) =>
+                    {
+                        let kind = size * 8 + if signed { 256 } else { 0 };
+                        self.rt(
+                            "sort_int_desc",
+                            &[p.into(), n.into(), self.i64(kind).into()],
+                        )?
+                    }
+                    _ => {
+                        let cmp = self.sort_cmp(el);
+                        self.rt(
+                            "sort_desc",
+                            &[p.into(), n.into(), self.i64(size).into(), cmp.into()],
+                        )?
+                    }
+                }
+            }
             (
                 "sort_by"
                 | "sort_unstable_by"
@@ -2781,23 +2808,6 @@ impl<'ctx> Cx<'ctx, '_> {
                     cx.store(slot, start.into())?;
                     cx.store(cx.offset(slot, 8)?, len.into())
                 })?;
-            }
-            ("index_of", [x]) => {
-                let kp = self.key_arg_of(x, el)?;
-                let eq = self.key_fn(KeyOp::Eq, el);
-                let i = self.rt_int(
-                    "lsearch",
-                    &[
-                        p.into(),
-                        n.into(),
-                        self.i64(size).into(),
-                        eq.as_global_value().as_pointer_value().into(),
-                        kp.into(),
-                    ],
-                    64,
-                )?;
-                self.store_opt_int(dest, i)?;
-                self.drop_moved(&args[1..])?;
             }
             ("binary_search", [x]) => {
                 let kp = self.key_arg_of(x, el)?;
