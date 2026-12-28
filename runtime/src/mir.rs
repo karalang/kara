@@ -1899,6 +1899,27 @@ pub unsafe extern "C" fn karac_mir_bsearch(
         .map_or(-1, |i| i as i64)
 }
 
+/// `Vec.index`: first index whose element equals `key` under `eq`, or -1.
+///
+/// # Safety
+/// As [`karac_mir_bsearch`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_lsearch(
+    buf: *const u8,
+    n: u64,
+    size: u64,
+    eq: unsafe extern "C" fn(*const u8, *const u8) -> bool,
+    key: *const u8,
+) -> i64 {
+    for i in 0..n as usize {
+        // SAFETY: caller's contract.
+        if unsafe { eq(buf.add(i * size as usize), key) } {
+            return i as i64;
+        }
+    }
+    -1
+}
+
 /// A float to an integer of `bits` bits, as `numeric_conv` converts it:
 /// family 0 saturating, 1 wrapping, 2 checked, 3 trunc. Writes the value
 /// (as its i64 bits) at `out` and returns 0, or 1 when the value is out of

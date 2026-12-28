@@ -333,6 +333,7 @@ pub fn __preserve_no_mangle_symbols() -> usize {
         mir::karac_mir_limiter_try,
         mir::karac_mir_run_main,
         mir::karac_mir_bsearch,
+        mir::karac_mir_lsearch,
         mir::karac_mir_f2i,
         mir::karac_mir_span_push,
         mir::karac_mir_span_pop,

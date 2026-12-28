@@ -60,6 +60,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `contains` | `fn contains(self, val: T) -> bool where T: PartialEq` | Linear search |
 | `starts_with` | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Whether the first `prefix.len()` elements equal `prefix`'s; an empty `prefix` begins every slice |
 | `ends_with` | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Whether the last `suffix.len()` elements equal `suffix`'s |
+| `index_of` | `fn index_of(self, val: T) -> Option[i64] where T: PartialEq` | First index equal to `val`, or `None` (B-2026-12-25-11) |
 | `binary_search` | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Index of an element equal to `val`, or `None`. The sequence must be sorted ascending |
 | `partition_point` | `fn partition_point(self, pred: own MutFn(T) -> bool) -> i64` | Index of the first element `pred` rejects, by binary search. The sequence must hold every element `pred` accepts before every one it rejects; `len()` when it accepts all. `v.partition_point(\|x\| x < t)` is where `t` would go in a sorted `v` |
 | `is_sorted` | `fn is_sorted(self) -> bool where T: Ord` | Non-strict ascending check: equal neighbours count as sorted, and 0 or 1 elements are sorted |

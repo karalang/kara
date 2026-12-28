@@ -369,6 +369,7 @@ const RULES: &[Rule] = &[
     // The arguments these read (collections.md: bare, a borrow under D5;
     // B-2026-11-26-70).
     r("binary_search", On::Vec, "[T: Ord]", "v: T", "Option[i64]"),
+    r("index_of", On::Vec, "[T: PartialEq]", "v: T", "Option[i64]"),
     r("cmp", On::Vec, "[T: Ord]", "o: Vec[T]", "Ordering"),
     rm("fill", On::Vec, "[T: Clone]", "v: T", ""),
     // The closure-taking, mutable-view and consuming methods

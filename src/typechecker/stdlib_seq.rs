@@ -2149,6 +2149,20 @@ impl<'a> super::TypeChecker<'a> {
                 self.require_ord_element(&elem, "Vec", "binary_search", span);
                 option_i64
             }
+            "index_of" => {
+                for arg in args {
+                    let at = self.infer_needle(&arg.value, &elem);
+                    self.check_int_widening_coercion(&arg.value, &elem, &at);
+                    self.check_float_narrowing_coercion(&arg.value, &elem, &at);
+                    self.record_float_coercion(&arg.value, &elem, &at);
+                    let probe_at = crate::typechecker::peel_probe_ref(&at);
+                    if self.is_elem_view(&elem, &probe_at) {
+                        continue;
+                    }
+                    self.check_assignable(&elem, &probe_at, arg.value.span);
+                }
+                option_i64
+            }
             "split_at" => {
                 for arg in args {
                     let at = self.infer_expr(&arg.value);

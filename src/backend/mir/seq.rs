@@ -2782,6 +2782,23 @@ impl<'ctx> Cx<'ctx, '_> {
                     cx.store(cx.offset(slot, 8)?, len.into())
                 })?;
             }
+            ("index_of", [x]) => {
+                let kp = self.key_arg_of(x, el)?;
+                let eq = self.key_fn(KeyOp::Eq, el);
+                let i = self.rt_int(
+                    "lsearch",
+                    &[
+                        p.into(),
+                        n.into(),
+                        self.i64(size).into(),
+                        eq.as_global_value().as_pointer_value().into(),
+                        kp.into(),
+                    ],
+                    64,
+                )?;
+                self.store_opt_int(dest, i)?;
+                self.drop_moved(&args[1..])?;
+            }
             ("binary_search", [x]) => {
                 let kp = self.key_arg_of(x, el)?;
                 let cmp = self.key_fn(self.own_order(el), el);

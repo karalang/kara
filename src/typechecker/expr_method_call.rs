@@ -134,6 +134,7 @@ pub(crate) const VEC_METHOD_NAMES: &[&str] = &[
     "as_slice",
     "as_slice_mut",
     "binary_search",
+    "index_of",
     "capacity",
     "chunks",
     "clear",

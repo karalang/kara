@@ -4660,22 +4660,30 @@ impl<'a> Interp<'a> {
                 let out = self.clone_elems(elems, e)?;
                 Ok(self.alloc_box(ty_name, Value::Agg(out)))
             }
-            (true, "contains", [v, needle]) => {
+            (true, "contains" | "index_of", [v, needle]) => {
                 let id = self.box_behind(v)?;
                 let e = self.vec_elem_ty(arg_tys, &name.to_string())?;
                 let user_eq = self.user_eq(e);
                 let want = self.key_form(needle)?;
                 let elems = self.vec_elems(id)?.clone();
-                for x in &elems {
+                for (i, x) in elems.iter().enumerate() {
                     let equal = match &user_eq {
                         Some(eq) => self.call_eq(eq, x, needle)?,
                         None => self.key_form(x)? == want,
                     };
                     if equal {
-                        return Ok(Value::Bool(true));
+                        return Ok(if method == "index_of" {
+                            self.option(ret, Some(Value::Int(i as i128)))?
+                        } else {
+                            Value::Bool(true)
+                        });
                     }
                 }
-                Ok(Value::Bool(false))
+                Ok(if method == "index_of" {
+                    self.option(ret, None)?
+                } else {
+                    Value::Bool(false)
+                })
             }
             // `unsafe fn set_len`: the elements at `n..` are forgotten, not
             // dropped (their bits were read out through a raw pointer, as
