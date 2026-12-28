@@ -219,6 +219,7 @@ const RULES: &[Rule] = &[
         "S",
     ),
     r("wrapping_pow saturating_pow", On::Int, "", "e: u32", "S"),
+    r("pow_mod", On::Int, "", "e: u64, m: S", "S"),
     r(
         "wrapping_shl wrapping_shr rotate_left rotate_right",
         On::Int,
@@ -231,7 +232,7 @@ const RULES: &[Rule] = &[
     r("clamp", On::Number, "", "lo: S, hi: S", "S"),
     // Logarithms, roots and bits.
     r("ilog", On::Int, "", "b: S", "i64"),
-    r("ilog2 ilog10", On::Int, "", "", "i64"),
+    r("ilog2 ilog10 bit_length", On::Int, "", "", "i64"),
     r("isqrt", On::Int64, "", "", "S"),
     r("reverse_bits swap_bytes", On::Int, "", "", "S"),
     r("leading_ones trailing_ones", On::Int, "", "", "i64"),
@@ -286,6 +287,7 @@ const RULES: &[Rule] = &[
     r("char_count", On::Text, "", "", "i64"),
     r("char_at", On::Text, "", "i: i64", "Option[char]"),
     r("find", On::Text, "", "p: Str", "Option[i64]"),
+    r("count", On::Text, "", "p: Str", "i64"),
     r("eq_ignore_ascii_case", On::Text, "", "o: Str", "bool"),
     r(
         "strip_prefix strip_suffix",

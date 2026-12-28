@@ -1579,6 +1579,21 @@ impl<'ctx> Cx<'ctx, '_> {
                 )?;
                 self.drop_moved(&args[1..])?;
             }
+            ("count", [s, needle]) => {
+                if !self.is_text(needle)? {
+                    return Ok(None);
+                }
+                let (sp, sn) = self.str_parts(s)?;
+                let (np, nn) = self.str_parts(needle)?;
+                let v = self.rt_int(
+                    "str_count",
+                    &[sp.into(), sn.into(), np.into(), nn.into()],
+                    64,
+                )?;
+                let d = self.place_ptr(dest)?;
+                self.store(d, v.into())?;
+                self.drop_moved(&args[1..])?;
+            }
             ("find", [s, needle]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
