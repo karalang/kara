@@ -3217,6 +3217,9 @@ impl BitSet {
     }
 
     fn set(mut ref self, i: i64) {
+        if i < 0 {
+            panic("BitSet index must be nonnegative");
+        }
         let w = i / 64;
         while self.words.len() <= w {
             self.words.push(0);
@@ -3225,6 +3228,9 @@ impl BitSet {
     }
 
     fn clear(mut ref self, i: i64) {
+        if i < 0 {
+            return;
+        }
         let w = i / 64;
         if w < self.words.len() {
             self.words[w] = self.words[w] & ~(1 << (i % 64));
@@ -3232,6 +3238,9 @@ impl BitSet {
     }
 
     fn contains(ref self, i: i64) -> bool {
+        if i < 0 {
+            return false;
+        }
         let w = i / 64;
         w < self.words.len() and (self.words[w] & (1 << (i % 64))) != 0
     }
