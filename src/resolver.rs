@@ -2202,7 +2202,8 @@ impl<'a> Resolver<'a> {
                 1,
                 None,
                 "a number is read from text with `s.parse()`, which returns a `Result` \
-                 (`s.parse().unwrap()` stops the program on bad text, as Python's raises)",
+                 (`s.parse().unwrap()` stops the program on bad text, as Python's raises); \
+                 infinity is `f64.INFINITY`",
             ),
             "append" => (
                 2,
@@ -2476,6 +2477,11 @@ impl<'a> Resolver<'a> {
             ),
             "hex" => Some("format with an f-string hex spec, `f\"{n:x}\"`"),
             "reduce" => Some("fold the iterator: `xs.iter().fold(init, f)`"),
+            "itertools" => Some("use the iterator methods directly, e.g. `xs.iter().combinations(k)`"),
+            "math" => Some("use the numeric methods directly, e.g. `x.hypot(y)` or `xs.iter().product()`"),
+            "statistics" => Some("sort and take the middle element"),
+            "chain" => Some("flatten with `xs.iter().flat_map(f)`"),
+            "os" => Some("paths are `Path` values; join with `p.join(q)`"),
             _ => None,
         };
         if let Some(hint) = py_hint {
