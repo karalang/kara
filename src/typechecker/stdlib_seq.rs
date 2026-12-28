@@ -999,10 +999,7 @@ impl<'a> super::TypeChecker<'a> {
             "reserve" => {
                 if args.len() != 1 {
                     self.type_error(
-                        format!(
-                        format!("'{method}' expects {want} argument(s), found {}", args.len()),
-                            args.len()
-                        ),
+                        format!("'{method}' expects 1 argument, found {}", args.len()),
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -1058,7 +1055,7 @@ impl<'a> super::TypeChecker<'a> {
                 let want = if method == "find_from" { 2 } else { 1 };
                 if args.len() != want {
                     self.type_error(
-                        format!("'{method}' expects 1 argument, found {}", args.len()),
+                        format!("'{method}' expects {want} argument(s), found {}", args.len()),
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
