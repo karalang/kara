@@ -277,6 +277,14 @@ fn copying_elements_is_charged_their_clone_and_filling_in_their_default() {
             "let xs = [a, b];\n    let s: Slice[Big] = xs.as_slice();\n    let ys = s.permutations_eager();",
         ),
         (
+            "vec-reversed",
+            "let xs = [a, b];\n    let ys = xs.reversed();",
+        ),
+        (
+            "slice-reversed",
+            "let xs = [a, b];\n    let ys = xs.as_slice().reversed();",
+        ),
+        (
             "to-vec",
             "let xs = [a, b];\n    let ys = xs.as_slice().to_vec();",
         ),
