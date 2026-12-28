@@ -4313,8 +4313,8 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "pow_mod" | "bit_length" | "ilog2" | "ilog10" | "ilog"
-                | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "mod_inverse" | "pow_mod" | "bit_length" | "ilog2"
+                | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -4901,16 +4901,12 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| Stop::Error(format!("{name} needs its closure's type")))
         };
         match (method, &args[1..]) {
-            ("sort" | "sort_unstable" | "sort_desc", []) => {
+            ("sort" | "sort_unstable", []) => {
                 let et = self.vec_elem_ty(arg_tys, &name)?;
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
                     let order = self.merge_order(n, &mut |me, a, b| {
-                        if method == "sort_desc" {
-                            me.ord_of(et, &Value::Ref(elem(b)), &Value::Ref(elem(a)))
-                        } else {
-                            me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
-                        }
+                        me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
                     })?;
                     self.permute(id, &order)?;
                     return Ok(Value::Unit);
@@ -4920,13 +4916,8 @@ impl<'a> Interp<'a> {
                 for x in &elems {
                     keys.push(self.order_form(x, et)?);
                 }
-                let order = self.merge_order(elems.len(), &mut |_, a, b| {
-                    Ok(if method == "sort_desc" {
-                        cmp_key(&keys[b], &keys[a])
-                    } else {
-                        cmp_key(&keys[a], &keys[b])
-                    })
-                })?;
+                let order =
+                    self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
                 self.permute(id, &order)?;
                 Ok(Value::Unit)
             }
@@ -13963,6 +13954,29 @@ impl<'a> Interp<'a> {
         // Euclid on unsigned magnitudes works for MIN too and never takes
         // a remainder by zero. A signed gcd that cannot fit Self (MIN
         // paired with MIN or zero) traps just like a plain arithmetic result.
+        if let ("mod_inverse", [a, m]) = (method, ints.as_slice()) {
+            let (a, m) = (*a, *m);
+            if m <= 0 {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            let (mut old_r, mut r) = (a.rem_euclid(m), m);
+            let (mut old_s, mut s): (i128, i128) = (1, 0);
+            while r != 0 {
+                let q = old_r / r;
+                (old_r, r) = (r, old_r - q * r);
+                (old_s, s) = (s, old_s - q * s);
+            }
+            if old_r != 1 {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            return Ok(Value::Int(old_s.rem_euclid(m)));
+        }
         if let ("gcd", [a, b]) = (method, ints.as_slice()) {
             let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
             let (mut a, mut b) = (magnitude(*a), magnitude(*b));
@@ -23825,7 +23839,6 @@ const FS_METHODS: &[&str] = &[
 
 const VEC_MORE_METHODS: &[&str] = &[
     "sort",
-    "sort_desc",
     "sort_unstable",
     "is_sorted",
     "sort_by",
