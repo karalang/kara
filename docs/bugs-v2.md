@@ -105,7 +105,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
 | B-2026-12-24-2 | 2026-12-24 | typecheck | low | VecDeque lacks annotated list construction and a direct from(list) convenience; empty list mismatch could suggest new() | — |
-| B-2026-12-24-5 | 2026-12-24 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | — |
 | B-2026-12-24-6 | 2026-12-24 | resolver | low | No standard BitSet for growable packed-bit operations used by bitset DP | — |
 | B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
@@ -2729,6 +2728,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
 | B-2026-12-24-3 | runtime | low | PriorityQueue has no exact remove(value): removing an arbitrary element is rejected E0236, forcing lazy deletion or another structure | 6e70f02e3d4a0e9a3c90b801644b9aea2bf07e39 |
 | B-2026-12-24-4 | runtime | low | String has no count(needle) substring count: s.count("1") rejected E0236 | c9485e00de7f8cd2355e8a3673ffb2aa4f631933 |
+| B-2026-12-24-5 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | 04de3d90e9c43386157b014d22a0ba223a92319d |
 | B-2026-12-24-7 | typecheck | low | Vec.lower_bound has no diagnostic pointing to partition_point | dd3ecc81f235ab0a37c01bd97c640859a11e5aad |
 | B-2026-12-24-9 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | 68abb1550e68ed92e16699bdd2e918d960cfae2a |
 | B-2026-12-24-10 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | 92d85968fe276f27709732a25f851827839f4c71 |
