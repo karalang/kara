@@ -148,6 +148,7 @@ const ALWAYS_KEPT: &[&str] = &[
     "remove",
     "retain",
     "reverse",
+    "reversed",
     // `SortedSet`'s, beside the interpreter's `SortedMap` natives of the
     // same names (kata 1818, B-2026-12-02-1).
     "floor",

@@ -63,8 +63,8 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | missing-feature | 324 |
 | perf | 233 |
 | other | 182 |
-| soundness | 162 |
-| miscompile | 125 |
+| soundness | 163 |
+| miscompile | 126 |
 | run-vs-build | 90 |
 | crash | 82 |
 | codegen-gap | 54 |
@@ -76,14 +76,14 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1110 |
-| mir | 389 |
-| mir-llvm | 383 |
+| typecheck | 1111 |
+| mir | 390 |
+| mir-llvm | 384 |
 | cli | 363 |
 | parser | 196 |
 | ownership | 155 |
 | runtime | 149 |
-| interp | 132 |
+| interp | 133 |
 | effect | 86 |
 | resolver | 70 |
 | other | 64 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-25). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-26). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -105,15 +105,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
 | B-2026-12-24-2 | 2026-12-24 | typecheck | low | VecDeque lacks annotated list construction and a direct from(list) convenience; empty list mismatch could suggest new() | — |
-| B-2026-12-24-5 | 2026-12-24 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | — |
 | B-2026-12-24-6 | 2026-12-24 | resolver | low | No standard BitSet for growable packed-bit operations used by bitset DP | — |
-| B-2026-12-24-7 | 2026-12-24 | typecheck | low | Vec.lower_bound has no diagnostic pointing to partition_point | — |
 | B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
-| B-2026-12-24-9 | 2026-12-24 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | — |
-| B-2026-12-24-10 | 2026-12-24 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | — |
-| B-2026-12-24-11 | 2026-12-24 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
-| B-2026-12-24-13 | 2026-12-24 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
 | B-2026-12-25-2 | 2026-12-25 | runtime | low | Documented index-based Vec.remove is a Python migration pitfall; consider explicit remove_value or intent-aware guidance | — |
 | B-2026-12-25-3 | 2026-12-25 | cli | low | karac fix did-you-mean rewrites that still fail: Vec.count, Rust-shape scan, chr/set/{x:?}/ceil/[0]*n/VecDeque.append, recursive-closure dfs->fs, tuple destructure, free-zip String hint | — |
@@ -121,7 +115,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-5 | 2026-12-25 | resolver | low | Bare Python module/constructor names E0100 with no Mend hint: Counter, itertools, os.path.commonprefix, math.dist/prod, statistics.median, chain.from_iterable, hex, reduce, most_common, float(inf) | — |
 | B-2026-12-25-6 | 2026-12-25 | parser | low | Python parse forms get bare E0002 cascades with no Mend hint: nested comprehension, reverse slice, sorted(key=lambda), zip(*grid), for i,v, ''.join, ++, sort(reverse=true) | — |
 | B-2026-12-25-7 | 2026-12-25 | typecheck | low | E0516 internal-error diagnostic and cascade diagnostics: method call on unit result, 3-way zip, max().cloned() | — |
-| B-2026-12-25-8 | 2026-12-25 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | — |
 | B-2026-12-25-9 | 2026-12-25 | runtime | low | No itertools-style iterator combinators: unique, cartesian_product, zip_longest, pairwise, accumulate | — |
 | B-2026-12-25-10 | 2026-12-25 | runtime | low | Integer math family beyond gcd/pow_mod: comb, is_coprime, lcm, mod_inverse, Fraction, divisors | — |
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
@@ -2734,7 +2727,16 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
 | B-2026-12-24-3 | runtime | low | PriorityQueue has no exact remove(value): removing an arbitrary element is rejected E0236, forcing lazy deletion or another structure | 6e70f02e3d4a0e9a3c90b801644b9aea2bf07e39 |
 | B-2026-12-24-4 | runtime | low | String has no count(needle) substring count: s.count("1") rejected E0236 | c9485e00de7f8cd2355e8a3673ffb2aa4f631933 |
+| B-2026-12-24-5 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | 04de3d90e9c43386157b014d22a0ba223a92319d |
+| B-2026-12-24-7 | typecheck | low | Vec.lower_bound has no diagnostic pointing to partition_point | dd3ecc81f235ab0a37c01bd97c640859a11e5aad |
+| B-2026-12-24-9 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | 68abb1550e68ed92e16699bdd2e918d960cfae2a |
+| B-2026-12-24-10 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | 92d85968fe276f27709732a25f851827839f4c71 |
+| B-2026-12-24-11 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | a970627d67a13e9c753059458a23755694bcba10 |
+| B-2026-12-24-13 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | Implemented in PR #67: SortedMap.rank(key) delegates to the… |
 | B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
+| B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
+| B-2026-12-26-1 | mir | high | Unsuffixed wide integer arguments to native scalar methods can silently truncate to i64 despite the receiver fixing their i128/u128 type | a970627d67a13e9c753059458a23755694bcba10 |
+| B-2026-12-26-2 | typecheck+mir-llvm+interp | high | Generic impl receiver shape matches owned scalar instead of nested borrowed/Vec payload: invalid Option[i64].cloned() typechecks, silently produces N… | a387bc606b8ce7b5a307d762b9af8b175e071018 |
 
 </details>
 

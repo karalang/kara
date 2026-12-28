@@ -165,6 +165,10 @@ id = "collections.md:Vec[T].copy_from_raw"
 subst = { T = "i64" }
 
 [[cell]]
+id = "collections.md:Vec[T].transpose"
+self_type = "Vec[Vec[String]]"
+
+[[cell]]
 id = "core-types.md:Option[T].cloned"
 self_type = "Option[ref String]"
 

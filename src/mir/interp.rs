@@ -4313,8 +4313,8 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2"
-                | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "pow_mod" | "bit_length" | "ilog2" | "ilog10" | "ilog"
+                | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -4901,12 +4901,16 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| Stop::Error(format!("{name} needs its closure's type")))
         };
         match (method, &args[1..]) {
-            ("sort" | "sort_unstable", []) => {
+            ("sort" | "sort_unstable" | "sort_desc", []) => {
                 let et = self.vec_elem_ty(arg_tys, &name)?;
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
                     let order = self.merge_order(n, &mut |me, a, b| {
-                        me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        if method == "sort_desc" {
+                            me.ord_of(et, &Value::Ref(elem(b)), &Value::Ref(elem(a)))
+                        } else {
+                            me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        }
                     })?;
                     self.permute(id, &order)?;
                     return Ok(Value::Unit);
@@ -4916,8 +4920,13 @@ impl<'a> Interp<'a> {
                 for x in &elems {
                     keys.push(self.order_form(x, et)?);
                 }
-                let order =
-                    self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
+                let order = self.merge_order(elems.len(), &mut |_, a, b| {
+                    Ok(if method == "sort_desc" {
+                        cmp_key(&keys[b], &keys[a])
+                    } else {
+                        cmp_key(&keys[a], &keys[b])
+                    })
+                })?;
                 self.permute(id, &order)?;
                 Ok(Value::Unit)
             }
@@ -13880,6 +13889,68 @@ impl<'a> Interp<'a> {
             Some(Value::Int(n)) => n.rem_euclid(i128::from(bits)) as u32,
             _ => 0,
         };
+        // The exponent is u64 independently of the receiver width. Work
+        // with non-negative residues; the signed modulus must be positive.
+        if method == "pow_mod" {
+            let [Value::Int(a), Value::Int(exp), Value::Int(m)] = args else {
+                return err(format!("{name} of {} arguments", args.len()));
+            };
+            let a = at_width(*a, bits, signed);
+            let m = at_width(*m, bits, signed);
+            if m == 0 || (signed && m < 0) {
+                self.panic_message =
+                    Some("modulus of modular exponentiation must be positive".to_string());
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Panic));
+                }
+                return Err(Stop::Abort(AbortReason::Panic));
+            }
+            let modulus = m as u128;
+            let mut base = if signed {
+                a.rem_euclid(m) as u128
+            } else {
+                a as u128 % modulus
+            };
+            let mut result = 1 % modulus;
+            let mut exponent = *exp as u64;
+            // A u128 product holds any two u64 residues. At the full
+            // width, fall back to binary modular multiplication if a
+            // product overflows; a + b is used only when it fits below m.
+            let add_mod = |a, b| {
+                let gap = modulus - b;
+                if a >= gap {
+                    a - gap
+                } else {
+                    a + b
+                }
+            };
+            let mul_mod = |mut a: u128, mut b: u128| {
+                if let Some(product) = a.checked_mul(b) {
+                    return product % modulus;
+                }
+                let mut out = 0;
+                while b != 0 {
+                    if b & 1 != 0 {
+                        out = add_mod(out, a);
+                    }
+                    b >>= 1;
+                    if b != 0 {
+                        a = add_mod(a, a);
+                    }
+                }
+                out
+            };
+            while exponent != 0 {
+                if exponent & 1 != 0 {
+                    result = mul_mod(result, base);
+                }
+                exponent >>= 1;
+                if exponent != 0 {
+                    base = mul_mod(base, base);
+                }
+            }
+            return Ok(Value::Int(result as i128));
+        }
         // Every argument is the receiver's type; a literal one past
         // `i64::MAX` arrives as an `i64` bit pattern (B-2026-10-15-54).
         let ints: Vec<i128> = args
@@ -13986,6 +14057,15 @@ impl<'a> Interp<'a> {
                     x.reverse_bits()
                 } >> (128 - bits);
                 Ok(Value::Int(at_width(r as i128, bits, signed)))
+            }
+            ("bit_length", [a]) => {
+                // Bits to write |x| in binary; 0 for 0 (B-2026-12-24-9).
+                let mag = if signed && *a < 0 {
+                    (-(a + 1)) as u128 + 1
+                } else {
+                    raw(*a)
+                };
+                Ok(Value::Int(i128::from(128 - mag.leading_zeros())))
             }
             // The floor of the logarithm, an `i64` count; a value not
             // positive or a base below 2 panics, as Rust's `ilog` does, and
@@ -14280,7 +14360,7 @@ impl<'a> Interp<'a> {
                 };
                 self.variant_named(ret, None, want, Vec::new())
             }
-            "find" => {
+            "find" | "index_of" => {
                 // The byte offset of the first occurrence of a String or
                 // char needle (legacy's `str::find`).
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
@@ -14312,6 +14392,14 @@ impl<'a> Interp<'a> {
             }
             "to_lowercase" => {
                 let t = s.to_lowercase();
+                new_string(self, t)
+            }
+            "capitalize" => {
+                let mut cs = s.chars();
+                let t = match cs.next() {
+                    Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                    None => String::new(),
+                };
                 new_string(self, t)
             }
             // Rust's `str::to_ascii_{upper,lower}case`: only ASCII letters
@@ -22887,6 +22975,7 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "index_of",
     "as_str",
     "cmp",
     "char_at",
@@ -22898,6 +22987,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "trim",
     "to_uppercase",
     "to_lowercase",
+    "capitalize",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
     "replace",
@@ -23745,6 +23835,7 @@ const FS_METHODS: &[&str] = &[
 
 const VEC_MORE_METHODS: &[&str] = &[
     "sort",
+    "sort_desc",
     "sort_unstable",
     "is_sorted",
     "sort_by",
