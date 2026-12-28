@@ -219,6 +219,7 @@ const RULES: &[Rule] = &[
         "S",
     ),
     r("wrapping_pow saturating_pow", On::Int, "", "e: u32", "S"),
+    r("pow_mod", On::Int, "", "e: u64, m: S", "S"),
     r(
         "wrapping_shl wrapping_shr rotate_left rotate_right",
         On::Int,
