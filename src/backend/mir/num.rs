@@ -2094,7 +2094,10 @@ impl<'ctx> Cx<'ctx, '_> {
             let Some(y) = self.int_peer(x, xty, &args[1])? else {
                 return Ok(None);
             };
-            let i128t = self.llcx.custom_width_int_type(std::num::NonZeroU32::new(128).unwrap()).map_err(e)?;
+            let i128t = self
+                .llcx
+                .custom_width_int_type(std::num::NonZeroU32::new(128).unwrap())
+                .map_err(e)?;
             let b = &self.builder;
             let x128 = b
                 .build_int_cast_sign_flag(x, i128t, it.signed(), "")
@@ -2102,12 +2105,24 @@ impl<'ctx> Cx<'ctx, '_> {
             let y128 = b
                 .build_int_cast_sign_flag(y, i128t, it.signed(), "")
                 .map_err(e)?;
+            let i64t = self.llcx.i64_type();
+            let limb = |v, hi: bool| {
+                let s = if hi {
+                    b.build_right_shift(v, i128t.const_int(64, false), false, "")
+                        .map_err(e)?
+                } else {
+                    v
+                };
+                b.build_int_truncate(s, i64t, "").map_err(e)
+            };
             let slot = self.entry_slot_aligned(16, 16, "comb")?;
             let ok = self.rt_u8(
                 "comb",
                 &[
-                    x128.into(),
-                    y128.into(),
+                    limb(x128, false)?.into(),
+                    limb(x128, true)?.into(),
+                    limb(y128, false)?.into(),
+                    limb(y128, true)?.into(),
                     self.llcx
                         .i8_type()
                         .const_int(u64::from(it.signed()), false)
