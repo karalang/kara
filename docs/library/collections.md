@@ -80,9 +80,12 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | Method | Signature | Notes |
 |---|---|---|
 | `sort` | `fn sort(mut ref self) where T: Ord` | Stable sort, ascending |
+| `sort_desc` | `fn sort_desc(mut ref self) where T: Ord` | Stable sort, descending (B-2026-12-24-5) |
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |
+| `combinations_eager` | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates C(n,k) vectors and k*C(n,k) cloned elements in index order; empty if `k` out of range, one empty combination for k=0 (B-2026-12-24-14) |
+| `permutations_eager` | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates n! vectors and n*n! cloned elements in index order, duplicates kept by position; empty input has one empty permutation |
 | `fill` | `fn fill(mut ref self, val: T) where T: Clone` | Sets every element to a copy of `val` |
 | `swap` | `fn swap(mut ref self, i: i64, j: i64)` | Exchanges the elements at `i` and `j`. Neither value is destroyed, so no `Drop` body runs. Panics if either index is out of bounds; `i == j` does nothing. This is the way to exchange two elements: `let t = xs[i]; xs[i] = xs[j]; xs[j] = t` is rejected for a non-`Copy` `T` |
 | `rotate_left` | `fn rotate_left(mut ref self, mid: i64)` | Turns the elements `mid` places toward the front: the element at `mid` comes first. Panics if `mid` is outside `0..=len`. On a `Vec`, an array, or a `mut Slice[T]` (`v[a..b].rotate_left(1)`, B-2026-11-15-35) |
@@ -121,7 +124,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `copy_from_raw` | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` where `T: Copy` | A new vector holding copies of the `n` elements starting at `p`. This is how bytes or values that a C function hands back (`sqlite3_column_blob`, a filled buffer) become Kāra's. `p` must point at `n` readable elements, which the call's `unsafe { }` promises. `n == 0` reads nothing, so a null `p` is allowed then, and a negative `n` panics. It copies: Kāra has no slice view over C memory yet ([deferred.md](../deferred.md#a-slice-view-over-c-memory-slicefrom_raw_parts)) |
 | `drain` | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Removes the elements at `start..end` (the end excluded), shifting the rest down, and returns them front to back. They are removed at once, so dropping the iterator unread still removes them; the elements it has not yielded drop front to back when it drops. Panics if the range is reversed or past the end. Rust's `drain(a..)`, `drain(..b)`, `drain(a..=b)` and `drain(..)` are refused with the `start..end` that means the same as a fix |
 | `split_off` | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Moves the elements from `at` on into a new `Vec` and returns it, leaving `[0, at)`. Panics if `at > self.len()` |
-| `splice` | `fn splice(mut ref self, at: i64, items: Vec[T])` | Insert all of `items` at `at` (B-2026-12-25-12) |
+| `splice` | `fn splice(mut ref self, at: i64, items: own Vec[T])` | Inserts `items` at `at`, shifting the rest right. Panics if `at` is negative or past the end, as `split_off` does |
 | `clear` | `fn clear(mut ref self)` | Drops every element, first to last (§7.8) |
 | `resize` | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Sets the length to exactly `n`: truncates when shrinking, appends copies of `val` when growing. `n < 0` counts as 0. `val` is cloned into every new slot but the last and moved into the last, as Rust's `resize` does, and dropped when there is no new slot (review-thread ruling 2026-11-16) |
 | `extend` | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Appends every item, in order. `a.extend(b)` moves every element of the `Vec` `b` onto the end of `a`. There is no `append`: a borrowed `b` is emptied onto `a` with `a.extend(mem.take(mut b))` |
