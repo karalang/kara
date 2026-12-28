@@ -96,3 +96,53 @@ fn position_compiled_matches_interpreter() {
     check_output(Command::new(exe).output().expect("AOT exe"), "AOT");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn position_preserves_iterator_and_user_predicates() {
+    let source = r#"struct User { value: i64 }
+impl User {
+    fn position(ref self, pred: Fn(i64) -> bool) -> bool {
+        pred(self.value)
+    }
+}
+fn main() {
+    let v = [3, 1, 4];
+    let mut it = v.iter();
+    println(it.position(|x| x == 4).unwrap());
+    println(v.iter().filter(|x| x > 1).position(|x| x == 4).unwrap());
+    let u = User { value: 4 };
+    println(u.position(|x| x == 4));
+}
+"#;
+    let file = program("predicate-controls", source);
+    let checked = run("check", &file);
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    let out = run("__mir-run", &file);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "2\n1\ntrue\n");
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+    let file = program(
+        "bare-predicate",
+        "fn main() { let v = [3, 1, 4]; println(v.position(|x| x == 4)); }",
+    );
+    let checked = run("check", &file);
+    let msg = String::from_utf8_lossy(&checked.stderr);
+    assert!(
+        !checked.status.success(),
+        "accepted bare sequence predicate"
+    );
+    assert!(
+        msg.contains("E0236") && msg.contains("iter()") && msg.contains("position"),
+        "{msg}"
+    );
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
