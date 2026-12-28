@@ -1307,8 +1307,16 @@ impl<'ctx> Cx<'ctx, '_> {
         if yt == xty {
             return Ok(Some(v));
         }
+        let lossless = match (self.tys.kind(xty), self.tys.kind(yt), y) {
+            (_, _, Operand::Const(_)) => true,
+            (TyKind::Int(to), TyKind::Int(from), _) => {
+                (to.signed() == from.signed() && to.bits() >= from.bits())
+                    || (to.signed() && !from.signed() && to.bits() > from.bits())
+            }
+            _ => false,
+        };
         match (self.tys.kind(yt), y) {
-            (TyKind::Int(from), _) => Ok(Some(
+            (TyKind::Int(from), _) if lossless => Ok(Some(
                 self.builder
                     .build_int_cast_sign_flag(v, x.get_type(), from.signed(), "")
                     .map_err(e)?,
