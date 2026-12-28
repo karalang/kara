@@ -157,6 +157,11 @@ fn a_built_in_that_orders_elements_is_charged_their_cmp() {
     let impls = format!("{QUIET_EQ}\n{ORD}");
     for (tag, body) in [
         ("sort", "let mut xs = [a, b];\n    xs.sort();"),
+        ("sort-desc-vec", "let mut xs = [a, b];\n    xs.sort_desc();"),
+        (
+            "sort-desc-slice",
+            "let mut xs = [a, b];\n    let s: mut Slice[Big] = xs.as_slice_mut();\n    s.sort_desc();",
+        ),
         (
             "binary-search",
             "let xs = [a];\n    let r = xs.binary_search(b);",
@@ -268,6 +273,26 @@ fn rendering_a_value_is_charged_the_display_of_what_it_holds() {
 fn copying_elements_is_charged_their_clone_and_filling_in_their_default() {
     for (tag, body) in [
         ("vec-clone", "let xs = [a, b];\n    let ys = xs.clone();"),
+        (
+            "transpose",
+            "let xs: Vec[Vec[Big]] = [[a], [b]];\n    let ys = xs.transpose();",
+        ),
+        (
+            "combinations-eager",
+            "let xs = [a, b];\n    let ys = xs.combinations_eager(1);",
+        ),
+        (
+            "permutations-eager",
+            "let xs = [a, b];\n    let s: Slice[Big] = xs.as_slice();\n    let ys = s.permutations_eager();",
+        ),
+        (
+            "vec-reversed",
+            "let xs = [a, b];\n    let ys = xs.reversed();",
+        ),
+        (
+            "slice-reversed",
+            "let xs = [a, b];\n    let ys = xs.as_slice().reversed();",
+        ),
         (
             "to-vec",
             "let xs = [a, b];\n    let ys = xs.as_slice().to_vec();",

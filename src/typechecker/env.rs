@@ -274,9 +274,10 @@ pub(super) fn impl_shape_fits(imp: &ImplInfo, actual: &[Type]) -> bool {
             | (Type::Slice { element: x, .. }, Type::Slice { element: y, .. }) => {
                 fits(x, y, params, seen)
             }
-            // Two different type constructors never fit, whatever params
-            // the written one holds: `W[(T, String)]` is not `W[A[i64]]`
-            // (B-2026-11-06-6).
+            // A different outer type constructor never fits, whatever
+            // params the written one holds: `W[(T, String)]` is not
+            // `W[A[i64]]`, and `W[ref T]` is not `W[i64]`. Only an
+            // unresolved projection can still turn into that constructor.
             (
                 Type::Named { .. }
                 | Type::Tuple(_)
@@ -284,13 +285,9 @@ pub(super) fn impl_shape_fits(imp: &ImplInfo, actual: &[Type]) -> bool {
                 | Type::MutRef(_)
                 | Type::Array { .. }
                 | Type::Slice { .. },
-                Type::Named { .. }
-                | Type::Tuple(_)
-                | Type::Ref(_)
-                | Type::MutRef(_)
-                | Type::Array { .. }
-                | Type::Slice { .. },
-            ) => false,
+                a,
+            ) if !matches!(a, Type::AssocProjection { .. }) => false,
+            (Type::TypeParam(_), _) => d == a,
             // A projection (`I.Item`) or another form written with the
             // impl's params is decided by the bounds, not here.
             _ if mentions_param(d) => true,
