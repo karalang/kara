@@ -12,6 +12,7 @@ The standard collections are library types written in Kāra, not language primit
 | `SortedMap[K, V]` | `BTreeMap<K, V>` | Key-value lookup in key order, `K: Ord` |
 | `SortedSet[T]` | `BTreeSet<T>` | Unique values in ascending order, `T: Ord`; min, max and range queries |
 | `VecDeque[T]` | `VecDeque<T>` | Double-ended queue (ring buffer) |
+| `BitSet` | — | Growable packed bits. `set(i)` panics if `i` is negative; `contains` of a negative index is false and `clear` of one is a no-op. `contains` and `clear` are O(1), `count` is O(words), and `set` is O(1) within existing words but may grow and reallocate storage |
 | `PriorityQueue[T]` | `BinaryHeap<T>` | Binary heap, `T: Ord`. Smallest-first by default, the opposite of Rust's `BinaryHeap` |
 
 `String` and `Str` are in [strings.md](strings.md); `Option` and `Result` are in [core-types.md](core-types.md).
@@ -58,6 +59,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `split_first` | `fn split_first(self) -> Option[(ref T, Slice[T])]` | The first element, borrowed, and the view of the rest, as `xs[1..]` is; `None` if empty. Rust's `split_first()` is the same call (review-thread ruling 2026-12-03, B-2026-12-03-23) |
 | `split_last` | `fn split_last(self) -> Option[(ref T, Slice[T])]` | The last element, borrowed, and the view of the rest before it, as `xs[..n - 1]` is; `None` if empty |
 | `contains` | `fn contains(self, val: T) -> bool where T: PartialEq` | Linear search |
+| `position` | `fn position(self, val: T) -> Option[i64] where T: PartialEq` | First index equal to `val`, or `None`; `iter().position(pred)` searches by predicate instead (B-2026-12-25-11) |
 | `starts_with` | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Whether the first `prefix.len()` elements equal `prefix`'s; an empty `prefix` begins every slice |
 | `ends_with` | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Whether the last `suffix.len()` elements equal `suffix`'s |
 | `binary_search` | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Index of an element equal to `val`, or `None`. The sequence must be sorted ascending |
@@ -124,6 +126,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `copy_from_raw` | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` where `T: Copy` | A new vector holding copies of the `n` elements starting at `p`. This is how bytes or values that a C function hands back (`sqlite3_column_blob`, a filled buffer) become Kāra's. `p` must point at `n` readable elements, which the call's `unsafe { }` promises. `n == 0` reads nothing, so a null `p` is allowed then, and a negative `n` panics. It copies: Kāra has no slice view over C memory yet ([deferred.md](../deferred.md#a-slice-view-over-c-memory-slicefrom_raw_parts)) |
 | `drain` | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Removes the elements at `start..end` (the end excluded), shifting the rest down, and returns them front to back. They are removed at once, so dropping the iterator unread still removes them; the elements it has not yielded drop front to back when it drops. Panics if the range is reversed or past the end. Rust's `drain(a..)`, `drain(..b)`, `drain(a..=b)` and `drain(..)` are refused with the `start..end` that means the same as a fix |
 | `split_off` | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Moves the elements from `at` on into a new `Vec` and returns it, leaving `[0, at)`. Panics if `at > self.len()` |
+| `splice` | `fn splice(mut ref self, at: i64, items: own Vec[T])` | Inserts `items` at `at`, shifting the rest right. Panics if `at` is negative or past the end, as `split_off` does |
 | `clear` | `fn clear(mut ref self)` | Drops every element, first to last (§7.8) |
 | `resize` | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Sets the length to exactly `n`: truncates when shrinking, appends copies of `val` when growing. `n < 0` counts as 0. `val` is cloned into every new slot but the last and moved into the last, as Rust's `resize` does, and dropped when there is no new slot (review-thread ruling 2026-11-16) |
 | `extend` | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Appends every item, in order. `a.extend(b)` moves every element of the `Vec` `b` onto the end of `a`. There is no `append`: a borrowed `b` is emptied onto `a` with `a.extend(mem.take(mut b))` |
@@ -240,6 +243,7 @@ A B-tree map, `K: Ord`. Every operation is O(log n), and iteration is in ascendi
 | `range` | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to)`, half-open like `from..to`. Empty if `from >= to` |
 | `range_inclusive` | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to]`, like `from..=to`. Empty if `from > to` |
 | `range_from` | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys `>= from`, ascending, like Rust's `range(from..)`: a prefix scan is `range_from(prefix).take_while(\|(k, _)\| k.starts_with(prefix))` |
+| `rank` | `fn rank(self, key: K) -> i64` | How many keys are `< key` (B-2026-12-24-13) |
 | `floor` | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `<= key` |
 | `ceiling` | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | The entry with the smallest key `>= key` |
 | `lower` | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `< key`. Rust's `range(..k).next_back()` |

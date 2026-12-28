@@ -149,6 +149,8 @@ const ALWAYS_KEPT: &[&str] = &[
     "retain",
     "reverse",
     "reversed",
+    // BitSet.set shares its name with the compiler's Env/Cell natives.
+    "set",
     // `SortedSet`'s, beside the interpreter's `SortedMap` natives of the
     // same names (kata 1818, B-2026-12-02-1).
     "floor",

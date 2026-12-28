@@ -1300,7 +1300,8 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     /// The integer argument `y` as a peer of the receiver `x`: the same
-    /// type, or an unsuffixed literal (typed `i64`) cast to it.
+    /// type, an integer literal cast to it, or a lossless widening of a
+    /// non-literal integer operand.
     fn int_peer(&mut self, x: IntValue<'ctx>, xty: Ty, y: &Operand) -> R<Option<IntValue<'ctx>>> {
         let yt = self.operand_type(y)?;
         let v = self.operand_scalar(y)?.into_int_value();
