@@ -20,7 +20,7 @@ The standard collections are library types written in Kāra, not language primit
 
 **Element traits.** A method that runs a trait on the values it holds has the effects of that trait's impl for the element type at the call, as any call through a bound does ([design.md §12](../design.md#12-effects)). For the built-in element types that is nothing; for a program type it is whatever its impl does. The signatures below say which trait each method runs:
 
-- A method bounded on the element (`where T: PartialEq`, `where T: Ord`, `where T: Clone`, `where T: Display`, `[K: Ord]`) runs that trait's method on the elements it compares, copies or renders: `contains`, `starts_with`, `ends_with` and `dedup` run `eq`; `sort`, `binary_search` and `is_sorted` run `cmp`, and `sort_by_key` the key's `cmp`; `to_vec`, `fill`, `clone_from_slice`, `filled`, `resize` and `extend_from_slice` run `clone`; `join` runs `to_string`.
+- A method bounded on the element (`where T: PartialEq`, `where T: Ord`, `where T: Clone`, `where T: Display`, `[K: Ord]`) runs that trait's method on the elements it compares, copies or renders: `contains`, `starts_with`, `ends_with` and `dedup` run `eq`; `sort`, `binary_search` and `is_sorted` run `cmp`, and `sort_by_key` the key's `cmp`; `to_vec`, `reversed`, `fill`, `clone_from_slice`, `filled`, `resize` and `extend_from_slice` run `clone`; `join` runs `to_string`.
 - A `Map` or `Set` method has the effects of its key's `hash` and `eq`, and of the hasher's methods when `H` is a program type; a `SortedMap`, `SortedSet` or `PriorityQueue` method those of its key's or element's `cmp`. The types are declared with the bound (`Map[K, V]` where `K: Hash + Eq`), so that is every method of the five, `m[key]`, `from`, a literal and a `collect` into one included, whether or not the call compares a key. A `Map`'s values are never hashed or ordered.
 - `==`, `!=`, the ordering operators, `clone()`, `Display` and `Debug` on a collection ([Common traits](#common-traits)) run the same trait on each key, value or element; `==` on a `Map` or `Set` also looks each key up.
 
@@ -69,6 +69,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `split` | `fn split(self, pred: own MutFn(T) -> bool) -> Vec[Slice[T]]` | The runs between elements `pred` accepts, which are dropped: `[1, 0, 2, 3, 0].split(\|x\| x == 0)` is `[[1], [2, 3], []]`. Separators at either end or side by side give empty runs, so the result always has one more run than there are separators (review-thread ruling 2026-11-09, B-2026-11-08-47) |
 | `chunk_by` | `fn chunk_by(self, same: own MutFn(T, T) -> bool) -> Vec[Slice[T]]` | Consecutive runs in which `same` accepts each adjacent pair: `[1, 1, 2, 3, 3].chunk_by(\|a, b\| a == b)` is `[[1, 1], [2], [3, 3]]`. An empty slice gives no runs (review-thread ruling 2026-11-09, B-2026-11-09-37) |
 | `to_vec` | `fn to_vec(self) -> Vec[T] where T: Clone` | Owned copy |
+| `reversed` | `fn reversed(ref self) -> Vec[T] where T: Clone` | A reversed copy; the original is untouched (B-2026-12-24-10) |
 | `try_into_array` | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | The elements copied into an array, `None` when the length is not `N`. `N` is never written at the call: the expected type gives it, a parameter (`u32.from_le_bytes(b[..4].try_into_array().unwrap())`), an annotated `let` (`let a: Array[u8, 4] = s.try_into_array().unwrap();`) or a return type, and where nothing does it is an error that asks for the annotation. Rust's `TryFrom<&[T]> for [T; N]` (`s.try_into()`), which `karac fix` rewrites to this |
 | `join` | `fn join(self, sep: Str) -> String where T: Display` | Displays each element, separated by `sep` |
 | `concat` | `fn concat(self) -> Vec[U]` for `T = Vec[U]`, `Slice[U]` or `Array[U, N]`; `-> String` for `T = String` or `Str` | A sequence of `Vec`s, `Slice`s or arrays flattens into one `Vec` of every element's items in order, as Rust's does; a sequence of text joins into one `String`. On other elements it joins their `Display` forms, which is deprecated in 0.8.x (`karac fix` writes `join("")`) and an error at the next minor release (design.md § Vec, B-2026-11-11-51) |
@@ -83,6 +84,8 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |
+| `combinations_eager` | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates C(n,k) vectors and k*C(n,k) cloned elements in index order; empty if `k` out of range, one empty combination for k=0 (B-2026-12-24-14) |
+| `permutations_eager` | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates n! vectors and n*n! cloned elements in index order, duplicates kept by position; empty input has one empty permutation |
 | `fill` | `fn fill(mut ref self, val: T) where T: Clone` | Sets every element to a copy of `val` |
 | `swap` | `fn swap(mut ref self, i: i64, j: i64)` | Exchanges the elements at `i` and `j`. Neither value is destroyed, so no `Drop` body runs. Panics if either index is out of bounds; `i == j` does nothing. This is the way to exchange two elements: `let t = xs[i]; xs[i] = xs[j]; xs[j] = t` is rejected for a non-`Copy` `T` |
 | `rotate_left` | `fn rotate_left(mut ref self, mid: i64)` | Turns the elements `mid` places toward the front: the element at `mid` comes first. Panics if `mid` is outside `0..=len`. On a `Vec`, an array, or a `mut Slice[T]` (`v[a..b].rotate_left(1)`, B-2026-11-15-35) |
@@ -312,6 +315,7 @@ A ring buffer with O(1) push and pop at both ends.
 | `new` | `fn new() -> VecDeque[T]` | Empty deque |
 | `with_capacity` | `fn with_capacity(cap: i64) -> VecDeque[T]` | Preallocates `cap` slots. `cap < 0` counts as 0, as for `Vec` |
 | `try_with_capacity` | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | As `with_capacity`, with allocation failure as an `Err` ([Fallible twins](#fallible-allocation)) |
+| `from` | `fn from(v: own Vec[T]) -> VecDeque[T]` | The vector's elements, front to back in the vector's order (B-2026-12-24-2) |
 | `push_back` | `fn push_back(mut ref self, val: own T)` | |
 | `push_front` | `fn push_front(mut ref self, val: own T)` | |
 | `pop_back` | `fn pop_back(mut ref self) -> Option[T]` | |
@@ -349,6 +353,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `push` | `fn push(mut ref self, x: own T)` | O(log n) |
 | `peek` | `fn peek(self) -> Option[ref T]` | The next element, without removing it |
 | `pop` | `fn pop(mut ref self) -> Option[T]` | Removes and returns the next element |
+| `remove` | `fn remove(mut ref self, x: ref T) -> bool` | Removes one occurrence of the exact value `x`, returning whether one was present. O(n) (B-2026-12-24-3) |
 | `len` | `fn len(self) -> i64` | |
 | `is_empty` | `fn is_empty(self) -> bool` | |
 | `clear` | `fn clear(mut ref self)` | Drops every element, in the order `iter()` visits them |
@@ -356,7 +361,7 @@ A binary heap, `T: Ord`: a `Vec[T]` arranged so that the next element out is at 
 | `iter` | `fn iter(self) -> VecIter[T]` | Every element once, in the queue's own order, not pop order |
 | `into_vec` | `fn into_vec(own self) -> Vec[T]` | The backing vector, in `iter`'s order, unsorted |
 
-The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes and pops that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
+The queue's own order, which `iter`, `into_iter`, `for` and `Display` follow, is the order of its backing vector, as with Rust's `BinaryHeap::iter`. It is fixed by the pushes, pops and removals that built the queue, so it is the same on every run and every backend, but it is not pop order; `into_sorted_vec` gives that (kata 1086, B-2026-11-09-41).
 
 ```kara
 let mut pq: PriorityQueue[i64] = PriorityQueue.new();

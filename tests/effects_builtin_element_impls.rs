@@ -274,6 +274,22 @@ fn copying_elements_is_charged_their_clone_and_filling_in_their_default() {
     for (tag, body) in [
         ("vec-clone", "let xs = [a, b];\n    let ys = xs.clone();"),
         (
+            "combinations-eager",
+            "let xs = [a, b];\n    let ys = xs.combinations_eager(1);",
+        ),
+        (
+            "permutations-eager",
+            "let xs = [a, b];\n    let s: Slice[Big] = xs.as_slice();\n    let ys = s.permutations_eager();",
+        ),
+        (
+            "vec-reversed",
+            "let xs = [a, b];\n    let ys = xs.reversed();",
+        ),
+        (
+            "slice-reversed",
+            "let xs = [a, b];\n    let ys = xs.as_slice().reversed();",
+        ),
+        (
             "to-vec",
             "let xs = [a, b];\n    let ys = xs.as_slice().to_vec();",
         ),
