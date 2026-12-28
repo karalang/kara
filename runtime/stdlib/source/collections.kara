@@ -796,6 +796,13 @@ impl[T] Vec[T] {
         VecIntoIter { items: taken, front: 0, back: n }
     }
 
+    fn splice(mut ref self, at: i64, items: own Vec[T]) {
+        let mut tail = self.split_off(at);
+        let mut items = items;
+        self.append(mut items);
+        self.append(mut tail);
+    }
+
     /// Removes and returns the first element `pred` accepts, shifting the
     /// rest down, or `None` when it accepts none.
     fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T] {
@@ -1513,6 +1520,12 @@ impl[K: Ord, V] SortedMap[K, V] {
     /// one search of the tree (B-2026-11-14-16).
     fn bound_index(ref self, key: K, past: bool) -> i64 {
         self.bound_at(key, past)
+    }
+
+    /// How many keys are `< key`: the rank `key` holds or would take
+    /// (B-2026-12-24-13). One tree search, as `bound_index`.
+    fn rank(ref self, key: K) -> i64 {
+        self.bound_index(key, false)
     }
 }
 
