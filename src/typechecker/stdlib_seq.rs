@@ -559,7 +559,7 @@ impl<'a> super::TypeChecker<'a> {
                 // True iff the receiver's bytes begin / end with the argument's.
                 if args.len() != 1 {
                     self.type_error(
-                        format!("'{method}' expects 1 argument, found {}", args.len()),
+                        format!("'{method}' expects {want} argument(s), found {}", args.len()),
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -1079,7 +1079,17 @@ impl<'a> super::TypeChecker<'a> {
                         );
                     }
                     if method == "find_from" && args.len() == 2 {
-                        self.infer_expr(&args[1].value);
+                        let from_ty = self.infer_expr(&args[1].value);
+                        if !matches!(from_ty, Type::Int(_)) {
+                            self.type_error(
+                                format!(
+                                    "'find_from' start index must be an integer, found '{}'",
+                                    type_display(&from_ty)
+                                ),
+                                args[1].value.span,
+                                TypeErrorKind::TypeMismatch,
+                            );
+                        }
                     }
                 }
                 Type::Named {
