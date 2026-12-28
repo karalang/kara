@@ -2222,7 +2222,11 @@ impl<'a> super::TypeChecker<'a> {
         if method == "position"
             && args.len() == 1
             && matches!(args[0].value.kind, ExprKind::Closure { .. })
-            && !matches!(&object.kind, ExprKind::MethodCall { method: m, .. } if m == "iter" || m == "into_iter")
+            && {
+                let recv_ty = self.infer_expr(object);
+                matches!(recv_ty, Type::Array { .. } | Type::Slice { .. })
+                    || matches!(&recv_ty, Type::Named { name, .. } if matches!(name.as_str(), "Vec" | "Slice" | "VecDeque"))
+            }
         {
             let recv = Self::iter_hint_receiver(object);
             self.iter_hint_error(
