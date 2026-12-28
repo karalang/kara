@@ -2114,13 +2114,34 @@ impl<'ctx> Cx<'ctx, '_> {
                 .build_load(i128t, slot, "")
                 .map_err(e)?
                 .into_int_value();
-            if it.signed() {
-                let fits = self
-                    .builder
+            let limit: u128 = if it.signed() {
+                (1u128 << (it.bits() - 1)) - 1
+            } else if it.bits() == 128 {
+                u128::MAX
+            } else {
+                (1u128 << it.bits()) - 1
+            };
+            let fits = self
+                .builder
+                .build_int_compare(
+                    IntPredicate::ULE,
+                    v,
+                    i128t.const_int(limit as u64, false),
+                    "",
+                )
+                .map_err(e)?;
+            // limit > u64 only for 128-bit, where any u128 fits unsigned
+            // and signed check is sign bit.
+            let fits = if it.bits() == 128 && it.signed() {
+                self.builder
                     .build_int_compare(IntPredicate::SGE, v, i128t.const_zero(), "")
-                    .map_err(e)?;
-                self.abort_unless(fits, "integer overflow")?;
-            }
+                    .map_err(e)?
+            } else if it.bits() == 128 {
+                self.llcx.bool_type().const_int(1, false)
+            } else {
+                fits
+            };
+            self.abort_unless(fits, "integer overflow")?;
             self.store_int_as(dest, v, it.signed())?;
             return Ok(Some(()));
         }

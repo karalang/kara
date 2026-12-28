@@ -1867,24 +1867,39 @@ mod big_stack {
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_comb(n: i128, k: i128, out: *mut i128) -> u8 {
     if n < 0 || k < 0 || k > n {
-        unsafe { *out = 0 };
+        unsafe { out.write_unaligned(0) };
         return 1;
     }
     let k = k.min(n - k) as u128;
     let mut r: u128 = 1;
     let mut i: u128 = 1;
     while i <= k {
-        match r.checked_mul(n as u128 - k + i) {
-            Some(v) => r = v / i,
+        let mut num = n as u128 - k + i;
+        let mut den = i;
+        let g = gcd_u128(num, den);
+        num /= g;
+        den /= g;
+        let g2 = gcd_u128(r, den);
+        r /= g2;
+        den /= g2;
+        if den != 1 {
+            return 0;
+        }
+        match r.checked_mul(num) {
+            Some(v) => r = v,
             None => return 0,
         }
         i += 1;
     }
-    if r > i128::MAX as u128 {
-        return 0;
-    }
-    unsafe { *out = r as i128 };
+    unsafe { out.write_unaligned(r as i128) };
     1
+}
+
+fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
 }
 
 /// `binary_search`: index found under `cmp`, or -1.

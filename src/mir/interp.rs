@@ -13955,16 +13955,42 @@ impl<'a> Interp<'a> {
         // a remainder by zero. A signed gcd that cannot fit Self (MIN
         // paired with MIN or zero) traps just like a plain arithmetic result.
         if let ("comb", [n, k]) = (method, ints.as_slice()) {
-            let (n, k) = (*n, *k);
-            if n < 0 || k < 0 || k > n {
+            let (n, k) = if signed {
+                (*n, *k)
+            } else {
+                (*n as u128 as i128, *k as u128 as i128)
+            };
+            let (nu, ku) = (n as u128, k as u128);
+            if (signed && (n < 0 || k < 0 || k > n)) || (!signed && ku > nu) {
                 return Ok(Value::Int(0));
             }
-            let k = k.min(n - k) as u128;
+            let n_u = if signed { n as u128 } else { nu };
+            let k = if signed {
+                k.min(n - k) as u128
+            } else {
+                ku.min(nu - ku)
+            };
             let mut r: u128 = 1;
             let mut i: u128 = 1;
             while i <= k {
-                r = match r.checked_mul(n as u128 - k + i) {
-                    Some(v) => v / i,
+                let mut num = n_u - k + i;
+                let mut den = i;
+                let mut g = num;
+                let mut h = den;
+                while h != 0 {
+                    (g, h) = (h, g % h);
+                }
+                num /= g;
+                den /= g;
+                let mut g2 = r;
+                let mut h2 = den;
+                while h2 != 0 {
+                    (g2, h2) = (h2, g2 % h2);
+                }
+                r /= g2;
+                den /= g2;
+                r = match if den == 1 { r.checked_mul(num) } else { None } {
+                    Some(v) => v,
                     None => {
                         if self.trace {
                             self.events.push(Event::Abort(AbortReason::Overflow));
