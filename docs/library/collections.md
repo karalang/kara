@@ -131,6 +131,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `capacity` | `fn capacity(self) -> i64` | A lower bound, not an allocator promise: `capacity() >= len()` always, and `capacity() >= len() + n` after `reserve(n)`. The exact value is unspecified, so compare with `>=` |
 | `reserve` | `fn reserve(mut ref self, additional: i64)` | Makes room for `additional` more elements; it may over-allocate. `additional <= 0` does nothing. Never changes `len()` |
 | `reserve_exact` | `fn reserve_exact(mut ref self, additional: i64)` | As `reserve`, but asks for no slack beyond `len() + additional` |
+| `transpose` | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Only on nested `Vec[Vec[T]]`: transpose, ragged rows truncate to shortest, source unchanged (B-2026-12-25-12) |
 
 Build a `Vec` from an iterator with `collect` ([iterators.md](iterators.md)).
 

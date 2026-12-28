@@ -274,6 +274,10 @@ fn copying_elements_is_charged_their_clone_and_filling_in_their_default() {
     for (tag, body) in [
         ("vec-clone", "let xs = [a, b];\n    let ys = xs.clone();"),
         (
+            "transpose",
+            "let xs: Vec[Vec[Big]] = [[a], [b]];\n    let ys = xs.transpose();",
+        ),
+        (
             "combinations-eager",
             "let xs = [a, b];\n    let ys = xs.combinations_eager(1);",
         ),
