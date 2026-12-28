@@ -4313,8 +4313,8 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "pow_mod" | "bit_length" | "ilog2" | "ilog10" | "ilog"
-                | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "comb" | "pow_mod" | "bit_length" | "ilog2" | "ilog10"
+                | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -13954,6 +13954,41 @@ impl<'a> Interp<'a> {
         // Euclid on unsigned magnitudes works for MIN too and never takes
         // a remainder by zero. A signed gcd that cannot fit Self (MIN
         // paired with MIN or zero) traps just like a plain arithmetic result.
+        if let ("comb", [n, k]) = (method, ints.as_slice()) {
+            let (n, k) = (*n, *k);
+            if n < 0 || k < 0 || k > n {
+                return Ok(Value::Int(0));
+            }
+            let k = k.min(n - k) as u128;
+            let mut r: u128 = 1;
+            let mut i: u128 = 1;
+            while i <= k {
+                r = match r.checked_mul(n as u128 - k + i) {
+                    Some(v) => v / i,
+                    None => {
+                        if self.trace {
+                            self.events.push(Event::Abort(AbortReason::Overflow));
+                        }
+                        return Err(Stop::Abort(AbortReason::Overflow));
+                    }
+                };
+                i += 1;
+            }
+            let limit = if signed {
+                hi as u128
+            } else if bits == 128 {
+                u128::MAX
+            } else {
+                (1u128 << bits) - 1
+            };
+            if r > limit {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            return Ok(Value::Int(r as i128));
+        }
         if let ("gcd", [a, b]) = (method, ints.as_slice()) {
             let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
             let (mut a, mut b) = (magnitude(*a), magnitude(*b));

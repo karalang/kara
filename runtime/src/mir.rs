@@ -1860,8 +1860,34 @@ mod big_stack {
     }
 }
 
-/// `binary_search`: the index std's search over the `n` elements of
-/// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
+/// Binomial coefficient n choose k, 0 return on overflow.
+///
+/// # Safety
+/// `out` is writable.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_comb(n: i128, k: i128, out: *mut i128) -> u8 {
+    if n < 0 || k < 0 || k > n {
+        unsafe { *out = 0 };
+        return 1;
+    }
+    let k = k.min(n - k) as u128;
+    let mut r: u128 = 1;
+    let mut i: u128 = 1;
+    while i <= k {
+        match r.checked_mul(n as u128 - k + i) {
+            Some(v) => r = v / i,
+            None => return 0,
+        }
+        i += 1;
+    }
+    if r > i128::MAX as u128 {
+        return 0;
+    }
+    unsafe { *out = r as i128 };
+    1
+}
+
+/// `binary_search`: index found under `cmp`, or -1.
 ///
 /// # Safety
 /// `buf` holds `n` elements; `cmp` is sound on an element and the key.
