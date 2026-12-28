@@ -14360,7 +14360,7 @@ impl<'a> Interp<'a> {
                 };
                 self.variant_named(ret, None, want, Vec::new())
             }
-            "find" => {
+            "find" | "index_of" => {
                 // The byte offset of the first occurrence of a String or
                 // char needle (legacy's `str::find`).
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
@@ -14392,6 +14392,14 @@ impl<'a> Interp<'a> {
             }
             "to_lowercase" => {
                 let t = s.to_lowercase();
+                new_string(self, t)
+            }
+            "capitalize" => {
+                let mut cs = s.chars();
+                let t = match cs.next() {
+                    Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                    None => String::new(),
+                };
                 new_string(self, t)
             }
             // Rust's `str::to_ascii_{upper,lower}case`: only ASCII letters
@@ -22967,6 +22975,7 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "index_of",
     "as_str",
     "cmp",
     "char_at",
@@ -22978,6 +22987,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "trim",
     "to_uppercase",
     "to_lowercase",
+    "capitalize",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
     "replace",

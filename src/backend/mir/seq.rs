@@ -1196,6 +1196,7 @@ impl<'ctx> Cx<'ctx, '_> {
             // Rust's `str::to_ascii_{upper,lower}case` (B-2026-11-26-63).
             "to_ascii_uppercase" => Some(6),
             "to_ascii_lowercase" => Some(7),
+            "capitalize" => Some(8),
             _ => None,
         };
         match (method, args) {
@@ -1594,7 +1595,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, v.into())?;
                 self.drop_moved(&args[1..])?;
             }
-            ("find", [s, needle]) => {
+            ("find" | "index_of", [s, needle]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
                 let (np, nn, c) = if matches!(self.tys.kind(nt), TyKind::Char) {

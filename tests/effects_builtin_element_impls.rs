@@ -132,6 +132,11 @@ fn loud_then_quiet(tag: &str, src: &str) {
 fn a_built_in_that_compares_elements_is_charged_their_eq() {
     for (tag, body) in [
         ("contains", "let xs = [a];\n    let e = xs.contains(b);"),
+        ("vec-position", "let xs = [a];\n    let e = xs.position(b);"),
+        (
+            "slice-position",
+            "let xs = [a];\n    let s: Slice[Big] = xs.as_slice();\n    let e = s.position(b);",
+        ),
         (
             "starts-with",
             "let xs = [a];\n    let ys = [b];\n    let e = xs.starts_with(ys.as_slice());",

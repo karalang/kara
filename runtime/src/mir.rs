@@ -1247,6 +1247,13 @@ pub unsafe extern "C" fn karac_mir_str_map(out: *mut RawVec, op: i32, s: *const 
         2 => s.to_lowercase(),
         6 => s.to_ascii_uppercase(),
         7 => s.to_ascii_lowercase(),
+        8 => {
+            let mut cs = s.chars();
+            match cs.next() {
+                Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                None => String::new(),
+            }
+        }
         _ => {
             let mut cs: Vec<char> = s.chars().collect();
             cs.sort_unstable();

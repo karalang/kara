@@ -1628,7 +1628,7 @@ impl<'a> super::TypeChecker<'a> {
             Some("contains") => {
                 "test the chars instead: `s.chars().any(|c| ..)`".to_string()
             }
-            Some("find") => {
+            Some("find" | "index_of") => {
                 "find it in the chars instead: `s.char_indices().find(|(_, c)| ..)` gives the byte offset and the char"
                     .to_string()
             }

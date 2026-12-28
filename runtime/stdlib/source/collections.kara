@@ -551,6 +551,19 @@ impl[T: PartialEq] Slice[T] {
         true
     }
 
+    /// Index of the first element equal to `x`, or `None`
+    /// (B-2026-12-25-11).
+    fn position(self, x: ref T) -> Option[i64] {
+        let mut i = 0;
+        while i < self.len() {
+            if self[i] == x {
+                return Some(i);
+            }
+            i = i + 1;
+        }
+        None
+    }
+
     /// Whether the slice ends with `suffix`, element for element; an empty
     /// `suffix` ends every slice.
     fn ends_with(self, suffix: Slice[T]) -> bool {
