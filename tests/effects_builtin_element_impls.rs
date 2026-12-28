@@ -157,6 +157,11 @@ fn a_built_in_that_orders_elements_is_charged_their_cmp() {
     let impls = format!("{QUIET_EQ}\n{ORD}");
     for (tag, body) in [
         ("sort", "let mut xs = [a, b];\n    xs.sort();"),
+        ("sort-desc-vec", "let mut xs = [a, b];\n    xs.sort_desc();"),
+        (
+            "sort-desc-slice",
+            "let mut xs = [a, b];\n    let s: mut Slice[Big] = xs.as_slice_mut();\n    s.sort_desc();",
+        ),
         (
             "binary-search",
             "let xs = [a];\n    let r = xs.binary_search(b);",
