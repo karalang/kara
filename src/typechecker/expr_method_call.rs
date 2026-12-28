@@ -2217,6 +2217,26 @@ impl<'a> super::TypeChecker<'a> {
                 return t;
             }
         }
+        // `v.position(|x| ...)` is the iterator predicate form; the
+        // sequence method takes a value (B-2026-12-25-11).
+        if method == "position"
+            && args.len() == 1
+            && matches!(args[0].value.kind, ExprKind::Closure { .. })
+            && !matches!(&object.kind, ExprKind::MethodCall { method: m, .. } if m == "iter" || m == "into_iter")
+        {
+            let recv = Self::iter_hint_receiver(object);
+            self.iter_hint_error(
+                object,
+                format!(
+                    "no method 'position' taking a predicate: iterator terminals require an explicit `.iter()` — write `{recv}.iter().position(...)`"
+                ),
+                *span,
+            );
+            for arg in args {
+                self.infer_expr(&arg.value);
+            }
+            return Type::Error;
+        }
         if method == super::py_go_habits::PYTHON_IN || method == super::py_go_habits::PYTHON_NOT_IN
         {
             let negated = method == super::py_go_habits::PYTHON_NOT_IN;
