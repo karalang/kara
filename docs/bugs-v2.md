@@ -67,7 +67,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | miscompile | 126 |
 | run-vs-build | 90 |
 | crash | 82 |
-| codegen-gap | 54 |
+| codegen-gap | 55 |
 | use-after-free | 14 |
 | leak | 9 |
 | double-free | 2 |
@@ -78,7 +78,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 |---|---|
 | typecheck | 1111 |
 | mir | 390 |
-| mir-llvm | 384 |
+| mir-llvm | 385 |
 | cli | 363 |
 | parser | 196 |
 | ownership | 155 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-26). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-28). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -2737,6 +2737,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
 | B-2026-12-26-1 | mir | high | Unsuffixed wide integer arguments to native scalar methods can silently truncate to i64 despite the receiver fixing their i128/u128 type | a970627d67a13e9c753059458a23755694bcba10 |
 | B-2026-12-26-2 | typecheck+mir-llvm+interp | high | Generic impl receiver shape matches owned scalar instead of nested borrowed/Vec payload: invalid Option[i64].cloned() typechecks, silently produces N… | a387bc606b8ce7b5a307d762b9af8b175e071018 |
+| B-2026-12-28-1 | mir-llvm | medium | Legal lossless integer method operands check and interpret but native JIT/AOT report method not lowered | Implemented in PR #87: int_peer preserves the existing lite… |
 
 </details>
 

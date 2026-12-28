@@ -12,6 +12,7 @@ The standard collections are library types written in Kāra, not language primit
 | `SortedMap[K, V]` | `BTreeMap<K, V>` | Key-value lookup in key order, `K: Ord` |
 | `SortedSet[T]` | `BTreeSet<T>` | Unique values in ascending order, `T: Ord`; min, max and range queries |
 | `VecDeque[T]` | `VecDeque<T>` | Double-ended queue (ring buffer) |
+| `BitSet` | — | Growable packed bits. `set(i)` panics if `i` is negative; `contains` of a negative index is false and `clear` of one is a no-op. `contains` and `clear` are O(1), `count` is O(words), and `set` is O(1) within existing words but may grow and reallocate storage |
 | `PriorityQueue[T]` | `BinaryHeap<T>` | Binary heap, `T: Ord`. Smallest-first by default, the opposite of Rust's `BinaryHeap` |
 
 `String` and `Str` are in [strings.md](strings.md); `Option` and `Result` are in [core-types.md](core-types.md).
