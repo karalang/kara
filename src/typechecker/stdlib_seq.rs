@@ -1049,13 +1049,14 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 Type::Unit
             }
-            "find" | "index_of" => {
+            "find" | "index_of" | "find_from" => {
                 // find(needle: String | char) -> Option[i64] — byte offset of
                 // the first occurrence of `needle`, or `None`. The companion of
                 // `slice` for the canonical `first_word` shape (design.md §
                 // StringSlice). Same separator-arg shape as `split` (String or
                 // one-char literal). Codegen + interp search the UTF-8 bytes.
-                if args.len() != 1 {
+                let want = if method == "find_from" { 2 } else { 1 };
+                if args.len() != want {
                     self.type_error(
                         format!("'{method}' expects 1 argument, found {}", args.len()),
                         *span,
@@ -1076,6 +1077,9 @@ impl<'a> super::TypeChecker<'a> {
                             args[0].value.span,
                             TypeErrorKind::TypeMismatch,
                         );
+                    }
+                    if method == "find_from" && args.len() == 2 {
+                        self.infer_expr(&args[1].value);
                     }
                 }
                 Type::Named {

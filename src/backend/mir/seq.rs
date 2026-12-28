@@ -1595,7 +1595,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, v.into())?;
                 self.drop_moved(&args[1..])?;
             }
-            ("find" | "index_of", [s, needle]) => {
+            ("find" | "index_of" | "find_from", [s, needle, rest @ ..]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
                 let (np, nn, c) = if matches!(self.tys.kind(nt), TyKind::Char) {
@@ -1611,11 +1611,27 @@ impl<'ctx> Cx<'ctx, '_> {
                 } else {
                     return Ok(None);
                 };
-                let at = self.rt_int(
-                    "str_find",
-                    &[sp.into(), sn.into(), np.into(), nn.into(), c.into()],
-                    64,
-                )?;
+                let at = if rest.is_empty() {
+                    self.rt_int(
+                        "str_find",
+                        &[sp.into(), sn.into(), np.into(), nn.into(), c.into()],
+                        64,
+                    )?
+                } else {
+                    let from = self.int_arg(&rest[0])?;
+                    self.rt_int(
+                        "str_find_from",
+                        &[
+                            sp.into(),
+                            sn.into(),
+                            np.into(),
+                            nn.into(),
+                            c.into(),
+                            from.into(),
+                        ],
+                        64,
+                    )?
+                };
                 self.store_opt_int(dest, at)?;
                 self.drop_moved(&args[1..])?;
             }

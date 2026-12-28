@@ -1590,6 +1590,31 @@ pub unsafe extern "C" fn karac_mir_str_find(
     at.map_or(-1, |b| b as i64)
 }
 
+/// # Safety
+/// Each pointer is readable for its length, of UTF-8.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_str_find_from(
+    s: *const u8,
+    sn: u64,
+    needle: *const u8,
+    nn: u64,
+    c: i64,
+    from: i64,
+) -> i64 {
+    let from = usize::try_from(from).unwrap_or(usize::MAX);
+    // SAFETY: caller's contract.
+    let s = unsafe { text(s, sn as usize) };
+    let Some(tail) = s.get(from..) else {
+        return -1;
+    };
+    let at = if c >= 0 {
+        char::from_u32(c as u32).and_then(|c| tail.find(c))
+    } else {
+        tail.find(unsafe { text(needle, nn as usize) })
+    };
+    at.map_or(-1, |b| (from + b) as i64)
+}
+
 /// The `i`-th char of `s` (op 0), or -1 past the end or below zero; or
 /// the count of its chars (op 1).
 ///
