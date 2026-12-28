@@ -2102,7 +2102,7 @@ impl<'ctx> Cx<'ctx, '_> {
             let y128 = b
                 .build_int_cast_sign_flag(y, i128t, it.signed(), "")
                 .map_err(e)?;
-            let slot = self.entry_slot(16, "comb")?;
+            let slot = self.entry_slot_aligned(16, 16, "comb")?;
             let ok = self.rt_u8(
                 "comb",
                 &[
