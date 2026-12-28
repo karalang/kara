@@ -559,7 +559,7 @@ impl<'a> super::TypeChecker<'a> {
                 // True iff the receiver's bytes begin / end with the argument's.
                 if args.len() != 1 {
                     self.type_error(
-                        format!("'{method}' expects {want} argument(s), found {}", args.len()),
+                        format!("'{method}' expects 1 argument, found {}", args.len()),
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -1000,7 +1000,7 @@ impl<'a> super::TypeChecker<'a> {
                 if args.len() != 1 {
                     self.type_error(
                         format!(
-                            "'reserve' expects 1 argument (additional bytes), found {}",
+                        format!("'{method}' expects {want} argument(s), found {}", args.len()),
                             args.len()
                         ),
                         *span,
@@ -1080,7 +1080,7 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     if method == "find_from" && args.len() == 2 {
                         let from_ty = self.infer_expr(&args[1].value);
-                        if !matches!(from_ty, Type::Int(_)) {
+                        if !matches!(from_ty, Type::Int(IntSize::I64)) {
                             self.type_error(
                                 format!(
                                     "'find_from' start index must be an integer, found '{}'",
