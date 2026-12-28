@@ -269,6 +269,14 @@ fn copying_elements_is_charged_their_clone_and_filling_in_their_default() {
     for (tag, body) in [
         ("vec-clone", "let xs = [a, b];\n    let ys = xs.clone();"),
         (
+            "vec-reversed",
+            "let xs = [a, b];\n    let ys = xs.reversed();",
+        ),
+        (
+            "slice-reversed",
+            "let xs = [a, b];\n    let ys = xs.as_slice().reversed();",
+        ),
+        (
             "to-vec",
             "let xs = [a, b];\n    let ys = xs.as_slice().to_vec();",
         ),
