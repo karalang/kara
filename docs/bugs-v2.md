@@ -108,7 +108,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-5 | 2026-12-24 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | — |
 | B-2026-12-24-6 | 2026-12-24 | resolver | low | No standard BitSet for growable packed-bit operations used by bitset DP | — |
 | B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
-| B-2026-12-24-10 | 2026-12-24 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
 | B-2026-12-24-13 | 2026-12-24 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
@@ -2732,6 +2731,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-4 | runtime | low | String has no count(needle) substring count: s.count("1") rejected E0236 | c9485e00de7f8cd2355e8a3673ffb2aa4f631933 |
 | B-2026-12-24-7 | typecheck | low | Vec.lower_bound has no diagnostic pointing to partition_point | dd3ecc81f235ab0a37c01bd97c640859a11e5aad |
 | B-2026-12-24-9 | runtime | low | No std i64.bit_length(): n.bit_length() rejected E0236, though ilog2/count_ones/leading_zeros/trailing_zeros exist | 68abb1550e68ed92e16699bdd2e918d960cfae2a |
+| B-2026-12-24-10 | runtime | low | No Vec.reversed() / String.reversed() copy-returning reversal: both rejected E0236, only in-place Vec.reverse() exists | 92d85968fe276f27709732a25f851827839f4c71 |
 | B-2026-12-24-11 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | a970627d67a13e9c753059458a23755694bcba10 |
 | B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
 | B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
