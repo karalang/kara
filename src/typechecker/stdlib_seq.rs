@@ -1057,7 +1057,7 @@ impl<'a> super::TypeChecker<'a> {
                 // one-char literal). Codegen + interp search the UTF-8 bytes.
                 if args.len() != 1 {
                     self.type_error(
-                        format!("'find' expects 1 argument, found {}", args.len()),
+                        format!("'{method}' expects 1 argument, found {}", args.len()),
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -1066,11 +1066,11 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 } else {
                     let arg_ty = self.infer_expr(&args[0].value);
-                    if self.char_pattern_for_str(Some("find"), &args[0].value, &arg_ty) {
+                    if self.char_pattern_for_str(Some(method), &args[0].value, &arg_ty) {
                     } else if !is_str_like(&arg_ty) && !is_char_arg(&arg_ty) {
                         self.type_error(
                             format!(
-                                "'find' takes a `Str` pattern, found '{}'",
+                                "'{method}' takes a `Str` pattern, found '{}'",
                                 type_display(&arg_ty)
                             ),
                             args[0].value.span,

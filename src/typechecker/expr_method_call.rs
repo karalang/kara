@@ -8867,7 +8867,11 @@ impl<'a> super::TypeChecker<'a> {
         args: &[CallArg],
         args_close_span: &Span,
     ) -> Option<Type> {
-        if !matches!(method, "find" | "contains" | "starts_with" | "ends_with") || args.len() != 1 {
+        if !matches!(
+            method,
+            "find" | "index_of" | "contains" | "starts_with" | "ends_with"
+        ) || args.len() != 1
+        {
             return None;
         }
         let arg = &args[0].value;
@@ -8906,7 +8910,7 @@ impl<'a> super::TypeChecker<'a> {
         };
         let body = crate::formatter::render_expr(body);
         let (fixed, why, ty) = match method {
-            "find" => (
+            "find" | "index_of" => (
                 format!("{receiver}.char_indices().find(|(_, {name})| {body}).map(|(i, _)| i)"),
                 "the first char that passes a test is `char_indices().find(..)`",
                 Type::Named {
