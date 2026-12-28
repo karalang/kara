@@ -357,6 +357,14 @@ impl[T] Slice[T] {
         if pred(last) { base + 1 } else { base }
     }
 
+    /// A reversed copy, leaving this vector untouched
+    /// (B-2026-12-24-10).
+    fn reversed(ref self) -> Vec[T] where T: Clone {
+        let mut out = self.as_slice().to_vec();
+        out.reverse();
+        out
+    }
+
     /// The elements turned `mid` places toward the front, in place: the
     /// element at `mid` comes first and the first `mid` go to the back, as
     /// `Vec.rotate_left` and Rust's `slice::rotate_left`. Panics if `mid` is
@@ -1511,6 +1519,12 @@ impl StrChars {
 }
 
 impl String {
+    /// The chars in reverse order as a new string, leaving this one
+    /// untouched (B-2026-12-24-10).
+    fn reversed(ref self) -> String {
+        self.chars().rev().collect()
+    }
+
     /// The chars, front to back; `rev()` walks them back to front.
     fn chars(ref self) -> StrChars {
         StrChars { s: self, pos: 0, back: self.len() }

@@ -100,6 +100,7 @@ Parsing text into a number is `T.parse(s)` on the target type, which returns `Re
 | `from_utf8` | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | Checks that the bytes are valid UTF-8 |
 | `from_utf8_lossy` | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | Decodes the bytes, replacing each invalid sequence with U+FFFD, as Rust's `String::from_utf8_lossy`: `[104, 105, 255]` is `"hi\u{FFFD}"`. Borrows its bytes |
 | `as_str` | `fn as_str(self) -> Str` | The whole string as a `Str` value, for places other than call boundaries |
+| `reversed` | `fn reversed(ref self) -> String` | A new string with the Unicode scalar values in reverse order, leaving the original untouched; not grapheme-cluster reversal. For a `Str` view, use `s.to_string().reversed()` (B-2026-12-24-10) |
 | `push` | `fn push(mut ref self, c: char)` | Appends one scalar value, encoded as UTF-8 |
 | `push_str` | `fn push_str(mut ref self, s: Str)` | Appends text |
 | `extend` | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)`, and the same over `String` items | Appends every `char`, or every `String`, in order: `s.extend(t.chars())`. `String` implements both `Extend[char]` and `Extend[String]`, and a call picks the one its argument's items are |
