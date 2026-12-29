@@ -2384,7 +2384,8 @@ impl<'ctx> Cx<'ctx, '_> {
         }
     }
 
-    /// An integer operand, widened (or narrowed) to `i64` as a signed value.
+    /// An integer operand, widened to `i64` according to its source signedness,
+    /// or narrowed to the native argument width.
     pub(super) fn int_arg(&mut self, a: &Operand) -> R<IntValue<'ctx>> {
         let v = self.operand_scalar(a)?.into_int_value();
         let w = v.get_type().get_bit_width();
