@@ -2389,7 +2389,14 @@ impl<'ctx> Cx<'ctx, '_> {
         let v = self.operand_scalar(a)?.into_int_value();
         let w = v.get_type().get_bit_width();
         let t = self.llcx.i64_type();
+        let unsigned = matches!(
+            self.tys.kind(self.operand_type(a)?),
+            TyKind::Int(it) if !it.signed()
+        );
         Ok(match w.cmp(&64) {
+            std::cmp::Ordering::Less if unsigned => {
+                self.builder.build_int_z_extend(v, t, "").map_err(e)?
+            }
             std::cmp::Ordering::Less => self.builder.build_int_s_extend(v, t, "").map_err(e)?,
             std::cmp::Ordering::Greater => self.builder.build_int_truncate(v, t, "").map_err(e)?,
             std::cmp::Ordering::Equal => v,
