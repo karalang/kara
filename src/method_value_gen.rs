@@ -288,6 +288,13 @@ const RULES: &[Rule] = &[
     r("char_count", On::Text, "", "", "i64"),
     r("char_at", On::Text, "", "i: i64", "Option[char]"),
     r("find index_of", On::Text, "", "p: Str", "Option[i64]"),
+    r(
+        "find_from",
+        On::Text,
+        "",
+        "p: Str, from: i64",
+        "Option[i64]",
+    ),
     r("count", On::Text, "", "p: Str", "i64"),
     r("eq_ignore_ascii_case", On::Text, "", "o: Str", "bool"),
     r(

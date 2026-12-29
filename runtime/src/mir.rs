@@ -1590,6 +1590,31 @@ pub unsafe extern "C" fn karac_mir_str_find(
     at.map_or(-1, |b| b as i64)
 }
 
+/// # Safety
+/// Each pointer is readable for its length, of UTF-8.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_str_find_from(
+    s: *const u8,
+    sn: u64,
+    needle: *const u8,
+    nn: u64,
+    c: i64,
+    from: i64,
+) -> i64 {
+    let from = usize::try_from(from).unwrap_or(usize::MAX);
+    // SAFETY: caller's contract.
+    let s = unsafe { text(s, sn as usize) };
+    let Some(tail) = s.get(from..) else {
+        return -1;
+    };
+    let at = if c >= 0 {
+        char::from_u32(c as u32).and_then(|c| tail.find(c))
+    } else {
+        tail.find(unsafe { text(needle, nn as usize) })
+    };
+    at.map_or(-1, |b| (from + b) as i64)
+}
+
 /// The `i`-th char of `s` (op 0), or -1 past the end or below zero; or
 /// the count of its chars (op 1).
 ///
@@ -1871,21 +1896,59 @@ mod big_stack {
 /// # Safety
 /// `out` writable.
 #[no_mangle]
-pub unsafe extern "C" fn karac_mir_mod_inverse(a: i128, m: i128, out: *mut i128) -> u8 {
-    if m <= 0 {
-        return 0;
-    }
-    let (mut old_r, mut r) = (a.rem_euclid(m), m);
-    let (mut old_s, mut s): (i128, i128) = (1, 0);
+pub unsafe extern "C" fn karac_mir_mod_inverse(
+    a_lo: u64,
+    a_hi: u64,
+    m_lo: u64,
+    m_hi: u64,
+    signed: u8,
+    out: *mut u128,
+) -> u8 {
+    let a_bits = ((a_hi as u128) << 64) | a_lo as u128;
+    let m_bits = ((m_hi as u128) << 64) | m_lo as u128;
+    // Extended Euclid in unsigned magnitudes: signed inputs reduce mod m,
+    // unsigned full-range inputs (including upper half) stay unsigned.
+    let (a_u, m_u) = if signed != 0 {
+        let m = m_bits as i128;
+        if m <= 0 {
+            return 0;
+        }
+        ((a_bits as i128).rem_euclid(m) as u128, m as u128)
+    } else {
+        if m_bits == 0 {
+            return 0;
+        }
+        (a_bits % m_bits, m_bits)
+    };
+    let (mut old_r, mut r) = (a_u, m_u);
+    // Bezout coefficients can exceed i128 for full-range moduli; track them
+    // modulo m instead (all operations reduced mod m, using u128 wrapping
+    // only where the product is first reduced).
+    let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
     while r != 0 {
         let q = old_r / r;
         (old_r, r) = (r, old_r - q * r);
-        (old_s, s) = (s, old_s - q * s);
+        // s_new = old_s - q*s (mod m); q*s may overflow u128, reduce q and s
+        // first and use checked widening via splitting s into 64-bit halves.
+        let qm = q % m_u;
+        let prod = {
+            let s_lo = s as u64 as u128;
+            let s_hi = s >> 64;
+            let lo = (qm.wrapping_mul(s_lo)) % m_u;
+            let hi = ((qm.wrapping_mul(s_hi)) % m_u).wrapping_mul(1u128 << 64) % m_u;
+            (lo + hi) % m_u
+        };
+        let next = if old_s >= prod {
+            old_s - prod
+        } else {
+            old_s + m_u - prod
+        };
+        (old_s, s) = (s, next);
     }
     if old_r != 1 {
         return 0;
     }
-    unsafe { *out = old_s.rem_euclid(m) };
+    unsafe { *out = old_s % m_u };
     1
 }
 

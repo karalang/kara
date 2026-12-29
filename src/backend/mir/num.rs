@@ -2114,8 +2114,31 @@ impl<'ctx> Cx<'ctx, '_> {
             let y128 = b
                 .build_int_cast_sign_flag(y, i128t, it.signed(), "")
                 .map_err(e)?;
-            let slot = self.entry_slot(16, "mod_inverse")?;
-            let ok = self.rt_u8("mod_inverse", &[x128.into(), y128.into(), slot.into()])?;
+            let i64t = self.llcx.i64_type();
+            let limb = |v, hi: bool| {
+                let s = if hi {
+                    b.build_right_shift(v, i128t.const_int(64, false), false, "")
+                        .map_err(e)?
+                } else {
+                    v
+                };
+                b.build_int_truncate(s, i64t, "").map_err(e)
+            };
+            let slot = self.entry_slot_aligned(16, 16, "mod_inverse")?;
+            let ok = self.rt_u8(
+                "mod_inverse",
+                &[
+                    limb(x128, false)?.into(),
+                    limb(x128, true)?.into(),
+                    limb(y128, false)?.into(),
+                    limb(y128, true)?.into(),
+                    self.llcx
+                        .i8_type()
+                        .const_int(u64::from(it.signed()), false)
+                        .into(),
+                    slot.into(),
+                ],
+            )?;
             let ok = self
                 .builder
                 .build_int_compare(IntPredicate::NE, ok, self.llcx.i8_type().const_zero(), "")

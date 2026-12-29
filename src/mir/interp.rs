@@ -13965,6 +13965,44 @@ impl<'a> Interp<'a> {
         // a remainder by zero. A signed gcd that cannot fit Self (MIN
         // paired with MIN or zero) traps just like a plain arithmetic result.
         if let ("mod_inverse", [a, m]) = (method, ints.as_slice()) {
+            // Unsigned full-range: values arrive sign-wrapped in i128;
+            // reinterpret as u128 so upper-half moduli stay positive.
+            if !signed {
+                let (a_u, m_u) = (*a as u128, *m as u128);
+                if m_u == 0 {
+                    if self.trace {
+                        self.events.push(Event::Abort(AbortReason::Overflow));
+                    }
+                    return Err(Stop::Abort(AbortReason::Overflow));
+                }
+                let (mut old_r, mut r) = (a_u % m_u, m_u);
+                let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
+                while r != 0 {
+                    let q = old_r / r;
+                    (old_r, r) = (r, old_r - q * r);
+                    let qm = q % m_u;
+                    let prod = {
+                        let s_lo = s as u64 as u128;
+                        let s_hi = s >> 64;
+                        let lo = qm.wrapping_mul(s_lo) % m_u;
+                        let hi = (qm.wrapping_mul(s_hi) % m_u).wrapping_mul(1u128 << 64) % m_u;
+                        (lo + hi) % m_u
+                    };
+                    let next = if old_s >= prod {
+                        old_s - prod
+                    } else {
+                        old_s + m_u - prod
+                    };
+                    (old_s, s) = (s, next);
+                }
+                if old_r != 1 {
+                    if self.trace {
+                        self.events.push(Event::Abort(AbortReason::Overflow));
+                    }
+                    return Err(Stop::Abort(AbortReason::Overflow));
+                }
+                return Ok(Value::Int((old_s % m_u) as i128));
+            }
             let (a, m) = (*a, *m);
             if m <= 0 {
                 if self.trace {
@@ -14418,6 +14456,15 @@ impl<'a> Interp<'a> {
                 // The byte offset of the first occurrence of a String or
                 // char needle (legacy's `str::find`).
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
+                self.option(ret, at)
+            }
+            "find_from" => {
+                let from = usize::try_from(int(2)?).unwrap_or(usize::MAX);
+                let needle = text(1)?;
+                let at = s
+                    .get(from..)
+                    .and_then(|tail| tail.find(needle))
+                    .map(|b| Value::Int((from + b) as i128));
                 self.option(ret, at)
             }
             "char_at" => {
@@ -23029,6 +23076,7 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "find_from",
     "index_of",
     "as_str",
     "cmp",
