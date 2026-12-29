@@ -1077,16 +1077,7 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     if method == "find_from" && args.len() == 2 {
                         let from_ty = self.infer_expr(&args[1].value);
-                        if !matches!(from_ty, Type::Int(IntSize::I64)) {
-                            self.type_error(
-                                format!(
-                                    "'find_from' start index must be an integer, found '{}'",
-                                    type_display(&from_ty)
-                                ),
-                                args[1].value.span,
-                                TypeErrorKind::TypeMismatch,
-                            );
-                        }
+                        self.check_i64_arg(&args[1].value, &from_ty);
                     }
                 }
                 Type::Named {
