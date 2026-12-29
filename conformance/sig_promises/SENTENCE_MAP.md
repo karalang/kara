@@ -965,60 +965,61 @@ section, or from conformance/sig_promises/owners.toml.
 | 56 | `fn cmp(self, other: Str) -> Ordering` | Str | cell |
 | 57 | `fn find(self, pat: Str) -> Option[i64]` | Str | cell |
 | 58 | `fn index_of(self, p: Str) -> Option[i64]` | Str | cell |
-| 59 | `fn rfind(self, pat: Str) -> Option[i64]` | Str | cell |
-| 60 | `fn match_indices(self, pat: Str) -> impl Iterator[Item = (i64, Str)]` | Str | cell |
-| 61 | `fn matches(self, pat: Str) -> impl Iterator[Item = Str]` | Str | cell |
-| 62 | `fn split_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
-| 63 | `fn rsplit_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
-| 64 | `fn split_at(self, mid: i64) -> (Str, Str)` | Str | cell |
-| 65 | `fn strip_prefix(self, prefix: Str) -> Option[Str]` | Str | cell |
-| 66 | `fn strip_suffix(self, suffix: Str) -> Option[Str]` | Str | cell |
-| 67 | `fn split(self, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
-| 68 | `fn splitn(self, n: i64, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
-| 69 | `fn lines(self) -> impl Iterator[Item = Str]` | Str | cell |
-| 70 | `fn split_whitespace(self) -> impl Iterator[Item = Str]` | Str | cell |
-| 71 | `fn trim(self) -> Str` | Str | cell |
-| 72 | `fn trim_start(self) -> Str` | Str | cell |
-| 73 | `fn trim_end(self) -> Str` | Str | cell |
-| 74 | `fn replace(self, from: Str, to: Str) -> String` | Str | cell |
-| 75 | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | Str | cell |
-| 76 | `fn to_uppercase(self) -> String` | Str | cell |
-| 77 | `fn repeat(self, n: i64) -> String` | Str | cell |
-| 78 | `fn sorted(self) -> String` | Str | cell |
-| 79 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
-| 80 | `fn to_lowercase(self) -> String` | Str | cell |
-| 81 | `fn capitalize(self) -> String` | Str | cell |
-| 82 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
-| 83 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
-| 84 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
-| 85 | `fn to_string(self) -> String` | Str | cell |
-| 86 | `fn clone(self) -> String` | Str | cell |
-| 87 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
-| 89 | `fn substring(self, start: i64) -> String` | Str | cell |
-| 89 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
-| 90 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
-| 100 | `fn new() -> String` | String | cell |
-| 101 | `fn with_capacity(cap: i64) -> String` | String | cell |
-| 102 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
-| 103 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
-| 104 | `fn as_str(self) -> Str` | String | cell |
-| 105 | `fn reversed(ref self) -> String` | String | cell |
-| 106 | `fn push(mut ref self, c: char)` | String | cell |
-| 107 | `fn push_str(mut ref self, s: Str)` | String | cell |
-| 108 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
-| 109 | `fn clear(mut ref self)` | String | cell |
-| 110 | `fn retain(mut ref self, pred: own MutFn(char) -> bool)` | String | cell |
-| 111 | `fn pop(mut ref self) -> Option[char]` | String | cell |
-| 112 | `fn truncate(mut ref self, len: i64)` | String | cell |
-| 113 | `fn reserve(mut ref self, additional: i64)` | String | cell |
-| 114 | `fn add(self, other: String) -> String` | String | cell |
-| 142 | `fn as_ptr(self) -> *const u8` | CStr | cell |
-| 143 | `fn len(self) -> i64` | CStr | cell |
-| 144 | `fn is_empty(self) -> bool` | CStr | cell |
-| 145 | `fn bytes(self) -> Slice[u8]` | CStr | cell |
-| 146 | `fn to_str(self) -> Result[Str, Utf8Error]` | CStr | cell |
-| 147 | `fn to_string(self) -> Result[String, Utf8Error]` | CStr | cell |
-| 148 | `fn to_string_lossy(self) -> String` | CStr | cell |
+| 59 | `fn find_from(self, p: Str, from: i64) -> Option[i64]` | Str | cell |
+| 60 | `fn rfind(self, pat: Str) -> Option[i64]` | Str | cell |
+| 61 | `fn match_indices(self, pat: Str) -> impl Iterator[Item = (i64, Str)]` | Str | cell |
+| 62 | `fn matches(self, pat: Str) -> impl Iterator[Item = Str]` | Str | cell |
+| 63 | `fn split_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
+| 64 | `fn rsplit_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
+| 65 | `fn split_at(self, mid: i64) -> (Str, Str)` | Str | cell |
+| 66 | `fn strip_prefix(self, prefix: Str) -> Option[Str]` | Str | cell |
+| 67 | `fn strip_suffix(self, suffix: Str) -> Option[Str]` | Str | cell |
+| 68 | `fn split(self, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
+| 69 | `fn splitn(self, n: i64, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
+| 70 | `fn lines(self) -> impl Iterator[Item = Str]` | Str | cell |
+| 71 | `fn split_whitespace(self) -> impl Iterator[Item = Str]` | Str | cell |
+| 72 | `fn trim(self) -> Str` | Str | cell |
+| 73 | `fn trim_start(self) -> Str` | Str | cell |
+| 74 | `fn trim_end(self) -> Str` | Str | cell |
+| 75 | `fn replace(self, from: Str, to: Str) -> String` | Str | cell |
+| 76 | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | Str | cell |
+| 77 | `fn to_uppercase(self) -> String` | Str | cell |
+| 78 | `fn repeat(self, n: i64) -> String` | Str | cell |
+| 79 | `fn sorted(self) -> String` | Str | cell |
+| 80 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
+| 81 | `fn to_lowercase(self) -> String` | Str | cell |
+| 82 | `fn capitalize(self) -> String` | Str | cell |
+| 83 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
+| 84 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
+| 85 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
+| 86 | `fn to_string(self) -> String` | Str | cell |
+| 87 | `fn clone(self) -> String` | Str | cell |
+| 88 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
+| 90 | `fn substring(self, start: i64) -> String` | Str | cell |
+| 90 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
+| 91 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
+| 101 | `fn new() -> String` | String | cell |
+| 102 | `fn with_capacity(cap: i64) -> String` | String | cell |
+| 103 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
+| 104 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
+| 105 | `fn as_str(self) -> Str` | String | cell |
+| 106 | `fn reversed(ref self) -> String` | String | cell |
+| 107 | `fn push(mut ref self, c: char)` | String | cell |
+| 108 | `fn push_str(mut ref self, s: Str)` | String | cell |
+| 109 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
+| 110 | `fn clear(mut ref self)` | String | cell |
+| 111 | `fn retain(mut ref self, pred: own MutFn(char) -> bool)` | String | cell |
+| 112 | `fn pop(mut ref self) -> Option[char]` | String | cell |
+| 113 | `fn truncate(mut ref self, len: i64)` | String | cell |
+| 114 | `fn reserve(mut ref self, additional: i64)` | String | cell |
+| 115 | `fn add(self, other: String) -> String` | String | cell |
+| 143 | `fn as_ptr(self) -> *const u8` | CStr | cell |
+| 144 | `fn len(self) -> i64` | CStr | cell |
+| 145 | `fn is_empty(self) -> bool` | CStr | cell |
+| 146 | `fn bytes(self) -> Slice[u8]` | CStr | cell |
+| 147 | `fn to_str(self) -> Result[Str, Utf8Error]` | CStr | cell |
+| 148 | `fn to_string(self) -> Result[String, Utf8Error]` | CStr | cell |
+| 149 | `fn to_string_lossy(self) -> String` | CStr | cell |
 
 ## time-random-env.md
 
