@@ -1967,6 +1967,7 @@ mod vec_method_table_tests {
         ("retain", "v.retain(|x| x > 0)"),
         ("reverse", "v.reverse()"),
         ("sort", "v.sort()"),
+        ("sort_desc", "v.sort_desc()"),
         ("sort_by", "v.sort_by(|a, b| a.cmp(b))"),
         ("sort_by_key", "v.sort_by_key(|x| x)"),
         ("sorted", "v.sorted()"),

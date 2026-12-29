@@ -4901,12 +4901,16 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| Stop::Error(format!("{name} needs its closure's type")))
         };
         match (method, &args[1..]) {
-            ("sort" | "sort_unstable", []) => {
+            ("sort" | "sort_unstable" | "sort_desc", []) => {
                 let et = self.vec_elem_ty(arg_tys, &name)?;
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
                     let order = self.merge_order(n, &mut |me, a, b| {
-                        me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        if method == "sort_desc" {
+                            me.ord_of(et, &Value::Ref(elem(b)), &Value::Ref(elem(a)))
+                        } else {
+                            me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        }
                     })?;
                     self.permute(id, &order)?;
                     return Ok(Value::Unit);
@@ -4916,8 +4920,13 @@ impl<'a> Interp<'a> {
                 for x in &elems {
                     keys.push(self.order_form(x, et)?);
                 }
-                let order =
-                    self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
+                let order = self.merge_order(elems.len(), &mut |_, a, b| {
+                    Ok(if method == "sort_desc" {
+                        cmp_key(&keys[b], &keys[a])
+                    } else {
+                        cmp_key(&keys[a], &keys[b])
+                    })
+                })?;
                 self.permute(id, &order)?;
                 Ok(Value::Unit)
             }
@@ -14381,7 +14390,7 @@ impl<'a> Interp<'a> {
                 };
                 self.variant_named(ret, None, want, Vec::new())
             }
-            "find" => {
+            "find" | "index_of" => {
                 // The byte offset of the first occurrence of a String or
                 // char needle (legacy's `str::find`).
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
@@ -14413,6 +14422,14 @@ impl<'a> Interp<'a> {
             }
             "to_lowercase" => {
                 let t = s.to_lowercase();
+                new_string(self, t)
+            }
+            "capitalize" => {
+                let mut cs = s.chars();
+                let t = match cs.next() {
+                    Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                    None => String::new(),
+                };
                 new_string(self, t)
             }
             // Rust's `str::to_ascii_{upper,lower}case`: only ASCII letters
@@ -22988,6 +23005,7 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "index_of",
     "as_str",
     "cmp",
     "char_at",
@@ -22999,6 +23017,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "trim",
     "to_uppercase",
     "to_lowercase",
+    "capitalize",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
     "replace",
@@ -23846,6 +23865,7 @@ const FS_METHODS: &[&str] = &[
 
 const VEC_MORE_METHODS: &[&str] = &[
     "sort",
+    "sort_desc",
     "sort_unstable",
     "is_sorted",
     "sort_by",

@@ -31,9 +31,24 @@ const PROGRAM: &str = r#"fn main() {
     println((1u128).lcm(340282366920938463463374607431768211455));
     println((3u128).is_coprime(18446744073709551616));
     println((1i128).lcm(170141183460469231731687303715884105727));
+    let n: i64 = 10;
+    let k: u8 = 3;
+    println(n.lcm(k));
+    println(n.is_coprime(k));
+    let signed: i8 = -6;
+    println(n.lcm(signed));
+    println(n.is_coprime(signed));
+    let xs: Vec[i32] = [4];
+    for lent in xs.iter() {
+        println(n.lcm(lent));
+        println(n.is_coprime(lent));
+    }
+    let u: u64 = 10;
+    println(u.lcm(k));
+    println(u.is_coprime(k));
 }
 "#;
-const WANT: &str = "12\n12\n0\n42\ntrue\nfalse\ntrue\ntrue\n36\n0\n0\ncoprime\n12\ntrue\n0\ntrue\nfalse\n255\n18446744073709551615\n340282366920938463463374607431768211455\n340282366920938463463374607431768211455\n340282366920938463463374607431768211455\ntrue\n170141183460469231731687303715884105727\n";
+const WANT: &str = "12\n12\n0\n42\ntrue\nfalse\ntrue\ntrue\n36\n0\n0\ncoprime\n12\ntrue\n0\ntrue\nfalse\n255\n18446744073709551615\n340282366920938463463374607431768211455\n340282366920938463463374607431768211455\n340282366920938463463374607431768211455\ntrue\n170141183460469231731687303715884105727\n30\ntrue\n30\nfalse\n20\nfalse\n30\ntrue\n";
 const OVERFLOW: &[&str] = &[
     "(200u8).lcm(3u8)",
     "u64.MAX.lcm(2u64)",
@@ -139,5 +154,31 @@ fn int_lcm_compiled_overflow() {
         check_overflow(run("run", &file), "run", expr);
         check_overflow(aot(&file), "AOT", expr);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+}
+
+#[test]
+fn int_lcm_rejects_non_lossless() {
+    for (idx, (receiver, argument)) in [
+        ("let n: u8 = 10;", "let k: u128 = 2;"),
+        ("let n: u64 = 10;", "let k: i8 = -2;"),
+        ("let n: i64 = 10;", "let k: u64 = 2;"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        for method in ["lcm", "is_coprime"] {
+            let file = program(
+                &format!("reject-{idx}-{method}"),
+                &format!("fn main() {{ {receiver} {argument} println(n.{method}(k)); }}"),
+            );
+            let out = run("check", &file);
+            assert!(
+                !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("E0200"),
+                "{method}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let _ = std::fs::remove_dir_all(file.parent().unwrap());
+        }
     }
 }

@@ -1172,6 +1172,10 @@ fn method_value_Slice_sort[T: Ord](x: mut Slice[T]) {
     x.sort()
 }
 
+fn method_value_Slice_sort_desc[T: Ord](x: mut Slice[T]) {
+    x.sort_desc()
+}
+
 fn method_value_Slice_sort_by[T](x: mut Slice[T], f: own MutFn(T, T) -> Ordering) {
     x.sort_by(f)
 }

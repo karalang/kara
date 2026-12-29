@@ -1628,7 +1628,7 @@ impl<'a> super::TypeChecker<'a> {
             Some("contains") => {
                 "test the chars instead: `s.chars().any(|c| ..)`".to_string()
             }
-            Some("find") => {
+            Some("find" | "index_of") => {
                 "find it in the chars instead: `s.char_indices().find(|(_, c)| ..)` gives the byte offset and the char"
                     .to_string()
             }
@@ -9820,9 +9820,9 @@ impl<'a> super::TypeChecker<'a> {
         );
     }
 
-    /// B-2026-11-06-7: the bounds of an impl a method call resolved to while
-    /// its receiver's type argument was still a variable, now that the body
-    /// has fixed it.
+    /// B-2026-11-06-7: recheck the shape and bounds of an impl a method
+    /// call resolved to while its receiver's type argument was still a
+    /// variable, now that the body has fixed it.
     fn report_deferred_receiver_bounds(&mut self) {
         let no_names: HashMap<TypeVarId, String> = HashMap::new();
         let no_consts: HashMap<super::types::ConstVarId, String> = HashMap::new();
@@ -9840,6 +9840,22 @@ impl<'a> super::TypeChecker<'a> {
                 })
                 .collect();
             if args.iter().any(contains_type_var) {
+                continue;
+            }
+            if !super::env::impl_shape_fits(&imp, &args) {
+                let receiver = Type::Named {
+                    name: imp.target_type.clone(),
+                    args,
+                };
+                self.type_error(
+                    format!(
+                        "no method '{}' found on type '{}'",
+                        method,
+                        type_display(&receiver)
+                    ),
+                    span,
+                    TypeErrorKind::NoMethodFound,
+                );
                 continue;
             }
             let Some((param_name, bound, concrete)) = self.env.first_unsatisfied_bound(&imp, &args)

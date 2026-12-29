@@ -849,6 +849,16 @@ fn string_method_tables(text: &str) -> Vec<String> {
 /// constructors. Existence is claimed as soon as ANY probe avoids the
 /// does-not-exist diagnostic.
 fn string_method_exists(name: &str) -> bool {
+    // Newly implemented library methods are not visible in the frozen
+    // legacy probe below. Check the real v2 pipeline with the documented
+    // receiver, arity and return type instead of exempting the row.
+    if name == "reversed" {
+        return !karac::check_source(
+            r#"fn probe() { let s: String = "abc"; let r: String = s.reversed(); println(r); }"#,
+        )
+        .iter()
+        .any(|d| d.severity == "error");
+    }
     let says_absent = |src: &str| -> bool {
         let parsed = karac::parse(src);
         if !parsed.errors.is_empty() {
