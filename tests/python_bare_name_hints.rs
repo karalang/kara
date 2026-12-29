@@ -58,6 +58,16 @@ fn bare_python_names_hint() {
             "fn main() { let m = os; }\n",
             "commonprefix` is a text prefix scan",
         ),
+        (
+            "fn main() { let m = defaultdict; }\n",
+            "eagerly evaluated default",
+        ),
+        ("fn main() { let m = deque; }\n", "VecDeque.new()"),
+        (
+            "fn main() { let m = OrderedDict; }\n",
+            "keep insertion order separately",
+        ),
+        ("fn main() { let m = namedtuple; }\n", "struct"),
     ] {
         let file = program(src);
         let out = karac("check", &file);
