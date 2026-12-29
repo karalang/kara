@@ -853,6 +853,20 @@ impl[T] Vec[T] {
     }
 }
 
+impl[T: PartialEq + Clone] Vec[T] {
+    fn unique(ref self) -> Vec[T] {
+        let mut out: Vec[T] = Vec.new();
+        let mut i = 0;
+        while i < self.len() {
+            if not out.contains(self[i]) {
+                out.push(self[i].clone());
+            }
+            i = i + 1;
+        }
+        out
+    }
+}
+
 impl[T: Clone] Vec[Vec[T]] {
     /// Transpose a rectangular matrix; ragged rows truncate to the
     /// shortest row (B-2026-12-25-12).

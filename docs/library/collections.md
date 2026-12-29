@@ -118,6 +118,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `remove` | `fn remove(mut ref self, idx: i64) -> T` | Removes at `idx`, shifting the rest. Panics if out of bounds |
 | `remove_first` | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Removes and returns the first element satisfying `pred`. O(n) |
 | `retain` | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Keeps the elements satisfying `pred` and drops the rest, in one pass |
+| `unique` | `fn unique(ref self) -> Vec[T] where T: PartialEq + Clone` | First occurrence of each element, in order |
 | `dedup` | `fn dedup(mut ref self) where T: PartialEq` | Drops consecutive equal elements |
 | `dedup_by` | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Drops each element `same` calls equal to the element kept before it, keeping the first of each run. `same` gets the later element first, as in Rust |
 | `dedup_by_key` | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Drops each element whose `key` equals the key of the element kept before it, keeping the first of each run |
