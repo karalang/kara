@@ -2477,11 +2477,11 @@ impl<'a> Resolver<'a> {
             ),
             "hex" => Some("format with an f-string hex spec, `f\"{n:x}\"`"),
             "reduce" => Some("fold the iterator: `xs.iter().fold(init, f)`"),
-            "itertools" => Some("use the iterator methods directly, e.g. `xs.iter().combinations(k)`"),
+            "itertools" => Some("use the iterator/collection methods directly, e.g. `v.combinations_eager(k)`"),
             "math" => Some("use the numeric methods directly, e.g. `x.hypot(y)` or `xs.iter().product()`"),
-            "statistics" => Some("sort and take the middle element"),
-            "chain" => Some("flatten with `xs.iter().flat_map(f)`"),
-            "os" => Some("paths are `Path` values; join with `p.join(q)`"),
+            "statistics" => Some("sort, then average the middle two for even length (handle empty input)"),
+            "chain" => Some("join iterators with `a.iter().chain(b.iter())`; flatten nested with `.flat_map(|v| v.iter())`"),
+            "os" => Some("use `import std.path; path.join(a, b)` for paths and `std.fs` for filesystem access; `commonprefix` is a text prefix scan"),
             _ => None,
         };
         if let Some(hint) = py_hint {
