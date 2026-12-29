@@ -64,7 +64,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | perf | 233 |
 | other | 182 |
 | soundness | 163 |
-| miscompile | 127 |
+| miscompile | 128 |
 | run-vs-build | 90 |
 | crash | 82 |
 | codegen-gap | 55 |
@@ -76,14 +76,14 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1111 |
+| typecheck | 1112 |
 | mir | 390 |
-| mir-llvm | 386 |
+| mir-llvm | 387 |
 | cli | 363 |
 | parser | 196 |
 | ownership | 155 |
 | runtime | 149 |
-| interp | 133 |
+| interp | 134 |
 | effect | 86 |
 | resolver | 70 |
 | other | 64 |
@@ -120,6 +120,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
 | B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
+| B-2026-12-29-2 | 2026-12-29 | typecheck+mir-llvm+interp | high | Out-of-i64-range suffixed integer literals accepted by library argument checking wrap to native indices or lengths | — |
 
 ### Relocated
 
