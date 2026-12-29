@@ -1892,6 +1892,28 @@ mod big_stack {
     }
 }
 
+// Overflow-safe (x*y) mod m for full u128 range via double-and-add.
+fn addmod(x: u128, y: u128, m: u128) -> u128 {
+    if x >= m - y {
+        x - (m - y)
+    } else {
+        x + y
+    }
+}
+fn mulmod(mut x: u128, mut y: u128, m: u128) -> u128 {
+    let mut acc = 0u128;
+    x %= m;
+    while y != 0 {
+        if y & 1 == 1 {
+            acc = addmod(acc, x, m);
+        }
+        y >>= 1;
+        if y != 0 {
+            x = addmod(x, x, m);
+        }
+    }
+    acc
+}
 /// Modular inverse, 0 return when none.
 /// # Safety
 /// `out` writable.
@@ -1931,17 +1953,11 @@ pub unsafe extern "C" fn karac_mir_mod_inverse(
         // s_new = old_s - q*s (mod m); q*s may overflow u128, reduce q and s
         // first and use checked widening via splitting s into 64-bit halves.
         let qm = q % m_u;
-        let prod = {
-            let s_lo = s as u64 as u128;
-            let s_hi = s >> 64;
-            let lo = (qm.wrapping_mul(s_lo)) % m_u;
-            let hi = ((qm.wrapping_mul(s_hi)) % m_u).wrapping_mul(1u128 << 64) % m_u;
-            (lo + hi) % m_u
-        };
+        let prod = mulmod(qm, s, m_u);
         let next = if old_s >= prod {
             old_s - prod
         } else {
-            old_s + m_u - prod
+            m_u - (prod - old_s)
         };
         (old_s, s) = (s, next);
     }
