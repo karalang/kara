@@ -138,6 +138,8 @@ const ALWAYS_KEPT: &[&str] = &[
     "count",
     "enumerate",
     "find",
+    // Slice.index_of shares its name with the native String method.
+    "index_of",
     "first",
     "last",
     "join",

@@ -564,6 +564,10 @@ impl[T: PartialEq] Slice[T] {
         None
     }
 
+    fn index_of(self, x: ref T) -> Option[i64] {
+        self.position(x)
+    }
+
     /// Whether the slice ends with `suffix`, element for element; an empty
     /// `suffix` ends every slice.
     fn ends_with(self, suffix: Slice[T]) -> bool {
