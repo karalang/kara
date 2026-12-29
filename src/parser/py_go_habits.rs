@@ -1543,8 +1543,8 @@ impl Parser {
 
     /// Python's list comprehension `[e for x in v]` / `[e for x in v if c]`
     /// is Kāra's `v.iter().map(|x| e).collect()`, with `.filter(|x| c)`
-    /// first (B-2026-11-20-75). A nested or multi-`for` comprehension is
-    /// declined.
+    /// first (B-2026-11-20-75). A nested or multi-`for` comprehension
+    /// gets help, not an automatic rewrite (B-2026-12-25-6).
     pub(super) fn mend_python_comprehension(&mut self) {
         let open = self.pos;
         if !matches!(self.tok_at(open), Some(Token::LeftBracket)) {
@@ -1552,17 +1552,31 @@ impl Parser {
         }
         let mut depth = 0i32;
         let (mut for_at, mut in_at, mut if_at) = (None, None, None);
+        let (mut nested_for_at, mut nested_in_at) = (None, None);
+        let mut separated = false;
         let mut i = open + 1;
         let close = loop {
             match self.tok_at(i) {
                 Some(Token::LeftBracket | Token::LeftParen | Token::LeftBrace) => depth += 1,
                 Some(Token::RightBracket) if depth == 0 => break i,
+                Some(Token::RightParen | Token::RightBrace) if depth == 0 => return,
                 Some(Token::RightBracket | Token::RightParen | Token::RightBrace) => depth -= 1,
+                Some(Token::Comma | Token::Semicolon) if depth == 0 => separated = true,
                 Some(Token::For) if depth == 0 => {
-                    if for_at.is_some() {
-                        return;
+                    if let Some(first) = for_at {
+                        // A real list of expressions may itself contain
+                        // `for` expressions. Only recognize comprehension
+                        // syntax after an element followed by a `for .. in`.
+                        if first == open + 1 || in_at.is_none() || separated {
+                            return;
+                        }
+                        nested_for_at.get_or_insert(i);
+                    } else {
+                        for_at = Some(i);
                     }
-                    for_at = Some(i);
+                }
+                Some(Token::In) if depth == 0 && nested_for_at.is_some() => {
+                    nested_in_at.get_or_insert(i);
                 }
                 Some(Token::In) if depth == 0 && for_at.is_some() && in_at.is_none() => {
                     in_at = Some(i)
@@ -1577,6 +1591,25 @@ impl Parser {
             return;
         };
         if f == open + 1 || n == f + 1 {
+            return;
+        }
+        if let Some(nested) = nested_for_at {
+            if separated
+                || n + 1 == nested
+                || nested_in_at.is_none_or(|inner| inner == nested + 1 || inner + 1 == close)
+            {
+                return;
+            }
+            let at = self.span_at(nested);
+            self.error_at(
+                "a nested list comprehension is Python's: Kāra can build a Vec with nested \
+                 `for` loops and `out.push(value)`",
+                at,
+            );
+            // Recover as an empty list only after the closing bracket has
+            // been found. Keep the source unchanged: ownership and iteration
+            // choices in the loop cannot be inferred reliably.
+            self.tokens.drain(open + 1..close);
             return;
         }
         let text = |me: &Self, a: usize, b: usize| -> Option<String> {
