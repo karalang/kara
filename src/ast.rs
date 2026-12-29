@@ -1966,6 +1966,7 @@ pub fn is_mutating_collection_method(method: &str) -> bool {
             | "reserve_exact"
             | "reverse"
             | "sort"
+            | "sort_desc"
             | "sort_by"
             | "sort_by_key"
             | "swap"

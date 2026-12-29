@@ -12,6 +12,7 @@ The standard collections are library types written in Kāra, not language primit
 | `SortedMap[K, V]` | `BTreeMap<K, V>` | Key-value lookup in key order, `K: Ord` |
 | `SortedSet[T]` | `BTreeSet<T>` | Unique values in ascending order, `T: Ord`; min, max and range queries |
 | `VecDeque[T]` | `VecDeque<T>` | Double-ended queue (ring buffer) |
+| `BitSet` | — | Growable packed bits. `set(i)` panics if `i` is negative; `contains` of a negative index is false and `clear` of one is a no-op. `contains` and `clear` are O(1), `count` is O(words), and `set` is O(1) within existing words but may grow and reallocate storage |
 | `PriorityQueue[T]` | `BinaryHeap<T>` | Binary heap, `T: Ord`. Smallest-first by default, the opposite of Rust's `BinaryHeap` |
 
 `String` and `Str` are in [strings.md](strings.md); `Option` and `Result` are in [core-types.md](core-types.md).
@@ -59,6 +60,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `split_last` | `fn split_last(self) -> Option[(ref T, Slice[T])]` | The last element, borrowed, and the view of the rest before it, as `xs[..n - 1]` is; `None` if empty |
 | `contains` | `fn contains(self, val: T) -> bool where T: PartialEq` | Linear search |
 | `position` | `fn position(self, val: T) -> Option[i64] where T: PartialEq` | First index equal to `val`, or `None`; `iter().position(pred)` searches by predicate instead (B-2026-12-25-11) |
+| `index_of` | `fn index_of(self, val: T) -> Option[i64] where T: PartialEq` | Alias of `position(val)`: first index equal to `val`, or `None` (B-2026-12-25-11) |
 | `starts_with` | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Whether the first `prefix.len()` elements equal `prefix`'s; an empty `prefix` begins every slice |
 | `ends_with` | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Whether the last `suffix.len()` elements equal `suffix`'s |
 | `binary_search` | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Index of an element equal to `val`, or `None`. The sequence must be sorted ascending |

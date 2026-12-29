@@ -1,102 +1,148 @@
-//! B-2026-12-25-11: `count()` on text, interp + JIT + AOT.
-#[cfg(feature = "llvm")]
-use std::path::PathBuf;
-#[cfg(feature = "llvm")]
-use std::process::Command;
-const PROGRAM: &str = "fn main() {
-    let v = [10, 20, 30, 20];
-    println(v.index_of(20));
-    println(v.index_of(99));
-    let s = [\"a\".to_string(), \"b\".to_string()];
-    println(s.index_of(\"b\".to_string()));
+//! B-2026-12-25-11 (partial): first matching value's index in a sequence.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const PROGRAM: &str = r#"struct Key { k: i64, tag: String }
+impl PartialEq for Key { fn eq(ref self, other: ref Key) -> bool { self.k == other.k } }
+fn main() {
+    let v: Vec[i64] = [10, 20, 20, 30];
+    println(f"{v.position(20)} {v.position(99)} {v.position(10)}");
+    let a: Array[i64, 3] = [5, 6, 6];
+    let s: Slice[i64] = v[1..3];
+    println(f"{a.position(6)} {s.position(20)} {v[0..0].position(10)}");
+    let empty: Vec[i64] = [];
+    println(f"{empty.position(0)} {v.iter().position(|x| x == 20)}");
+    let w: Vec[String] = ["a".to_string(), "b".to_string()];
+    println(f"{w.position("b")} {w.position("z")}");
+    let keys = [Key { k: 1, tag: "first" }, Key { k: 2, tag: "other" }, Key { k: 1, tag: "third" }];
+    let needle = Key { k: 1, tag: "needle" };
+    let sl: Slice[Key] = keys.as_slice();
+    println(f"{keys.position(needle)} {sl.position(needle)} {sl[1..].position(needle)}");
+    println(needle.tag);
+    println(keys[0].tag);
 }
-";
-const EXPECTED: &str = "Some(1)
-None
-Some(1)
-";
-#[cfg(feature = "llvm")]
-fn program() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("karac-string-count-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let file = dir.join("main.kara");
-    std::fs::write(&file, PROGRAM).unwrap();
-    file
+"#;
+const WANT: &str = "Some(1) None Some(0)\nSome(1) Some(0) None\nNone Some(1)\nSome(1) None\nSome(0) Some(0) Some(1)\nneedle\nfirst\n";
+
+fn program(tag: &str, src: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("karac-vec-index-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let path = dir.join("main.kara");
+    std::fs::write(&path, src).expect("write");
+    path
 }
-#[cfg(feature = "llvm")]
-fn karac(args: &[&str]) -> (bool, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_karac"))
-        .args(args)
+
+fn run(mode: &str, file: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_karac"))
+        .arg(mode)
+        .arg(file)
         .output()
-        .expect("karac");
-    (
+        .expect("karac")
+}
+
+fn check_output(out: Output, lane: &str) {
+    assert!(
         out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
+        "{lane}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), WANT, "{lane}");
 }
+
 #[test]
-fn vec_index_interp() {
-    let out = karac::mir::lower::run_source(PROGRAM)
-        .unwrap_or_else(|e| panic!("{e}"))
-        .output;
-    assert_eq!(out, EXPECTED);
+fn vec_index_first_match() {
+    let file = program("interp", PROGRAM);
+    check_output(run("__mir-run", &file), "interpreter");
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
+
+#[test]
+fn position_rejects_elements_without_partial_eq() {
+    let file = program("negative", "struct NoEq { n: i64 } fn main() { let v = [NoEq { n: 1 }]; println(v.position(NoEq { n: 1 })); }");
+    let out = run("check", &file);
+    let msg = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "accepted an element without PartialEq"
+    );
+    assert!(
+        msg.contains("E0236") && msg.contains("PartialEq") && msg.contains("position"),
+        "{msg}"
+    );
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
 #[cfg(feature = "llvm")]
 #[test]
-fn vec_index_jit_and_aot() {
-    let file = program();
-    let f = file.to_str().unwrap();
-    for mode in ["run", "__mir-llvm-run"] {
-        let (ok, out) = karac(&[mode, f]);
-        assert!(ok, "{mode}: {out}");
-        assert_eq!(out, EXPECTED, "{mode}");
+fn position_compiled_matches_interpreter() {
+    let file = program("compiled", PROGRAM);
+    for lane in ["__mir-llvm-run", "run"] {
+        check_output(run(lane, &file), lane);
     }
     let dir = file.parent().unwrap();
+    let exe = dir.join(format!("main{}", std::env::consts::EXE_SUFFIX));
     let out = Command::new(env!("CARGO_BIN_EXE_karac"))
         .current_dir(dir)
-        .args(["build", "main.kara"])
+        .args(["build", "main.kara", "-o"])
+        .arg(&exe)
         .output()
         .expect("karac build");
-    let (ok, out) = (
+    assert!(
         out.status.success(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
     );
-    assert!(ok, "{out}");
-    let out = Command::new(dir.join("main")).output().expect("aot exe");
-    assert!(out.status.success());
-    assert_eq!(String::from_utf8_lossy(&out.stdout), EXPECTED);
+    check_output(Command::new(exe).output().expect("AOT exe"), "AOT");
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn vec_index_invalid_arguments_name_count() {
-    for (source, wanted) in [
-        (
-            "fn main() { println(\"aa\".count()); }",
-            "'count' expects 1 argument",
-        ),
-        (
-            "fn main() { println(\"aa\".count(42)); }",
-            "'count' expects a String substring",
-        ),
-    ] {
-        let errors = karac::check_source(source);
-        assert!(
-            errors
-                .iter()
-                .any(|d| d.severity == "error" && d.message.contains(wanted)),
-            "{source}: {errors:?}"
-        );
-        assert!(
-            !errors
-                .iter()
-                .any(|d| d.message.contains("'contains' expects")),
-            "{source}: {errors:?}"
-        );
+fn position_preserves_iterator_and_user_predicates() {
+    let source = r#"struct User { value: i64 }
+impl User {
+    fn position(ref self, pred: Fn(i64) -> bool) -> bool {
+        pred(self.value)
     }
+}
+fn main() {
+    let v = [3, 1, 4];
+    let mut it = v.iter();
+    println(it.position(|x| x == 4).unwrap());
+    println(v.iter().filter(|x| x > 1).position(|x| x == 4).unwrap());
+    let u = User { value: 4 };
+    println(u.position(|x| x == 4));
+}
+"#;
+    let file = program("predicate-controls", source);
+    let checked = run("check", &file);
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
+    let out = run("__mir-run", &file);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "2\n1\ntrue\n");
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+
+    let file = program(
+        "bare-predicate",
+        "fn main() { let v = [3, 1, 4]; println(v.position(|x| x == 4)); }",
+    );
+    let checked = run("check", &file);
+    let msg = String::from_utf8_lossy(&checked.stderr);
+    assert!(
+        !checked.status.success(),
+        "accepted bare sequence predicate"
+    );
+    assert!(
+        msg.contains("E0236") && msg.contains("iter()") && msg.contains("position"),
+        "{msg}"
+    );
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
