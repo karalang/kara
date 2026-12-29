@@ -203,7 +203,7 @@ const RULES: &[Rule] = &[
         "(S, bool)",
     ),
     r(
-        "wrapping_div wrapping_rem saturating_div div_ceil gcd lcm",
+        "wrapping_div wrapping_rem saturating_div div_ceil gcd lcm comb",
         On::Int,
         "",
         "y: S",

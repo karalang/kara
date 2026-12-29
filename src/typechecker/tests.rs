@@ -1733,6 +1733,7 @@ mod number_method_table_tests {
         ("checked_sub", "n.checked_sub(n) u.checked_sub(u)"),
         ("clamp", "x.clamp(0.0, 1.0) n.clamp(0, 1) u.clamp(0, 1)"),
         ("clone", "x.clone() n.clone() u.clone()"),
+        ("comb", "n.comb(n) u.comb(u)"),
         ("copysign", "x.copysign(x)"),
         ("cos", "x.cos()"),
         ("cosh", "x.cosh()"),
