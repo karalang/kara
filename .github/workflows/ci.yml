@@ -139,6 +139,12 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      # CI-only experiment: the formatter corpus dominates shard runtime.
+      # A same-shard Linux A/B (7 tests, 7,694 source programs) measured
+      # opt1 build+run 1329s vs opt2 1084s; debug assertions stayed on.
+      # Keep Build and test profile aligned to reuse compiler artifacts.
+      # Windows/macOS and developer defaults stay unchanged.
+      KARA_CI_KARAC_OPT_LEVEL: ${{ matrix.os == 'ubuntu-latest' && '2' || '1' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -161,16 +167,16 @@ jobs:
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: test-${{ matrix.os }}-${{ matrix.shard }}
+          key: test-${{ matrix.os }}-${{ matrix.shard }}${{ matrix.os == 'ubuntu-latest' && '-karac-o2' || '' }}
 
       - name: Build
-        run: cargo build --all
+        run: cargo --config "profile.dev.package.karac.opt-level=${{ env.KARA_CI_KARAC_OPT_LEVEL }}" build --all
 
       # Two steps, not a shell `if`: windows-latest runs steps in
       # PowerShell by default, where bash test syntax is a parse error.
       - name: Run tests
         if: matrix.shard == 'all'
-        run: cargo test --all --no-fail-fast
+        run: cargo --config "profile.dev.package.karac.opt-level=${{ env.KARA_CI_KARAC_OPT_LEVEL }}" test --all --no-fail-fast
 
       - name: Run tests (shard ${{ matrix.shard }}/4)
         if: matrix.shard != 'all' && runner.os != 'Windows'
@@ -281,6 +287,9 @@ jobs:
       # fail-open allowlist, exact-diff CLI, and workflow truth table.
       - name: Windows-shard classifier self-test
         run: python3 scripts/ci-windows-full-selftest.py
+
+      - name: Test-shard profile and coverage self-test
+        run: python3 scripts/test-shard-selftest.py
 
       # Also pure-python and also seconds. The ledger's integrity rules
       # (B-ID uniqueness, the controlled class/severity/surface/source enums,
