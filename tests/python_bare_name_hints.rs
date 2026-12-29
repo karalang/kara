@@ -44,6 +44,20 @@ fn bare_python_names_hint() {
         ),
         ("fn main() { println(hex(255)); }\n", "{n:x}"),
         ("fn main() { let s = reduce([1, 2]); }\n", "fold(init, f)"),
+        (
+            "fn main() { let m = itertools; }\n",
+            "v.combinations_eager(k)",
+        ),
+        ("fn main() { let m = math; }\n", "x.hypot(y)"),
+        (
+            "fn main() { let m = statistics; }\n",
+            "average the middle two for even length",
+        ),
+        ("fn main() { let m = chain; }\n", "a.iter().chain(b.iter())"),
+        (
+            "fn main() { let m = os; }\n",
+            "commonprefix` is a text prefix scan",
+        ),
     ] {
         let file = program(src);
         let out = karac("check", &file);
@@ -99,6 +113,32 @@ fn hints_use_working_kara_and_leave_defined_names_alone() {
     }"#,
         "7\n2\n4\n",
     );
+    runs(
+        r#"import std.path;
+    fn main() {
+        let a = [1, 2, 3];
+        let b = [4, 5];
+        println(a.combinations_eager(2).len());
+        println(path.join("a", "b"));
+        println((3.0).hypot(4.0));
+        println(a.iter().product());
+        println(a.iter().chain(b.iter()).count());
+        let mat = [[1, 2], [3, 4]];
+        let flat: Vec[i64] = mat.iter().flat_map(|v| v.iter()).collect();
+        println(flat.len());
+        println(f64.INFINITY > 1.0);
+    }"#,
+        "3\na/b\n5.0\n6\n5\n4\ntrue\n",
+    );
+    let file = program("fn main() { let n = int(\"3\"); }\n");
+    let check = karac("check", &file);
+    let text = messages(&check);
+    assert!(!check.status.success(), "{text}");
+    assert!(
+        text.contains("s.parse()") && !text.contains("f64.INFINITY"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
     let file = program("fn main() { let value = 7; println(valu); }\n");
     let check = karac("check", &file);
     assert!(!check.status.success());

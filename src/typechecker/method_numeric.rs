@@ -617,10 +617,7 @@ impl<'a> super::TypeChecker<'a> {
                 receiver_for_lookup,
                 Type::Int(_) | Type::UInt(_) | Type::Float(_)
             ))
-            || (matches!(
-                method,
-                "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb"
-            )
+            || (matches!(method, "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb")
                 && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
         {
             if args.len() != 1 {

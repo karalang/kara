@@ -12,6 +12,7 @@ The standard collections are library types written in Kāra, not language primit
 | `SortedMap[K, V]` | `BTreeMap<K, V>` | Key-value lookup in key order, `K: Ord` |
 | `SortedSet[T]` | `BTreeSet<T>` | Unique values in ascending order, `T: Ord`; min, max and range queries |
 | `VecDeque[T]` | `VecDeque<T>` | Double-ended queue (ring buffer) |
+| `BitSet` | — | Growable packed bits. `set(i)` panics if `i` is negative; `contains` of a negative index is false and `clear` of one is a no-op. `contains` and `clear` are O(1), `count` is O(words), and `set` is O(1) within existing words but may grow and reallocate storage |
 | `PriorityQueue[T]` | `BinaryHeap<T>` | Binary heap, `T: Ord`. Smallest-first by default, the opposite of Rust's `BinaryHeap` |
 
 `String` and `Str` are in [strings.md](strings.md); `Option` and `Result` are in [core-types.md](core-types.md).
@@ -20,7 +21,7 @@ The standard collections are library types written in Kāra, not language primit
 
 **Element traits.** A method that runs a trait on the values it holds has the effects of that trait's impl for the element type at the call, as any call through a bound does ([design.md §12](../design.md#12-effects)). For the built-in element types that is nothing; for a program type it is whatever its impl does. The signatures below say which trait each method runs:
 
-- A method bounded on the element (`where T: PartialEq`, `where T: Ord`, `where T: Clone`, `where T: Display`, `[K: Ord]`) runs that trait's method on the elements it compares, copies or renders: `contains`, `starts_with`, `ends_with` and `dedup` run `eq`; `sort`, `binary_search` and `is_sorted` run `cmp`, and `sort_by_key` the key's `cmp`; `to_vec`, `fill`, `clone_from_slice`, `filled`, `resize` and `extend_from_slice` run `clone`; `join` runs `to_string`.
+- A method bounded on the element (`where T: PartialEq`, `where T: Ord`, `where T: Clone`, `where T: Display`, `[K: Ord]`) runs that trait's method on the elements it compares, copies or renders: `contains`, `starts_with`, `ends_with` and `dedup` run `eq`; `sort`, `binary_search` and `is_sorted` run `cmp`, and `sort_by_key` the key's `cmp`; `to_vec`, `reversed`, `fill`, `clone_from_slice`, `filled`, `resize` and `extend_from_slice` run `clone`; `join` runs `to_string`.
 - A `Map` or `Set` method has the effects of its key's `hash` and `eq`, and of the hasher's methods when `H` is a program type; a `SortedMap`, `SortedSet` or `PriorityQueue` method those of its key's or element's `cmp`. The types are declared with the bound (`Map[K, V]` where `K: Hash + Eq`), so that is every method of the five, `m[key]`, `from`, a literal and a `collect` into one included, whether or not the call compares a key. A `Map`'s values are never hashed or ordered.
 - `==`, `!=`, the ordering operators, `clone()`, `Display` and `Debug` on a collection ([Common traits](#common-traits)) run the same trait on each key, value or element; `==` on a `Map` or `Set` also looks each key up.
 
@@ -58,6 +59,8 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `split_first` | `fn split_first(self) -> Option[(ref T, Slice[T])]` | The first element, borrowed, and the view of the rest, as `xs[1..]` is; `None` if empty. Rust's `split_first()` is the same call (review-thread ruling 2026-12-03, B-2026-12-03-23) |
 | `split_last` | `fn split_last(self) -> Option[(ref T, Slice[T])]` | The last element, borrowed, and the view of the rest before it, as `xs[..n - 1]` is; `None` if empty |
 | `contains` | `fn contains(self, val: T) -> bool where T: PartialEq` | Linear search |
+| `position` | `fn position(self, val: T) -> Option[i64] where T: PartialEq` | First index equal to `val`, or `None`; `iter().position(pred)` searches by predicate instead (B-2026-12-25-11) |
+| `index_of` | `fn index_of(self, val: T) -> Option[i64] where T: PartialEq` | Alias of `position(val)`: first index equal to `val`, or `None` (B-2026-12-25-11) |
 | `starts_with` | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Whether the first `prefix.len()` elements equal `prefix`'s; an empty `prefix` begins every slice |
 | `ends_with` | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Whether the last `suffix.len()` elements equal `suffix`'s |
 | `binary_search` | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Index of an element equal to `val`, or `None`. The sequence must be sorted ascending |
@@ -69,6 +72,8 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `split` | `fn split(self, pred: own MutFn(T) -> bool) -> Vec[Slice[T]]` | The runs between elements `pred` accepts, which are dropped: `[1, 0, 2, 3, 0].split(\|x\| x == 0)` is `[[1], [2, 3], []]`. Separators at either end or side by side give empty runs, so the result always has one more run than there are separators (review-thread ruling 2026-11-09, B-2026-11-08-47) |
 | `chunk_by` | `fn chunk_by(self, same: own MutFn(T, T) -> bool) -> Vec[Slice[T]]` | Consecutive runs in which `same` accepts each adjacent pair: `[1, 1, 2, 3, 3].chunk_by(\|a, b\| a == b)` is `[[1, 1], [2], [3, 3]]`. An empty slice gives no runs (review-thread ruling 2026-11-09, B-2026-11-09-37) |
 | `to_vec` | `fn to_vec(self) -> Vec[T] where T: Clone` | Owned copy |
+| `interleave_eager` | `fn interleave_eager(ref self, other: ref Vec[T]) -> Vec[T] where T: Clone` | Alternate left then right, retaining duplicates and cloning values; append the longer tail. O(n+m) time and output storage; inputs unchanged |
+| `reversed` | `fn reversed(ref self) -> Vec[T] where T: Clone` | A reversed copy; the original is untouched (B-2026-12-24-10) |
 | `try_into_array` | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | The elements copied into an array, `None` when the length is not `N`. `N` is never written at the call: the expected type gives it, a parameter (`u32.from_le_bytes(b[..4].try_into_array().unwrap())`), an annotated `let` (`let a: Array[u8, 4] = s.try_into_array().unwrap();`) or a return type, and where nothing does it is an error that asks for the annotation. Rust's `TryFrom<&[T]> for [T; N]` (`s.try_into()`), which `karac fix` rewrites to this |
 | `join` | `fn join(self, sep: Str) -> String where T: Display` | Displays each element, separated by `sep` |
 | `concat` | `fn concat(self) -> Vec[U]` for `T = Vec[U]`, `Slice[U]` or `Array[U, N]`; `-> String` for `T = String` or `Str` | A sequence of `Vec`s, `Slice`s or arrays flattens into one `Vec` of every element's items in order, as Rust's does; a sequence of text joins into one `String`. On other elements it joins their `Display` forms, which is deprecated in 0.8.x (`karac fix` writes `join("")`) and an error at the next minor release (design.md § Vec, B-2026-11-11-51) |
@@ -79,9 +84,13 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | Method | Signature | Notes |
 |---|---|---|
 | `sort` | `fn sort(mut ref self) where T: Ord` | Stable sort, ascending |
+| `sort_desc` | `fn sort_desc(mut ref self) where T: Ord` | Stable sort, descending (B-2026-12-24-5) |
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |
+| `cartesian_product_eager` | `fn cartesian_product_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(T, U)] where T: Clone` | Every pair in left-major order (duplicates retained), cloning both values. O(n*m) time and output storage; empty when either input is empty |
+| `combinations_eager` | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates C(n,k) vectors and k*C(n,k) cloned elements in index order; empty if `k` out of range, one empty combination for k=0 (B-2026-12-24-14) |
+| `permutations_eager` | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates n! vectors and n*n! cloned elements in index order, duplicates kept by position; empty input has one empty permutation |
 | `fill` | `fn fill(mut ref self, val: T) where T: Clone` | Sets every element to a copy of `val` |
 | `swap` | `fn swap(mut ref self, i: i64, j: i64)` | Exchanges the elements at `i` and `j`. Neither value is destroyed, so no `Drop` body runs. Panics if either index is out of bounds; `i == j` does nothing. This is the way to exchange two elements: `let t = xs[i]; xs[i] = xs[j]; xs[j] = t` is rejected for a non-`Copy` `T` |
 | `rotate_left` | `fn rotate_left(mut ref self, mid: i64)` | Turns the elements `mid` places toward the front: the element at `mid` comes first. Panics if `mid` is outside `0..=len`. On a `Vec`, an array, or a `mut Slice[T]` (`v[a..b].rotate_left(1)`, B-2026-11-15-35) |
@@ -112,6 +121,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `remove` | `fn remove(mut ref self, idx: i64) -> T` | Removes at `idx`, shifting the rest. Panics if out of bounds |
 | `remove_first` | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Removes and returns the first element satisfying `pred`. O(n) |
 | `retain` | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Keeps the elements satisfying `pred` and drops the rest, in one pass |
+| `unique` | `fn unique(ref self) -> Vec[T] where T: PartialEq + Clone` | Eagerly clones the first occurrence of each element, preserving order and leaving the original unchanged. O(n²) comparisons in the worst case and O(n) additional storage; not a lazy iterator adaptor |
 | `dedup` | `fn dedup(mut ref self) where T: PartialEq` | Drops consecutive equal elements |
 | `dedup_by` | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Drops each element `same` calls equal to the element kept before it, keeping the first of each run. `same` gets the later element first, as in Rust |
 | `dedup_by_key` | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Drops each element whose `key` equals the key of the element kept before it, keeping the first of each run |
@@ -120,6 +130,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `copy_from_raw` | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` where `T: Copy` | A new vector holding copies of the `n` elements starting at `p`. This is how bytes or values that a C function hands back (`sqlite3_column_blob`, a filled buffer) become Kāra's. `p` must point at `n` readable elements, which the call's `unsafe { }` promises. `n == 0` reads nothing, so a null `p` is allowed then, and a negative `n` panics. It copies: Kāra has no slice view over C memory yet ([deferred.md](../deferred.md#a-slice-view-over-c-memory-slicefrom_raw_parts)) |
 | `drain` | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Removes the elements at `start..end` (the end excluded), shifting the rest down, and returns them front to back. They are removed at once, so dropping the iterator unread still removes them; the elements it has not yielded drop front to back when it drops. Panics if the range is reversed or past the end. Rust's `drain(a..)`, `drain(..b)`, `drain(a..=b)` and `drain(..)` are refused with the `start..end` that means the same as a fix |
 | `split_off` | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Moves the elements from `at` on into a new `Vec` and returns it, leaving `[0, at)`. Panics if `at > self.len()` |
+| `splice` | `fn splice(mut ref self, at: i64, items: own Vec[T])` | Inserts `items` at `at`, shifting the rest right. Panics if `at` is negative or past the end, as `split_off` does |
 | `clear` | `fn clear(mut ref self)` | Drops every element, first to last (§7.8) |
 | `resize` | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Sets the length to exactly `n`: truncates when shrinking, appends copies of `val` when growing. `n < 0` counts as 0. `val` is cloned into every new slot but the last and moved into the last, as Rust's `resize` does, and dropped when there is no new slot (review-thread ruling 2026-11-16) |
 | `extend` | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Appends every item, in order. `a.extend(b)` moves every element of the `Vec` `b` onto the end of `a`. There is no `append`: a borrowed `b` is emptied onto `a` with `a.extend(mem.take(mut b))` |
@@ -127,6 +138,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `capacity` | `fn capacity(self) -> i64` | A lower bound, not an allocator promise: `capacity() >= len()` always, and `capacity() >= len() + n` after `reserve(n)`. The exact value is unspecified, so compare with `>=` |
 | `reserve` | `fn reserve(mut ref self, additional: i64)` | Makes room for `additional` more elements; it may over-allocate. `additional <= 0` does nothing. Never changes `len()` |
 | `reserve_exact` | `fn reserve_exact(mut ref self, additional: i64)` | As `reserve`, but asks for no slack beyond `len() + additional` |
+| `transpose` | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Only on nested `Vec[Vec[T]]`: transpose, ragged rows truncate to shortest, source unchanged (B-2026-12-25-12) |
 
 Build a `Vec` from an iterator with `collect` ([iterators.md](iterators.md)).
 
@@ -235,6 +247,7 @@ A B-tree map, `K: Ord`. Every operation is O(log n), and iteration is in ascendi
 | `range` | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to)`, half-open like `from..to`. Empty if `from >= to` |
 | `range_inclusive` | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys in `[from, to]`, like `from..=to`. Empty if `from > to` |
 | `range_from` | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | Entries with keys `>= from`, ascending, like Rust's `range(from..)`: a prefix scan is `range_from(prefix).take_while(\|(k, _)\| k.starts_with(prefix))` |
+| `rank` | `fn rank(self, key: K) -> i64` | How many keys are `< key` (B-2026-12-24-13) |
 | `floor` | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `<= key` |
 | `ceiling` | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | The entry with the smallest key `>= key` |
 | `lower` | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | The entry with the largest key `< key`. Rust's `range(..k).next_back()` |

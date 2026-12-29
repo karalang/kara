@@ -13960,9 +13960,6 @@ impl<'a> Interp<'a> {
                 other => err(format!("{name} of {other:?}")),
             })
             .collect::<R<_>>()?;
-        // Euclid on unsigned magnitudes works for MIN too and never takes
-        // a remainder by zero. A signed gcd that cannot fit Self (MIN
-        // paired with MIN or zero) traps just like a plain arithmetic result.
         if let ("comb", [n, k]) = (method, ints.as_slice()) {
             let (n, k) = if signed {
                 (*n, *k)
@@ -14024,6 +14021,9 @@ impl<'a> Interp<'a> {
             }
             return Ok(Value::Int(r as i128));
         }
+        // Euclid on unsigned magnitudes works for MIN too and never takes
+        // a remainder by zero. A signed gcd that cannot fit Self (MIN
+        // paired with MIN or zero) traps just like a plain arithmetic result.
         if let ("gcd" | "lcm" | "is_coprime", [a, b]) = (method, ints.as_slice()) {
             let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
             let (mut a, mut b) = (magnitude(*a), magnitude(*b));

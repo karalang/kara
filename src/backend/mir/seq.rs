@@ -1196,6 +1196,7 @@ impl<'ctx> Cx<'ctx, '_> {
             // Rust's `str::to_ascii_{upper,lower}case` (B-2026-11-26-63).
             "to_ascii_uppercase" => Some(6),
             "to_ascii_lowercase" => Some(7),
+            "capitalize" => Some(8),
             _ => None,
         };
         match (method, args) {
@@ -1594,7 +1595,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, v.into())?;
                 self.drop_moved(&args[1..])?;
             }
-            ("find", [s, needle]) => {
+            ("find" | "index_of", [s, needle]) | ("find_from", [s, needle, _]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
                 let (np, nn, c) = if matches!(self.tys.kind(nt), TyKind::Char) {
@@ -1610,11 +1611,41 @@ impl<'ctx> Cx<'ctx, '_> {
                 } else {
                     return Ok(None);
                 };
-                let at = self.rt_int(
-                    "str_find",
-                    &[sp.into(), sn.into(), np.into(), nn.into(), c.into()],
-                    64,
-                )?;
+                let at = if let Some(offset) = args.get(2) {
+                    let from_ty = self.operand_type(offset)?;
+                    let unsigned =
+                        matches!(self.tys.kind(from_ty), TyKind::Int(it) if !it.signed());
+                    let from = if unsigned {
+                        let v = self.operand_scalar(offset)?.into_int_value();
+                        if v.get_type().get_bit_width() < 64 {
+                            self.builder
+                                .build_int_z_extend(v, self.llcx.i64_type(), "")
+                                .map_err(e)?
+                        } else {
+                            v
+                        }
+                    } else {
+                        self.int_arg(offset)?
+                    };
+                    self.rt_int(
+                        "str_find_from",
+                        &[
+                            sp.into(),
+                            sn.into(),
+                            np.into(),
+                            nn.into(),
+                            c.into(),
+                            from.into(),
+                        ],
+                        64,
+                    )?
+                } else {
+                    self.rt_int(
+                        "str_find",
+                        &[sp.into(), sn.into(), np.into(), nn.into(), c.into()],
+                        64,
+                    )?
+                };
                 self.store_opt_int(dest, at)?;
                 self.drop_moved(&args[1..])?;
             }
@@ -2595,6 +2626,32 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.drop_moved(&args[1..])?;
             }
             ("sort" | "sort_unstable", []) => self.sort_own_order(p, n, el, size)?,
+            ("sort_desc", []) => {
+                let signed = match self.tys.kind(el) {
+                    TyKind::Int(IntTy::I128 | IntTy::U128) => None,
+                    TyKind::Int(i) => Some(i.signed()),
+                    TyKind::Char | TyKind::Bool => Some(false),
+                    _ => None,
+                };
+                match signed {
+                    Some(signed)
+                        if self.user_cmp_body(el).is_none() && matches!(size, 1 | 2 | 4 | 8) =>
+                    {
+                        let kind = size * 8 + if signed { 256 } else { 0 };
+                        self.rt(
+                            "sort_int_desc",
+                            &[p.into(), n.into(), self.i64(kind).into()],
+                        )?
+                    }
+                    _ => {
+                        let cmp = self.sort_cmp(el);
+                        self.rt(
+                            "sort_desc",
+                            &[p.into(), n.into(), self.i64(size).into(), cmp.into()],
+                        )?
+                    }
+                }
+            }
             (
                 "sort_by"
                 | "sort_unstable_by"

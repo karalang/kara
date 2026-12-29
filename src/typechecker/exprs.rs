@@ -1628,7 +1628,7 @@ impl<'a> super::TypeChecker<'a> {
             Some("contains") => {
                 "test the chars instead: `s.chars().any(|c| ..)`".to_string()
             }
-            Some("find") => {
+            Some("find" | "index_of") => {
                 "find it in the chars instead: `s.char_indices().find(|(_, c)| ..)` gives the byte offset and the char"
                     .to_string()
             }
@@ -15746,6 +15746,9 @@ impl<'a> super::TypeChecker<'a> {
     /// (B-2026-10-25-11).
     pub(super) fn check_i64_arg(&mut self, arg: &Expr, actual: &Type) {
         let want = Type::Int(IntSize::I64);
+        if let Some((value, sfx)) = Self::suffixed_int_literal_value(arg) {
+            self.check_int_literal_fits(value, &want, &arg.span, sfx);
+        }
         if self.check_assignable(&want, actual, arg.span) {
             self.check_int_widening_coercion(arg, &want, actual);
         }

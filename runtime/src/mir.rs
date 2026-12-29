@@ -1895,7 +1895,7 @@ mod big_stack {
 /// Binomial coefficient n choose k, 0 return on overflow.
 ///
 /// # Safety
-/// `out` is writable.
+/// `out` is writable for 16 bytes. On success it receives the result bits.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_comb(
     n_lo: u64,
@@ -1948,7 +1948,8 @@ fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
-/// `binary_search`: index found under `cmp`, or -1.
+/// `binary_search`: the index std's search over the `n` elements of
+/// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
 ///
 /// # Safety
 /// `buf` holds `n` elements; `cmp` is sound on an element and the key.
