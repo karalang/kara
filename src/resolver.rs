@@ -2198,11 +2198,18 @@ impl<'a> Resolver<'a> {
                 None,
                 "`sorted` is Python's: sort a copy, `let mut w = v.clone(); w.sort();`",
             ),
-            "int" | "float" => (
+            "int" => (
                 1,
                 None,
                 "a number is read from text with `s.parse()`, which returns a `Result` \
                  (`s.parse().unwrap()` stops the program on bad text, as Python's raises)",
+            ),
+            "float" => (
+                1,
+                None,
+                "a number is read from text with `s.parse()`, which returns a `Result` \
+                 (`s.parse().unwrap()` stops the program on bad text, as Python's raises); \
+                 infinity is `f64.INFINITY`",
             ),
             "append" => (
                 2,
@@ -2476,6 +2483,11 @@ impl<'a> Resolver<'a> {
             ),
             "hex" => Some("format with an f-string hex spec, `f\"{n:x}\"`"),
             "reduce" => Some("fold the iterator: `xs.iter().fold(init, f)`"),
+            "itertools" => Some("use the iterator/collection methods directly, e.g. `v.combinations_eager(k)`"),
+            "math" => Some("use the numeric methods directly, e.g. `x.hypot(y)` or `xs.iter().product()`"),
+            "statistics" => Some("sort, then take the middle element for odd length or average the middle two for even length (handle empty input)"),
+            "chain" => Some("join iterators with `a.iter().chain(b.iter())`; flatten nested with `.flat_map(|v| v.iter())`"),
+            "os" => Some("use `import std.path; path.join(a, b)` for paths and `std.fs` for filesystem access; `commonprefix` is a text prefix scan"),
             _ => None,
         };
         if let Some(hint) = py_hint {

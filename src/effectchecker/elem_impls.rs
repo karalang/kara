@@ -592,6 +592,7 @@ pub fn method_traits(family: Family, method: &str) -> &'static [(ElemTrait, Scop
             | "permutations_eager"
             | "transpose"
             | "cartesian_product_eager"
+            | "interleave_eager"
             | "fill"
             | "clone_from_slice"
             | "resize"

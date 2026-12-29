@@ -335,6 +335,13 @@ fn eager_collection_combinators_charge_both_inputs_and_bounds() {
     ] {
         loud_then_quiet(tag, &program(CLONE, body));
     }
+    loud_then_quiet(
+        "interleave-clone",
+        &program(
+            CLONE,
+            "let xs = [a]; let ys = [b]; let out = xs.as_slice().interleave_eager(ys);",
+        ),
+    );
     let body = "let xs = [a, b]; let out = xs.unique();";
     loud_then_quiet(
         "unique-clone",

@@ -357,6 +357,22 @@ impl[T] Slice[T] {
         if pred(last) { base + 1 } else { base }
     }
 
+    /// Alternate values from both sequences, then clone the remaining tail.
+    fn interleave_eager(ref self, other: ref Vec[T]) -> Vec[T] where T: Clone {
+        let mut out: Vec[T] = Vec.new();
+        let mut i = 0;
+        while i < self.len() or i < other.len() {
+            if i < self.len() {
+                out.push(self[i].clone());
+            }
+            if i < other.len() {
+                out.push(other[i].clone());
+            }
+            i = i + 1;
+        }
+        out
+    }
+
     /// A reversed copy, leaving this vector untouched
     /// (B-2026-12-24-10).
     fn reversed(ref self) -> Vec[T] where T: Clone {
