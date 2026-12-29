@@ -359,23 +359,24 @@ impl[T] Slice[T] {
 
     /// A reversed copy, leaving this vector untouched
     /// (B-2026-12-24-10).
-    fn reversed(ref self) -> Vec[T] where T: Clone {
-        let mut out = self.as_slice().to_vec();
-        out.reverse();
-        out
-    }
-
-    fn cartesian_product_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(T, U)] where T: Clone {
-        let mut out: Vec[(T, U)] = Vec.new();
+    fn interleave_eager(ref self, other: ref Vec[T]) -> Vec[T] where T: Clone {
+        let mut out: Vec[T] = Vec.new();
         let mut i = 0;
-        while i < self.len() {
-            let mut j = 0;
-            while j < other.len() {
-                out.push((self[i].clone(), other[j].clone()));
-                j = j + 1;
+        while i < self.len() or i < other.len() {
+            if i < self.len() {
+                out.push(self[i].clone());
+            }
+            if i < other.len() {
+                out.push(other[i].clone());
             }
             i = i + 1;
         }
+        out
+    }
+
+    fn reversed(ref self) -> Vec[T] where T: Clone {
+        let mut out = self.as_slice().to_vec();
+        out.reverse();
         out
     }
 
@@ -868,20 +869,6 @@ impl[T] Vec[T] {
                 self.push(x);
             }
         }
-    }
-}
-
-impl[T: PartialEq + Clone] Vec[T] {
-    fn unique(ref self) -> Vec[T] {
-        let mut out: Vec[T] = Vec.new();
-        let mut i = 0;
-        while i < self.len() {
-            if not out.contains(self[i]) {
-                out.push(self[i].clone());
-            }
-            i = i + 1;
-        }
-        out
     }
 }
 
