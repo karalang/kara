@@ -321,6 +321,29 @@ fn copying_elements_is_charged_their_clone_and_filling_in_their_default() {
     );
 }
 
+#[test]
+fn eager_collection_combinators_charge_both_inputs_and_bounds() {
+    for (tag, body) in [
+        (
+            "cartesian-left",
+            "let xs = [a]; let ys = [1]; let out = xs.as_slice().cartesian_product_eager(ys);",
+        ),
+        (
+            "cartesian-right",
+            "let xs = [1]; let ys = [a]; let out = xs.as_slice().cartesian_product_eager(ys);",
+        ),
+    ] {
+        loud_then_quiet(tag, &program(CLONE, body));
+    }
+    let body = "let xs = [a, b]; let out = xs.unique();";
+    loud_then_quiet(
+        "unique-clone",
+        &program(&format!("{QUIET_EQ}\n{CLONE}"), body),
+    );
+    let quiet_clone = CLONE.replace(LOUD, "");
+    loud_then_quiet("unique-eq", &program(&format!("{EQ}\n{quiet_clone}"), body));
+}
+
 /// A derived impl runs the trait on each field, so it reaches a field's
 /// written impl, through as many derived types as lie between.
 #[test]
