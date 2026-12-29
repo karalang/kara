@@ -63,6 +63,17 @@ def assign(n):
     return shards, loads, lib_doc_shard
 
 
+def cargo_command():
+    # Keep the CI Build step and every test invocation on the same profile.
+    # An unset variable preserves the repository's normal local/scheduled profile.
+    level = os.environ.get("KARA_CI_KARAC_OPT_LEVEL")
+    if level is None:
+        return ["cargo"]
+    if level not in ("1", "2"):
+        raise ValueError("KARA_CI_KARAC_OPT_LEVEL must be 1 or 2")
+    return ["cargo", "--config", f"profile.dev.package.karac.opt-level={level}"]
+
+
 def main():
     i, n = int(sys.argv[1]), int(sys.argv[2])
     shards, loads, lib_doc_shard = assign(n)
@@ -74,14 +85,15 @@ def main():
     if os.environ.get("TEST_SHARD_DRY_RUN"):
         print("\n".join(mine))
         return 0
+    cargo = cargo_command()
     rc = 0
     os.environ["FMT_CORPUS_SHARD"] = f"{i}/{n}"
     if i == lib_doc_shard:
-        rc |= subprocess.run(["cargo", "test", "--workspace", "--lib",
+        rc |= subprocess.run(cargo + ["test", "--workspace", "--lib",
                               "--bins", "--no-fail-fast"]).returncode
-        rc |= subprocess.run(["cargo", "test", "--workspace", "--doc",
+        rc |= subprocess.run(cargo + ["test", "--workspace", "--doc",
                               "--no-fail-fast"]).returncode
-    args = ["cargo", "test", "--no-fail-fast"]
+    args = cargo + ["test", "--no-fail-fast"]
     for t in mine:
         args += ["--test", t]
     rc |= subprocess.run(args).returncode

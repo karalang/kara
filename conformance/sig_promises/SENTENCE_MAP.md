@@ -50,180 +50,182 @@ section, or from conformance/sig_promises/owners.toml.
 | 88 | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Slice[T] | cell |
 | 89 | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Slice[T] | cell |
 | 90 | `fn reverse(mut ref self)` | Slice[T] | cell |
-| 91 | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
-| 92 | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
-| 93 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
-| 94 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
-| 95 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
-| 96 | `fn rotate_right(mut ref self, k: i64)` | Slice[T] | cell |
-| 97 | `fn clone_from_slice(mut ref self, src: Slice[T]) where T: Clone` | Slice[T] | cell |
-| 99 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` | Slice[T] | cell |
-| 111 | `fn new() -> Vec[T]` | Vec[T] | cell |
-| 112 | `fn with_capacity(cap: i64) -> Vec[T]` | Vec[T] | cell |
-| 113 | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | Vec[T] | cell |
-| 114 | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | Vec[T] | cell |
-| 115 | `fn as_slice(self) -> Slice[T]` | Vec[T] | cell |
-| 116 | `fn as_ptr(self) -> *const T` | Vec[T] | cell |
-| 117 | `fn push(mut ref self, val: own T)` | Vec[T] | cell |
-| 118 | `fn pop(mut ref self) -> Option[T]` | Vec[T] | cell |
-| 119 | `fn insert(mut ref self, idx: i64, val: own T)` | Vec[T] | cell |
-| 120 | `fn remove(mut ref self, idx: i64) -> T` | Vec[T] | cell |
-| 121 | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Vec[T] | cell |
-| 122 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Vec[T] | cell |
-| 123 | `fn dedup(mut ref self) where T: PartialEq` | Vec[T] | cell |
-| 124 | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Vec[T] | cell |
-| 125 | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Vec[T] | cell |
-| 126 | `fn truncate(mut ref self, len: i64)` | Vec[T] | cell |
-| 127 | `unsafe fn set_len(mut ref self, n: i64)` | Vec[T] | cell |
-| 128 | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` | Vec[T] | cell |
-| 129 | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Vec[T] | cell |
-| 130 | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Vec[T] | cell |
-| 131 | `fn splice(mut ref self, at: i64, items: own Vec[T])` | Vec[T] | cell |
-| 132 | `fn clear(mut ref self)` | Vec[T] | cell |
-| 133 | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Vec[T] | cell |
-| 134 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Vec[T] | cell |
-| 135 | `fn extend_from_slice(mut ref self, items: Slice[T]) where T: Clone` | Vec[T] | cell |
-| 136 | `fn capacity(self) -> i64` | Vec[T] | cell |
-| 137 | `fn reserve(mut ref self, additional: i64)` | Vec[T] | cell |
-| 138 | `fn reserve_exact(mut ref self, additional: i64)` | Vec[T] | cell |
-| 139 | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Vec[T] | cell |
-| 151 | `fn new() -> Map[K, V, H]` | Map[K, V, H] | cell |
-| 152 | `fn from(pairs: own Vec[(K, V)]) -> Map[K, V, H]` | Map[K, V, H] | cell |
-| 153 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | Map[K, V, H] | cell |
-| 154 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | Map[K, V, H] | cell |
-| 155 | `fn get(self, key: K) -> Option[ref V]` | Map[K, V, H] | cell |
-| 156 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | Map[K, V, H] | cell |
-| 157 | `fn remove(mut ref self, key: K) -> Option[V]` | Map[K, V, H] | cell |
-| 158 | `fn contains_key(self, key: K) -> bool` | Map[K, V, H] | cell |
-| 159 | `fn len(self) -> i64` | Map[K, V, H] | cell |
-| 160 | `fn is_empty(self) -> bool` | Map[K, V, H] | cell |
-| 161 | `fn keys(self) -> impl Iterator[Item = ref K]` | Map[K, V, H] | cell |
-| 162 | `fn values(self) -> impl Iterator[Item = ref V]` | Map[K, V, H] | cell |
-| 163 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | Map[K, V, H] | cell |
-| 164 | `fn into_keys(own self) -> impl Iterator[Item = K]` | Map[K, V, H] | cell |
-| 165 | `fn into_values(own self) -> impl Iterator[Item = V]` | Map[K, V, H] | cell |
-| 166 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | Map[K, V, H] | cell |
-| 167 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | Map[K, V, H] | cell |
-| 168 | `fn clear(mut ref self)` | Map[K, V, H] | cell |
-| 169 | `fn reserve(mut ref self, additional: i64)` | Map[K, V, H] | cell |
-| 182 | `fn or_insert(own self, default: own V) -> mut ref V` | Entry[K, V] | cell |
-| 183 | `fn or_insert_with(own self, f: own OnceFn() -> V) -> mut ref V` | Entry[K, V] | cell |
-| 184 | `fn and_modify(own self, f: own OnceFn(mut ref V)) -> Entry[K, V]` | Entry[K, V] | cell |
-| 206 | `fn new() -> Set[T, H]` | Set[T, H] | cell |
-| 207 | `fn from(items: own Vec[T]) -> Set[T, H]` | Set[T, H] | cell |
-| 208 | `fn insert(mut ref self, val: own T) -> bool` | Set[T, H] | cell |
-| 209 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Set[T, H] | cell |
-| 210 | `fn remove(mut ref self, val: T) -> bool` | Set[T, H] | cell |
-| 211 | `fn contains(self, val: T) -> bool` | Set[T, H] | cell |
-| 212 | `fn len(self) -> i64` | Set[T, H] | cell |
-| 213 | `fn is_empty(self) -> bool` | Set[T, H] | cell |
-| 214 | `fn union(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
-| 215 | `fn intersection(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
-| 216 | `fn difference(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
-| 217 | `fn is_disjoint(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
-| 218 | `fn is_subset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
-| 219 | `fn is_superset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
-| 220 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Set[T, H] | cell |
-| 221 | `fn reserve(mut ref self, additional: i64)` | Set[T, H] | cell |
-| 222 | `fn clear(mut ref self)` | Set[T, H] | cell |
-| 232 | `fn new() -> SortedMap[K, V]` | SortedMap[K, V] | cell |
-| 233 | `fn from(pairs: own Vec[(K, V)]) -> SortedMap[K, V]` | SortedMap[K, V] | cell |
-| 234 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | SortedMap[K, V] | cell |
-| 235 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | SortedMap[K, V] | cell |
-| 236 | `fn get(self, key: K) -> Option[ref V]` | SortedMap[K, V] | cell |
-| 237 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | SortedMap[K, V] | cell |
-| 238 | `fn remove(mut ref self, key: K) -> Option[V]` | SortedMap[K, V] | cell |
-| 239 | `fn contains_key(self, key: K) -> bool` | SortedMap[K, V] | cell |
-| 240 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | SortedMap[K, V] | cell |
-| 241 | `fn len(self) -> i64` | SortedMap[K, V] | cell |
-| 242 | `fn is_empty(self) -> bool` | SortedMap[K, V] | cell |
-| 243 | `fn keys(self) -> impl Iterator[Item = ref K]` | SortedMap[K, V] | cell |
-| 244 | `fn values(self) -> impl Iterator[Item = ref V]` | SortedMap[K, V] | cell |
-| 245 | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
-| 246 | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
-| 247 | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
-| 248 | `fn rank(self, key: K) -> i64` | SortedMap[K, V] | cell |
-| 249 | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 250 | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 251 | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 252 | `fn higher(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 253 | `fn first(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 254 | `fn last(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
-| 255 | `fn pop_first(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
-| 256 | `fn pop_last(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
-| 257 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | SortedMap[K, V] | cell |
-| 258 | `fn into_keys(own self) -> impl Iterator[Item = K]` | SortedMap[K, V] | cell |
-| 259 | `fn into_values(own self) -> impl Iterator[Item = V]` | SortedMap[K, V] | cell |
-| 260 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | SortedMap[K, V] | cell |
-| 261 | `fn clear(mut ref self)` | SortedMap[K, V] | cell |
-| 271 | `fn new() -> SortedSet[T]` | SortedSet[T] | cell |
-| 272 | `fn from(items: own Vec[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 273 | `fn insert(mut ref self, val: own T) -> bool` | SortedSet[T] | cell |
-| 274 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | SortedSet[T] | cell |
-| 275 | `fn remove(mut ref self, val: T) -> bool` | SortedSet[T] | cell |
-| 276 | `fn contains(self, val: T) -> bool` | SortedSet[T] | cell |
-| 277 | `fn min(self) -> Option[ref T]` | SortedSet[T] | cell |
-| 278 | `fn max(self) -> Option[ref T]` | SortedSet[T] | cell |
-| 279 | `fn pop_first(mut ref self) -> Option[T]` | SortedSet[T] | cell |
-| 280 | `fn pop_last(mut ref self) -> Option[T]` | SortedSet[T] | cell |
-| 281 | `fn clear(mut ref self)` | SortedSet[T] | cell |
-| 282 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | SortedSet[T] | cell |
-| 283 | `fn range(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
-| 284 | `fn range_inclusive(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
-| 285 | `fn range_from(self, from: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
-| 286 | `fn floor(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
-| 287 | `fn ceiling(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
-| 288 | `fn lower(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
-| 289 | `fn higher(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
-| 290 | `fn len(self) -> i64` | SortedSet[T] | cell |
-| 291 | `fn is_empty(self) -> bool` | SortedSet[T] | cell |
-| 292 | `fn union(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 293 | `fn intersection(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 294 | `fn difference(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
-| 295 | `fn is_disjoint(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
-| 296 | `fn is_subset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
-| 297 | `fn is_superset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
-| 322 | `fn new() -> VecDeque[T]` | VecDeque[T] | cell |
-| 323 | `fn with_capacity(cap: i64) -> VecDeque[T]` | VecDeque[T] | cell |
-| 324 | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | VecDeque[T] | cell |
-| 325 | `fn from(v: own Vec[T]) -> VecDeque[T]` | VecDeque[T] | cell |
-| 326 | `fn push_back(mut ref self, val: own T)` | VecDeque[T] | cell |
-| 327 | `fn push_front(mut ref self, val: own T)` | VecDeque[T] | cell |
-| 328 | `fn pop_back(mut ref self) -> Option[T]` | VecDeque[T] | cell |
-| 329 | `fn pop_front(mut ref self) -> Option[T]` | VecDeque[T] | cell |
-| 330 | `fn front(self) -> Option[ref T]` | VecDeque[T] | cell |
-| 331 | `fn back(self) -> Option[ref T]` | VecDeque[T] | cell |
-| 332 | `fn get(self, idx: i64) -> Option[ref T]` | VecDeque[T] | cell |
-| 333 | `fn len(self) -> i64` | VecDeque[T] | cell |
-| 334 | `fn is_empty(self) -> bool` | VecDeque[T] | cell |
-| 335 | `fn clear(mut ref self)` | VecDeque[T] | cell |
-| 336 | `fn contains(self, val: T) -> bool where T: PartialEq` | VecDeque[T] | cell |
-| 337 | `fn insert(mut ref self, idx: i64, val: own T)` | VecDeque[T] | cell |
-| 338 | `fn remove(mut ref self, idx: i64) -> T` | VecDeque[T] | cell |
-| 339 | `fn swap(mut ref self, i: i64, j: i64)` | VecDeque[T] | cell |
-| 340 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | VecDeque[T] | cell |
-| 341 | `fn truncate(mut ref self, len: i64)` | VecDeque[T] | cell |
-| 342 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | VecDeque[T] | cell |
-| 356 | `fn new() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 357 | `fn max_first() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 358 | `fn from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 359 | `fn max_first_from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
-| 360 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
-| 361 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
-| 362 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
-| 363 | `fn remove(mut ref self, x: ref T) -> bool` | PriorityQueue[T] | cell |
-| 364 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
-| 365 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
-| 366 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
-| 367 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 368 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
-| 369 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
-| 398 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
-| 472 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
-| 472 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
-| 484 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
-| 485 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
-| 497 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
+| 91 | `fn cartesian_product_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(T, U)] where T: Clone` | Slice[T] | cell |
+| 92 | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
+| 93 | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Slice[T] | cell |
+| 94 | `fn fill(mut ref self, val: T) where T: Clone` | Slice[T] | cell |
+| 95 | `fn swap(mut ref self, i: i64, j: i64)` | Slice[T] | cell |
+| 96 | `fn rotate_left(mut ref self, mid: i64)` | Slice[T] | cell |
+| 97 | `fn rotate_right(mut ref self, k: i64)` | Slice[T] | cell |
+| 98 | `fn clone_from_slice(mut ref self, src: Slice[T]) where T: Clone` | Slice[T] | cell |
+| 100 | `fn split_at_mut(mut ref self, mid: i64) -> (mut Slice[T], mut Slice[T])` | Slice[T] | cell |
+| 112 | `fn new() -> Vec[T]` | Vec[T] | cell |
+| 113 | `fn with_capacity(cap: i64) -> Vec[T]` | Vec[T] | cell |
+| 114 | `fn filled(n: i64, val: own T) -> Vec[T] where T: Clone` | Vec[T] | cell |
+| 115 | `fn from_fn(n: i64, f: own MutFn(i64) -> T) -> Vec[T]` | Vec[T] | cell |
+| 116 | `fn as_slice(self) -> Slice[T]` | Vec[T] | cell |
+| 117 | `fn as_ptr(self) -> *const T` | Vec[T] | cell |
+| 118 | `fn push(mut ref self, val: own T)` | Vec[T] | cell |
+| 119 | `fn pop(mut ref self) -> Option[T]` | Vec[T] | cell |
+| 120 | `fn insert(mut ref self, idx: i64, val: own T)` | Vec[T] | cell |
+| 121 | `fn remove(mut ref self, idx: i64) -> T` | Vec[T] | cell |
+| 122 | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Vec[T] | cell |
+| 123 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Vec[T] | cell |
+| 124 | `fn unique(ref self) -> Vec[T] where T: PartialEq + Clone` | Vec[T] | cell |
+| 125 | `fn dedup(mut ref self) where T: PartialEq` | Vec[T] | cell |
+| 126 | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Vec[T] | cell |
+| 127 | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Vec[T] | cell |
+| 128 | `fn truncate(mut ref self, len: i64)` | Vec[T] | cell |
+| 129 | `unsafe fn set_len(mut ref self, n: i64)` | Vec[T] | cell |
+| 130 | `unsafe fn copy_from_raw(p: *const T, n: i64) -> Vec[T]` | Vec[T] | cell |
+| 131 | `fn drain(mut ref self, r: Range[i64]) -> VecIntoIter[T]` | Vec[T] | cell |
+| 132 | `fn split_off(mut ref self, at: i64) -> Vec[T]` | Vec[T] | cell |
+| 133 | `fn splice(mut ref self, at: i64, items: own Vec[T])` | Vec[T] | cell |
+| 134 | `fn clear(mut ref self)` | Vec[T] | cell |
+| 135 | `fn resize(mut ref self, n: i64, val: own T) where T: Clone` | Vec[T] | cell |
+| 136 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Vec[T] | cell |
+| 137 | `fn extend_from_slice(mut ref self, items: Slice[T]) where T: Clone` | Vec[T] | cell |
+| 138 | `fn capacity(self) -> i64` | Vec[T] | cell |
+| 139 | `fn reserve(mut ref self, additional: i64)` | Vec[T] | cell |
+| 140 | `fn reserve_exact(mut ref self, additional: i64)` | Vec[T] | cell |
+| 141 | `fn transpose(self) -> Vec[Vec[T]] where T: Clone` | Vec[T] | cell |
+| 153 | `fn new() -> Map[K, V, H]` | Map[K, V, H] | cell |
+| 154 | `fn from(pairs: own Vec[(K, V)]) -> Map[K, V, H]` | Map[K, V, H] | cell |
+| 155 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | Map[K, V, H] | cell |
+| 156 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | Map[K, V, H] | cell |
+| 157 | `fn get(self, key: K) -> Option[ref V]` | Map[K, V, H] | cell |
+| 158 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | Map[K, V, H] | cell |
+| 159 | `fn remove(mut ref self, key: K) -> Option[V]` | Map[K, V, H] | cell |
+| 160 | `fn contains_key(self, key: K) -> bool` | Map[K, V, H] | cell |
+| 161 | `fn len(self) -> i64` | Map[K, V, H] | cell |
+| 162 | `fn is_empty(self) -> bool` | Map[K, V, H] | cell |
+| 163 | `fn keys(self) -> impl Iterator[Item = ref K]` | Map[K, V, H] | cell |
+| 164 | `fn values(self) -> impl Iterator[Item = ref V]` | Map[K, V, H] | cell |
+| 165 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | Map[K, V, H] | cell |
+| 166 | `fn into_keys(own self) -> impl Iterator[Item = K]` | Map[K, V, H] | cell |
+| 167 | `fn into_values(own self) -> impl Iterator[Item = V]` | Map[K, V, H] | cell |
+| 168 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | Map[K, V, H] | cell |
+| 169 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | Map[K, V, H] | cell |
+| 170 | `fn clear(mut ref self)` | Map[K, V, H] | cell |
+| 171 | `fn reserve(mut ref self, additional: i64)` | Map[K, V, H] | cell |
+| 184 | `fn or_insert(own self, default: own V) -> mut ref V` | Entry[K, V] | cell |
+| 185 | `fn or_insert_with(own self, f: own OnceFn() -> V) -> mut ref V` | Entry[K, V] | cell |
+| 186 | `fn and_modify(own self, f: own OnceFn(mut ref V)) -> Entry[K, V]` | Entry[K, V] | cell |
+| 208 | `fn new() -> Set[T, H]` | Set[T, H] | cell |
+| 209 | `fn from(items: own Vec[T]) -> Set[T, H]` | Set[T, H] | cell |
+| 210 | `fn insert(mut ref self, val: own T) -> bool` | Set[T, H] | cell |
+| 211 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | Set[T, H] | cell |
+| 212 | `fn remove(mut ref self, val: T) -> bool` | Set[T, H] | cell |
+| 213 | `fn contains(self, val: T) -> bool` | Set[T, H] | cell |
+| 214 | `fn len(self) -> i64` | Set[T, H] | cell |
+| 215 | `fn is_empty(self) -> bool` | Set[T, H] | cell |
+| 216 | `fn union(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
+| 217 | `fn intersection(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
+| 218 | `fn difference(self, other: Set[T, H]) -> Set[T, H]` | Set[T, H] | cell |
+| 219 | `fn is_disjoint(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
+| 220 | `fn is_subset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
+| 221 | `fn is_superset(self, other: Set[T, H]) -> bool` | Set[T, H] | cell |
+| 222 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Set[T, H] | cell |
+| 223 | `fn reserve(mut ref self, additional: i64)` | Set[T, H] | cell |
+| 224 | `fn clear(mut ref self)` | Set[T, H] | cell |
+| 234 | `fn new() -> SortedMap[K, V]` | SortedMap[K, V] | cell |
+| 235 | `fn from(pairs: own Vec[(K, V)]) -> SortedMap[K, V]` | SortedMap[K, V] | cell |
+| 236 | `fn insert(mut ref self, key: own K, val: own V) -> Option[V]` | SortedMap[K, V] | cell |
+| 237 | `fn extend[I: IntoIterator[Item = (K, V)]](mut ref self, items: own I)` | SortedMap[K, V] | cell |
+| 238 | `fn get(self, key: K) -> Option[ref V]` | SortedMap[K, V] | cell |
+| 239 | `fn get_mut(mut ref self, key: K) -> Option[mut ref V]` | SortedMap[K, V] | cell |
+| 240 | `fn remove(mut ref self, key: K) -> Option[V]` | SortedMap[K, V] | cell |
+| 241 | `fn contains_key(self, key: K) -> bool` | SortedMap[K, V] | cell |
+| 242 | `fn entry(mut ref self, key: own K) -> Entry[K, V]` | SortedMap[K, V] | cell |
+| 243 | `fn len(self) -> i64` | SortedMap[K, V] | cell |
+| 244 | `fn is_empty(self) -> bool` | SortedMap[K, V] | cell |
+| 245 | `fn keys(self) -> impl Iterator[Item = ref K]` | SortedMap[K, V] | cell |
+| 246 | `fn values(self) -> impl Iterator[Item = ref V]` | SortedMap[K, V] | cell |
+| 247 | `fn range(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
+| 248 | `fn range_inclusive(self, from: K, to: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
+| 249 | `fn range_from(self, from: K) -> impl Iterator[Item = (ref K, ref V)]` | SortedMap[K, V] | cell |
+| 250 | `fn rank(self, key: K) -> i64` | SortedMap[K, V] | cell |
+| 251 | `fn floor(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 252 | `fn ceiling(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 253 | `fn lower(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 254 | `fn higher(self, key: K) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 255 | `fn first(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 256 | `fn last(self) -> Option[(ref K, ref V)]` | SortedMap[K, V] | cell |
+| 257 | `fn pop_first(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
+| 258 | `fn pop_last(mut ref self) -> Option[(K, V)]` | SortedMap[K, V] | cell |
+| 259 | `fn values_mut(mut ref self) -> impl Iterator[Item = mut ref V]` | SortedMap[K, V] | cell |
+| 260 | `fn into_keys(own self) -> impl Iterator[Item = K]` | SortedMap[K, V] | cell |
+| 261 | `fn into_values(own self) -> impl Iterator[Item = V]` | SortedMap[K, V] | cell |
+| 262 | `fn retain(mut ref self, pred: own MutFn(K, mut ref V) -> bool)` | SortedMap[K, V] | cell |
+| 263 | `fn clear(mut ref self)` | SortedMap[K, V] | cell |
+| 273 | `fn new() -> SortedSet[T]` | SortedSet[T] | cell |
+| 274 | `fn from(items: own Vec[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 275 | `fn insert(mut ref self, val: own T) -> bool` | SortedSet[T] | cell |
+| 276 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | SortedSet[T] | cell |
+| 277 | `fn remove(mut ref self, val: T) -> bool` | SortedSet[T] | cell |
+| 278 | `fn contains(self, val: T) -> bool` | SortedSet[T] | cell |
+| 279 | `fn min(self) -> Option[ref T]` | SortedSet[T] | cell |
+| 280 | `fn max(self) -> Option[ref T]` | SortedSet[T] | cell |
+| 281 | `fn pop_first(mut ref self) -> Option[T]` | SortedSet[T] | cell |
+| 282 | `fn pop_last(mut ref self) -> Option[T]` | SortedSet[T] | cell |
+| 283 | `fn clear(mut ref self)` | SortedSet[T] | cell |
+| 284 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | SortedSet[T] | cell |
+| 285 | `fn range(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
+| 286 | `fn range_inclusive(self, from: T, to: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
+| 287 | `fn range_from(self, from: T) -> impl Iterator[Item = ref T]` | SortedSet[T] | cell |
+| 288 | `fn floor(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 289 | `fn ceiling(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 290 | `fn lower(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 291 | `fn higher(self, val: T) -> Option[ref T]` | SortedSet[T] | cell |
+| 292 | `fn len(self) -> i64` | SortedSet[T] | cell |
+| 293 | `fn is_empty(self) -> bool` | SortedSet[T] | cell |
+| 294 | `fn union(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 295 | `fn intersection(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 296 | `fn difference(self, other: SortedSet[T]) -> SortedSet[T]` | SortedSet[T] | cell |
+| 297 | `fn is_disjoint(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
+| 298 | `fn is_subset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
+| 299 | `fn is_superset(self, other: SortedSet[T]) -> bool` | SortedSet[T] | cell |
+| 324 | `fn new() -> VecDeque[T]` | VecDeque[T] | cell |
+| 325 | `fn with_capacity(cap: i64) -> VecDeque[T]` | VecDeque[T] | cell |
+| 326 | `fn try_with_capacity(cap: i64) -> Result[VecDeque[T], AllocError]` | VecDeque[T] | cell |
+| 327 | `fn from(v: own Vec[T]) -> VecDeque[T]` | VecDeque[T] | cell |
+| 328 | `fn push_back(mut ref self, val: own T)` | VecDeque[T] | cell |
+| 329 | `fn push_front(mut ref self, val: own T)` | VecDeque[T] | cell |
+| 330 | `fn pop_back(mut ref self) -> Option[T]` | VecDeque[T] | cell |
+| 331 | `fn pop_front(mut ref self) -> Option[T]` | VecDeque[T] | cell |
+| 332 | `fn front(self) -> Option[ref T]` | VecDeque[T] | cell |
+| 333 | `fn back(self) -> Option[ref T]` | VecDeque[T] | cell |
+| 334 | `fn get(self, idx: i64) -> Option[ref T]` | VecDeque[T] | cell |
+| 335 | `fn len(self) -> i64` | VecDeque[T] | cell |
+| 336 | `fn is_empty(self) -> bool` | VecDeque[T] | cell |
+| 337 | `fn clear(mut ref self)` | VecDeque[T] | cell |
+| 338 | `fn contains(self, val: T) -> bool where T: PartialEq` | VecDeque[T] | cell |
+| 339 | `fn insert(mut ref self, idx: i64, val: own T)` | VecDeque[T] | cell |
+| 340 | `fn remove(mut ref self, idx: i64) -> T` | VecDeque[T] | cell |
+| 341 | `fn swap(mut ref self, i: i64, j: i64)` | VecDeque[T] | cell |
+| 342 | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | VecDeque[T] | cell |
+| 343 | `fn truncate(mut ref self, len: i64)` | VecDeque[T] | cell |
+| 344 | `fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I)` | VecDeque[T] | cell |
+| 358 | `fn new() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 359 | `fn max_first() -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 360 | `fn from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 361 | `fn max_first_from(v: own Vec[T]) -> PriorityQueue[T]` | PriorityQueue[T] | cell |
+| 362 | `fn push(mut ref self, x: own T)` | PriorityQueue[T] | cell |
+| 363 | `fn peek(self) -> Option[ref T]` | PriorityQueue[T] | cell |
+| 364 | `fn pop(mut ref self) -> Option[T]` | PriorityQueue[T] | cell |
+| 365 | `fn remove(mut ref self, x: ref T) -> bool` | PriorityQueue[T] | cell |
+| 366 | `fn len(self) -> i64` | PriorityQueue[T] | cell |
+| 367 | `fn is_empty(self) -> bool` | PriorityQueue[T] | cell |
+| 368 | `fn clear(mut ref self)` | PriorityQueue[T] | cell |
+| 369 | `fn into_sorted_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 370 | `fn iter(self) -> VecIter[T]` | PriorityQueue[T] | cell |
+| 371 | `fn into_vec(own self) -> Vec[T]` | PriorityQueue[T] | cell |
+| 400 | `fn fill[C: Extend[i64]](c: mut ref C)` |  | non-cell: a prose mention, not a statement of the signature |
+| 474 | `fn push(...)` |  | non-cell: a prose mention, not a statement of the signature |
+| 474 | `fn fill[T: Clone](v: mut ref Vec[T], n: i64, val: T) -> Result[(), AllocError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 486 | `fn write(mut ref self, bytes: Slice[u8]);` | Hasher | cell (trait) |
+| 487 | `fn finish(self) -> u64;` | Hasher | cell (trait) |
+| 499 | `fn build(self) -> Self.Hasher;` | BuildHasher | cell (trait) |
 
 ## concurrency.md
 
@@ -964,60 +966,61 @@ section, or from conformance/sig_promises/owners.toml.
 | 56 | `fn cmp(self, other: Str) -> Ordering` | Str | cell |
 | 57 | `fn find(self, pat: Str) -> Option[i64]` | Str | cell |
 | 58 | `fn index_of(self, p: Str) -> Option[i64]` | Str | cell |
-| 59 | `fn rfind(self, pat: Str) -> Option[i64]` | Str | cell |
-| 60 | `fn match_indices(self, pat: Str) -> impl Iterator[Item = (i64, Str)]` | Str | cell |
-| 61 | `fn matches(self, pat: Str) -> impl Iterator[Item = Str]` | Str | cell |
-| 62 | `fn split_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
-| 63 | `fn rsplit_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
-| 64 | `fn split_at(self, mid: i64) -> (Str, Str)` | Str | cell |
-| 65 | `fn strip_prefix(self, prefix: Str) -> Option[Str]` | Str | cell |
-| 66 | `fn strip_suffix(self, suffix: Str) -> Option[Str]` | Str | cell |
-| 67 | `fn split(self, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
-| 68 | `fn splitn(self, n: i64, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
-| 69 | `fn lines(self) -> impl Iterator[Item = Str]` | Str | cell |
-| 70 | `fn split_whitespace(self) -> impl Iterator[Item = Str]` | Str | cell |
-| 71 | `fn trim(self) -> Str` | Str | cell |
-| 72 | `fn trim_start(self) -> Str` | Str | cell |
-| 73 | `fn trim_end(self) -> Str` | Str | cell |
-| 74 | `fn replace(self, from: Str, to: Str) -> String` | Str | cell |
-| 75 | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | Str | cell |
-| 76 | `fn to_uppercase(self) -> String` | Str | cell |
-| 77 | `fn repeat(self, n: i64) -> String` | Str | cell |
-| 78 | `fn sorted(self) -> String` | Str | cell |
-| 79 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
-| 80 | `fn to_lowercase(self) -> String` | Str | cell |
-| 81 | `fn capitalize(self) -> String` | Str | cell |
-| 82 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
-| 83 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
-| 84 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
-| 85 | `fn to_string(self) -> String` | Str | cell |
-| 86 | `fn clone(self) -> String` | Str | cell |
-| 87 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
-| 89 | `fn substring(self, start: i64) -> String` | Str | cell |
-| 89 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
-| 90 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
-| 100 | `fn new() -> String` | String | cell |
-| 101 | `fn with_capacity(cap: i64) -> String` | String | cell |
-| 102 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
-| 103 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
-| 104 | `fn as_str(self) -> Str` | String | cell |
-| 105 | `fn reversed(ref self) -> String` | String | cell |
-| 106 | `fn push(mut ref self, c: char)` | String | cell |
-| 107 | `fn push_str(mut ref self, s: Str)` | String | cell |
-| 108 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
-| 109 | `fn clear(mut ref self)` | String | cell |
-| 110 | `fn retain(mut ref self, pred: own MutFn(char) -> bool)` | String | cell |
-| 111 | `fn pop(mut ref self) -> Option[char]` | String | cell |
-| 112 | `fn truncate(mut ref self, len: i64)` | String | cell |
-| 113 | `fn reserve(mut ref self, additional: i64)` | String | cell |
-| 114 | `fn add(self, other: String) -> String` | String | cell |
-| 142 | `fn as_ptr(self) -> *const u8` | CStr | cell |
-| 143 | `fn len(self) -> i64` | CStr | cell |
-| 144 | `fn is_empty(self) -> bool` | CStr | cell |
-| 145 | `fn bytes(self) -> Slice[u8]` | CStr | cell |
-| 146 | `fn to_str(self) -> Result[Str, Utf8Error]` | CStr | cell |
-| 147 | `fn to_string(self) -> Result[String, Utf8Error]` | CStr | cell |
-| 148 | `fn to_string_lossy(self) -> String` | CStr | cell |
+| 59 | `fn find_from(self, p: Str, from: i64) -> Option[i64]` | Str | cell |
+| 60 | `fn rfind(self, pat: Str) -> Option[i64]` | Str | cell |
+| 61 | `fn match_indices(self, pat: Str) -> impl Iterator[Item = (i64, Str)]` | Str | cell |
+| 62 | `fn matches(self, pat: Str) -> impl Iterator[Item = Str]` | Str | cell |
+| 63 | `fn split_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
+| 64 | `fn rsplit_once(self, sep: Str) -> Option[(Str, Str)]` | Str | cell |
+| 65 | `fn split_at(self, mid: i64) -> (Str, Str)` | Str | cell |
+| 66 | `fn strip_prefix(self, prefix: Str) -> Option[Str]` | Str | cell |
+| 67 | `fn strip_suffix(self, suffix: Str) -> Option[Str]` | Str | cell |
+| 68 | `fn split(self, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
+| 69 | `fn splitn(self, n: i64, sep: Str) -> impl Iterator[Item = Str]` | Str | cell |
+| 70 | `fn lines(self) -> impl Iterator[Item = Str]` | Str | cell |
+| 71 | `fn split_whitespace(self) -> impl Iterator[Item = Str]` | Str | cell |
+| 72 | `fn trim(self) -> Str` | Str | cell |
+| 73 | `fn trim_start(self) -> Str` | Str | cell |
+| 74 | `fn trim_end(self) -> Str` | Str | cell |
+| 75 | `fn replace(self, from: Str, to: Str) -> String` | Str | cell |
+| 76 | `fn replacen(self, from: Str, to: Str, n: i64) -> String` | Str | cell |
+| 77 | `fn to_uppercase(self) -> String` | Str | cell |
+| 78 | `fn repeat(self, n: i64) -> String` | Str | cell |
+| 79 | `fn sorted(self) -> String` | Str | cell |
+| 80 | `fn sorted_by(self, cmp: Fn(char, char) -> Ordering) -> String` | Str | cell |
+| 81 | `fn to_lowercase(self) -> String` | Str | cell |
+| 82 | `fn capitalize(self) -> String` | Str | cell |
+| 83 | `fn to_ascii_uppercase(self) -> String` | Str | cell |
+| 84 | `fn to_ascii_lowercase(self) -> String` | Str | cell |
+| 85 | `fn normalize(self, form: NormalizationForm) -> String` | Str | cell |
+| 86 | `fn to_string(self) -> String` | Str | cell |
+| 87 | `fn clone(self) -> String` | Str | cell |
+| 88 | `fn to_cstring(self) -> Result[CString, NulError]` | Str | cell |
+| 90 | `fn substring(self, start: i64) -> String` | Str | cell |
+| 90 | `fn substring(self, start: i64, end: i64) -> String` | Str | cell |
+| 91 | `fn slice(self, start: i64, end: i64) -> Str` | Str | cell |
+| 101 | `fn new() -> String` | String | cell |
+| 102 | `fn with_capacity(cap: i64) -> String` | String | cell |
+| 103 | `fn from_utf8(bytes: Slice[u8]) -> Result[String, Utf8Error]` | String | cell |
+| 104 | `fn from_utf8_lossy(bytes: Slice[u8]) -> String` | String | cell |
+| 105 | `fn as_str(self) -> Str` | String | cell |
+| 106 | `fn reversed(ref self) -> String` | String | cell |
+| 107 | `fn push(mut ref self, c: char)` | String | cell |
+| 108 | `fn push_str(mut ref self, s: Str)` | String | cell |
+| 109 | `fn extend[I: IntoIterator[Item = char]](mut ref self, items: own I)` | String | cell |
+| 110 | `fn clear(mut ref self)` | String | cell |
+| 111 | `fn retain(mut ref self, pred: own MutFn(char) -> bool)` | String | cell |
+| 112 | `fn pop(mut ref self) -> Option[char]` | String | cell |
+| 113 | `fn truncate(mut ref self, len: i64)` | String | cell |
+| 114 | `fn reserve(mut ref self, additional: i64)` | String | cell |
+| 115 | `fn add(self, other: String) -> String` | String | cell |
+| 143 | `fn as_ptr(self) -> *const u8` | CStr | cell |
+| 144 | `fn len(self) -> i64` | CStr | cell |
+| 145 | `fn is_empty(self) -> bool` | CStr | cell |
+| 146 | `fn bytes(self) -> Slice[u8]` | CStr | cell |
+| 147 | `fn to_str(self) -> Result[Str, Utf8Error]` | CStr | cell |
+| 148 | `fn to_string(self) -> Result[String, Utf8Error]` | CStr | cell |
+| 149 | `fn to_string_lossy(self) -> String` | CStr | cell |
 
 ## time-random-env.md
 

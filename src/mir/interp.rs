@@ -14396,6 +14396,15 @@ impl<'a> Interp<'a> {
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
                 self.option(ret, at)
             }
+            "find_from" => {
+                let from = usize::try_from(int(2)?).unwrap_or(usize::MAX);
+                let needle = text(1)?;
+                let at = s
+                    .get(from..)
+                    .and_then(|tail| tail.find(needle))
+                    .map(|b| Value::Int((from + b) as i128));
+                self.option(ret, at)
+            }
             "char_at" => {
                 // The i-th char, `None` past the end or below zero.
                 let i = int(1)?;
@@ -23005,6 +23014,7 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "find_from",
     "index_of",
     "as_str",
     "cmp",

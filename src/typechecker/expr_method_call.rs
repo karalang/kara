@@ -202,6 +202,7 @@ pub(crate) const STRING_BUILTIN_METHODS: &[&str] = &[
     "ends_with",
     "eq_ignore_ascii_case",
     "find",
+    "find_from",
     "index_of",
     "is_empty",
     "len",
