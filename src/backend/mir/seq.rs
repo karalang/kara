@@ -1618,7 +1618,23 @@ impl<'ctx> Cx<'ctx, '_> {
                         64,
                     )?
                 } else {
-                    let from = self.int_arg(&rest[0])?;
+                    let from_ty = self.operand_type(&rest[0])?;
+                    let unsigned = matches!(
+                        self.tys.kind(from_ty),
+                        TyKind::Int(it) if !it.signed()
+                    );
+                    let from = if unsigned {
+                        let v = self.operand_scalar(&rest[0])?.into_int_value();
+                        if v.get_type().get_bit_width() < 64 {
+                            self.builder
+                                .build_int_z_extend(v, self.llcx.i64_type(), "")
+                                .map_err(e)?
+                        } else {
+                            v
+                        }
+                    } else {
+                        self.int_arg(&rest[0])?
+                    };
                     self.rt_int(
                         "str_find_from",
                         &[
