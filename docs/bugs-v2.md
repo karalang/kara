@@ -120,7 +120,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
 | B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
-| B-2026-12-29-2 | 2026-12-29 | typecheck+mir-llvm+interp | high | Out-of-i64-range suffixed integer literals accepted by library argument checking wrap to native indices or lengths | — |
 
 ### Relocated
 
@@ -2740,6 +2739,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-26-2 | typecheck+mir-llvm+interp | high | Generic impl receiver shape matches owned scalar instead of nested borrowed/Vec payload: invalid Option[i64].cloned() typechecks, silently produces N… | a387bc606b8ce7b5a307d762b9af8b175e071018 |
 | B-2026-12-28-1 | mir-llvm | medium | Legal lossless integer method operands check and interpret but native JIT/AOT report method not lowered | Implemented in PR #87: int_peer preserves the existing lite… |
 | B-2026-12-29-1 | mir-llvm | high | Legal lossless unsigned widening to native i64 library arguments sign-extends high-bit values | Implemented in PR #92: native int_arg extends narrow unsign… |
+| B-2026-12-29-2 | typecheck+mir-llvm+interp | high | Out-of-i64-range suffixed integer literals accepted by library argument checking wrap to native indices or lengths | Implemented in PR #93: check_i64_arg invokes the existing c… |
 
 </details>
 
