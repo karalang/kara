@@ -60,6 +60,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `split_last` | `fn split_last(self) -> Option[(ref T, Slice[T])]` | The last element, borrowed, and the view of the rest before it, as `xs[..n - 1]` is; `None` if empty |
 | `contains` | `fn contains(self, val: T) -> bool where T: PartialEq` | Linear search |
 | `position` | `fn position(self, val: T) -> Option[i64] where T: PartialEq` | First index equal to `val`, or `None`; `iter().position(pred)` searches by predicate instead (B-2026-12-25-11) |
+| `index_of` | `fn index_of(self, val: T) -> Option[i64] where T: PartialEq` | Alias of `position(val)`: first index equal to `val`, or `None` (B-2026-12-25-11) |
 | `starts_with` | `fn starts_with(self, prefix: Slice[T]) -> bool where T: PartialEq` | Whether the first `prefix.len()` elements equal `prefix`'s; an empty `prefix` begins every slice |
 | `ends_with` | `fn ends_with(self, suffix: Slice[T]) -> bool where T: PartialEq` | Whether the last `suffix.len()` elements equal `suffix`'s |
 | `binary_search` | `fn binary_search(self, val: T) -> Option[i64] where T: Ord` | Index of an element equal to `val`, or `None`. The sequence must be sorted ascending |
@@ -86,6 +87,7 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `sort_by` | `fn sort_by(mut ref self, cmp: own MutFn(T, T) -> Ordering)` | Stable sort by a comparison: `w.sort_by(f64.total_cmp)` |
 | `sort_by_key` | `fn sort_by_key[K: Ord](mut ref self, key: own MutFn(T) -> K)` | Stable sort by a derived key |
 | `reverse` | `fn reverse(mut ref self)` | Reverses in place |
+| `cartesian_product_eager` | `fn cartesian_product_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(T, U)] where T: Clone` | Every pair in left-major order (duplicates retained), cloning both values. O(n*m) time and output storage; empty when either input is empty |
 | `combinations_eager` | `fn combinations_eager(ref self, k: i64) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates C(n,k) vectors and k*C(n,k) cloned elements in index order; empty if `k` out of range, one empty combination for k=0 (B-2026-12-24-14) |
 | `permutations_eager` | `fn permutations_eager(ref self) -> Vec[Vec[T]] where T: Clone` | Eagerly allocates n! vectors and n*n! cloned elements in index order, duplicates kept by position; empty input has one empty permutation |
 | `fill` | `fn fill(mut ref self, val: T) where T: Clone` | Sets every element to a copy of `val` |
@@ -118,7 +120,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `remove` | `fn remove(mut ref self, idx: i64) -> T` | Removes at `idx`, shifting the rest. Panics if out of bounds |
 | `remove_first` | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Removes and returns the first element satisfying `pred`. O(n) |
 | `retain` | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Keeps the elements satisfying `pred` and drops the rest, in one pass |
-| `unique` | `fn unique(ref self) -> Vec[T] where T: PartialEq + Clone` | First occurrence of each element, in order |
+| `unique` | `fn unique(ref self) -> Vec[T] where T: PartialEq + Clone` | Eagerly clones the first occurrence of each element, preserving order and leaving the original unchanged. O(n²) comparisons in the worst case and O(n) additional storage; not a lazy iterator adaptor |
 | `dedup` | `fn dedup(mut ref self) where T: PartialEq` | Drops consecutive equal elements |
 | `dedup_by` | `fn dedup_by(mut ref self, same: own MutFn(T, T) -> bool)` | Drops each element `same` calls equal to the element kept before it, keeping the first of each run. `same` gets the later element first, as in Rust |
 | `dedup_by_key` | `fn dedup_by_key[K: PartialEq](mut ref self, key: own MutFn(T) -> K)` | Drops each element whose `key` equals the key of the element kept before it, keeping the first of each run |

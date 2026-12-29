@@ -2384,12 +2384,20 @@ impl<'ctx> Cx<'ctx, '_> {
         }
     }
 
-    /// An integer operand, widened (or narrowed) to `i64` as a signed value.
+    /// An integer operand, widened to `i64` according to its source signedness,
+    /// or narrowed to the native argument width.
     pub(super) fn int_arg(&mut self, a: &Operand) -> R<IntValue<'ctx>> {
         let v = self.operand_scalar(a)?.into_int_value();
         let w = v.get_type().get_bit_width();
         let t = self.llcx.i64_type();
+        let unsigned = matches!(
+            self.tys.kind(self.operand_type(a)?),
+            TyKind::Int(it) if !it.signed()
+        );
         Ok(match w.cmp(&64) {
+            std::cmp::Ordering::Less if unsigned => {
+                self.builder.build_int_z_extend(v, t, "").map_err(e)?
+            }
             std::cmp::Ordering::Less => self.builder.build_int_s_extend(v, t, "").map_err(e)?,
             std::cmp::Ordering::Greater => self.builder.build_int_truncate(v, t, "").map_err(e)?,
             std::cmp::Ordering::Equal => v,
