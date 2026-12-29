@@ -1300,15 +1300,24 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     /// The integer argument `y` as a peer of the receiver `x`: the same
-    /// type, or an unsuffixed literal (typed `i64`) cast to it.
+    /// type, an integer literal cast to it, or a lossless widening of a
+    /// non-literal integer operand.
     fn int_peer(&mut self, x: IntValue<'ctx>, xty: Ty, y: &Operand) -> R<Option<IntValue<'ctx>>> {
         let yt = self.operand_type(y)?;
         let v = self.operand_scalar(y)?.into_int_value();
         if yt == xty {
             return Ok(Some(v));
         }
+        let lossless = match (self.tys.kind(xty), self.tys.kind(yt), y) {
+            (_, _, Operand::Const(_)) => true,
+            (TyKind::Int(to), TyKind::Int(from), _) => {
+                (to.signed() == from.signed() && to.bits() >= from.bits())
+                    || (to.signed() && !from.signed() && to.bits() > from.bits())
+            }
+            _ => false,
+        };
         match (self.tys.kind(yt), y) {
-            (TyKind::Int(from), Operand::Const(_)) => Ok(Some(
+            (TyKind::Int(from), _) if lossless => Ok(Some(
                 self.builder
                     .build_int_cast_sign_flag(v, x.get_type(), from.signed(), "")
                     .map_err(e)?,
@@ -2127,7 +2136,7 @@ impl<'ctx> Cx<'ctx, '_> {
             self.store_int_as(dest, v, it.signed())?;
             return Ok(Some(()));
         }
-        if method == "gcd" && args.len() == 2 {
+        if matches!(method, "gcd" | "lcm" | "is_coprime") && args.len() == 2 {
             let xty = self.operand_type(&args[0])?;
             let x = self.operand_scalar(&args[0])?.into_int_value();
             let Some(y) = self.int_peer(x, xty, &args[1])? else {
@@ -2150,6 +2159,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 }
             };
             let (x, y) = (magnitude(x)?, magnitude(y)?);
+            let (ox, oy) = (x, y);
             let pre = b.get_insert_block().ok_or("no block")?;
             let f = self.cur_fn()?;
             let head = self.llcx.append_basic_block(f, "gcd.head");
@@ -2171,13 +2181,54 @@ impl<'ctx> Cx<'ctx, '_> {
             a.add_incoming(&[(&x, pre), (&rv, body)]);
             r.add_incoming(&[(&y, pre), (&next, body)]);
             b.position_at_end(done);
+            if method == "is_coprime" {
+                let one = xt.const_int(1, false);
+                let eq = b
+                    .build_int_compare(IntPredicate::EQ, av, one, "")
+                    .map_err(e)?;
+                self.store_bool(dest, eq)?;
+                return Ok(Some(()));
+            }
+            let result = if method == "lcm" {
+                // lcm(0, b) = 0; else |a|/gcd * |b| with overflow trap.
+                let zero_gcd = b
+                    .build_int_compare(IntPredicate::EQ, av, z, "")
+                    .map_err(e)?;
+                let safe_gcd = b
+                    .build_select(zero_gcd, xt.const_int(1, false), av, "")
+                    .map_err(e)?
+                    .into_int_value();
+                let q = b.build_int_unsigned_div(ox, safe_gcd, "").map_err(e)?;
+                let prod = self.builder.build_int_mul(q, oy, "").map_err(e)?;
+                let oy_zero_pre = b
+                    .build_int_compare(IntPredicate::EQ, oy, z, "")
+                    .map_err(e)?;
+                let safe_oy = b
+                    .build_select(oy_zero_pre, xt.const_int(1, false), oy, "")
+                    .map_err(e)?
+                    .into_int_value();
+                let back = b.build_int_unsigned_div(prod, safe_oy, "").map_err(e)?;
+                let ok = b
+                    .build_int_compare(IntPredicate::EQ, back, q, "")
+                    .map_err(e)?;
+                let oy_zero = b
+                    .build_int_compare(IntPredicate::EQ, oy, z, "")
+                    .map_err(e)?;
+                let ok = b.build_or(ok, oy_zero, "").map_err(e)?;
+                let selected = b.build_select(zero_gcd, z, prod, "");
+                self.abort_unless(ok, "integer overflow")?;
+                selected.map_err(e)?.into_int_value()
+            } else {
+                av
+            };
             if it.signed() {
-                let fits = b
-                    .build_int_compare(IntPredicate::SGE, av, z, "")
+                let fits = self
+                    .builder
+                    .build_int_compare(IntPredicate::SGE, result, z, "")
                     .map_err(e)?;
                 self.abort_unless(fits, "integer overflow")?;
             }
-            self.store_int_as(dest, av, it.signed())?;
+            self.store_int_as(dest, result, it.signed())?;
             return Ok(Some(()));
         }
         if matches!(
