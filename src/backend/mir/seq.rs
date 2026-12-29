@@ -1595,7 +1595,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 self.store(d, v.into())?;
                 self.drop_moved(&args[1..])?;
             }
-            ("find" | "index_of" | "find_from", [s, needle, rest @ ..]) => {
+            ("find" | "index_of", [s, needle]) | ("find_from", [s, needle, _]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let nt = self.operand_type(needle)?;
                 let (np, nn, c) = if matches!(self.tys.kind(nt), TyKind::Char) {
@@ -1611,20 +1611,12 @@ impl<'ctx> Cx<'ctx, '_> {
                 } else {
                     return Ok(None);
                 };
-                let at = if rest.is_empty() {
-                    self.rt_int(
-                        "str_find",
-                        &[sp.into(), sn.into(), np.into(), nn.into(), c.into()],
-                        64,
-                    )?
-                } else {
-                    let from_ty = self.operand_type(&rest[0])?;
-                    let unsigned = matches!(
-                        self.tys.kind(from_ty),
-                        TyKind::Int(it) if !it.signed()
-                    );
+                let at = if let Some(offset) = args.get(2) {
+                    let from_ty = self.operand_type(offset)?;
+                    let unsigned =
+                        matches!(self.tys.kind(from_ty), TyKind::Int(it) if !it.signed());
                     let from = if unsigned {
-                        let v = self.operand_scalar(&rest[0])?.into_int_value();
+                        let v = self.operand_scalar(offset)?.into_int_value();
                         if v.get_type().get_bit_width() < 64 {
                             self.builder
                                 .build_int_z_extend(v, self.llcx.i64_type(), "")
@@ -1633,7 +1625,7 @@ impl<'ctx> Cx<'ctx, '_> {
                             v
                         }
                     } else {
-                        self.int_arg(&rest[0])?
+                        self.int_arg(offset)?
                     };
                     self.rt_int(
                         "str_find_from",
@@ -1645,6 +1637,12 @@ impl<'ctx> Cx<'ctx, '_> {
                             c.into(),
                             from.into(),
                         ],
+                        64,
+                    )?
+                } else {
+                    self.rt_int(
+                        "str_find",
+                        &[sp.into(), sn.into(), np.into(), nn.into(), c.into()],
                         64,
                     )?
                 };

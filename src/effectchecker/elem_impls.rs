@@ -584,9 +584,18 @@ pub fn method_traits(family: Family, method: &str) -> &'static [(ElemTrait, Scop
     match family {
         Family::Seq => match method {
             "contains" | "starts_with" | "ends_with" | "dedup" => &[(T::Eq, Whole)],
+            "unique" => &[(T::Eq, Whole), (T::Clone, Whole)],
             "binary_search" | "is_sorted" | "sort" | "sort_desc" => &[(T::Ord, Whole)],
-            "to_vec" | "reversed" | "combinations_eager" | "permutations_eager" | "transpose"
-            | "fill" | "clone_from_slice" | "resize" | "extend_from_slice" => &[(T::Clone, Whole)],
+            "to_vec"
+            | "reversed"
+            | "combinations_eager"
+            | "permutations_eager"
+            | "transpose"
+            | "cartesian_product_eager"
+            | "fill"
+            | "clone_from_slice"
+            | "resize"
+            | "extend_from_slice" => &[(T::Clone, Whole)],
             "join" => &[(T::Display, Whole)],
             _ => &[],
         },
