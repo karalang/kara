@@ -2488,6 +2488,10 @@ impl<'a> Resolver<'a> {
             "statistics" => Some("sort, then take the middle element for odd length or average the middle two for even length (handle empty input)"),
             "chain" => Some("join iterators with `a.iter().chain(b.iter())`; flatten nested with `.flat_map(|v| v.iter())`"),
             "os" => Some("use `import std.path; path.join(a, b)` for paths and `std.fs` for filesystem access; `commonprefix` is a text prefix scan"),
+            "OrderedDict" => Some("use `SortedMap` for ordered keys, or `Map` otherwise"),
+            "namedtuple" => Some("use a `struct` with named fields"),
+            "defaultdict" => Some("use a `Map` with `m.entry(k).or_insert(default)`"),
+            "deque" => Some("use `VecDeque.new()` and `push_back`/`pop_front`"),
             _ => None,
         };
         if let Some(hint) = py_hint {
