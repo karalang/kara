@@ -621,8 +621,7 @@ impl<'a> super::TypeChecker<'a> {
             || (matches!(
                 method,
                 "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb" | "mod_inverse"
-            )
-                && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
+            ) && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
         {
             if args.len() != 1 {
                 self.type_error(

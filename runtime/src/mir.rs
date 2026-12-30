@@ -1948,12 +1948,6 @@ fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
-/// `binary_search`: the index std's search over the `n` elements of
-/// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
-///
-/// Modular inverse, 0 return when none.
-/// # Safety
-/// `out` writable.
 // Overflow-safe (x*y) mod m for full u128 range via double-and-add.
 fn addmod(x: u128, y: u128, m: u128) -> u128 {
     if x >= m - y {
@@ -1978,7 +1972,7 @@ fn mulmod(mut x: u128, mut y: u128, m: u128) -> u128 {
 }
 /// Modular inverse, 0 return when none.
 /// # Safety
-/// `out` writable.
+/// `out` is writable and aligned for a `u128`. On success it receives the result.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_mod_inverse(
     a_lo: u64,
@@ -2016,14 +2010,13 @@ pub unsafe extern "C" fn karac_mir_mod_inverse(
     };
     let (mut old_r, mut r) = (a_u, m_u);
     // Bezout coefficients can exceed i128 for full-range moduli; track them
-    // modulo m instead (all operations reduced mod m, using u128 wrapping
-    // only where the product is first reduced).
+    // modulo m instead, using overflow-safe modular multiplication.
     let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
     while r != 0 {
         let q = old_r / r;
         (old_r, r) = (r, old_r - q * r);
         // s_new = old_s - q*s (mod m); q*s may overflow u128, reduce q and s
-        // first and use checked widening via splitting s into 64-bit halves.
+        // first and use overflow-safe modular multiplication.
         let qm = q % m_u;
         let prod = mulmod(qm, s, m_u);
         let next = if old_s >= prod {
@@ -2040,9 +2033,11 @@ pub unsafe extern "C" fn karac_mir_mod_inverse(
     1
 }
 
-/// bsearch
+/// `binary_search`: the index std's search over the `n` elements of
+/// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
+///
 /// # Safety
-/// buf valid.
+/// `buf` holds `n` elements; `cmp` is sound on an element and the key.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_bsearch(
     buf: *const u8,
