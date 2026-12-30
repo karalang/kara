@@ -1771,6 +1771,7 @@ mod number_method_table_tests {
         ("log2", "x.log2()"),
         ("max", "x.max(x) n.max(n) u.max(u)"),
         ("min", "x.min(x) n.min(n) u.min(u)"),
+        ("mod_inverse", "n.mod_inverse(n) u.mod_inverse(u)"),
         ("next_power_of_two", "u.next_power_of_two()"),
         (
             "overflowing_add",

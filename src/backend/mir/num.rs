@@ -2180,6 +2180,68 @@ impl<'ctx> Cx<'ctx, '_> {
             self.store_int_as(dest, v, it.signed())?;
             return Ok(Some(()));
         }
+        if method == "mod_inverse" && args.len() == 2 {
+            let xty = self.operand_type(&args[0])?;
+            let x = self.operand_scalar(&args[0])?.into_int_value();
+            let Some(y) = self.int_peer(x, xty, &args[1])? else {
+                return Ok(None);
+            };
+            let i128t = self
+                .llcx
+                .custom_width_int_type(std::num::NonZeroU32::new(128).unwrap())
+                .map_err(e)?;
+            let b = &self.builder;
+            let x128 = b
+                .build_int_cast_sign_flag(x, i128t, it.signed(), "")
+                .map_err(e)?;
+            let y128 = b
+                .build_int_cast_sign_flag(y, i128t, it.signed(), "")
+                .map_err(e)?;
+            let i64t = self.llcx.i64_type();
+            let limb = |v, hi: bool| {
+                let s = if hi {
+                    b.build_right_shift(v, i128t.const_int(64, false), false, "")
+                        .map_err(e)?
+                } else {
+                    v
+                };
+                b.build_int_truncate(s, i64t, "").map_err(e)
+            };
+            let slot = self.entry_slot_aligned(16, 16, "mod_inverse")?;
+            let ok = self.rt_u8(
+                "mod_inverse",
+                &[
+                    limb(x128, false)?.into(),
+                    limb(x128, true)?.into(),
+                    limb(y128, false)?.into(),
+                    limb(y128, true)?.into(),
+                    self.llcx
+                        .i8_type()
+                        .const_int(u64::from(it.signed()), false)
+                        .into(),
+                    slot.into(),
+                ],
+            )?;
+            let ok = self
+                .builder
+                .build_int_compare(IntPredicate::NE, ok, self.llcx.i8_type().const_zero(), "")
+                .map_err(e)?;
+            self.abort_unless(ok, "integer overflow")?;
+            let v = self
+                .builder
+                .build_load(i128t, slot, "")
+                .map_err(e)?
+                .into_int_value();
+            if it.signed() {
+                let fits = self
+                    .builder
+                    .build_int_compare(IntPredicate::SGE, v, i128t.const_zero(), "")
+                    .map_err(e)?;
+                self.abort_unless(fits, "integer overflow")?;
+            }
+            self.store_int_as(dest, v, it.signed())?;
+            return Ok(Some(()));
+        }
         if matches!(method, "gcd" | "lcm" | "is_coprime") && args.len() == 2 {
             let xty = self.operand_type(&args[0])?;
             let x = self.operand_scalar(&args[0])?.into_int_value();
