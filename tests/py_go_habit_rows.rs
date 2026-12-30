@@ -303,6 +303,56 @@ fn python_nested_comprehension_is_help_only_b_2026_12_25_6() {
 }
 
 #[test]
+fn python_full_reverse_slice_is_help_only_b_2026_12_25_6() {
+    for src in [
+        "fn main() { let v = [1, 2, 3]; println(v[::-1]); }\n",
+        "fn main() { let s = \"éa😀\"; println(s[::-1]); }\n",
+        "fn main() { let v = [1, 2, 3]; println(v[: : -1]); }\n",
+    ] {
+        let m = mend(src);
+        assert!(!m.clean, "{}", m.text);
+        assert!(
+            m.first.contains("a reverse slice")
+                && m.first.contains("`v.reversed()`")
+                && m.first.contains("`s.to_string().reversed()`"),
+            "{}",
+            m.first
+        );
+        assert_eq!(
+            m.first.lines().filter(|l| l.starts_with("error[")).count(),
+            1,
+            "{}",
+            m.first
+        );
+        assert_eq!(m.text, src, "reverse slice has no automatic edit");
+    }
+    let canonical = mend(
+        "fn main() { let v = [1, 2, 3]; let s = \"éa😀\"; println(v.reversed()); println(s.to_string().reversed()); println(v[0..2]); for x in v.iter().rev() { println(x); } for c in s.chars().rev() { println(c); } }\n",
+    );
+    assert!(canonical.clean, "{}", canonical.first);
+    assert_eq!(
+        canonical.out,
+        "[3, 2, 1]\n😀aé\n[1, 2]\n3\n2\n1\n😀\na\né\n"
+    );
+
+    // Other steps, bounded reversals and unclosed input are not full
+    // reversals; a diagnostic must not claim that reversing all values is
+    // equivalent to them.
+    for src in [
+        "fn main() { let v = [1, 2, 3]; println(v[::2]); }\n",
+        "fn main() { let v = [1, 2, 3]; println(v[1::-1]); }\n",
+        "fn main() { let v = [1, 2, 3]; println(v[::-1); }\n",
+    ] {
+        let m = mend(src);
+        assert!(
+            !m.clean && !m.first.contains("a reverse slice"),
+            "{}",
+            m.first
+        );
+    }
+}
+
+#[test]
 fn python_builtins_are_mended_to_methods_b_2026_11_20_76() {
     mended(
         "fn main() { let v = [1, 2, 3]; let a = [1, 2]; let b = [3, 4]; let mut s = sum(v) + len(v); for (x, y) in zip(a, b) { s += x * y; } for (i, x) in enumerate(v) { s += i * x; } println(f\"{s} {str(7).len()}\"); }\n",

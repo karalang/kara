@@ -1473,7 +1473,8 @@ impl Parser {
     /// `v[a:b]` / `v[:b]` / `v[a:]` (Python's and Go's slice) is Kāra's
     /// `v[a..b]` (B-2026-11-20-75). A negative literal bound counts from the
     /// end in Python: `s[:-4]` is `s[..s.len() - 4]`, written where the
-    /// object is a name or a field path. A step (`v[::2]`) is declined.
+    /// object is a name or a field path. A full reverse slice (`v[::-1]`)
+    /// gets help only; other steps are declined.
     pub(super) fn mend_colon_slice(&mut self, object: &crate::ast::Expr) {
         let open = self.pos;
         if !matches!(self.tok_at(open), Some(Token::LeftBracket)) {
@@ -1498,6 +1499,36 @@ impl Parser {
             }
             i += 1;
         };
+        // Python's adjacent colons are lexed as a single ColonColon, not
+        // two Colon tokens. Recognize only the complete full-reversal shape
+        // here, with or without whitespace, not a general stepped slice or a
+        // Rust path in an index. The result type/ownership is not known to
+        // the parser, so a machine rewrite to one method would be unsafe.
+        let reverse_step = if matches!(self.tok_at(open + 1), Some(Token::ColonColon)) {
+            Some(open + 2)
+        } else if matches!(self.tok_at(open + 1), Some(Token::Colon))
+            && matches!(self.tok_at(open + 2), Some(Token::Colon))
+        {
+            Some(open + 3)
+        } else {
+            None
+        };
+        if reverse_step.is_some_and(|step| {
+            step + 2 == close
+                && matches!(self.tok_at(step), Some(Token::Minus))
+                && matches!(self.tok_at(step + 1), Some(Token::Integer(1, None)))
+        }) {
+            let at = self.span_at(open + 1);
+            self.error_at(
+                "a reverse slice `v[::-1]` is Python's: Kāra uses `v.reversed()` for a \
+                 reversed copy of a sequence, or `s.to_string().reversed()` for text; \
+                 `iter().rev()` or `chars().rev()` walks the values in reverse without a copy",
+                at,
+            );
+            self.tokens.drain(open + 1..close);
+            self.tokens.insert(open + 1, Self::synth(Token::DotDot, at));
+            return;
+        }
         let note = "`v[a:b]` is Python's and Go's slice: Kāra slices with a range, \
                     `v[a..b]` (`v[..b]`, `v[a..]`), and counts from the end with `v.len()`";
         if colons.is_empty() {
