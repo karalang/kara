@@ -3327,8 +3327,8 @@ impl Fraction {
         if den == 0 {
             panic("Fraction denominator must be non-zero");
         }
-        let mut n = num;
-        let mut d = den;
+        let mut n: i128 = num;
+        let mut d: i128 = den;
         if d < 0 {
             n = -n;
             d = -d;
@@ -3338,6 +3338,9 @@ impl Fraction {
             n = n / g;
             d = d / g;
         }
-        Fraction { num: n, den: d }
+        if n > 9223372036854775807 or d > 9223372036854775807 {
+            panic("Fraction result out of i64 range");
+        }
+        Fraction { num: n as i64, den: d as i64 }
     }
 }
