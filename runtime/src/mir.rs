@@ -1892,6 +1892,62 @@ mod big_stack {
     }
 }
 
+/// Binomial coefficient n choose k, 0 return on overflow.
+///
+/// # Safety
+/// `out` is writable for 16 bytes. On success it receives the result bits.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_comb(
+    n_lo: u64,
+    n_hi: u64,
+    k_lo: u64,
+    k_hi: u64,
+    signed: u8,
+    out: *mut i128,
+) -> u8 {
+    let n = ((n_hi as u128) << 64 | n_lo as u128) as i128;
+    let k = ((k_hi as u128) << 64 | k_lo as u128) as i128;
+    if signed != 0 && (n < 0 || k < 0 || k > n) {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let (n, k) = (n as u128, k as u128);
+    if k > n {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let k = k.min(n - k);
+    let mut r: u128 = 1;
+    let mut i: u128 = 1;
+    while i <= k {
+        let mut num = n - k + i;
+        let mut den = i;
+        let g = gcd_u128(num, den);
+        num /= g;
+        den /= g;
+        let g2 = gcd_u128(r, den);
+        r /= g2;
+        den /= g2;
+        if den != 1 {
+            return 0;
+        }
+        match r.checked_mul(num) {
+            Some(v) => r = v,
+            None => return 0,
+        }
+        i += 1;
+    }
+    unsafe { out.write_unaligned(r as i128) };
+    1
+}
+
+fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
 /// `binary_search`: the index std's search over the `n` elements of
 /// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
 ///

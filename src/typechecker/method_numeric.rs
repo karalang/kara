@@ -107,6 +107,7 @@ pub(crate) const INT_METHODS: &[&str] = &[
     "div_euclid",
     "gcd",
     "is_coprime",
+    "comb",
     "ilog",
     "ilog10",
     "ilog2",
@@ -616,7 +617,7 @@ impl<'a> super::TypeChecker<'a> {
                 receiver_for_lookup,
                 Type::Int(_) | Type::UInt(_) | Type::Float(_)
             ))
-            || (matches!(method, "div_ceil" | "gcd" | "lcm" | "is_coprime")
+            || (matches!(method, "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb")
                 && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
         {
             if args.len() != 1 {
