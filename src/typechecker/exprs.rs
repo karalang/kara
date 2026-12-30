@@ -21718,7 +21718,7 @@ impl<'a> super::TypeChecker<'a> {
                 self.infer_block(body);
                 let frame = self.break_value_types.pop();
                 if matches!(condition.kind, ExprKind::Bool(true))
-                    && frame.map(|f| !f.has_break).unwrap_or(true)
+                    && frame.is_some_and(|f| !f.has_break)
                 {
                     Type::Never
                 } else {

@@ -2271,7 +2271,7 @@ A labeled block is an ordinary block with one extra ability: code inside it may 
 
 **Label scope.** A label is in scope only in the body of its loop or block, and it shadows an enclosing label of the same name. An unknown label in `break` or `continue` is a compile error. A `break` inside a closure cannot target a label outside the closure, because the closure is not part of that control flow.
 
-**`break value` is valid only in `loop` and in labeled blocks.** `while` and `for` loops always have type `()`. A `break` with a non-`()` value that targets a `while` or `for` loop, directly or by label, is a compile error. A plain `break` works in every loop.
+**`break value` is valid only in `loop` and in labeled blocks.** `while` and `for` loops have type `()`, except a literal-`true` `while` with no resolved `break` targeting it, which diverges (type `Never`); break tracking is conservative syntactic target tracking, not reachability analysis, so even an unreachable `break` counts. A `break` with a non-`()` value that targets a `while` or `for` loop, directly or by label, is a compile error. A plain `break` works in every loop.
 
 **The type of a `loop`** comes from its `break`s:
 - **No reachable `break`**: the type is `Never`. The loop runs forever or leaves only by `return` or a panic.
