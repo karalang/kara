@@ -2494,6 +2494,7 @@ pub unsafe extern "C" fn karac_mir_str_split(
     sepn: u64,
 ) {
     let sn = sn as usize;
+    let sepn_u64 = sepn;
     let sepn = sepn as usize;
     // SAFETY: the caller's contract.
     let s = unsafe { text(s, sn) };
@@ -2507,7 +2508,7 @@ pub unsafe extern "C" fn karac_mir_str_split(
         0 => s.split(sep).collect(),
         1 => s.split_whitespace().collect(),
         3 => {
-            let n = sepn;
+            let n = usize::try_from(sepn_u64).unwrap_or(usize::MAX);
             if n == 0 {
                 owned = Vec::new();
             } else {

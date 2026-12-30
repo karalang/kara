@@ -14631,7 +14631,7 @@ impl<'a> Interp<'a> {
                             return self.native_panic();
                         } else {
                             let cs: Vec<char> = s.chars().collect();
-                            let n = n as usize;
+                            let n = usize::try_from(n).unwrap_or(usize::MAX);
                             if n > cs.len() {
                                 Vec::new()
                             } else {

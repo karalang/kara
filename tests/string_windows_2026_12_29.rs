@@ -12,9 +12,11 @@ const PROGRAM: &str = r#"fn main() {
     let s = "xyz".to_string();
     println(s.windows(2));
     println(s);
+    let hi: u8 = 200;
+    println("abcd".windows(hi));
 }
 "#;
-const WANT: &str = "[ab, bc, cd]\n[a, b, c, d]\n[abcd]\n[]\n[]\n[éa, aé]\n[xy, yz]\nxyz\n";
+const WANT: &str = "[ab, bc, cd]\n[a, b, c, d]\n[abcd]\n[]\n[]\n[éa, aé]\n[xy, yz]\nxyz\n[]\n";
 
 fn program(tag: &str, source: &str) -> PathBuf {
     let dir =
