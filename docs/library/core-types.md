@@ -139,6 +139,8 @@ A tie returns the first argument, for `min` and `max` alike. An unordered pair a
 
 **Binomial coefficient.** `n.comb(k)` (B-2026-12-25-10) on every integer type returns the binomial coefficient in `Self`. Negative signed `n` or `k`, or `k > n`, returns zero; `n.comb(0)` is one for non-negative `n`. An unrepresentable result panics with integer overflow.
 
+**Modular inverse.** `a.mod_inverse(m)` (B-2026-12-25-10) on every integer type returns the inverse of `a` modulo positive `m` in `[0,m)` in `Self`. Negative signed bases are reduced modulo `m`. A zero or negative modulus, or a non-coprime base and modulus, panics with integer overflow. Modulus one returns zero. This is not a constant-time cryptographic operation.
+
 **Modular exponentiation.** `x.pow_mod(exponent, modulus)` (B-2026-12-24-11) on every integer type takes a `u64` exponent and a strictly positive modulus of type `Self`. It returns the non-negative remainder of `x` raised to `exponent`, in `Self`, without overflowing the intermediate products. Negative signed bases are reduced modulo the positive modulus. An exponent of zero gives `1 % modulus` (including `0.pow_mod(0, m)`); a modulus of one gives zero. A zero or negative modulus panics. The exponent is unsigned, so negative exponents and modular inverses are not part of this operation. This is not a constant-time cryptographic operation.
 
 **Integer square root.** As Rust's: `x.isqrt()` is the floor of the square root of `x`, of `x`'s type (`10.isqrt() == 3`), on every integer type up to 64 bits; a negative signed value panics. A 128-bit `isqrt` is refused for now. (B-2026-11-20-44.)

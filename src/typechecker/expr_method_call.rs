@@ -219,6 +219,7 @@ pub(crate) const STRING_BUILTIN_METHODS: &[&str] = &[
     "sorted_by",
     "split",
     "split_whitespace",
+    "windows",
     "starts_with",
     "strip_prefix",
     "strip_suffix",
