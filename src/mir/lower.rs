@@ -11617,13 +11617,21 @@ impl<'l, 'a> Bx<'l, 'a> {
                 let c = self.owned_operand(condition, bool_t)?;
                 let c = self.read_before_drops(c, bool_t);
                 self.pop_scope()?;
-                self.goto_with(
-                    TerminatorKind::SwitchInt {
-                        discr: c,
-                        targets: SwitchTargets::if_else(body_bb, exit),
-                    },
-                    body_bb,
-                );
+                let diverging = self
+                    .node_ty(e.id, e.span)
+                    .is_ok_and(|t| t == self.tys().tcx().intern(HK::Never));
+                if diverging {
+                    self.goto(body_bb);
+                    self.cur = body_bb;
+                } else {
+                    self.goto_with(
+                        TerminatorKind::SwitchInt {
+                            discr: c,
+                            targets: SwitchTargets::if_else(body_bb, exit),
+                        },
+                        body_bb,
+                    );
+                }
                 match counted {
                     // The body's step outside the candidate, so the
                     // iterations' uses of the counter are reads.
@@ -11646,7 +11654,7 @@ impl<'l, 'a> Bx<'l, 'a> {
                     _ => self.loop_body(label, body, head, exit, None)?,
                 }
                 self.cur = exit;
-                if !matches!(condition.kind, ExprKind::Bool(true)) {
+                if !diverging {
                     self.assign(dest, Rvalue::Use(unit_const(self.unit())));
                 }
                 Ok(())
