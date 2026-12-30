@@ -1766,6 +1766,16 @@ impl<'ctx> Cx<'ctx, '_> {
                     ("lines", []) => (2, (sp, self.i64(0))),
                     ("windows", [n]) => {
                         let nv = self.operand_scalar(n)?.into_int_value();
+                        let pos = self
+                            .builder
+                            .build_int_compare(
+                                IntPredicate::SGT,
+                                nv,
+                                nv.get_type().const_zero(),
+                                "",
+                            )
+                            .map_err(e)?;
+                        self.abort_unless(pos, "windows: size must be positive")?;
                         let n64 = self
                             .builder
                             .build_int_cast_sign_flag(nv, self.llcx.i64_type(), true, "")

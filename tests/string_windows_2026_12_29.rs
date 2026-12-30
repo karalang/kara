@@ -7,8 +7,6 @@ const PROGRAM: &str = r#"fn main() {
     println("abcd".windows(1));
     println("abcd".windows(4));
     println("abcd".windows(5));
-    println("abcd".windows(0));
-    println("abcd".windows(-1));
     println("".windows(1));
     println("éaé".windows(2));
     let s = "xyz".to_string();
@@ -16,7 +14,7 @@ const PROGRAM: &str = r#"fn main() {
     println(s);
 }
 "#;
-const WANT: &str = "[ab, bc, cd]\n[a, b, c, d]\n[abcd]\n[]\n[]\n[]\n[]\n[éa, aé]\n[xy, yz]\nxyz\n";
+const WANT: &str = "[ab, bc, cd]\n[a, b, c, d]\n[abcd]\n[]\n[]\n[éa, aé]\n[xy, yz]\nxyz\n";
 
 fn program(tag: &str, source: &str) -> PathBuf {
     let dir =

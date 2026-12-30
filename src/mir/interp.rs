@@ -14627,7 +14627,8 @@ impl<'a> Interp<'a> {
                     "windows" => {
                         let n = int(1)?;
                         if n <= 0 {
-                            Vec::new()
+                            self.panic_message = Some("windows: size must be positive".to_string());
+                            return self.native_panic();
                         } else {
                             let cs: Vec<char> = s.chars().collect();
                             let n = n as usize;
