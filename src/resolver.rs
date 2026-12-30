@@ -2491,7 +2491,6 @@ impl<'a> Resolver<'a> {
             "OrderedDict" => Some("`SortedMap` orders by key and `Map` iteration is unspecified; keep insertion order separately in a `Vec` of keys/pairs if you need it"),
             "namedtuple" => Some("use a `struct` with named fields"),
             "defaultdict" => Some("use a `Map` with `m.entry(k).or_insert(default)` when an eagerly evaluated default is fine; initialize conditionally where a lazy factory matters"),
-            "deque" => Some("use `VecDeque.new()` and `push_back`/`pop_front`"),
             _ => None,
         };
         if let Some(hint) = py_hint {
