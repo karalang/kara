@@ -4313,8 +4313,9 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb" | "pow_mod" | "bit_length"
-                | "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb" | "mod_inverse" | "pow_mod"
+                | "bit_length" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10"
+                | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -14024,6 +14025,113 @@ impl<'a> Interp<'a> {
         // Euclid on unsigned magnitudes works for MIN too and never takes
         // a remainder by zero. A signed gcd that cannot fit Self (MIN
         // paired with MIN or zero) traps just like a plain arithmetic result.
+        if let ("mod_inverse", [a, m]) = (method, ints.as_slice()) {
+            // Unsigned full-range: values arrive sign-wrapped in i128;
+            // reinterpret as u128 so upper-half moduli stay positive.
+            if !signed {
+                let (a_u, m_u) = (*a as u128, *m as u128);
+                if m_u == 0 {
+                    if self.trace {
+                        self.events.push(Event::Abort(AbortReason::Overflow));
+                    }
+                    return Err(Stop::Abort(AbortReason::Overflow));
+                }
+                let (mut old_r, mut r) = (a_u % m_u, m_u);
+                let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
+                // Overflow-safe (x*y) mod m for full u128 range via double-and-add.
+                fn addmod(x: u128, y: u128, m: u128) -> u128 {
+                    if x >= m - y {
+                        x - (m - y)
+                    } else {
+                        x + y
+                    }
+                }
+                fn mulmod(mut x: u128, mut y: u128, m: u128) -> u128 {
+                    let mut acc = 0u128;
+                    x %= m;
+                    while y != 0 {
+                        if y & 1 == 1 {
+                            acc = addmod(acc, x, m);
+                        }
+                        y >>= 1;
+                        if y != 0 {
+                            x = addmod(x, x, m);
+                        }
+                    }
+                    acc
+                }
+
+                while r != 0 {
+                    let q = old_r / r;
+                    (old_r, r) = (r, old_r - q * r);
+                    let qm = q % m_u;
+                    let prod = mulmod(qm, s, m_u);
+                    let next = if old_s >= prod {
+                        old_s - prod
+                    } else {
+                        m_u - (prod - old_s)
+                    };
+                    (old_s, s) = (s, next);
+                }
+                if old_r != 1 {
+                    if self.trace {
+                        self.events.push(Event::Abort(AbortReason::Overflow));
+                    }
+                    return Err(Stop::Abort(AbortReason::Overflow));
+                }
+                return Ok(Value::Int((old_s % m_u) as i128));
+            }
+            let (a, m) = (*a, *m);
+            if m <= 0 {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            // Same overflow-safe unsigned recurrence as native.
+            let m_u = m as u128;
+            let (mut old_r, mut r) = (a.rem_euclid(m) as u128, m_u);
+            let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
+            fn addmod2(x: u128, y: u128, m: u128) -> u128 {
+                if x >= m - y {
+                    x - (m - y)
+                } else {
+                    x + y
+                }
+            }
+            fn mulmod2(mut x: u128, mut y: u128, m: u128) -> u128 {
+                let mut acc = 0u128;
+                x %= m;
+                while y != 0 {
+                    if y & 1 == 1 {
+                        acc = addmod2(acc, x, m);
+                    }
+                    y >>= 1;
+                    if y != 0 {
+                        x = addmod2(x, x, m);
+                    }
+                }
+                acc
+            }
+            while r != 0 {
+                let q = old_r / r;
+                (old_r, r) = (r, old_r - q * r);
+                let prod = mulmod2(q % m_u, s, m_u);
+                let next = if old_s >= prod {
+                    old_s - prod
+                } else {
+                    m_u - (prod - old_s)
+                };
+                (old_s, s) = (s, next);
+            }
+            if old_r != 1 {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            return Ok(Value::Int((old_s % m_u) as i128));
+        }
         if let ("gcd" | "lcm" | "is_coprime", [a, b]) = (method, ints.as_slice()) {
             let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
             let (mut a, mut b) = (magnitude(*a), magnitude(*b));

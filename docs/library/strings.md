@@ -69,6 +69,7 @@ An empty pattern matches at every char boundary, the start and the end included,
 | `splitn` | `fn splitn(self, n: i64, sep: Str) -> impl Iterator[Item = Str]` | At most `n` pieces, as `split` makes them; the last holds the rest of the text. `n <= 0` makes none. With an empty `sep`, `"abc".splitn(2, "")` yields `""`, `"abc"` |
 | `lines` | `fn lines(self) -> impl Iterator[Item = Str]` | Lazy; splits at line ends. Only `\n` and `\r\n` end a line; a lone `\r` is text. A final line end makes no empty last line (review-thread ruling 2026-11-16) |
 | `split_whitespace` | `fn split_whitespace(self) -> impl Iterator[Item = Str]` | Lazy; splits at runs of whitespace, as `trim` reads it. Empty or all-whitespace text yields no pieces, unlike `split` (review-thread ruling 2026-11-16) |
+| `windows` | `fn windows(self, n: i64) -> Vec[String]` | Eager overlapping windows of `n` Unicode scalar values, from left to right, each an independent owned String. If `n` exceeds the scalar count, returns an empty Vec. A size of zero or less panics with `windows: size must be positive`. |
 | `trim` | `fn trim(self) -> Str` | Strips leading and trailing whitespace; a view into `self`, like the splitters. Whitespace is Unicode `White_Space`: U+3000, U+00A0 and U+0085 are stripped as well as ASCII space, tab and line ends (review-thread ruling 2026-11-16) |
 | `trim_start` | `fn trim_start(self) -> Str` | Strips leading whitespace only; a view into `self` |
 | `trim_end` | `fn trim_end(self) -> Str` | Strips trailing whitespace only; a view into `self` |

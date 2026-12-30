@@ -1948,6 +1948,91 @@ fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
+// Overflow-safe (x*y) mod m for full u128 range via double-and-add.
+fn addmod(x: u128, y: u128, m: u128) -> u128 {
+    if x >= m - y {
+        x - (m - y)
+    } else {
+        x + y
+    }
+}
+fn mulmod(mut x: u128, mut y: u128, m: u128) -> u128 {
+    let mut acc = 0u128;
+    x %= m;
+    while y != 0 {
+        if y & 1 == 1 {
+            acc = addmod(acc, x, m);
+        }
+        y >>= 1;
+        if y != 0 {
+            x = addmod(x, x, m);
+        }
+    }
+    acc
+}
+/// Modular inverse, 0 return when none.
+/// # Safety
+/// `out` is writable and aligned for a `u128`. On success it receives the result.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_mod_inverse(
+    a_lo: u64,
+    a_hi: u64,
+    m_lo: u64,
+    m_hi: u64,
+    signed: u8,
+    out: *mut u128,
+) -> u8 {
+    let a_bits = ((a_hi as u128) << 64) | a_lo as u128;
+    let m_bits = ((m_hi as u128) << 64) | m_lo as u128;
+    // Extended Euclid in unsigned magnitudes: signed inputs reduce mod m,
+    // unsigned full-range inputs (including upper half) stay unsigned.
+    let (a_u, m_u) = if signed != 0 {
+        let m = m_bits as i128;
+        if m <= 0 {
+            return 0;
+        }
+        {
+            let m_u = m as u128;
+            let mag = (a_bits as i128).unsigned_abs();
+            let r = mag % m_u;
+            let a_u = if (a_bits as i128) < 0 && r != 0 {
+                m_u - r
+            } else {
+                r
+            };
+            (a_u, m_u)
+        }
+    } else {
+        if m_bits == 0 {
+            return 0;
+        }
+        (a_bits % m_bits, m_bits)
+    };
+    let (mut old_r, mut r) = (a_u, m_u);
+    // Bezout coefficients can exceed i128 for full-range moduli; track them
+    // modulo m instead, using overflow-safe modular multiplication.
+    let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
+    while r != 0 {
+        let q = old_r / r;
+        (old_r, r) = (r, old_r - q * r);
+        // s_new = old_s - q*s (mod m); q*s may overflow u128, reduce q and s
+        // first and use overflow-safe modular multiplication.
+        let qm = q % m_u;
+        let prod = mulmod(qm, s, m_u);
+        let next = if old_s >= prod {
+            old_s - prod
+        } else {
+            m_u - (prod - old_s)
+        };
+        (old_s, s) = (s, next);
+    }
+    if old_r != 1 {
+        return 0;
+    }
+    unsafe { *out = old_s % m_u };
+    1
+}
+
 /// `binary_search`: the index std's search over the `n` elements of
 /// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
 ///
@@ -2480,10 +2565,14 @@ pub unsafe extern "C" fn karac_mir_str_try_repeat(
 }
 
 /// A new `Vec[String]` at `out` of the parts of `s`: 0 `split(sep)`, 1
-/// `split_whitespace`, 2 `lines`.
+/// `split_whitespace`, 2 `lines`, 3 `windows(n)`.
+///
+/// For operation 3, `sepn` is the positive scalar window size, and `sep`
+/// is ignored; the caller checks the positive-size contract.
 ///
 /// # Safety
-/// `out` is writable for a `Vec`; each pointer readable for its length.
+/// `out` is writable for a `Vec`; `s` readable for `sn` bytes. For
+/// operations other than 3, `sep` is readable for `sepn` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_str_split(
     out: *mut RawVec,
