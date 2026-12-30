@@ -11646,7 +11646,9 @@ impl<'l, 'a> Bx<'l, 'a> {
                     _ => self.loop_body(label, body, head, exit, None)?,
                 }
                 self.cur = exit;
-                self.assign(dest, Rvalue::Use(unit_const(self.unit())));
+                if !matches!(condition.kind, ExprKind::Bool(true)) {
+                    self.assign(dest, Rvalue::Use(unit_const(self.unit())));
+                }
                 Ok(())
             }
             ExprKind::Loop { label, body, .. } => {
