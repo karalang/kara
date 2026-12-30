@@ -2496,10 +2496,30 @@ pub unsafe extern "C" fn karac_mir_str_split(
     let sn = sn as usize;
     let sepn = sepn as usize;
     // SAFETY: the caller's contract.
-    let (s, sep) = unsafe { (text(s, sn), text(sep, sepn)) };
+    let s = unsafe { text(s, sn) };
+    let sep = if op == 3 {
+        ""
+    } else {
+        unsafe { text(sep, sepn) }
+    };
+    let owned: Vec<String>;
     let parts: Vec<&str> = match op {
         0 => s.split(sep).collect(),
         1 => s.split_whitespace().collect(),
+        3 => {
+            let n = sepn;
+            if n == 0 {
+                owned = Vec::new();
+            } else {
+                let cs: Vec<char> = s.chars().collect();
+                owned = if n > cs.len() {
+                    Vec::new()
+                } else {
+                    cs.windows(n).map(|w| w.iter().collect()).collect()
+                };
+            }
+            owned.iter().map(String::as_str).collect()
+        }
         _ => s.lines().collect(),
     };
     let size = std::mem::size_of::<RawVec>();

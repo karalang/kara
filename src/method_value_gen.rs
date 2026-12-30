@@ -329,6 +329,7 @@ const RULES: &[Rule] = &[
         "sep: Str",
         "impl Iterator[Item = Str]",
     ),
+    r("windows", On::Text, "", "n: i64", "Vec[String]"),
     r("bytes", On::Text, "", "", "Slice[u8]"),
     r("clone", On::Text, "", "", "String"),
     r(

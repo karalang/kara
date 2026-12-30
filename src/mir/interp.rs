@@ -14620,10 +14620,24 @@ impl<'a> Interp<'a> {
                 let t = s[lo as usize..hi as usize].to_string();
                 new_string(self, t)
             }
-            "split" | "split_whitespace" | "lines" => {
+            "split" | "split_whitespace" | "lines" | "windows" => {
                 let parts: Vec<String> = match method {
                     "split" => s.split(text(1)?).map(str::to_string).collect(),
                     "split_whitespace" => s.split_whitespace().map(str::to_string).collect(),
+                    "windows" => {
+                        let n = int(1)?;
+                        if n <= 0 {
+                            Vec::new()
+                        } else {
+                            let cs: Vec<char> = s.chars().collect();
+                            let n = n as usize;
+                            if n > cs.len() {
+                                Vec::new()
+                            } else {
+                                cs.windows(n).map(|w| w.iter().collect()).collect()
+                            }
+                        }
+                    }
                     _ => s.lines().map(str::to_string).collect(),
                 };
                 let mut out = Vec::with_capacity(parts.len());
@@ -23107,6 +23121,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "strip_suffix",
     "split_whitespace",
     "lines",
+    "windows",
     "replacen",
     "char_count",
 ];
