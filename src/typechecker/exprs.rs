@@ -21744,8 +21744,14 @@ impl<'a> super::TypeChecker<'a> {
                     .push(BreakFrame::for_valueless_loop(label.clone()));
                 self.note_cursor_walk_rewrite(condition, body);
                 self.infer_block(body);
-                self.break_value_types.pop();
-                Type::Unit
+                let frame = self.break_value_types.pop();
+                if matches!(condition.kind, ExprKind::Bool(true))
+                    && frame.is_some_and(|f| !f.has_break)
+                {
+                    Type::Never
+                } else {
+                    Type::Unit
+                }
             }
 
             ExprKind::For {
@@ -22535,6 +22541,7 @@ impl<'a> super::TypeChecker<'a> {
                         .find(|f| f.unlabeled_target),
                 };
                 if let Some(frame) = target {
+                    frame.has_break = true;
                     if frame.accepts_value {
                         frame.values.push(val_ty);
                         frame.value_spans.push(expr.span);

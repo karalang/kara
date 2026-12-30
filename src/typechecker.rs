@@ -581,6 +581,7 @@ pub(super) struct BreakFrame {
     pub(super) accepts_value: bool,
     /// Value types of the `break`s that resolved to this frame.
     pub(super) values: Vec<Type>,
+    pub(super) has_break: bool,
     /// The span of each of those `break`s, so a type that disagrees is
     /// reported at the `break` carrying it rather than at the loop.
     pub(super) value_spans: Vec<Span>,
@@ -607,6 +608,7 @@ impl BreakFrame {
             unlabeled_target: true,
             accepts_value: true,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
@@ -623,6 +625,7 @@ impl BreakFrame {
             unlabeled_target: true,
             accepts_value: false,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
@@ -637,6 +640,7 @@ impl BreakFrame {
             unlabeled_target: false,
             accepts_value: false,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: true,
@@ -651,6 +655,7 @@ impl BreakFrame {
             unlabeled_target: false,
             accepts_value: true,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
@@ -3380,6 +3385,7 @@ pub struct TypeChecker<'a> {
     /// so an `Option` pattern over a `Result` scrutinee can offer `.ok()`
     /// on it (B-2026-10-12-6).
     pub(super) current_scrutinee_ok_fix: Option<(Span, Type)>,
+    pub(super) current_scrutinee_map_index: Vec<Span>,
     /// Scrutinees already given that `.ok()` fix, so a `match` with a
     /// `Some` and a `None` arm gets one edit, not two.
     pub(super) scrutinees_given_ok: FxHashSet<SpanKey>,
@@ -5199,6 +5205,7 @@ impl<'a> TypeChecker<'a> {
             current_scrutinee_mut_self: false,
             current_scrutinee_clone_view: false,
             current_scrutinee_ok_fix: None,
+            current_scrutinee_map_index: Vec::new(),
             scrutinees_given_ok: FxHashSet::default(),
             core_no_move_out: Vec::new(),
             core_shorthand_field: false,

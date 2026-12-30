@@ -3316,3 +3316,31 @@ impl BitSet {
         n
     }
 }
+
+struct Fraction {
+    num: i64,
+    den: i64,
+}
+
+impl Fraction {
+    fn new(num: i64, den: i64) -> Fraction {
+        if den == 0 {
+            panic("Fraction denominator must be non-zero");
+        }
+        let mut n: i128 = num;
+        let mut d: i128 = den;
+        if d < 0 {
+            n = -n;
+            d = -d;
+        }
+        let g = n.gcd(d);
+        if g > 1 {
+            n = n / g;
+            d = d / g;
+        }
+        if n > 9223372036854775807 or d > 9223372036854775807 {
+            panic("Fraction result out of i64 range");
+        }
+        Fraction { num: n as i64, den: d as i64 }
+    }
+}

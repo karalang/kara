@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 892 |
+| diagnostics | 894 |
 | false-positive | 467 |
 | missing-feature | 324 |
 | perf | 233 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1116 |
+| typecheck | 1118 |
 | mir | 390 |
 | mir-llvm | 387 |
 | cli | 363 |
@@ -120,10 +120,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
 | B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
-| B-2026-12-29-3 | 2026-12-29 | typecheck | low | `while true` loop returning on every path is rejected E0213: karac does not treat `while true` as diverging, though the identical bare `loop` checks clean | — |
 | B-2026-12-30-1 | 2026-12-30 | typecheck | low | Python `append` on a PriorityQueue (taken.append(x)) is rejected E0236 'no method append on type PriorityQueue' with no suggestion of push and no machine-applicable fix, unlike the Rust/Python spelling diagnostics that name and fix the Kara form | — |
-| B-2026-12-30-2 | 2026-12-30 | typecheck | low | Python tuple indexing e[1] on a Map-iteration pair is rejected E0275 listing indexable types, with no suggestion of e.1 and no machine-applicable fix | — |
 | B-2026-12-30-3 | 2026-12-30 | typecheck | low | s.chars().collect().len() is rejected E0236 with a clear prescription (bind with a type first) but karac fix offers no machine-applicable fix for the prescribed rewrite | — |
+| B-2026-12-30-5 | 2026-12-30 | typecheck | medium | karac fix of ill-typed None patterns over a scalar turns if-let into an unconditional block, while-let into a loop, and let-else into a binding | — |
 
 ### Relocated
 
@@ -2744,6 +2743,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-28-1 | mir-llvm | medium | Legal lossless integer method operands check and interpret but native JIT/AOT report method not lowered | Implemented in PR #87: int_peer preserves the existing lite… |
 | B-2026-12-29-1 | mir-llvm | high | Legal lossless unsigned widening to native i64 library arguments sign-extends high-bit values | Implemented in PR #92: native int_arg extends narrow unsign… |
 | B-2026-12-29-2 | typecheck+mir-llvm+interp | high | Out-of-i64-range suffixed integer literals accepted by library argument checking wrap to native indices or lengths | Implemented in PR #93: check_i64_arg invokes the existing c… |
+| B-2026-12-29-3 | typecheck | low | `while true` loop returning on every path is rejected E0213: karac does not treat `while true` as diverging, though the identical bare `loop` checks… | 3d7fbf1b83cedefb348ae1c2f6a2843cd821e828 |
+| B-2026-12-30-2 | typecheck | low | Python tuple indexing e[1] on a Map-iteration pair is rejected E0275 listing indexable types, with no suggestion of e.1 and no machine-applicable fix | PR #101: E0275 now suggests tuple field syntax and supplies… |
+| B-2026-12-30-4 | typecheck | low | Some(..) pattern over a Map index (if let Some(j) = first[diff]) is rejected E0273 without hinting at first.get(diff) and with no machine-applicable… | PR #103: E0273 on a whole Some/None pattern over Map/Sorted… |
 
 </details>
 
