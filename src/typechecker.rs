@@ -581,6 +581,7 @@ pub(super) struct BreakFrame {
     pub(super) accepts_value: bool,
     /// Value types of the `break`s that resolved to this frame.
     pub(super) values: Vec<Type>,
+    pub(super) has_break: bool,
     /// The span of each of those `break`s, so a type that disagrees is
     /// reported at the `break` carrying it rather than at the loop.
     pub(super) value_spans: Vec<Span>,
@@ -607,6 +608,7 @@ impl BreakFrame {
             unlabeled_target: true,
             accepts_value: true,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
@@ -623,6 +625,7 @@ impl BreakFrame {
             unlabeled_target: true,
             accepts_value: false,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
@@ -637,6 +640,7 @@ impl BreakFrame {
             unlabeled_target: false,
             accepts_value: false,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: true,
@@ -651,6 +655,7 @@ impl BreakFrame {
             unlabeled_target: false,
             accepts_value: true,
             values: Vec::new(),
+            has_break: false,
             value_spans: Vec::new(),
             par_barrier: false,
             par_block: false,
