@@ -533,6 +533,26 @@ impl<'a> super::TypeChecker<'a> {
                     args: vec![Type::Str],
                 }
             }
+            "windows" => {
+                // windows(n: i64) -> Vec[String]. Owned sliding char windows.
+                if args.len() != 1 {
+                    self.type_error(
+                        format!("'windows' expects 1 argument, found {}", args.len()),
+                        *span,
+                        TypeErrorKind::WrongNumberOfArgs,
+                    );
+                    for arg in args {
+                        self.infer_expr(&arg.value);
+                    }
+                } else {
+                    let n_ty = self.infer_expr(&args[0].value);
+                    self.check_i64_arg(&args[0].value, &n_ty);
+                }
+                Type::Named {
+                    name: "Vec".to_string(),
+                    args: vec![Type::Str],
+                }
+            }
             "lines" => {
                 // lines() -> Vec[String]. Splits the receiver into lines at
                 // `\n`, stripping a trailing `\r` from each (so `\r\n` endings

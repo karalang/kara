@@ -1738,7 +1738,7 @@ impl<'ctx> Cx<'ctx, '_> {
                     self.rt("str_repeat", &[d.into(), sp.into(), sn.into(), n.into()])?;
                 }
             }
-            ("split" | "split_whitespace" | "lines", [s, rest @ ..]) => {
+            ("split" | "split_whitespace" | "lines" | "windows", [s, rest @ ..]) => {
                 let (sp, sn) = self.str_parts(s)?;
                 let mut sep_buf = None;
                 let (op, (pp, pn)) = match (method, rest) {
@@ -1764,6 +1764,20 @@ impl<'ctx> Cx<'ctx, '_> {
                     }
                     ("split_whitespace", []) => (1, (sp, self.i64(0))),
                     ("lines", []) => (2, (sp, self.i64(0))),
+                    ("windows", [n]) => {
+                        let n64 = self.int_arg(n)?;
+                        let pos = self
+                            .builder
+                            .build_int_compare(
+                                IntPredicate::SGT,
+                                n64,
+                                self.llcx.i64_type().const_zero(),
+                                "",
+                            )
+                            .map_err(e)?;
+                        self.abort_unless(pos, "windows: size must be positive")?;
+                        (3, (sp, n64))
+                    }
                     _ => return Ok(None),
                 };
                 let op = self.llcx.i32_type().const_int(op, false);
