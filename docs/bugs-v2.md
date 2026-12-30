@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 889 |
+| diagnostics | 892 |
 | false-positive | 467 |
 | missing-feature | 324 |
 | perf | 233 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1113 |
+| typecheck | 1116 |
 | mir | 390 |
 | mir-llvm | 387 |
 | cli | 363 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-29). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-30). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -121,6 +121,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
 | B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
 | B-2026-12-29-3 | 2026-12-29 | typecheck | low | `while true` loop returning on every path is rejected E0213: karac does not treat `while true` as diverging, though the identical bare `loop` checks clean | — |
+| B-2026-12-30-1 | 2026-12-30 | typecheck | low | Python `append` on a PriorityQueue (taken.append(x)) is rejected E0236 'no method append on type PriorityQueue' with no suggestion of push and no machine-applicable fix, unlike the Rust/Python spelling diagnostics that name and fix the Kara form | — |
+| B-2026-12-30-2 | 2026-12-30 | typecheck | low | Python tuple indexing e[1] on a Map-iteration pair is rejected E0275 listing indexable types, with no suggestion of e.1 and no machine-applicable fix | — |
+| B-2026-12-30-3 | 2026-12-30 | typecheck | low | s.chars().collect().len() is rejected E0236 with a clear prescription (bind with a type first) but karac fix offers no machine-applicable fix for the prescribed rewrite | — |
 
 ### Relocated
 
