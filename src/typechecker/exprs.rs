@@ -21182,7 +21182,10 @@ impl<'a> super::TypeChecker<'a> {
                         if let (false, ExprKind::Integer(n, None), Type::Tuple(elems)) =
                             (reported, &index.kind, other)
                         {
-                            if *n >= 0 && (*n as usize) < elems.len() && to > from {
+                            if usize::try_from(*n).is_ok_and(|i| i < elems.len())
+                                && index.span.offset == from + 1
+                                && index.span.offset + index.span.length + 1 == to
+                            {
                                 self.type_error_with_fix_it(
                                     format!(
                                         "'{}' does not support indexing with []: tuple fields are read with `.{n}`",

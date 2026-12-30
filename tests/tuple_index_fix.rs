@@ -49,3 +49,17 @@ fn tuple_index_mends_to_field() {
     assert!(out.status.success(), "{}", messages(&out));
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
 }
+
+#[test]
+fn unsafe_tuple_index_forms_are_not_rewritten() {
+    for src in [
+        "fn main() { let e = (1, 2); println((e)[1]); }\n",
+        "fn main() { let e = (1, 2); println(e[/* keep */1]); }\n",
+        "fn main() { let e = (1, 2); println(e[18446744073709551617]); }\n",
+        "fn main() { let e = (1, 2); println(e[5]); }\n",
+    ] {
+        let file = program(src);
+        let _ = karac("fix", &file);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), src);
+    }
+}
