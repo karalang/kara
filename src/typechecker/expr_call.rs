@@ -4200,6 +4200,29 @@ impl<'a> super::TypeChecker<'a> {
                 ret
             }
             Type::Error => {
+                // A resolved module has no value type. The silent Error
+                // fallback is appropriate for an unresolved name, but a
+                // direct module call (e.g. `fs(1)` after a misspelling fix)
+                // needs its own diagnostic before MIR lowering.
+                if let ExprKind::Identifier(name) = &callee.kind {
+                    let is_module = self
+                        .resolve_result
+                        .resolutions
+                        .get(&SpanKey::from_span(&callee.span))
+                        .is_some_and(|id| {
+                            matches!(
+                                self.resolve_result.symbol_table.get_symbol(*id).kind,
+                                crate::resolver::SymbolKind::Module
+                            )
+                        });
+                    if is_module {
+                        self.type_error(
+                            format!("module '{name}' is not callable; call a function in it"),
+                            callee.span,
+                            TypeErrorKind::NotCallable,
+                        );
+                    }
+                }
                 for arg in args {
                     self.infer_expr(&arg.value);
                 }
