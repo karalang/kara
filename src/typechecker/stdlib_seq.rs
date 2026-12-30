@@ -686,7 +686,7 @@ impl<'a> super::TypeChecker<'a> {
                 Type::Str
             }
             "trim" | "trim_start" | "trim_end" | "to_lowercase" | "to_uppercase"
-            | "to_ascii_lowercase" | "to_ascii_uppercase" => {
+            | "to_ascii_lowercase" | "to_ascii_uppercase" | "capitalize" => {
                 // trim() -> String: a fresh owned copy with leading/trailing
                 // Unicode whitespace removed (Rust `str::trim`, owned rather
                 // than a borrowed view). trim_start()/trim_end() strip only the
@@ -1049,15 +1049,20 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 Type::Unit
             }
-            "find" => {
+            "find" | "index_of" | "find_from" => {
                 // find(needle: String | char) -> Option[i64] — byte offset of
                 // the first occurrence of `needle`, or `None`. The companion of
                 // `slice` for the canonical `first_word` shape (design.md §
                 // StringSlice). Same separator-arg shape as `split` (String or
                 // one-char literal). Codegen + interp search the UTF-8 bytes.
-                if args.len() != 1 {
+                let want = if method == "find_from" { 2 } else { 1 };
+                if args.len() != want {
                     self.type_error(
-                        format!("'find' expects 1 argument, found {}", args.len()),
+                        if method == "find_from" {
+                            format!("'{method}' expects 2 arguments, found {}", args.len())
+                        } else {
+                            format!("'{method}' expects 1 argument, found {}", args.len())
+                        },
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -1066,16 +1071,20 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 } else {
                     let arg_ty = self.infer_expr(&args[0].value);
-                    if self.char_pattern_for_str(Some("find"), &args[0].value, &arg_ty) {
+                    if self.char_pattern_for_str(Some(method), &args[0].value, &arg_ty) {
                     } else if !is_str_like(&arg_ty) && !is_char_arg(&arg_ty) {
                         self.type_error(
                             format!(
-                                "'find' takes a `Str` pattern, found '{}'",
+                                "'{method}' takes a `Str` pattern, found '{}'",
                                 type_display(&arg_ty)
                             ),
                             args[0].value.span,
                             TypeErrorKind::TypeMismatch,
                         );
+                    }
+                    if method == "find_from" && args.len() == 2 {
+                        let from_ty = self.infer_expr(&args[1].value);
+                        self.check_i64_arg(&args[1].value, &from_ty);
                     }
                 }
                 Type::Named {
@@ -1664,7 +1673,7 @@ impl<'a> super::TypeChecker<'a> {
                 vec
             }
             // Mutation methods (require mut Slice[T])
-            "sort" | "reverse" => {
+            "sort" | "sort_desc" | "reverse" => {
                 if !mutable {
                     self.read_only_slice_method_error(method, object, span);
                 }
@@ -1679,8 +1688,8 @@ impl<'a> super::TypeChecker<'a> {
                 // arm checked mutability only. `reverse` shares it but needs
                 // no order, so gate on the method name rather than splitting
                 // the (longer) mutability/arity preamble.
-                if method == "sort" {
-                    self.require_ord_element(&elem, "Slice", "sort", span);
+                if matches!(method, "sort" | "sort_desc") {
+                    self.require_ord_element(&elem, "Slice", method, span);
                 }
                 Type::Unit
             }
@@ -1856,6 +1865,7 @@ impl<'a> super::TypeChecker<'a> {
                     "reverse",
                     "sort",
                     "sort_by",
+                    "sort_desc",
                     "sort_by_key",
                     "split_at",
                     "split_at_mut",
@@ -2196,9 +2206,17 @@ impl<'a> super::TypeChecker<'a> {
             // B-2026-08-11-7: `sort` needs a total order on the element type;
             // `reverse` compares nothing, so it stays ungated (they shared an
             // arm, which is part of why the check was never added).
-            "sort" => {
-                self.expect_no_args("Vec.sort", args, span);
-                self.require_ord_element(&elem, "Vec", "sort", span);
+            "sort" | "sort_desc" => {
+                self.expect_no_args(
+                    if method == "sort_desc" {
+                        "Vec.sort_desc"
+                    } else {
+                        "Vec.sort"
+                    },
+                    args,
+                    span,
+                );
+                self.require_ord_element(&elem, "Vec", method, span);
                 Type::Unit
             }
             "reverse" => {

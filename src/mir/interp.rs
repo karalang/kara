@@ -4313,8 +4313,8 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "pow_mod" | "bit_length" | "ilog2" | "ilog10" | "ilog"
-                | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb" | "pow_mod" | "bit_length"
+                | "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -4901,12 +4901,16 @@ impl<'a> Interp<'a> {
                 .ok_or_else(|| Stop::Error(format!("{name} needs its closure's type")))
         };
         match (method, &args[1..]) {
-            ("sort" | "sort_unstable", []) => {
+            ("sort" | "sort_unstable" | "sort_desc", []) => {
                 let et = self.vec_elem_ty(arg_tys, &name)?;
                 if self.has_user_cmp(et) {
                     let n = self.vec_elems(id)?.len();
                     let order = self.merge_order(n, &mut |me, a, b| {
-                        me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        if method == "sort_desc" {
+                            me.ord_of(et, &Value::Ref(elem(b)), &Value::Ref(elem(a)))
+                        } else {
+                            me.ord_of(et, &Value::Ref(elem(a)), &Value::Ref(elem(b)))
+                        }
                     })?;
                     self.permute(id, &order)?;
                     return Ok(Value::Unit);
@@ -4916,8 +4920,13 @@ impl<'a> Interp<'a> {
                 for x in &elems {
                     keys.push(self.order_form(x, et)?);
                 }
-                let order =
-                    self.merge_order(elems.len(), &mut |_, a, b| Ok(cmp_key(&keys[a], &keys[b])))?;
+                let order = self.merge_order(elems.len(), &mut |_, a, b| {
+                    Ok(if method == "sort_desc" {
+                        cmp_key(&keys[b], &keys[a])
+                    } else {
+                        cmp_key(&keys[a], &keys[b])
+                    })
+                })?;
                 self.permute(id, &order)?;
                 Ok(Value::Unit)
             }
@@ -13951,22 +13960,113 @@ impl<'a> Interp<'a> {
                 other => err(format!("{name} of {other:?}")),
             })
             .collect::<R<_>>()?;
-        // Euclid on unsigned magnitudes works for MIN too and never takes
-        // a remainder by zero. A signed gcd that cannot fit Self (MIN
-        // paired with MIN or zero) traps just like a plain arithmetic result.
-        if let ("gcd", [a, b]) = (method, ints.as_slice()) {
-            let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
-            let (mut a, mut b) = (magnitude(*a), magnitude(*b));
-            while b != 0 {
-                (a, b) = (b, a % b);
+        if let ("comb", [n, k]) = (method, ints.as_slice()) {
+            let (n, k) = if signed {
+                (*n, *k)
+            } else {
+                (*n as u128 as i128, *k as u128 as i128)
+            };
+            let (nu, ku) = (n as u128, k as u128);
+            if (signed && (n < 0 || k < 0 || k > n)) || (!signed && ku > nu) {
+                return Ok(Value::Int(0));
             }
-            if signed && a > hi as u128 {
+            let n_u = if signed { n as u128 } else { nu };
+            let k = if signed {
+                k.min(n - k) as u128
+            } else {
+                ku.min(nu - ku)
+            };
+            let mut r: u128 = 1;
+            let mut i: u128 = 1;
+            while i <= k {
+                let mut num = n_u - k + i;
+                let mut den = i;
+                let mut g = num;
+                let mut h = den;
+                while h != 0 {
+                    (g, h) = (h, g % h);
+                }
+                num /= g;
+                den /= g;
+                let mut g2 = r;
+                let mut h2 = den;
+                while h2 != 0 {
+                    (g2, h2) = (h2, g2 % h2);
+                }
+                r /= g2;
+                den /= g2;
+                r = match if den == 1 { r.checked_mul(num) } else { None } {
+                    Some(v) => v,
+                    None => {
+                        if self.trace {
+                            self.events.push(Event::Abort(AbortReason::Overflow));
+                        }
+                        return Err(Stop::Abort(AbortReason::Overflow));
+                    }
+                };
+                i += 1;
+            }
+            let limit = if signed {
+                hi as u128
+            } else if bits == 128 {
+                u128::MAX
+            } else {
+                (1u128 << bits) - 1
+            };
+            if r > limit {
                 if self.trace {
                     self.events.push(Event::Abort(AbortReason::Overflow));
                 }
                 return Err(Stop::Abort(AbortReason::Overflow));
             }
-            return Ok(Value::Int(a as i128));
+            return Ok(Value::Int(r as i128));
+        }
+        // Euclid on unsigned magnitudes works for MIN too and never takes
+        // a remainder by zero. A signed gcd that cannot fit Self (MIN
+        // paired with MIN or zero) traps just like a plain arithmetic result.
+        if let ("gcd" | "lcm" | "is_coprime", [a, b]) = (method, ints.as_slice()) {
+            let magnitude = |n: i128| if signed { n.unsigned_abs() } else { n as u128 };
+            let (mut a, mut b) = (magnitude(*a), magnitude(*b));
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            if method == "is_coprime" {
+                return Ok(Value::Bool(a == 1));
+            }
+            let result = if method == "lcm" {
+                if a == 0 {
+                    0
+                } else {
+                    match magnitude(*ints.first().unwrap())
+                        .checked_div(a)
+                        .and_then(|q| q.checked_mul(magnitude(*ints.get(1).unwrap())))
+                    {
+                        Some(r) => r,
+                        None => {
+                            if self.trace {
+                                self.events.push(Event::Abort(AbortReason::Overflow));
+                            }
+                            return Err(Stop::Abort(AbortReason::Overflow));
+                        }
+                    }
+                }
+            } else {
+                a
+            };
+            let limit = if signed {
+                hi as u128
+            } else if bits == 128 {
+                u128::MAX
+            } else {
+                (1u128 << bits) - 1
+            };
+            if result > limit {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            return Ok(Value::Int(result as i128));
         }
         // A `u128` is held as its bits, past the reach of the `i128`
         // arithmetic below: its ordered and overflowing methods run on
@@ -14351,10 +14451,19 @@ impl<'a> Interp<'a> {
                 };
                 self.variant_named(ret, None, want, Vec::new())
             }
-            "find" => {
+            "find" | "index_of" => {
                 // The byte offset of the first occurrence of a String or
                 // char needle (legacy's `str::find`).
                 let at = s.find(text(1)?).map(|b| Value::Int(b as i128));
+                self.option(ret, at)
+            }
+            "find_from" => {
+                let from = usize::try_from(int(2)?).unwrap_or(usize::MAX);
+                let needle = text(1)?;
+                let at = s
+                    .get(from..)
+                    .and_then(|tail| tail.find(needle))
+                    .map(|b| Value::Int((from + b) as i128));
                 self.option(ret, at)
             }
             "char_at" => {
@@ -14383,6 +14492,14 @@ impl<'a> Interp<'a> {
             }
             "to_lowercase" => {
                 let t = s.to_lowercase();
+                new_string(self, t)
+            }
+            "capitalize" => {
+                let mut cs = s.chars();
+                let t = match cs.next() {
+                    Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                    None => String::new(),
+                };
                 new_string(self, t)
             }
             // Rust's `str::to_ascii_{upper,lower}case`: only ASCII letters
@@ -22958,6 +23075,8 @@ enum TextHome {
 /// `String` methods [`Interp::string_text_method`] implements.
 const STRING_TEXT_METHODS: &[&str] = &[
     "find",
+    "find_from",
+    "index_of",
     "as_str",
     "cmp",
     "char_at",
@@ -22969,6 +23088,7 @@ const STRING_TEXT_METHODS: &[&str] = &[
     "trim",
     "to_uppercase",
     "to_lowercase",
+    "capitalize",
     "to_ascii_lowercase",
     "to_ascii_uppercase",
     "replace",
@@ -23816,6 +23936,7 @@ const FS_METHODS: &[&str] = &[
 
 const VEC_MORE_METHODS: &[&str] = &[
     "sort",
+    "sort_desc",
     "sort_unstable",
     "is_sorted",
     "sort_by",

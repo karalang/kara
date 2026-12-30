@@ -2198,11 +2198,18 @@ impl<'a> Resolver<'a> {
                 None,
                 "`sorted` is Python's: sort a copy, `let mut w = v.clone(); w.sort();`",
             ),
-            "int" | "float" => (
+            "int" => (
                 1,
                 None,
                 "a number is read from text with `s.parse()`, which returns a `Result` \
                  (`s.parse().unwrap()` stops the program on bad text, as Python's raises)",
+            ),
+            "float" => (
+                1,
+                None,
+                "a number is read from text with `s.parse()`, which returns a `Result` \
+                 (`s.parse().unwrap()` stops the program on bad text, as Python's raises); \
+                 infinity is `f64.INFINITY`",
             ),
             "append" => (
                 2,
@@ -2469,17 +2476,37 @@ impl<'a> Resolver<'a> {
                 .or_else(|| suggest_similar(name, &visible))
         };
         let mut message = format!("undefined name '{}'", name);
-        if let Some(ref s) = suggestion {
+        // B-2026-12-25-5: bare Python names name the Kara spelling.
+        let py_hint = match name {
+            "Counter" => Some(
+                "count with a `Map`: `let mut m = Map.new(); for x in xs { *m.entry(x).or_insert(0) += 1; }`",
+            ),
+            "hex" => Some("format with an f-string hex spec, `f\"{n:x}\"`"),
+            "reduce" => Some("fold the iterator: `xs.iter().fold(init, f)`"),
+            "itertools" => Some("use the iterator/collection methods directly, e.g. `v.combinations_eager(k)`"),
+            "math" => Some("use the numeric methods directly, e.g. `x.hypot(y)` or `xs.iter().product()`"),
+            "statistics" => Some("sort, then take the middle element for odd length or average the middle two for even length (handle empty input)"),
+            "chain" => Some("join iterators with `a.iter().chain(b.iter())`; flatten nested with `.flat_map(|v| v.iter())`"),
+            "os" => Some("use `import std.path; path.join(a, b)` for paths and `std.fs` for filesystem access; `commonprefix` is a text prefix scan"),
+            _ => None,
+        };
+        if let Some(hint) = py_hint {
+            message.push_str(&format!(": `{name}` is Python's; in Kara, {hint}"));
+        } else if let Some(ref s) = suggestion {
             message.push_str(&format!(", did you mean '{}'?", s));
         }
-        let replacement = suggestion
-            .as_ref()
-            .map(|s| Self::name_only_replacement(name, &span, s));
+        let replacement = if py_hint.is_some() {
+            None
+        } else {
+            suggestion
+                .as_ref()
+                .map(|s| Self::name_only_replacement(name, &span, s))
+        };
         self.errors.push(ResolveError {
             message,
             span,
             kind: ResolveErrorKind::UndefinedName,
-            suggestion,
+            suggestion: if py_hint.is_some() { None } else { suggestion },
             replacement,
             stub_hint: None,
         });

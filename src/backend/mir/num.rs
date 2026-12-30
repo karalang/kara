@@ -1300,15 +1300,24 @@ impl<'ctx> Cx<'ctx, '_> {
     }
 
     /// The integer argument `y` as a peer of the receiver `x`: the same
-    /// type, or an unsuffixed literal (typed `i64`) cast to it.
+    /// type, an integer literal cast to it, or a lossless widening of a
+    /// non-literal integer operand.
     fn int_peer(&mut self, x: IntValue<'ctx>, xty: Ty, y: &Operand) -> R<Option<IntValue<'ctx>>> {
         let yt = self.operand_type(y)?;
         let v = self.operand_scalar(y)?.into_int_value();
         if yt == xty {
             return Ok(Some(v));
         }
+        let lossless = match (self.tys.kind(xty), self.tys.kind(yt), y) {
+            (_, _, Operand::Const(_)) => true,
+            (TyKind::Int(to), TyKind::Int(from), _) => {
+                (to.signed() == from.signed() && to.bits() >= from.bits())
+                    || (to.signed() && !from.signed() && to.bits() > from.bits())
+            }
+            _ => false,
+        };
         match (self.tys.kind(yt), y) {
-            (TyKind::Int(from), Operand::Const(_)) => Ok(Some(
+            (TyKind::Int(from), _) if lossless => Ok(Some(
                 self.builder
                     .build_int_cast_sign_flag(v, x.get_type(), from.signed(), "")
                     .map_err(e)?,
@@ -2088,7 +2097,90 @@ impl<'ctx> Cx<'ctx, '_> {
             self.store_int_as(dest, v, false)?;
             return Ok(Some(()));
         }
-        if method == "gcd" && args.len() == 2 {
+        if method == "comb" && args.len() == 2 {
+            let xty = self.operand_type(&args[0])?;
+            let x = self.operand_scalar(&args[0])?.into_int_value();
+            let Some(y) = self.int_peer(x, xty, &args[1])? else {
+                return Ok(None);
+            };
+            let i128t = self
+                .llcx
+                .custom_width_int_type(std::num::NonZeroU32::new(128).unwrap())
+                .map_err(e)?;
+            let b = &self.builder;
+            let x128 = b
+                .build_int_cast_sign_flag(x, i128t, it.signed(), "")
+                .map_err(e)?;
+            let y128 = b
+                .build_int_cast_sign_flag(y, i128t, it.signed(), "")
+                .map_err(e)?;
+            let i64t = self.llcx.i64_type();
+            let limb = |v, hi: bool| {
+                let s = if hi {
+                    b.build_right_shift(v, i128t.const_int(64, false), false, "")
+                        .map_err(e)?
+                } else {
+                    v
+                };
+                b.build_int_truncate(s, i64t, "").map_err(e)
+            };
+            let slot = self.entry_slot_aligned(16, 16, "comb")?;
+            let ok = self.rt_u8(
+                "comb",
+                &[
+                    limb(x128, false)?.into(),
+                    limb(x128, true)?.into(),
+                    limb(y128, false)?.into(),
+                    limb(y128, true)?.into(),
+                    self.llcx
+                        .i8_type()
+                        .const_int(u64::from(it.signed()), false)
+                        .into(),
+                    slot.into(),
+                ],
+            )?;
+            let ok = self
+                .builder
+                .build_int_compare(IntPredicate::NE, ok, self.llcx.i8_type().const_zero(), "")
+                .map_err(e)?;
+            self.abort_unless(ok, "integer overflow")?;
+            let v = self
+                .builder
+                .build_load(i128t, slot, "")
+                .map_err(e)?
+                .into_int_value();
+            let limit: u128 = if it.signed() {
+                (1u128 << (it.bits() - 1)) - 1
+            } else if it.bits() == 128 {
+                u128::MAX
+            } else {
+                (1u128 << it.bits()) - 1
+            };
+            let fits = self
+                .builder
+                .build_int_compare(
+                    IntPredicate::ULE,
+                    v,
+                    i128t.const_int(limit as u64, false),
+                    "",
+                )
+                .map_err(e)?;
+            // limit > u64 only for 128-bit, where any u128 fits unsigned
+            // and signed check is sign bit.
+            let fits = if it.bits() == 128 && it.signed() {
+                self.builder
+                    .build_int_compare(IntPredicate::SGE, v, i128t.const_zero(), "")
+                    .map_err(e)?
+            } else if it.bits() == 128 {
+                self.llcx.bool_type().const_int(1, false)
+            } else {
+                fits
+            };
+            self.abort_unless(fits, "integer overflow")?;
+            self.store_int_as(dest, v, it.signed())?;
+            return Ok(Some(()));
+        }
+        if matches!(method, "gcd" | "lcm" | "is_coprime") && args.len() == 2 {
             let xty = self.operand_type(&args[0])?;
             let x = self.operand_scalar(&args[0])?.into_int_value();
             let Some(y) = self.int_peer(x, xty, &args[1])? else {
@@ -2111,6 +2203,7 @@ impl<'ctx> Cx<'ctx, '_> {
                 }
             };
             let (x, y) = (magnitude(x)?, magnitude(y)?);
+            let (ox, oy) = (x, y);
             let pre = b.get_insert_block().ok_or("no block")?;
             let f = self.cur_fn()?;
             let head = self.llcx.append_basic_block(f, "gcd.head");
@@ -2132,13 +2225,54 @@ impl<'ctx> Cx<'ctx, '_> {
             a.add_incoming(&[(&x, pre), (&rv, body)]);
             r.add_incoming(&[(&y, pre), (&next, body)]);
             b.position_at_end(done);
+            if method == "is_coprime" {
+                let one = xt.const_int(1, false);
+                let eq = b
+                    .build_int_compare(IntPredicate::EQ, av, one, "")
+                    .map_err(e)?;
+                self.store_bool(dest, eq)?;
+                return Ok(Some(()));
+            }
+            let result = if method == "lcm" {
+                // lcm(0, b) = 0; else |a|/gcd * |b| with overflow trap.
+                let zero_gcd = b
+                    .build_int_compare(IntPredicate::EQ, av, z, "")
+                    .map_err(e)?;
+                let safe_gcd = b
+                    .build_select(zero_gcd, xt.const_int(1, false), av, "")
+                    .map_err(e)?
+                    .into_int_value();
+                let q = b.build_int_unsigned_div(ox, safe_gcd, "").map_err(e)?;
+                let prod = self.builder.build_int_mul(q, oy, "").map_err(e)?;
+                let oy_zero_pre = b
+                    .build_int_compare(IntPredicate::EQ, oy, z, "")
+                    .map_err(e)?;
+                let safe_oy = b
+                    .build_select(oy_zero_pre, xt.const_int(1, false), oy, "")
+                    .map_err(e)?
+                    .into_int_value();
+                let back = b.build_int_unsigned_div(prod, safe_oy, "").map_err(e)?;
+                let ok = b
+                    .build_int_compare(IntPredicate::EQ, back, q, "")
+                    .map_err(e)?;
+                let oy_zero = b
+                    .build_int_compare(IntPredicate::EQ, oy, z, "")
+                    .map_err(e)?;
+                let ok = b.build_or(ok, oy_zero, "").map_err(e)?;
+                let selected = b.build_select(zero_gcd, z, prod, "");
+                self.abort_unless(ok, "integer overflow")?;
+                selected.map_err(e)?.into_int_value()
+            } else {
+                av
+            };
             if it.signed() {
-                let fits = b
-                    .build_int_compare(IntPredicate::SGE, av, z, "")
+                let fits = self
+                    .builder
+                    .build_int_compare(IntPredicate::SGE, result, z, "")
                     .map_err(e)?;
                 self.abort_unless(fits, "integer overflow")?;
             }
-            self.store_int_as(dest, av, it.signed())?;
+            self.store_int_as(dest, result, it.signed())?;
             return Ok(Some(()));
         }
         if matches!(

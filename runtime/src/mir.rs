@@ -1247,6 +1247,13 @@ pub unsafe extern "C" fn karac_mir_str_map(out: *mut RawVec, op: i32, s: *const 
         2 => s.to_lowercase(),
         6 => s.to_ascii_uppercase(),
         7 => s.to_ascii_lowercase(),
+        8 => {
+            let mut cs = s.chars();
+            match cs.next() {
+                Some(c) => c.to_uppercase().collect::<String>() + &cs.as_str().to_lowercase(),
+                None => String::new(),
+            }
+        }
         _ => {
             let mut cs: Vec<char> = s.chars().collect();
             cs.sort_unstable();
@@ -1583,6 +1590,31 @@ pub unsafe extern "C" fn karac_mir_str_find(
     at.map_or(-1, |b| b as i64)
 }
 
+/// # Safety
+/// Each pointer is readable for its length, of UTF-8.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_str_find_from(
+    s: *const u8,
+    sn: u64,
+    needle: *const u8,
+    nn: u64,
+    c: i64,
+    from: i64,
+) -> i64 {
+    let from = usize::try_from(from).unwrap_or(usize::MAX);
+    // SAFETY: caller's contract.
+    let s = unsafe { text(s, sn as usize) };
+    let Some(tail) = s.get(from..) else {
+        return -1;
+    };
+    let at = if c >= 0 {
+        char::from_u32(c as u32).and_then(|c| tail.find(c))
+    } else {
+        tail.find(unsafe { text(needle, nn as usize) })
+    };
+    at.map_or(-1, |b| (from + b) as i64)
+}
+
 /// The `i`-th char of `s` (op 0), or -1 past the end or below zero; or
 /// the count of its chars (op 1).
 ///
@@ -1858,6 +1890,62 @@ mod big_stack {
         }
         Some(code)
     }
+}
+
+/// Binomial coefficient n choose k, 0 return on overflow.
+///
+/// # Safety
+/// `out` is writable for 16 bytes. On success it receives the result bits.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_comb(
+    n_lo: u64,
+    n_hi: u64,
+    k_lo: u64,
+    k_hi: u64,
+    signed: u8,
+    out: *mut i128,
+) -> u8 {
+    let n = ((n_hi as u128) << 64 | n_lo as u128) as i128;
+    let k = ((k_hi as u128) << 64 | k_lo as u128) as i128;
+    if signed != 0 && (n < 0 || k < 0 || k > n) {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let (n, k) = (n as u128, k as u128);
+    if k > n {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let k = k.min(n - k);
+    let mut r: u128 = 1;
+    let mut i: u128 = 1;
+    while i <= k {
+        let mut num = n - k + i;
+        let mut den = i;
+        let g = gcd_u128(num, den);
+        num /= g;
+        den /= g;
+        let g2 = gcd_u128(r, den);
+        r /= g2;
+        den /= g2;
+        if den != 1 {
+            return 0;
+        }
+        match r.checked_mul(num) {
+            Some(v) => r = v,
+            None => return 0,
+        }
+        i += 1;
+    }
+    unsafe { out.write_unaligned(r as i128) };
+    1
+}
+
+fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
 }
 
 /// `binary_search`: the index std's search over the `n` elements of
@@ -3007,6 +3095,21 @@ pub unsafe extern "C" fn karac_mir_sort(
     unsafe { merge_sort(buf, n, size, &mut |a, b| cmp(a, b)) };
 }
 
+/// [`karac_mir_sort`] descending, stable for equal elements.
+///
+/// # Safety
+/// As [`karac_mir_sort`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_sort_desc(
+    buf: *mut u8,
+    n: u64,
+    size: u64,
+    cmp: unsafe extern "C" fn(*const u8, *const u8) -> i32,
+) {
+    // SAFETY: the caller's contract.
+    unsafe { merge_sort(buf, n as usize, size as usize, &mut |a, b| cmp(b, a)) };
+}
+
 /// Sorts `n` integers at `buf` in their numeric order: `kind` is the
 /// width in bits (8, 16, 32 or 64), plus 256 when signed. Equal integers
 /// cannot be told apart, so this agrees with the stable sort.
@@ -3037,6 +3140,45 @@ pub unsafe extern "C" fn karac_mir_sort_int(buf: *mut u8, n: u64, kind: i64) {
             _ => {
                 crate::fatal::write_stderr(
                     b"fatal runtime error: karac_mir_sort_int: no such integer kind\n",
+                );
+                std::process::abort()
+            }
+        }
+    }
+}
+
+/// [`karac_mir_sort_int`] descending; equal primitives are
+/// indistinguishable, so reversing the ascending sort is exact.
+///
+/// # Safety
+/// As [`karac_mir_sort_int`].
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_sort_int_desc(buf: *mut u8, n: u64, kind: i64) {
+    let n = n as usize;
+    if n < 2 {
+        return;
+    }
+    // SAFETY: caller's contract. Panic-free int_sort (B-2026-11-04-31),
+    // then reverse; equal primitives are indistinguishable.
+    unsafe {
+        macro_rules! desc {
+            ($t:ty) => {{
+                crate::int_sort::sort(buf as *mut $t, n);
+                std::slice::from_raw_parts_mut(buf as *mut $t, n).reverse();
+            }};
+        }
+        match kind {
+            8 => desc!(u8),
+            16 => desc!(u16),
+            32 => desc!(u32),
+            64 => desc!(u64),
+            264 => desc!(i8),
+            272 => desc!(i16),
+            288 => desc!(i32),
+            320 => desc!(i64),
+            _ => {
+                crate::fatal::write_stderr(
+                    b"fatal runtime error: karac_mir_sort_int_desc: no such integer kind\n",
                 );
                 std::process::abort()
             }

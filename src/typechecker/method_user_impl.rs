@@ -2915,6 +2915,10 @@ pub(super) fn rust_sequence_method_twin(type_name: &str, method: &str) -> Option
             "the first index greater than a value is \
              `partition_point(|t| *t <= value)` (library/collections.md)"
         }
+        // Python Counter's most_common (B-2026-12-25-5).
+        ("Map", "most_common") => {
+            "sort the entries by count and take the desired count: `m.entries().sorted_by(|a, b| b.1.cmp(a.1)).into_iter().take(n).collect()` (ties have no insertion order)"
+        }
         _ => return None,
     })
 }
