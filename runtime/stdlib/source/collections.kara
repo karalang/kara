@@ -357,11 +357,41 @@ impl[T] Slice[T] {
         if pred(last) { base + 1 } else { base }
     }
 
+    /// Alternate values from both sequences, then clone the remaining tail.
+    fn interleave_eager(ref self, other: ref Vec[T]) -> Vec[T] where T: Clone {
+        let mut out: Vec[T] = Vec.new();
+        let mut i = 0;
+        while i < self.len() or i < other.len() {
+            if i < self.len() {
+                out.push(self[i].clone());
+            }
+            if i < other.len() {
+                out.push(other[i].clone());
+            }
+            i = i + 1;
+        }
+        out
+    }
+
     /// A reversed copy, leaving this vector untouched
     /// (B-2026-12-24-10).
     fn reversed(ref self) -> Vec[T] where T: Clone {
         let mut out = self.as_slice().to_vec();
         out.reverse();
+        out
+    }
+
+    fn cartesian_product_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(T, U)] where T: Clone {
+        let mut out: Vec[(T, U)] = Vec.new();
+        let mut i = 0;
+        while i < self.len() {
+            let mut j = 0;
+            while j < other.len() {
+                out.push((self[i].clone(), other[j].clone()));
+                j = j + 1;
+            }
+            i = i + 1;
+        }
         out
     }
 
@@ -549,6 +579,23 @@ impl[T: PartialEq] Slice[T] {
             i = i + 1;
         }
         true
+    }
+
+    /// Index of the first element equal to `x`, or `None`
+    /// (B-2026-12-25-11).
+    fn position(self, x: ref T) -> Option[i64] {
+        let mut i = 0;
+        while i < self.len() {
+            if self[i] == x {
+                return Some(i);
+            }
+            i = i + 1;
+        }
+        None
+    }
+
+    fn index_of(self, x: ref T) -> Option[i64] {
+        self.position(x)
     }
 
     /// Whether the slice ends with `suffix`, element for element; an empty
@@ -783,6 +830,13 @@ impl[T] Vec[T] {
         VecIntoIter { items: taken, front: 0, back: n }
     }
 
+    fn splice(mut ref self, at: i64, items: own Vec[T]) {
+        let mut tail = self.split_off(at);
+        let mut items = items;
+        self.append(mut items);
+        self.append(mut tail);
+    }
+
     /// Removes and returns the first element `pred` accepts, shifting the
     /// rest down, or `None` when it accepts none.
     fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T] {
@@ -830,6 +884,51 @@ impl[T] Vec[T] {
                 self.push(x);
             }
         }
+    }
+}
+
+impl[T: PartialEq + Clone] Vec[T] {
+    fn unique(ref self) -> Vec[T] {
+        let mut out: Vec[T] = Vec.new();
+        let mut i = 0;
+        while i < self.len() {
+            if not out.contains(self[i]) {
+                out.push(self[i].clone());
+            }
+            i = i + 1;
+        }
+        out
+    }
+}
+
+impl[T: Clone] Vec[Vec[T]] {
+    /// Transpose a rectangular matrix; ragged rows truncate to the
+    /// shortest row (B-2026-12-25-12).
+    fn transpose(ref self) -> Vec[Vec[T]] {
+        if self.len() == 0 {
+            return Vec.new();
+        }
+        let mut cols = self[0].len();
+        let mut r = 1;
+        while r < self.len() {
+            if self[r].len() < cols {
+                cols = self[r].len();
+            }
+            r = r + 1;
+        }
+        let mut out: Vec[Vec[T]] = Vec.new();
+        let mut c = 0;
+        while c < cols {
+            let mut row: Vec[T] = Vec.new();
+            let mut i = 0;
+            while i < self.len() {
+                row.push(self[i][c].clone());
+                i = i + 1;
+            }
+            out.push(row);
+            c = c + 1;
+        }
+        out
     }
 }
 
@@ -1469,6 +1568,12 @@ impl[K: Ord, V] SortedMap[K, V] {
     /// one search of the tree (B-2026-11-14-16).
     fn bound_index(ref self, key: K, past: bool) -> i64 {
         self.bound_at(key, past)
+    }
+
+    /// How many keys are `< key`: the rank `key` holds or would take
+    /// (B-2026-12-24-13). One tree search, as `bound_index`.
+    fn rank(ref self, key: K) -> i64 {
+        self.bound_index(key, false)
     }
 }
 
@@ -3162,3 +3267,52 @@ impl Clone for StrViewChars {
     }
 }
 
+
+struct BitSet {
+    words: Vec[i64],
+}
+
+impl BitSet {
+    fn new() -> BitSet {
+        BitSet { words: Vec.new() }
+    }
+
+    fn set(mut ref self, i: i64) {
+        if i < 0 {
+            panic("BitSet index must be nonnegative");
+        }
+        let w = i / 64;
+        while self.words.len() <= w {
+            self.words.push(0);
+        }
+        self.words[w] = self.words[w] | (1 << (i % 64));
+    }
+
+    fn clear(mut ref self, i: i64) {
+        if i < 0 {
+            return;
+        }
+        let w = i / 64;
+        if w < self.words.len() {
+            self.words[w] = self.words[w] & ~(1 << (i % 64));
+        }
+    }
+
+    fn contains(ref self, i: i64) -> bool {
+        if i < 0 {
+            return false;
+        }
+        let w = i / 64;
+        w < self.words.len() and (self.words[w] & (1 << (i % 64))) != 0
+    }
+
+    fn count(ref self) -> i64 {
+        let mut n = 0;
+        let mut i = 0;
+        while i < self.words.len() {
+            n = n + self.words[i].count_ones();
+            i = i + 1;
+        }
+        n
+    }
+}

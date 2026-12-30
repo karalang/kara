@@ -4313,9 +4313,9 @@ impl<'a> Interp<'a> {
                 | "saturating_mul" | "clamp" | "overflowing_add" | "overflowing_sub"
                 | "overflowing_mul" | "to_ne_bytes" | "to_le_bytes" | "to_be_bytes" | "rotate_left"
                 | "rotate_right" | "swap_bytes" | "reverse_bits" | "next_power_of_two" | "isqrt"
-                | "div_ceil" | "gcd" | "lcm" | "is_coprime" | "pow_mod" | "bit_length" | "ilog2"
-                | "div_ceil" | "gcd" | "mod_inverse" | "pow_mod" | "bit_length" | "ilog2"
-                | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10" | "checked_ilog",
+                | "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb" | "mod_inverse" | "pow_mod"
+                | "bit_length" | "ilog2" | "ilog10" | "ilog" | "checked_ilog2" | "checked_ilog10"
+                | "checked_ilog",
             ) if int_width(t).is_some() => self.int_method(name, t, method, &args, ret),
             // B-2026-10-19-11: the families' div / rem / neg / shl / shr / pow.
             (t, m) if int_width(t).is_some() && is_overflow_family_op(m) => {
@@ -13961,6 +13961,67 @@ impl<'a> Interp<'a> {
                 other => err(format!("{name} of {other:?}")),
             })
             .collect::<R<_>>()?;
+        if let ("comb", [n, k]) = (method, ints.as_slice()) {
+            let (n, k) = if signed {
+                (*n, *k)
+            } else {
+                (*n as u128 as i128, *k as u128 as i128)
+            };
+            let (nu, ku) = (n as u128, k as u128);
+            if (signed && (n < 0 || k < 0 || k > n)) || (!signed && ku > nu) {
+                return Ok(Value::Int(0));
+            }
+            let n_u = if signed { n as u128 } else { nu };
+            let k = if signed {
+                k.min(n - k) as u128
+            } else {
+                ku.min(nu - ku)
+            };
+            let mut r: u128 = 1;
+            let mut i: u128 = 1;
+            while i <= k {
+                let mut num = n_u - k + i;
+                let mut den = i;
+                let mut g = num;
+                let mut h = den;
+                while h != 0 {
+                    (g, h) = (h, g % h);
+                }
+                num /= g;
+                den /= g;
+                let mut g2 = r;
+                let mut h2 = den;
+                while h2 != 0 {
+                    (g2, h2) = (h2, g2 % h2);
+                }
+                r /= g2;
+                den /= g2;
+                r = match if den == 1 { r.checked_mul(num) } else { None } {
+                    Some(v) => v,
+                    None => {
+                        if self.trace {
+                            self.events.push(Event::Abort(AbortReason::Overflow));
+                        }
+                        return Err(Stop::Abort(AbortReason::Overflow));
+                    }
+                };
+                i += 1;
+            }
+            let limit = if signed {
+                hi as u128
+            } else if bits == 128 {
+                u128::MAX
+            } else {
+                (1u128 << bits) - 1
+            };
+            if r > limit {
+                if self.trace {
+                    self.events.push(Event::Abort(AbortReason::Overflow));
+                }
+                return Err(Stop::Abort(AbortReason::Overflow));
+            }
+            return Ok(Value::Int(r as i128));
+        }
         // Euclid on unsigned magnitudes works for MIN too and never takes
         // a remainder by zero. A signed gcd that cannot fit Self (MIN
         // paired with MIN or zero) traps just like a plain arithmetic result.

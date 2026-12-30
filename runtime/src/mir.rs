@@ -1892,6 +1892,62 @@ mod big_stack {
     }
 }
 
+/// Binomial coefficient n choose k, 0 return on overflow.
+///
+/// # Safety
+/// `out` is writable for 16 bytes. On success it receives the result bits.
+#[no_mangle]
+pub unsafe extern "C" fn karac_mir_comb(
+    n_lo: u64,
+    n_hi: u64,
+    k_lo: u64,
+    k_hi: u64,
+    signed: u8,
+    out: *mut i128,
+) -> u8 {
+    let n = ((n_hi as u128) << 64 | n_lo as u128) as i128;
+    let k = ((k_hi as u128) << 64 | k_lo as u128) as i128;
+    if signed != 0 && (n < 0 || k < 0 || k > n) {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let (n, k) = (n as u128, k as u128);
+    if k > n {
+        unsafe { out.write_unaligned(0) };
+        return 1;
+    }
+    let k = k.min(n - k);
+    let mut r: u128 = 1;
+    let mut i: u128 = 1;
+    while i <= k {
+        let mut num = n - k + i;
+        let mut den = i;
+        let g = gcd_u128(num, den);
+        num /= g;
+        den /= g;
+        let g2 = gcd_u128(r, den);
+        r /= g2;
+        den /= g2;
+        if den != 1 {
+            return 0;
+        }
+        match r.checked_mul(num) {
+            Some(v) => r = v,
+            None => return 0,
+        }
+        i += 1;
+    }
+    unsafe { out.write_unaligned(r as i128) };
+    1
+}
+
+fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
 // Overflow-safe (x*y) mod m for full u128 range via double-and-add.
 fn addmod(x: u128, y: u128, m: u128) -> u128 {
     if x >= m - y {
@@ -1916,7 +1972,7 @@ fn mulmod(mut x: u128, mut y: u128, m: u128) -> u128 {
 }
 /// Modular inverse, 0 return when none.
 /// # Safety
-/// `out` writable.
+/// `out` is writable and aligned for a `u128`. On success it receives the result.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_mod_inverse(
     a_lo: u64,
@@ -1944,14 +2000,13 @@ pub unsafe extern "C" fn karac_mir_mod_inverse(
     };
     let (mut old_r, mut r) = (a_u, m_u);
     // Bezout coefficients can exceed i128 for full-range moduli; track them
-    // modulo m instead (all operations reduced mod m, using u128 wrapping
-    // only where the product is first reduced).
+    // modulo m instead, using overflow-safe modular multiplication.
     let (mut old_s, mut s): (u128, u128) = (1 % m_u.max(1), 0);
     while r != 0 {
         let q = old_r / r;
         (old_r, r) = (r, old_r - q * r);
         // s_new = old_s - q*s (mod m); q*s may overflow u128, reduce q and s
-        // first and use checked widening via splitting s into 64-bit halves.
+        // first and use overflow-safe modular multiplication.
         let qm = q % m_u;
         let prod = mulmod(qm, s, m_u);
         let next = if old_s >= prod {
@@ -1968,9 +2023,11 @@ pub unsafe extern "C" fn karac_mir_mod_inverse(
     1
 }
 
-/// bsearch
+/// `binary_search`: the index std's search over the `n` elements of
+/// `size` bytes at `buf` finds for the value at `key` under `cmp`, or -1.
+///
 /// # Safety
-/// buf valid.
+/// `buf` holds `n` elements; `cmp` is sound on an element and the key.
 #[no_mangle]
 pub unsafe extern "C" fn karac_mir_bsearch(
     buf: *const u8,

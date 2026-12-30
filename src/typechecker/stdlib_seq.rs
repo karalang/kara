@@ -686,7 +686,7 @@ impl<'a> super::TypeChecker<'a> {
                 Type::Str
             }
             "trim" | "trim_start" | "trim_end" | "to_lowercase" | "to_uppercase"
-            | "to_ascii_lowercase" | "to_ascii_uppercase" => {
+            | "to_ascii_lowercase" | "to_ascii_uppercase" | "capitalize" => {
                 // trim() -> String: a fresh owned copy with leading/trailing
                 // Unicode whitespace removed (Rust `str::trim`, owned rather
                 // than a borrowed view). trim_start()/trim_end() strip only the
@@ -1049,15 +1049,20 @@ impl<'a> super::TypeChecker<'a> {
                 }
                 Type::Unit
             }
-            "find" => {
+            "find" | "index_of" | "find_from" => {
                 // find(needle: String | char) -> Option[i64] — byte offset of
                 // the first occurrence of `needle`, or `None`. The companion of
                 // `slice` for the canonical `first_word` shape (design.md §
                 // StringSlice). Same separator-arg shape as `split` (String or
                 // one-char literal). Codegen + interp search the UTF-8 bytes.
-                if args.len() != 1 {
+                let want = if method == "find_from" { 2 } else { 1 };
+                if args.len() != want {
                     self.type_error(
-                        format!("'find' expects 1 argument, found {}", args.len()),
+                        if method == "find_from" {
+                            format!("'{method}' expects 2 arguments, found {}", args.len())
+                        } else {
+                            format!("'{method}' expects 1 argument, found {}", args.len())
+                        },
                         *span,
                         TypeErrorKind::WrongNumberOfArgs,
                     );
@@ -1066,16 +1071,20 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 } else {
                     let arg_ty = self.infer_expr(&args[0].value);
-                    if self.char_pattern_for_str(Some("find"), &args[0].value, &arg_ty) {
+                    if self.char_pattern_for_str(Some(method), &args[0].value, &arg_ty) {
                     } else if !is_str_like(&arg_ty) && !is_char_arg(&arg_ty) {
                         self.type_error(
                             format!(
-                                "'find' takes a `Str` pattern, found '{}'",
+                                "'{method}' takes a `Str` pattern, found '{}'",
                                 type_display(&arg_ty)
                             ),
                             args[0].value.span,
                             TypeErrorKind::TypeMismatch,
                         );
+                    }
+                    if method == "find_from" && args.len() == 2 {
+                        let from_ty = self.infer_expr(&args[1].value);
+                        self.check_i64_arg(&args[1].value, &from_ty);
                     }
                 }
                 Type::Named {

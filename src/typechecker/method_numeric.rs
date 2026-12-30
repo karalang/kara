@@ -107,6 +107,7 @@ pub(crate) const INT_METHODS: &[&str] = &[
     "div_euclid",
     "gcd",
     "is_coprime",
+    "comb",
     "mod_inverse",
     "ilog",
     "ilog10",
@@ -619,9 +620,8 @@ impl<'a> super::TypeChecker<'a> {
             ))
             || (matches!(
                 method,
-                "div_ceil" | "gcd" | "lcm" | "is_coprime" | "mod_inverse"
-            )
-                && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
+                "div_ceil" | "gcd" | "lcm" | "is_coprime" | "comb" | "mod_inverse"
+            ) && matches!(receiver_for_lookup, Type::Int(_) | Type::UInt(_)))
         {
             if args.len() != 1 {
                 self.type_error(
