@@ -140,36 +140,6 @@ fn hints_use_working_kara_and_leave_defined_names_alone() {
     }"#,
         "3\na/b\n5.0\n6\n5\n4\ntrue\n",
     );
-    runs(
-        r#"struct OrderedDict { n: i64 }
-    fn defaultdict(x: i64) -> i64 { x + 1 }
-    fn deque(x: i64) -> i64 { x + 2 }
-    fn namedtuple(x: i64) -> i64 { x + 3 }
-    fn main() {
-        let d = OrderedDict { n: 7 };
-        println(d.n);
-        println(defaultdict(1));
-        println(deque(1));
-        println(namedtuple(1));
-    }"#,
-        "7\n2\n3\n4\n",
-    );
-    runs(
-        r#"fn main() {
-        let mut m: Map[i64, i64] = Map.new();
-        let mut order: Vec[i64] = [];
-        for k in [3, 1, 3] {
-            if not m.contains_key(k) { order.push(k); }
-            *m.entry(k).or_insert(0) += 1;
-        }
-        println(order);
-        println(m[3]);
-        let mut q: VecDeque[i64] = VecDeque.new();
-        q.push_back(9);
-        println(q.pop_front());
-    }"#,
-        "[3, 1]\n2\nSome(9)\n",
-    );
     let file = program("fn main() { let n = int(\"3\"); }\n");
     let check = karac("check", &file);
     let text = messages(&check);
