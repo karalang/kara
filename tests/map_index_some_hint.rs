@@ -44,3 +44,12 @@ fn some_over_map_index_hints_get() {
     assert!(!out.status.success(), "{}", messages(&out));
     assert!(messages(&out).contains(".get(key)"), "{}", messages(&out));
 }
+
+#[test]
+fn nested_pattern_gets_no_map_hint() {
+    let file = program(
+        "fn main() { let mut m = Map.new(); m.insert(1, 2); if let (Some(x), y) = m[1] { println(x); } }\n",
+    );
+    let out = karac("check", &file);
+    assert!(!messages(&out).contains(".get(key)"), "{}", messages(&out));
+}

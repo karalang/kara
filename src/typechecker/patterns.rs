@@ -2612,13 +2612,24 @@ impl<'a> super::TypeChecker<'a> {
             .replace((scrutinee.span, ty.clone()));
         // B-2026-12-30-4: `if let Some(j) = m[k]` over a Map index.
         let map_index = match &scrutinee.kind {
-            ExprKind::Index { object, .. } => matches!(
-                self.expr_types.get(&SpanKey::from_span(&object.span)),
-                Some(Type::Named { name, .. }) if name == "Map" || name == "SortedMap"
-            ),
+            ExprKind::Index { object, .. } => {
+                let mut ty = self.expr_types.get(&SpanKey::from_span(&object.span));
+                while let Some(Type::Ref(inner) | Type::MutRef(inner)) = ty {
+                    ty = Some(inner);
+                }
+                matches!(ty, Some(Type::Named { name, .. }) if name == "Map" || name == "SortedMap")
+            }
             _ => false,
         };
-        let prev_map_index = std::mem::replace(&mut self.current_scrutinee_map_index, map_index);
+        let top_spans = if map_index {
+            match &pattern.kind {
+                PatternKind::Or(alts) => alts.iter().map(|a| a.span).collect(),
+                _ => vec![pattern.span],
+            }
+        } else {
+            Vec::new()
+        };
+        let prev_map_index = std::mem::replace(&mut self.current_scrutinee_map_index, top_spans);
         let owned_index = if self.cli_lint_overrides.strict_core {
             self.scrutinee_owned_index(scrutinee)
         } else {
@@ -3146,7 +3157,9 @@ impl<'a> super::TypeChecker<'a> {
                 }
             }
         }
-        if matches!(variant_name, "Some" | "None") && self.current_scrutinee_map_index {
+        if matches!(variant_name, "Some" | "None")
+            && self.current_scrutinee_map_index.contains(span)
+        {
             self.type_error(
                 format!(
                     "{message}; indexing a map gives the value directly — `.get(key)` gives the `Option` to match on"
