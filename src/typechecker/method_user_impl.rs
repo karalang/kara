@@ -2466,6 +2466,63 @@ impl<'a> super::TypeChecker<'a> {
                         self.type_error(msg, *span, TypeErrorKind::NoMethodFound);
                         return Type::Error;
                     }
+                    // Python's list.append(x) inserts one element. A
+                    // PriorityQueue has only push(x), which maintains the
+                    // heap order. A real append method or hidden trait has
+                    // already been handled above. The appended library's
+                    // declaration can also be in user_type_decl_spans, so
+                    // distinguish a real user shadow by the library boundary.
+                    if type_name == "PriorityQueue"
+                        && method == "append"
+                        && self
+                            .env
+                            .user_type_decl_spans
+                            .get(&type_name)
+                            .is_none_or(|decl| {
+                                decl.offset >= self.program.library_start.unwrap_or(usize::MAX)
+                            })
+                        && type_args.len() == 1
+                        && matches!(
+                            self.env.find_methods_with_args(&type_name, &type_args, "push").as_slice(),
+                            [(imp, sig)] if imp.trait_name.is_none()
+                                && !imp.assoc_fns.contains("push")
+                                && (sig.params.len() == 1
+                                    || (sig.params.len() == 2
+                                        && sig.param_names.first().map(Option::as_deref)
+                                            == Some(Some("self"))))
+                        )
+                    {
+                        msg.push_str(
+                            ": insert one element with `push(x)` (library/collections.md)",
+                        );
+                        let end = object.span.offset + object.span.length;
+                        // Only rename the token when `.append(` is directly
+                        // adjacent to the receiver and the sole positional
+                        // argument. In particular, do not consume trivia or
+                        // try to turn a multi-argument call into a push.
+                        if matches!(args, [arg] if arg.label.is_none()
+                            && !arg.mut_marker
+                            && arg.value.span.offset == end + ".append(".len())
+                        {
+                            self.type_error_with_fix_it(
+                                msg,
+                                *span,
+                                TypeErrorKind::NoMethodFound,
+                                FixIt {
+                                    span: Span {
+                                        offset: end + 1,
+                                        length: method.len(),
+                                        line: object.span.line,
+                                        column: object.span.column + object.span.length + 1,
+                                    },
+                                    replacement: "push".to_string(),
+                                },
+                            );
+                        } else {
+                            self.type_error(msg, *span, TypeErrorKind::NoMethodFound);
+                        }
+                        return Type::Error;
+                    }
                     // Iterator adaptors/terminals (`map`/`filter`/`collect`/…)
                     // are not methods on a `Vec`/`VecDeque` directly — they live
                     // on `Iterator[T]`, reached via `.iter()`. A direct
