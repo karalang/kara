@@ -3386,6 +3386,7 @@ pub struct TypeChecker<'a> {
     /// on it (B-2026-10-12-6).
     pub(super) current_scrutinee_ok_fix: Option<(Span, Type)>,
     pub(super) current_scrutinee_map_index: Vec<Span>,
+    pub(super) last_pattern_had_error: bool,
     /// Scrutinees already given that `.ok()` fix, so a `match` with a
     /// `Some` and a `None` arm gets one edit, not two.
     pub(super) scrutinees_given_ok: FxHashSet<SpanKey>,
@@ -5206,6 +5207,7 @@ impl<'a> TypeChecker<'a> {
             current_scrutinee_clone_view: false,
             current_scrutinee_ok_fix: None,
             current_scrutinee_map_index: Vec::new(),
+            last_pattern_had_error: false,
             scrutinees_given_ok: FxHashSet::default(),
             core_no_move_out: Vec::new(),
             core_shorthand_field: false,
