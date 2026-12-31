@@ -141,7 +141,7 @@ A tie returns the first argument, for `min` and `max` alike. An unordered pair a
 
 **Fraction.** `Fraction.new(num, den)` (B-2026-12-25-10) normalizes sign to numerator, reduces by gcd, denominator positive; zero denominator or unrepresentable i64 result panics.
 
-**Divisors.** `n.divisors()` on `i64` (B-2026-12-25-10) returns the positive divisors of `n` as a `Vec[i64]` in ascending order. A negative `n` gives the divisors of its absolute value; `0.divisors()` is empty, since every integer divides zero. `i64.MIN.divisors()` panics with integer overflow, because its largest divisor 2^63 does not fit an `i64`.
+**Divisors.** `n.divisors()` on `i64` (B-2026-12-25-10) returns the positive divisors of `n` as a `Vec[i64]` in ascending order. A negative `n` gives the divisors of its absolute value; `0.divisors()` is empty, since every integer divides zero. `i64.MIN.divisors()` panics with integer overflow, because its largest divisor 2^63 does not fit an `i64`. The candidate scan takes O(sqrt(abs(n))) time and O(number of divisors) storage.
 
 **Modular inverse.** `a.mod_inverse(m)` (B-2026-12-25-10) on every integer type returns the inverse of `a` modulo positive `m` in `[0,m)` in `Self`. Negative signed bases are reduced modulo `m`. A zero or negative modulus, or a non-coprime base and modulus, panics with integer overflow. Modulus one returns zero. This is not a constant-time cryptographic operation.
 
