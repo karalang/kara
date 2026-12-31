@@ -417,12 +417,12 @@ impl[T: RangeStep + PartialOrd + Copy] Range[T] {
             let mut step = 1;
             let mut probe = lo;
             while true {
-                match lo.step_forward_within(step * 2, hi) {
-                    Some(_) => step = step * 2,
+                match lo.step_forward_within(step, hi) {
+                    Some(_) => { if step > 4611686018427387903 { break; } step = step * 2; }
                     None => break,
                 }
             }
-            match lo.step_forward_within(step / 2, hi) {
+            match lo.step_forward_within(step / 2 - 1, hi) {
                 Some(v) => probe = v,
                 None => probe = lo,
             }
