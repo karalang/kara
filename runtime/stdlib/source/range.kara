@@ -25,6 +25,29 @@ trait RangeStep {
     fn last_step_within(ref self, step: i64, end: ref Self) -> Self;
 }
 
+/// O(1) midpoint between `self` and `end` (`self <= end`), for binary search.
+trait RangeMidpoint {
+    fn midpoint(ref self, end: ref Self) -> Self;
+}
+
+impl RangeMidpoint for i64 {
+    fn midpoint(ref self, end: ref i64) -> i64 {
+        (self + ((end as i128 - self as i128) / 2) as i64)
+    }
+}
+
+impl RangeMidpoint for u128 {
+    fn midpoint(ref self, end: ref u128) -> u128 {
+        self + (end - self) / 2
+    }
+}
+
+impl RangeMidpoint for i128 {
+    fn midpoint(ref self, end: ref i128) -> i128 {
+        self.wrapping_add((end.wrapping_sub(self) as u128 / 2) as i128)
+    }
+}
+
 impl RangeStep for i8 {
     fn step_forward(ref self) -> i8 {
         self + 1
@@ -405,7 +428,7 @@ impl[T: PartialOrd + Copy] Range[T] {
 
 }
 
-impl[T: RangeStep + PartialOrd + Copy] Range[T] {
+impl[T: RangeStep + RangeMidpoint + PartialOrd + Copy] Range[T] {
     /// First value where `pred` is false, assuming `pred` is true then
     /// false over the range; `end` when all true or range empty/reversed.
     /// Binary search over the discrete values.
@@ -413,19 +436,7 @@ impl[T: RangeStep + PartialOrd + Copy] Range[T] {
         let mut lo = self.start;
         let mut hi = self.end;
         while lo < hi {
-            // probe midpoint: largest step from lo staying <= hi, halved
-            let mut step = 1;
-            let mut probe = lo;
-            while true {
-                match lo.step_forward_within(step, hi) {
-                    Some(_) => { if step > 4611686018427387903 { break; } step = step * 2; }
-                    None => break,
-                }
-            }
-            match lo.step_forward_within(step / 2 - 1, hi) {
-                Some(v) => probe = v,
-                None => probe = lo,
-            }
+            let probe = lo.midpoint(hi);
             if pred(probe) {
                 lo = probe.step_forward();
             } else {
