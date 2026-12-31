@@ -387,7 +387,7 @@ impl[T: RangeStep + PartialOrd + Copy] DoubleEndedIterator for Range[T] {
     }
 }
 
-impl[T: RangeStep + PartialOrd + Copy] Range[T] {
+impl[T: PartialOrd + Copy] Range[T] {
     /// The range itself: a range is already an iterator.
     fn iter(ref self) -> Range[T] {
         self
@@ -403,16 +403,33 @@ impl[T: RangeStep + PartialOrd + Copy] Range[T] {
         not (self.start < self.end)
     }
 
+}
+
+impl[T: RangeStep + PartialOrd + Copy] Range[T] {
     /// First value where `pred` is false, assuming `pred` is true then
-    /// false over the range; `end` when all true.
+    /// false over the range; `end` when all true or range empty/reversed.
+    /// Binary search over the discrete values.
     fn partition_point(ref self, pred: own MutFn(T) -> bool) -> T {
         let mut lo = self.start;
         let mut hi = self.end;
         while lo < hi {
-            if pred(lo) {
-                lo = lo.step_forward();
+            // probe midpoint: largest step from lo staying <= hi, halved
+            let mut step = 1;
+            let mut probe = lo;
+            while true {
+                match lo.step_forward_within(step * 2, hi) {
+                    Some(_) => step = step * 2,
+                    None => break,
+                }
+            }
+            match lo.step_forward_within(step / 2, hi) {
+                Some(v) => probe = v,
+                None => probe = lo,
+            }
+            if pred(probe) {
+                lo = probe.step_forward();
             } else {
-                return lo;
+                hi = probe;
             }
         }
         hi
