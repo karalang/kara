@@ -4982,13 +4982,23 @@ impl<'a> super::TypeChecker<'a> {
     /// for exhaustiveness, but an irrefutable pattern there is a warning,
     /// since the `else` branch can never run or the loop never ends by a
     /// failed match (B-2026-11-16-245).
-    fn pattern_has_known_variant(&self, pat: &Pattern) -> bool {
+    fn pattern_has_known_variant(&self, pat: &Pattern, ty: &Type) -> bool {
         match &pat.kind {
             PatternKind::Binding(name) => {
-                self.is_known_unit_variant(name.rsplit('.').next().unwrap_or(name))
+                let variant = name.rsplit('.').next().unwrap_or(name);
+                // Valid exhaustive enum pattern: variant belongs to scrutinee.
+                let belongs = match ty {
+                    Type::Named { name: tn, .. } => self
+                        .env
+                        .enums
+                        .get(tn)
+                        .is_some_and(|e| e.variants.iter().any(|(v, _)| v == variant)),
+                    _ => false,
+                };
+                self.is_known_unit_variant(variant) && !belongs
             }
             PatternKind::Tuple(ps) | PatternKind::Or(ps) => {
-                ps.iter().any(|p| self.pattern_has_known_variant(p))
+                ps.iter().any(|p| self.pattern_has_known_variant(p, ty))
             }
             _ => false,
         }
@@ -4996,7 +5006,7 @@ impl<'a> super::TypeChecker<'a> {
 
     pub(super) fn warn_irrefutable_let(&mut self, pat: &Pattern, ty: &Type, form: LetForm) {
         if matches!(ty, Type::Error | Type::Never)
-            || self.pattern_has_known_variant(pat)
+            || self.pattern_has_known_variant(pat, ty)
             || !self.is_irrefutable_pattern(pat, ty)
         {
             return;
