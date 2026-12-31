@@ -11,7 +11,9 @@
 
 mod mend_support;
 
-use mend_support::{assert_check_warning, assert_refusal, assert_unchanged};
+use mend_support::{
+    assert_check_warning, assert_refusal, assert_refusal_without, assert_repair, assert_unchanged,
+};
 
 #[test]
 fn none_over_scalar_is_refused_in_every_let_form() {
@@ -101,5 +103,59 @@ fn irrefutable_warnings_survive_for_valid_patterns() {
         "enum Only { One }\nfn main() { let t = (Only.One, 7); if let (Only.One, n) = t { println(n); } }\n",
         &[("irrefutable_let_pattern", "irrefutable `if let` pattern")],
         Some("7\n"),
+    );
+}
+
+#[test]
+fn ordinary_let_none_and_some_bindings_are_repaired() {
+    // The suppression above is for refutable pattern positions only: an
+    // ordinary `let` binding spelled `None`/`Some` is a plain Value-class
+    // naming error (E0127) whose rename repair must keep working.
+    assert_repair(
+        "ordinary-let-none-binding",
+        "fn main() { let None = 7; println(None); }\n",
+        &[("E0127", "binding names must be Value-class")],
+        "fn main() { let none = 7; println(none); }\n",
+        Some("7\n"),
+    );
+    assert_repair(
+        "ordinary-let-some-binding",
+        "fn main() { let Some = 7; println(Some); }\n",
+        &[("E0127", "binding names must be Value-class")],
+        "fn main() { let some = 7; println(some); }\n",
+        Some("7\n"),
+    );
+}
+
+#[test]
+fn ill_typed_nested_patterns_draw_no_irrefutable_warning() {
+    // A nested variant pattern against a scalar element is ill-typed
+    // (E0273); the pattern error must suppress the irrefutable-pattern
+    // warning even though the single-variant enum would otherwise make
+    // the nested pattern look irrefutable.
+    assert_refusal_without(
+        "nested-only-one-over-scalar-if-let",
+        "enum Only { One }\nfn main() { let t: (i64, i64) = (7, 7); if let (Only.One, n) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
+    assert_refusal_without(
+        "nested-only-one-over-scalar-while-let",
+        "enum Only { One }\nfn main() { let t: (i64, i64) = (7, 7); while let (Only.One, n) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
+    assert_refusal_without(
+        "nested-none-over-scalar-if-let",
+        "fn main() { let t: (i64, i64) = (7, 7); if let (None, n) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
+    // Deeper nesting inside a constructor pattern behaves the same.
+    assert_refusal_without(
+        "nested-only-one-inside-some",
+        "enum Only { One }\nfn main() { let o: Option[(i64, i64)] = Some((7, 7)); if let Some((Only.One, n)) = o { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
     );
 }
