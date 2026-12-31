@@ -387,7 +387,7 @@ impl[T: RangeStep + PartialOrd + Copy] DoubleEndedIterator for Range[T] {
     }
 }
 
-impl[T: PartialOrd + Copy] Range[T] {
+impl[T: RangeStep + PartialOrd + Copy] Range[T] {
     /// The range itself: a range is already an iterator.
     fn iter(ref self) -> Range[T] {
         self
@@ -401,6 +401,21 @@ impl[T: PartialOrd + Copy] Range[T] {
     /// Whether the range holds no values.
     fn is_empty(ref self) -> bool {
         not (self.start < self.end)
+    }
+
+    /// First value where `pred` is false, assuming `pred` is true then
+    /// false over the range; `end` when all true.
+    fn partition_point(ref self, pred: own MutFn(T) -> bool) -> T {
+        let mut lo = self.start;
+        let mut hi = self.end;
+        while lo < hi {
+            if pred(lo) {
+                lo = lo.step_forward();
+            } else {
+                return lo;
+            }
+        }
+        hi
     }
 }
 
