@@ -3315,6 +3315,78 @@ impl BitSet {
         }
         n
     }
+
+    /// Bits in either set (bitwise or). O(words).
+    fn union(ref self, other: ref BitSet) -> BitSet {
+        let mut out = BitSet.new();
+        let n = if self.words.len() > other.words.len() {
+            self.words.len()
+        } else {
+            other.words.len()
+        };
+        let mut i = 0;
+        while i < n {
+            let a = if i < self.words.len() { self.words[i] } else { 0 };
+            let b = if i < other.words.len() {
+                other.words[i]
+            } else {
+                0
+            };
+            out.words.push(a | b);
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Bits in both sets (bitwise and). O(words).
+    fn intersection(ref self, other: ref BitSet) -> BitSet {
+        let mut out = BitSet.new();
+        let n = if self.words.len() < other.words.len() {
+            self.words.len()
+        } else {
+            other.words.len()
+        };
+        let mut i = 0;
+        while i < n {
+            out.words.push(self.words[i] & other.words[i]);
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Every bit moved up by `n` positions. Panics if `n` is negative.
+    /// O(words).
+    fn shifted_left(ref self, n: i64) -> BitSet {
+        if n < 0 {
+            panic("BitSet shift must be nonnegative");
+        }
+        let mut out = BitSet.new();
+        let word_shift = n / 64;
+        let bit_shift = n % 64;
+        let mut i = 0;
+        while i < word_shift {
+            out.words.push(0);
+            i = i + 1;
+        }
+        i = 0;
+        while i < self.words.len() {
+            let lo = (self.words[i] as u64) << (bit_shift as u64);
+            let carry = if bit_shift == 0 or i == 0 {
+                0
+            } else {
+                (self.words[i - 1] as u64) >> ((64 - bit_shift) as u64)
+            };
+            out.words.push((lo | carry) as i64);
+            i = i + 1;
+        }
+        if bit_shift != 0 and self.words.len() > 0 {
+            let top = (self.words[self.words.len() - 1] as u64) >> ((64 - bit_shift) as u64);
+            if top != 0 {
+                out.words.push(top as i64);
+            }
+        }
+        out
+    }
 }
 
 struct Fraction {
@@ -3342,45 +3414,5 @@ impl Fraction {
             panic("Fraction result out of i64 range");
         }
         Fraction { num: n as i64, den: d as i64 }
-    }
-}
-
-impl i64 {
-    /// The positive divisors of `self`, in ascending order
-    /// (B-2026-12-25-10). A negative value gives the divisors of its
-    /// absolute value; `0` gives an empty vector, since every integer
-    /// divides zero and no finite list exists. `i64.MIN` panics with
-    /// integer overflow: its largest divisor, 2^63, does not fit an
-    /// `i64`, as with `i64.MIN.gcd(0)`.
-    fn divisors(self) -> Vec[i64] {
-        let mut out: Vec[i64] = Vec.new();
-        if self == 0 {
-            return out;
-        }
-        let mut n: i128 = self;
-        if n < 0 {
-            n = -n;
-        }
-        if n > 9223372036854775807 {
-            panic("integer overflow");
-        }
-        let mut large: Vec[i64] = Vec.new();
-        let mut d: i128 = 1;
-        while d * d <= n {
-            if n % d == 0 {
-                out.push(d as i64);
-                let q = n / d;
-                if q != d {
-                    large.push(q as i64);
-                }
-            }
-            d = d + 1;
-        }
-        let mut i = large.len() - 1;
-        while i >= 0 {
-            out.push(large[i]);
-            i = i - 1;
-        }
-        out
     }
 }
