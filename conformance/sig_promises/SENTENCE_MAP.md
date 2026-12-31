@@ -320,8 +320,8 @@ section, or from conformance/sig_promises/owners.toml.
 | 107 | `fn min[T: PartialOrd](a: own T, b: own T) -> T` |  | cell |
 | 108 | `fn max[T: PartialOrd](a: own T, b: own T) -> T` |  | cell |
 | 109 | `fn clamp[T: Ord](value: own T, low: own T, high: own T) -> T` |  | cell |
-| 174 | `fn total_cmp(self, other: Self) -> Ordering` |  | non-cell: a prose mention, not a statement of the signature |
-| 185 | `fn parse(s: Str) -> Result[Self, ParseError]` |  | non-cell: a prose mention, not a statement of the signature |
+| 176 | `fn total_cmp(self, other: Self) -> Ordering` |  | non-cell: a prose mention, not a statement of the signature |
+| 187 | `fn parse(s: Str) -> Result[Self, ParseError]` |  | non-cell: a prose mention, not a statement of the signature |
 
 ## crypto.md
 
@@ -833,52 +833,52 @@ section, or from conformance/sig_promises/owners.toml.
 | 21 | `fn repeat[T: Clone](value: own T) -> impl Iterator[Item = T]` |  | cell |
 | 22 | `fn once[T](value: own T) -> impl Iterator[Item = T]` |  | cell |
 | 23 | `fn successors[T, F: MutFn(ref T) -> Option[T]](first: own Option[T], succ: own F) -> impl Iterator[Item = T]` |  | cell |
-| 33 | `fn map[U, F: MutFn(own Self.Item) -> U](own self, f: own F) -> impl Iterator[Item = U]` | Iterator | cell |
-| 34 | `fn filter[F: MutFn(Self.Item) -> bool](own self, pred: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 35 | `fn filter_map[U, F: MutFn(own Self.Item) -> Option[U]](own self, f: own F) -> impl Iterator[Item = U]` | Iterator | cell |
-| 36 | `fn flat_map[U: Iterator, F: MutFn(own Self.Item) -> U](own self, f: own F) -> impl Iterator[Item = U.Item]` | Iterator | cell |
-| 37 | `fn flatten(own self) -> impl Iterator[Item = Self.Item.Item] where Self.Item: Iterator` | Iterator | cell |
-| 38 | `fn enumerate(own self) -> impl Iterator[Item = (i64, Self.Item)]` | Iterator | cell |
-| 39 | `fn zip[Other: Iterator](own self, other: own Other) -> impl Iterator[Item = (Self.Item, Other.Item)]` | Iterator | cell |
-| 40 | `fn chain[Other: Iterator[Item = Self.Item]](own self, other: own Other) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 41 | `fn take(own self, n: i64) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 42 | `fn skip(own self, n: i64) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 43 | `fn take_while[F: MutFn(Self.Item) -> bool](own self, pred: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 44 | `fn skip_while[F: MutFn(Self.Item) -> bool](own self, pred: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 45 | `fn step_by(own self, step: i64) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 46 | `fn cycle(own self) -> impl Iterator[Item = Self.Item] where Self: Clone` | Iterator | cell |
-| 47 | `fn rev(own self) -> impl Iterator[Item = Self.Item] where Self: DoubleEndedIterator` | Iterator | cell |
-| 48 | `fn peekable(own self) -> Peekable[Self, Self.Item]` | Iterator | cell |
-| 49 | `fn inspect[F: MutFn(Self.Item)](own self, f: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 50 | `fn scan[A, U, F: MutFn(own A, own Self.Item) -> Option[(A, U)]](own self, init: own A, f: own F) -> impl Iterator[Item = U]` | Iterator | cell |
-| 51 | `fn by_ref(mut ref self) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
-| 52 | `fn cloned[T: Clone](own self) -> impl Iterator[Item = T] where Self.Item = ref T` | Iterator | cell |
-| 80 | `fn fold[A](own self, init: own A, f: own MutFn(own A, own Self.Item) -> A) -> A` | Iterator | cell |
-| 81 | `fn reduce(own self, f: own MutFn(own V, own V) -> V) -> Option[V]` | Iterator | cell |
-| 82 | `fn count(own self) -> i64` | Iterator | cell |
-| 83 | `fn sum(own self) -> V` | Iterator | cell |
-| 84 | `fn product(own self) -> V` | Iterator | cell |
-| 85 | `fn min(own self) -> Option[Self.Item] where Self.Item: Ord` | Iterator | cell |
-| 86 | `fn max(own self) -> Option[Self.Item] where Self.Item: Ord` | Iterator | cell |
-| 87 | `fn min_by(own self, cmp: own MutFn(Self.Item, Self.Item) -> Ordering) -> Option[Self.Item]` | Iterator | cell |
-| 88 | `fn max_by(own self, cmp: own MutFn(Self.Item, Self.Item) -> Ordering) -> Option[Self.Item]` | Iterator | cell |
-| 89 | `fn min_by_key[K: Ord](own self, key: own MutFn(Self.Item) -> K) -> Option[Self.Item]` | Iterator | cell |
-| 90 | `fn max_by_key[K: Ord](own self, key: own MutFn(Self.Item) -> K) -> Option[Self.Item]` | Iterator | cell |
-| 91 | `fn any(own self, pred: own MutFn(own Self.Item) -> bool) -> bool` | Iterator | cell |
-| 92 | `fn all(own self, pred: own MutFn(own Self.Item) -> bool) -> bool` | Iterator | cell |
-| 93 | `fn find(own self, pred: own MutFn(Self.Item) -> bool) -> Option[Self.Item]` | Iterator | cell |
-| 94 | `fn find_map[U](own self, f: own MutFn(own Self.Item) -> Option[U]) -> Option[U]` | Iterator | cell |
-| 95 | `fn try_fold[A, R: Try[Output = A]](own self, init: own A, f: own MutFn(own A, own Self.Item) -> R) -> R` | Iterator | cell |
-| 96 | `fn position(own self, pred: own MutFn(Self.Item) -> bool) -> Option[i64]` | Iterator | cell |
-| 97 | `fn last(own self) -> Option[Self.Item]` | Iterator | cell |
-| 98 | `fn nth(own self, n: i64) -> Option[Self.Item]` | Iterator | cell |
-| 99 | `fn collect[C: FromIterator[V]](own self) -> C` | Iterator | cell |
-| 100 | `fn for_each(own self, f: own MutFn(own Self.Item))` | Iterator | cell |
-| 101 | `fn partition(own self, pred: own MutFn(Self.Item) -> bool) -> (Vec[Self.Item], Vec[Self.Item])` | Iterator | cell |
-| 113 | `fn from_iter[I: Iterator[Item = T]](iter: own I) -> Self;` | FromIterator | cell (trait) |
-| 141 | `fn next_back(mut ref self) -> Option[Self.Item];` | DoubleEndedIterator | cell (trait) |
-| 151 | `fn len(ref self) -> i64;` | ExactSizeIterator | cell (trait) |
-| 162 | `fn rposition(mut ref self, pred: own MutFn(ref T) -> bool) -> Option[i64]` | DoubleEndedIterator | cell |
+| 52 | `fn map[U, F: MutFn(own Self.Item) -> U](own self, f: own F) -> impl Iterator[Item = U]` | Iterator | cell |
+| 53 | `fn filter[F: MutFn(Self.Item) -> bool](own self, pred: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 54 | `fn filter_map[U, F: MutFn(own Self.Item) -> Option[U]](own self, f: own F) -> impl Iterator[Item = U]` | Iterator | cell |
+| 55 | `fn flat_map[U: Iterator, F: MutFn(own Self.Item) -> U](own self, f: own F) -> impl Iterator[Item = U.Item]` | Iterator | cell |
+| 56 | `fn flatten(own self) -> impl Iterator[Item = Self.Item.Item] where Self.Item: Iterator` | Iterator | cell |
+| 57 | `fn enumerate(own self) -> impl Iterator[Item = (i64, Self.Item)]` | Iterator | cell |
+| 58 | `fn zip[Other: Iterator](own self, other: own Other) -> impl Iterator[Item = (Self.Item, Other.Item)]` | Iterator | cell |
+| 59 | `fn chain[Other: Iterator[Item = Self.Item]](own self, other: own Other) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 60 | `fn take(own self, n: i64) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 61 | `fn skip(own self, n: i64) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 62 | `fn take_while[F: MutFn(Self.Item) -> bool](own self, pred: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 63 | `fn skip_while[F: MutFn(Self.Item) -> bool](own self, pred: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 64 | `fn step_by(own self, step: i64) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 65 | `fn cycle(own self) -> impl Iterator[Item = Self.Item] where Self: Clone` | Iterator | cell |
+| 66 | `fn rev(own self) -> impl Iterator[Item = Self.Item] where Self: DoubleEndedIterator` | Iterator | cell |
+| 67 | `fn peekable(own self) -> Peekable[Self, Self.Item]` | Iterator | cell |
+| 68 | `fn inspect[F: MutFn(Self.Item)](own self, f: own F) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 69 | `fn scan[A, U, F: MutFn(own A, own Self.Item) -> Option[(A, U)]](own self, init: own A, f: own F) -> impl Iterator[Item = U]` | Iterator | cell |
+| 70 | `fn by_ref(mut ref self) -> impl Iterator[Item = Self.Item]` | Iterator | cell |
+| 71 | `fn cloned[T: Clone](own self) -> impl Iterator[Item = T] where Self.Item = ref T` | Iterator | cell |
+| 99 | `fn fold[A](own self, init: own A, f: own MutFn(own A, own Self.Item) -> A) -> A` | Iterator | cell |
+| 100 | `fn reduce(own self, f: own MutFn(own V, own V) -> V) -> Option[V]` | Iterator | cell |
+| 101 | `fn count(own self) -> i64` | Iterator | cell |
+| 102 | `fn sum(own self) -> V` | Iterator | cell |
+| 103 | `fn product(own self) -> V` | Iterator | cell |
+| 104 | `fn min(own self) -> Option[Self.Item] where Self.Item: Ord` | Iterator | cell |
+| 105 | `fn max(own self) -> Option[Self.Item] where Self.Item: Ord` | Iterator | cell |
+| 106 | `fn min_by(own self, cmp: own MutFn(Self.Item, Self.Item) -> Ordering) -> Option[Self.Item]` | Iterator | cell |
+| 107 | `fn max_by(own self, cmp: own MutFn(Self.Item, Self.Item) -> Ordering) -> Option[Self.Item]` | Iterator | cell |
+| 108 | `fn min_by_key[K: Ord](own self, key: own MutFn(Self.Item) -> K) -> Option[Self.Item]` | Iterator | cell |
+| 109 | `fn max_by_key[K: Ord](own self, key: own MutFn(Self.Item) -> K) -> Option[Self.Item]` | Iterator | cell |
+| 110 | `fn any(own self, pred: own MutFn(own Self.Item) -> bool) -> bool` | Iterator | cell |
+| 111 | `fn all(own self, pred: own MutFn(own Self.Item) -> bool) -> bool` | Iterator | cell |
+| 112 | `fn find(own self, pred: own MutFn(Self.Item) -> bool) -> Option[Self.Item]` | Iterator | cell |
+| 113 | `fn find_map[U](own self, f: own MutFn(own Self.Item) -> Option[U]) -> Option[U]` | Iterator | cell |
+| 114 | `fn try_fold[A, R: Try[Output = A]](own self, init: own A, f: own MutFn(own A, own Self.Item) -> R) -> R` | Iterator | cell |
+| 115 | `fn position(own self, pred: own MutFn(Self.Item) -> bool) -> Option[i64]` | Iterator | cell |
+| 116 | `fn last(own self) -> Option[Self.Item]` | Iterator | cell |
+| 117 | `fn nth(own self, n: i64) -> Option[Self.Item]` | Iterator | cell |
+| 118 | `fn collect[C: FromIterator[V]](own self) -> C` | Iterator | cell |
+| 119 | `fn for_each(own self, f: own MutFn(own Self.Item))` | Iterator | cell |
+| 120 | `fn partition(own self, pred: own MutFn(Self.Item) -> bool) -> (Vec[Self.Item], Vec[Self.Item])` | Iterator | cell |
+| 132 | `fn from_iter[I: Iterator[Item = T]](iter: own I) -> Self;` | FromIterator | cell (trait) |
+| 160 | `fn next_back(mut ref self) -> Option[Self.Item];` | DoubleEndedIterator | cell (trait) |
+| 170 | `fn len(ref self) -> i64;` | ExactSizeIterator | cell (trait) |
+| 181 | `fn rposition(mut ref self, pred: own MutFn(ref T) -> bool) -> Option[i64]` | DoubleEndedIterator | cell |
 
 ## json.md
 
