@@ -4982,9 +4982,21 @@ impl<'a> super::TypeChecker<'a> {
     /// for exhaustiveness, but an irrefutable pattern there is a warning,
     /// since the `else` branch can never run or the loop never ends by a
     /// failed match (B-2026-11-16-245).
+    fn pattern_has_known_variant(&self, pat: &Pattern) -> bool {
+        match &pat.kind {
+            PatternKind::Binding(name) => {
+                self.is_known_unit_variant(name.rsplit('.').next().unwrap_or(name))
+            }
+            PatternKind::Tuple(ps) | PatternKind::Or(ps) => {
+                ps.iter().any(|p| self.pattern_has_known_variant(p))
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn warn_irrefutable_let(&mut self, pat: &Pattern, ty: &Type, form: LetForm) {
         if matches!(ty, Type::Error | Type::Never)
-            || !self.is_irrefutable_param_pattern(pat)
+            || self.pattern_has_known_variant(pat)
             || !self.is_irrefutable_pattern(pat, ty)
         {
             return;

@@ -40,6 +40,7 @@ fn none_over_scalar_is_not_mended_to_binding() {
     for src in [
         "fn main() { let x = 1; if let None = x { println(1); } }\n",
         "fn main() { let x = 1; while let None = x { println(1); } }\n",
+        "fn main() { let x = 1; let None = x else { return; }; }\n",
     ] {
         let file = program(src);
         let _ = karac("fix", &file);
