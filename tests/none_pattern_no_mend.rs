@@ -158,4 +158,35 @@ fn ill_typed_nested_patterns_draw_no_irrefutable_warning() {
         &[("E0273", "is an enum-variant pattern")],
         &["irrefutable_let_pattern"],
     );
+    // Without the annotation the tuple element is still an open
+    // integer-literal variable at pattern-check time; it can only ever
+    // take a number type, so this is the same ill-typed pattern — not an
+    // irrefutable one whose Mend fix may rewrite it into a plain `let`
+    // (which then case-renamed `Only.One` into a binding).
+    assert_refusal_without(
+        "nested-only-one-over-unannotated-tuple-if-let",
+        "enum Only { One }\nfn main() { let t = (7, 7); if let (Only.One, n) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
+    assert_refusal_without(
+        "nested-only-one-over-unannotated-tuple-while-let",
+        "enum Only { One }\nfn main() { let t = (7, 7); while let (Only.One, n) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
+    // A constructor pattern over an unannotated literal element, and a
+    // float-literal element, are the same proven mismatch.
+    assert_refusal_without(
+        "nested-some-over-unannotated-tuple-if-let",
+        "fn main() { let t = (7, 7); if let (Some(n), m) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
+    assert_refusal_without(
+        "nested-only-one-over-float-tuple-if-let",
+        "enum Only { One }\nfn main() { let t = (7.0, 7); if let (Only.One, n) = t { println(n); } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+        &["irrefutable_let_pattern"],
+    );
 }

@@ -3064,14 +3064,21 @@ impl<'a> super::TypeChecker<'a> {
         })
     }
 
-    /// True when `expected` is a fully-resolved type that provably cannot be
-    /// destructured by an enum-variant pattern named `variant_name` — i.e.
-    /// the pattern/scrutinee pairing is a genuine type error, not an
+    /// True when `expected` is a type that provably cannot be destructured
+    /// by an enum-variant pattern named `variant_name` — i.e. the
+    /// pattern/scrutinee pairing is a genuine type error, not an
     /// error-cascade artifact. Conservative by design: returns `false` for
     /// `Type::Error`, unresolved inference variables, generic type
     /// parameters, and any exotic/opaque type (`Shared`, `Rc`, `Arc`,
     /// pointers, existentials, associated-type projections, …), so
     /// error-cascade suppression and generic code are never falsely accused.
+    /// The one unresolved variable that *is* accused is a literal variable
+    /// (`let t = (7, 7)` leaves the element an integer-literal variable
+    /// until the body ends, B-2026-11-07-3): it can only ever take a
+    /// number type, never an enum, so `(Only.One, n)` over it is the same
+    /// mismatch as over the annotated `(i64, i64)` — and staying silent
+    /// let the irrefutable-pattern warning fire, whose Mend fix rewrote
+    /// the ill-typed `if let` into a plain `let` binding (B-2026-12-30-5).
     /// (B-2026-07-17-6.)
     fn variant_pattern_scrutinee_mismatch(&self, expected: &Type, variant_name: &str) -> bool {
         // Peel borrow layers: `ScrutineeMode::classify` strips one, and
@@ -3096,6 +3103,8 @@ impl<'a> super::TypeChecker<'a> {
             | Type::Slice { .. }
             | Type::Function { .. }
             | Type::OnceFunction { .. } => true,
+            // An open literal variable: only a number type can solve it.
+            Type::TypeVar(id) if super::inference::literal_var_kind(*id).is_some() => true,
             Type::Named { name, .. } => {
                 if let Some(info) = self.env.enums.get(name) {
                     // An enum: a mismatch iff it does not declare the variant.
