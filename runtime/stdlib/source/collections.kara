@@ -3360,6 +3360,9 @@ impl BitSet {
         if n < 0 {
             panic("BitSet shift must be nonnegative");
         }
+        if self.count() == 0 {
+            return BitSet.new();
+        }
         let mut out = BitSet.new();
         let word_shift = n / 64;
         let bit_shift = n % 64;
@@ -3414,5 +3417,45 @@ impl Fraction {
             panic("Fraction result out of i64 range");
         }
         Fraction { num: n as i64, den: d as i64 }
+    }
+}
+
+impl i64 {
+    /// The positive divisors of `self`, in ascending order
+    /// (B-2026-12-25-10). A negative value gives the divisors of its
+    /// absolute value; `0` gives an empty vector, since every integer
+    /// divides zero and no finite list exists. `i64.MIN` panics with
+    /// integer overflow: its largest divisor, 2^63, does not fit an
+    /// `i64`, as with `i64.MIN.gcd(0)`.
+    fn divisors(self) -> Vec[i64] {
+        let mut out: Vec[i64] = Vec.new();
+        if self == 0 {
+            return out;
+        }
+        let mut n: i128 = self;
+        if n < 0 {
+            n = -n;
+        }
+        if n > 9223372036854775807 {
+            panic("integer overflow");
+        }
+        let mut large: Vec[i64] = Vec.new();
+        let mut d: i128 = 1;
+        while d * d <= n {
+            if n % d == 0 {
+                out.push(d as i64);
+                let q = n / d;
+                if q != d {
+                    large.push(q as i64);
+                }
+            }
+            d = d + 1;
+        }
+        let mut i = large.len() - 1;
+        while i >= 0 {
+            out.push(large[i]);
+            i = i - 1;
+        }
+        out
     }
 }
