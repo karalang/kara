@@ -1,0 +1,107 @@
+//! Pins Mend's safety contract for stable, finite repairs and refusals.
+//! Open semantic bugs belong in their own fix PRs, not in ignored fixtures.
+
+mod mend_support;
+
+use mend_support::{assert_check_warning, assert_refusal, assert_repair, assert_unchanged};
+
+#[test]
+fn parser_repair_keeps_trivia_and_literal_contents() {
+    assert_repair(
+        "logical-operators",
+        "fn main() { let a = true; let b = false; if a /* keep && */ && !b || b { println(\"&&\"); } }\n",
+        &[
+            ("E0001", "the `&&` operator"),
+            ("E0001", "the `!` operator"),
+            ("E0001", "the `||` operator"),
+        ],
+        "fn main() { let a = true; let b = false; if a /* keep && */ and not b or b { println(\"&&\"); } }\n",
+        Some("&&\n"),
+    );
+}
+
+#[test]
+fn integer_truthiness_repair_preserves_precedence() {
+    assert_repair(
+        "integer-as-bool",
+        "fn main() {\n    let n = 3;\n    if n as bool {\n        println(1);\n    }\n    let z = 0;\n    let b = z as bool == false;\n    println(b);\n}\n",
+        &[("E_INT_AS_BOOL", "bool")],
+        "fn main() {\n    let n = 3;\n    if n != 0 {\n        println(1);\n    }\n    let z = 0;\n    let b = (z != 0) == false;\n    println(b);\n}\n",
+        Some("1\ntrue\n"),
+    );
+}
+
+#[test]
+fn ordinary_binding_case_repair_keeps_the_binding() {
+    // The ordinary binding case is distinct from an ambiguous unit-variant
+    // pattern. Its case-normalization and use must keep working.
+    assert_repair(
+        "ordinary-binding-case",
+        "fn main() { let None = 7; println(None); }\n",
+        &[("E0127", "binding names must be Value-class")],
+        "fn main() { let none = 7; println(none); }\n",
+        Some("7\n"),
+    );
+}
+
+#[test]
+fn ill_typed_variant_match_is_refused_without_edits() {
+    assert_refusal(
+        "variant-over-scalar",
+        "fn main() { let x = 7; match x { None => { println(\"missing\"); }, _ => {} } }\n",
+        &[("E0273", "is an enum-variant pattern")],
+    );
+}
+
+#[test]
+fn impossible_tuple_index_and_wrong_method_arity_are_refused() {
+    assert_refusal(
+        "out-of-range-tuple-index",
+        "fn main() { let e: (i64, i64) = (1, 2); println(e[99]); }\n",
+        &[("E0275", "does not support indexing with []")],
+    );
+    assert_refusal(
+        "wrong-method-arity",
+        "fn main() { let v: Vec[i64] = [1, 2]; println(v.len(1)); }\n",
+        &[("E0202", "Vec.len() takes no arguments")],
+    );
+}
+
+#[test]
+fn genuine_methods_and_indexing_are_unchanged() {
+    assert_unchanged(
+        "defined-method",
+        "struct Bag { n: i64 }\nimpl Bag { fn append(mut ref self, n: i64) { self.n += n; } }\nfn main() { let mut b = Bag { n: 7 }; b.append(5); println(b.n); }\n",
+        Some("12\n"),
+    );
+    assert_unchanged(
+        "valid-index",
+        "fn main() { let v: Vec[i64] = [4, 5]; let mut m: Map[i64, i64] = Map.new(); m.insert(1, 8); println(v[/* keep */1]); println(m[1]); }\n",
+        Some("5\n8\n"),
+    );
+}
+
+#[test]
+fn valid_exhaustive_enum_pattern_still_warns() {
+    assert_check_warning(
+        "exhaustive-option-pattern",
+        "fn main() { let o: Option[i64] = Some(1); if let Some(_) | None = o { println(1); } }\n",
+        &[("irrefutable_let_pattern", "irrefutable `if let` pattern")],
+        Some("1\n"),
+    );
+}
+
+// This explicit LLVM-gated target is also discovered by
+// scripts/dark-llvm-tests.py. The existing Codegen E2E target list must
+// include --test mend_safety; the ordinary shards exercise the interpreter.
+#[cfg(feature = "llvm")]
+#[test]
+fn native_boundary_constant_is_repaired_without_narrowing() {
+    assert_repair(
+        "native-i64-boundary",
+        "fn main() { let m = i64::MAX; println(m - 9223372036854775806); }\n",
+        &[("E0001", "Kāra writes a path with `.`")],
+        "fn main() { let m = i64.MAX; println(m - 9223372036854775806); }\n",
+        Some("1\n"),
+    );
+}
