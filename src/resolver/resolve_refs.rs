@@ -369,10 +369,6 @@ impl<'a> super::Resolver<'a> {
         // A reserved name (`Fn`) is refused by `define` as reserved: one
         // report is enough.
         if actual == IdentClass::Value
-            || crate::prelude::PRELUDE_VARIANTS.contains(&name)
-            || crate::prelude::PATTERN_VARIANTS
-                .iter()
-                .any(|(v, _)| *v == name)
             || name.starts_with("__")
             || super::SymbolTable::RESERVED_IDENTIFIERS
                 .iter()
@@ -417,6 +413,13 @@ impl<'a> super::Resolver<'a> {
         // the note offers; no rename is the fix there.
         suggestion
             .filter(|_| !names_const)
+            .filter(|_| {
+                !(self.defining_let_else
+                    && (crate::prelude::PRELUDE_VARIANTS.contains(&name)
+                        || crate::prelude::PATTERN_VARIANTS
+                            .iter()
+                            .any(|(v, _)| *v == name)))
+            })
             .map(|s| (self.errors.len() - 1, s))
     }
 

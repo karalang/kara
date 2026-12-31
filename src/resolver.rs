@@ -1301,6 +1301,7 @@ pub struct Resolver<'a> {
     /// their names (`check_ident_class(.., "parameter", ..)`), so the
     /// resolver's binding-class check stays quiet there (B-2026-11-06-18).
     pub(crate) defining_fn_params: bool,
+    pub(crate) defining_let_else: bool,
     /// B-2026-07-02-5: while resolving a statement-branch of an explicit
     /// `par { }` block, the binding names introduced by SIBLING branches
     /// (name → the sibling binding's span). Each top-level statement of a
@@ -1468,6 +1469,7 @@ impl<'a> Resolver<'a> {
             current_impl_type: None,
             loop_labels: Vec::new(),
             defining_fn_params: false,
+            defining_let_else: false,
             par_sibling_bindings: FxHashMap::default(),
             is_stdlib_source: false,
             is_test_file: false,

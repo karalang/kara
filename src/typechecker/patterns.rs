@@ -2616,7 +2616,9 @@ impl<'a> super::TypeChecker<'a> {
             None
         };
         let prev_index = std::mem::replace(&mut self.current_scrutinee_owned_index, owned_index);
+        let errors_before = self.errors.len();
         self.check_pattern_against(pattern, ty, mode);
+        self.last_pattern_had_error = self.errors.len() > errors_before;
         self.current_scrutinee_owned_index = prev_index;
         self.current_scrutinee_ok_fix = prev_ok;
         self.scrutinee_tuple_parts_borrowed = prev_parts;
@@ -4982,31 +4984,9 @@ impl<'a> super::TypeChecker<'a> {
     /// for exhaustiveness, but an irrefutable pattern there is a warning,
     /// since the `else` branch can never run or the loop never ends by a
     /// failed match (B-2026-11-16-245).
-    fn pattern_has_known_variant(&self, pat: &Pattern, ty: &Type) -> bool {
-        match &pat.kind {
-            PatternKind::Binding(name) => {
-                let variant = name.rsplit('.').next().unwrap_or(name);
-                // Valid exhaustive enum pattern: variant belongs to scrutinee.
-                let belongs = match ty {
-                    Type::Named { name: tn, .. } => self
-                        .env
-                        .enums
-                        .get(tn)
-                        .is_some_and(|e| e.variants.iter().any(|(v, _)| v == variant)),
-                    _ => false,
-                };
-                self.is_known_unit_variant(variant) && !belongs
-            }
-            PatternKind::Tuple(ps) | PatternKind::Or(ps) => {
-                ps.iter().any(|p| self.pattern_has_known_variant(p, ty))
-            }
-            _ => false,
-        }
-    }
-
     pub(super) fn warn_irrefutable_let(&mut self, pat: &Pattern, ty: &Type, form: LetForm) {
         if matches!(ty, Type::Error | Type::Never)
-            || self.pattern_has_known_variant(pat, ty)
+            || self.last_pattern_had_error
             || !self.is_irrefutable_pattern(pat, ty)
         {
             return;
