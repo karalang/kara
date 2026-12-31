@@ -21177,6 +21177,34 @@ impl<'a> super::TypeChecker<'a> {
                             );
                             return Type::Error;
                         }
+                        // B-2026-12-30-2: Python tuple indexing `e[1]`
+                        // is `e.1` in Kara.
+                        if let (false, ExprKind::Integer(n, None), Type::Tuple(elems)) =
+                            (reported, &index.kind, other)
+                        {
+                            if usize::try_from(*n).is_ok_and(|i| i < elems.len())
+                                && index.span.offset == from + 1
+                                && index.span.offset + index.span.length + 1 == to
+                            {
+                                self.type_error_with_fix_it(
+                                    format!(
+                                        "'{}' does not support indexing with []: tuple fields are read with `.{n}`",
+                                        type_display(other)
+                                    ),
+                                    expr.span,
+                                    TypeErrorKind::TypeNotIndexable,
+                                    FixIt {
+                                        span: Span {
+                                            offset: from,
+                                            length: to - from,
+                                            ..object.span
+                                        },
+                                        replacement: format!(".{n}"),
+                                    },
+                                );
+                                return Type::Error;
+                            }
+                        }
                         if !reported && !contains_type_var(other) {
                             self.type_error(
                                 format!(
