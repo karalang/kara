@@ -202,7 +202,9 @@ impl<'a> super::Resolver<'a> {
                     self.resolve_type_expr(ty);
                 }
                 self.resolve_block(else_block);
+                self.defining_let_else = true;
                 self.define_let_bindings(pattern, false);
+                self.defining_let_else = false;
             }
             StmtKind::Defer { body } => {
                 self.resolve_block(body);

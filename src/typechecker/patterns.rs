@@ -2636,7 +2636,9 @@ impl<'a> super::TypeChecker<'a> {
             None
         };
         let prev_index = std::mem::replace(&mut self.current_scrutinee_owned_index, owned_index);
+        let errors_before = self.errors.len();
         self.check_pattern_against(pattern, ty, mode);
+        self.last_pattern_had_error = self.errors.len() > errors_before;
         self.current_scrutinee_owned_index = prev_index;
         self.current_scrutinee_ok_fix = prev_ok;
         self.current_scrutinee_map_index = prev_map_index;
@@ -5016,7 +5018,10 @@ impl<'a> super::TypeChecker<'a> {
     /// since the `else` branch can never run or the loop never ends by a
     /// failed match (B-2026-11-16-245).
     pub(super) fn warn_irrefutable_let(&mut self, pat: &Pattern, ty: &Type, form: LetForm) {
-        if matches!(ty, Type::Error | Type::Never) || !self.is_irrefutable_pattern(pat, ty) {
+        if matches!(ty, Type::Error | Type::Never)
+            || self.last_pattern_had_error
+            || !self.is_irrefutable_pattern(pat, ty)
+        {
             return;
         }
         let msg = match form {
@@ -5070,7 +5075,13 @@ impl<'a> super::TypeChecker<'a> {
     /// available.
     fn is_irrefutable_param_pattern(&self, pat: &Pattern) -> bool {
         match &pat.kind {
-            PatternKind::Binding(_) | PatternKind::Wildcard => true,
+            PatternKind::Binding(name) => {
+                // B-2026-12-30-5: a known unit variant (`None`) is not a
+                // catch-all binding, even over a mismatched scrutinee.
+                let variant = name.rsplit('.').next().unwrap_or(name);
+                !self.is_known_unit_variant(variant)
+            }
+            PatternKind::Wildcard => true,
             PatternKind::Tuple(patterns) => patterns
                 .iter()
                 .all(|p| self.is_irrefutable_param_pattern(p)),

@@ -413,6 +413,18 @@ impl<'a> super::Resolver<'a> {
         // the note offers; no rename is the fix there.
         suggestion
             .filter(|_| !names_const)
+            .filter(|_| {
+                // B-2026-12-30-5: in a refutable let-else pattern a known
+                // unit variant (prelude or user-defined, e.g. `Red`) is
+                // ambiguous with a binding; never case-normalize it into
+                // one. Ordinary `let` bindings keep their case fix.
+                !(self.defining_let_else
+                    && (crate::prelude::PRELUDE_VARIANTS.contains(&name)
+                        || crate::prelude::PATTERN_VARIANTS
+                            .iter()
+                            .any(|(v, _)| *v == name)
+                        || self.pattern_variant_ref(name).is_some()))
+            })
             .map(|s| (self.errors.len() - 1, s))
     }
 
