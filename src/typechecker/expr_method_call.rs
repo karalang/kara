@@ -4514,6 +4514,41 @@ impl<'a> super::TypeChecker<'a> {
             }
             return Type::Error;
         }
+        // B-2026-12-30-6: Python's `sep.join(text)` — a separator literal
+        // joining a String's characters. This must not fall into the
+        // Path::join rewrite below, which silently changes the output
+        // (",/ab" for "a,b"). Help-only: whether the text is a path or a
+        // character sequence is the author's call, so no machine edit.
+        if method == "join"
+            && py_stringy
+            && args.len() == 1
+            && matches!(object.kind, ExprKind::StringLit(_))
+        {
+            let errors = self.errors.len();
+            let arg = self.infer_expr(&args[0].value);
+            self.errors.truncate(errors);
+            let arg = self.resolved_now(&arg);
+            let text_like = |t: &Type| {
+                matches!(t, Type::Str)
+                    || matches!(t, Type::Named { name, args } if (name == "StringSlice" || name == "String") && args.is_empty())
+            };
+            if text_like(&arg) || matches!(&arg, Type::Ref(inner) if text_like(inner)) {
+                self.type_error(
+                    format!(
+                        "no method 'join' on type '{}': Python joins a string's \
+                         characters with `sep.join(text)`; in Kāra collect the \
+                         characters first, `let chars: Vec[char] = \
+                         text.chars().collect(); chars.join(sep)` — for a path, \
+                         write `path.join(p, x)` explicitly (library/collections.md)",
+                        type_display(text)
+                    ),
+                    *span,
+                    TypeErrorKind::NoMethodFound,
+                );
+                self.infer_expr(&args[0].value);
+                return Type::Error;
+            }
+        }
         // B-2026-12-03-26: Rust's `Path` / `PathBuf` methods on a path held
         // as text. Kāra's path is its text, and `std.path` holds the
         // functions (library/path.md): `p.join(x)` is `path.join(p, x)`,
