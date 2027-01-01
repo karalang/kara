@@ -2138,6 +2138,58 @@ impl<'a> Resolver<'a> {
                     replacement: None,
                     stub_hint: None,
                 });
+                // B-2026-12-31-2: the pure numeric spellings are a
+                // one-to-one rewrite (`abs(x)` -> `x.abs()`,
+                // `pow(x, n)` -> `x.pow(n)`), so the diagnostic carries
+                // the machine edit, as `len(v)` already does. Mutating
+                // or receiver-ambiguous names (`sort`, `reverse`,
+                // `contains`, ...) stay help-only: rewriting those
+                // could silently change what the call was for.
+                let numeric_arity = match name {
+                    "abs" | "signum" | "sqrt" | "cbrt" | "floor" | "ceil" | "round" | "trunc"
+                    | "exp" | "ln" | "log2" | "log10" | "sin" | "cos" | "tan" => Some(1),
+                    "pow" | "powi" | "powf" => Some(2),
+                    _ => None,
+                };
+                if numeric_arity == Some(argc)
+                    && args.iter().all(|a| a.label.is_none() && !a.mut_marker)
+                {
+                    let first = &first.value;
+                    let first_end = first.span.offset + first.span.length;
+                    let simple = matches!(
+                        first.kind,
+                        ExprKind::Identifier(_) | ExprKind::FieldAccess { .. }
+                    );
+                    let mut edits = vec![TextEdit {
+                        offset: span.offset,
+                        length: first.span.offset - span.offset,
+                        replacement: if simple {
+                            String::new()
+                        } else {
+                            "(".to_string()
+                        },
+                    }];
+                    let chain = if simple {
+                        format!(".{name}(")
+                    } else {
+                        format!(").{name}(")
+                    };
+                    if argc > 1 {
+                        edits.push(TextEdit {
+                            offset: first_end,
+                            length: args[1].value.span.offset - first_end,
+                            replacement: chain,
+                        });
+                    } else {
+                        edits.push(TextEdit {
+                            offset: first_end,
+                            length: 0,
+                            replacement: chain,
+                        });
+                    }
+                    self.error_fix_diffs
+                        .insert(SpanKey::from_span(&span), edits);
+                }
                 return;
             }
         }
