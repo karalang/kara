@@ -6,7 +6,7 @@
 #[path = "mend_support/mod.rs"]
 mod mend_support;
 
-use mend_support::{assert_refusal_without, assert_unchanged};
+use mend_support::{assert_refusal_without, assert_repair, assert_unchanged};
 
 #[test]
 fn string_sort_names_sorted_without_ownership_cascade() {
@@ -99,6 +99,39 @@ fn sorted_and_vec_sort_are_unchanged() {
         "user-sort-mutating-control",
         "struct Bag { xs: Vec[i64] }\nimpl Bag { fn sort(mut ref self) { self.xs.sort(); } }\nfn main() { let mut b = Bag { xs: [3, 1, 2] }; b.sort(); println(b.xs); }\n",
         Some("[1, 2, 3]\n"),
+    );
+    // Same-type extension: an inherent `impl String` is prohibited by
+    // coherence (E0240), so no user program can add an inherent
+    // `String.sort` that this diagnostic could shadow.
+    assert_refusal_without(
+        "inherent-string-sort-prohibited",
+        "impl String {\n    fn sort(mut ref self) {\n        let sorted = self.sorted();\n        self.clear();\n        self.push_str(sorted);\n    }\n}\nfn main() {\n    let mut s = \"ba\".to_string();\n    s.sort();\n    println(s);\n}\n",
+        &[(
+            "E0240",
+            "inherent impl on `String`, a type this program does not declare",
+        )],
+        &["E0236", "text has no in-place sort"],
+    );
+    // The legal extension route the E0240 help names — a trait
+    // implemented for `String` — resolves as a genuine mutating
+    // method: it runs untouched on a `mut` receiver...
+    assert_unchanged(
+        "trait-string-sort-control",
+        "trait Sortable {\n    fn sort(mut ref self);\n}\nimpl Sortable for String {\n    fn sort(mut ref self) {\n        let sorted = self.sorted();\n        self.clear();\n        self.push_str(sorted);\n    }\n}\nfn main() {\n    let mut s = \"ba\".to_string();\n    s.sort();\n    println(s);\n}\n",
+        Some("ab\n"),
+    );
+    // ...and a read-only `ref String` caller is refused as a receiver
+    // write (E0517, not the no-method help), with Mend's ownership
+    // repair applying because the method genuinely mutates.
+    assert_repair(
+        "trait-string-sort-ref-caller",
+        "trait Sortable {\n    fn sort(mut ref self);\n}\nimpl Sortable for String {\n    fn sort(mut ref self) {\n        let sorted = self.sorted();\n        self.clear();\n        self.push_str(sorted);\n    }\n}\nfn f(s: ref String) {\n    s.sort();\n}\nfn main() {\n    f(\"ba\");\n}\n",
+        &[(
+            "E0517",
+            "`s` is a `ref` parameter, so `s.sort` (a method that writes its receiver) cannot modify it",
+        )],
+        "trait Sortable {\n    fn sort(mut ref self);\n}\nimpl Sortable for String {\n    fn sort(mut ref self) {\n        let sorted = self.sorted();\n        self.clear();\n        self.push_str(sorted);\n    }\n}\nfn f(s: mut ref String) {\n    s.sort();\n}\nfn main() {\n    f(mut \"ba\");\n}\n",
+        Some(""),
     );
     assert_unchanged(
         "vec-sort-control",
