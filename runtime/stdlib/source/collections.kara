@@ -3354,14 +3354,23 @@ impl BitSet {
         out
     }
 
-    /// Every bit moved up by `n` positions. Panics if `n` is negative.
-    /// O(words).
+    /// Every bit moved up by `n` positions. Panics if `n` is negative,
+    /// or if the result would exceed 1048576 words (67108864 bits,
+    /// 8 MiB of dense storage) — checked before any padding is
+    /// allocated, so an oversized shift refuses deterministically
+    /// instead of attempting a huge allocation. An empty or
+    /// all-cleared set shifts to an empty set at any nonnegative `n`
+    /// without allocating padding. Dense O(words) time and storage:
+    /// cost follows the highest set bit, not the number of set bits.
     fn shifted_left(ref self, n: i64) -> BitSet {
         if n < 0 {
             panic("BitSet shift must be nonnegative");
         }
         if self.count() == 0 {
             return BitSet.new();
+        }
+        if n / 64 + self.words.len() > 1048576 {
+            panic("BitSet shift too large");
         }
         let mut out = BitSet.new();
         let word_shift = n / 64;

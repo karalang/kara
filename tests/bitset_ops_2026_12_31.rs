@@ -42,10 +42,34 @@ const PROGRAM: &str = r#"fn main() {
     println(e.intersection(a).count());
     println(e.shifted_left(5).count());
     println(a.count());
+    let mut c = BitSet.new();
+    c.set(63);
+    let cs = c.shifted_left(1);
+    println(cs.contains(64));
+    println(cs.contains(63));
+    println(c.contains(63));
+    println(c.count());
+    let mut d = BitSet.new();
+    d.set(63);
+    d.set(65);
+    let ds = d.shifted_left(65);
+    println(ds.count());
+    println(ds.contains(128));
+    println(ds.contains(130));
+    println(ds.contains(65));
+    println(b.count());
+    println(b.contains(200));
+    println(b.contains(0));
+    let mut cleared = BitSet.new();
+    cleared.set(5);
+    cleared.clear(5);
+    println(cleared.shifted_left(1000000000).count());
+    println(e.shifted_left(9223372036854775807).count());
 }
 "#;
-const WANT: &str = "6\ntrue\ntrue\ntrue\nfalse\n1\ntrue\nfalse\n4\ntrue\ntrue\ntrue\ntrue\nfalse\n4\ntrue\ntrue\ntrue\n4\ntrue\n4\n0\n0\n4\n";
+const WANT: &str = "6\ntrue\ntrue\ntrue\nfalse\n1\ntrue\nfalse\n4\ntrue\ntrue\ntrue\ntrue\nfalse\n4\ntrue\ntrue\ntrue\n4\ntrue\n4\n0\n0\n4\ntrue\nfalse\ntrue\n1\n2\ntrue\ntrue\nfalse\n3\ntrue\nfalse\n0\n0\n";
 const PANIC: &str = "BitSet shift must be nonnegative";
+const TOO_LARGE: &str = "BitSet shift too large";
 
 fn program(tag: &str, src: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-bitset-ops-{tag}-{}", std::process::id()));
@@ -63,11 +87,11 @@ fn run(mode: &str, file: &Path) -> Output {
         .expect("karac")
 }
 
-fn check(out: Output, lane: &str, negative: bool) {
+fn check(out: Output, lane: &str, panic: Option<&str>) {
     let stderr = String::from_utf8_lossy(&out.stderr);
-    if negative {
-        assert!(!out.status.success(), "{lane}: accepted negative shift");
-        assert!(stderr.contains(PANIC), "{lane}: {stderr}");
+    if let Some(panic) = panic {
+        assert!(!out.status.success(), "{lane}: accepted bad shift");
+        assert!(stderr.contains(panic), "{lane}: {stderr}");
         assert!(out.stdout.is_empty(), "{lane}: reached after shift");
     } else {
         assert!(out.status.success(), "{lane}: {stderr}");
@@ -75,23 +99,41 @@ fn check(out: Output, lane: &str, negative: bool) {
     }
 }
 
-fn cases() -> [(&'static str, String, bool); 2] {
+fn cases() -> [(&'static str, String, Option<&'static str>); 5] {
     [
-        ("ops", PROGRAM.to_owned(), false),
+        ("ops", PROGRAM.to_owned(), None),
         (
             "negative",
             "fn main() { let mut b = BitSet.new(); b.set(0); let s = b.shifted_left(-1); println(s.count()); }"
                 .into(),
-            true,
+            Some(PANIC),
+        ),
+        (
+            "negative-empty",
+            "fn main() { let b = BitSet.new(); let s = b.shifted_left(-1); println(s.count()); }"
+                .into(),
+            Some(PANIC),
+        ),
+        (
+            "overflow-max",
+            "fn main() { let mut b = BitSet.new(); b.set(0); let s = b.shifted_left(9223372036854775807); println(s.count()); }"
+                .into(),
+            Some(TOO_LARGE),
+        ),
+        (
+            "overflow-cap",
+            "fn main() { let mut b = BitSet.new(); b.set(0); let s = b.shifted_left(67108864); println(s.count()); }"
+                .into(),
+            Some(TOO_LARGE),
         ),
     ]
 }
 
 #[test]
 fn bitset_ops_interpreter() {
-    for (tag, src, negative) in cases() {
+    for (tag, src, panic) in cases() {
         let file = program(&format!("interp-{tag}"), &src);
-        check(run("__mir-run", &file), tag, negative);
+        check(run("__mir-run", &file), tag, panic);
         let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 }
@@ -99,10 +141,10 @@ fn bitset_ops_interpreter() {
 #[cfg(feature = "llvm")]
 #[test]
 fn bitset_ops_jit_and_aot() {
-    for (tag, src, negative) in cases() {
+    for (tag, src, panic) in cases() {
         let file = program(&format!("native-{tag}"), &src);
         for mode in ["run", "__mir-llvm-run"] {
-            check(run(mode, &file), mode, negative);
+            check(run(mode, &file), mode, panic);
         }
         let dir = file.parent().unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_karac"))
@@ -116,7 +158,7 @@ fn bitset_ops_jit_and_aot() {
             String::from_utf8_lossy(&out.stderr)
         );
         let exe = dir.join(format!("main{}", std::env::consts::EXE_SUFFIX));
-        check(Command::new(exe).output().expect("AOT exe"), tag, negative);
+        check(Command::new(exe).output().expect("AOT exe"), tag, panic);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
