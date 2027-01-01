@@ -2151,7 +2151,48 @@ impl<'a> Resolver<'a> {
                     "pow" | "powi" | "powf" => Some(2),
                     _ => None,
                 };
+                // Name+arity is not proof the receiver is numeric: the
+                // resolver has no types, so the machine edit is offered
+                // only when the receiver is a numeric literal of the kind
+                // the method exists on. `abs(x)` / `abs("s")` stay
+                // help-only rather than rewriting to a still-invalid call.
+                fn literal_kind(e: &Expr) -> Option<bool> {
+                    // Some(true) = float literal, Some(false) = integer.
+                    match &e.kind {
+                        ExprKind::Integer(..) => Some(false),
+                        ExprKind::Float(..) => Some(true),
+                        ExprKind::Unary {
+                            op: UnaryOp::Neg,
+                            operand,
+                        } => literal_kind(operand),
+                        _ => None,
+                    }
+                }
+                let receiver_proven = matches!(
+                    (name, literal_kind(&first.value)),
+                    ("abs" | "signum", Some(_))
+                        | ("pow", Some(false))
+                        | (
+                            "sqrt"
+                                | "cbrt"
+                                | "floor"
+                                | "ceil"
+                                | "round"
+                                | "trunc"
+                                | "exp"
+                                | "ln"
+                                | "log2"
+                                | "log10"
+                                | "sin"
+                                | "cos"
+                                | "tan"
+                                | "powi"
+                                | "powf",
+                            Some(true),
+                        )
+                );
                 if numeric_arity == Some(argc)
+                    && receiver_proven
                     && args.iter().all(|a| a.label.is_none() && !a.mut_marker)
                 {
                     let first = &first.value;

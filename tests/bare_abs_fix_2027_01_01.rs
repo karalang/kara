@@ -12,25 +12,17 @@ use mend_support::{assert_refusal, assert_repair, assert_unchanged};
 fn bare_abs_is_repaired_to_method_call() {
     assert_repair(
         "bare-abs-i64",
-        "fn main() {\n    let x: i64 = -7;\n    println(abs(x));\n}\n",
-        &[("E0100", "`x.abs()`")],
-        "fn main() {\n    let x: i64 = -7;\n    println(x.abs());\n}\n",
-        Some("7\n"),
-    );
-    // A non-trivial receiver is parenthesized, not spliced.
-    assert_repair(
-        "bare-abs-expression",
-        "fn main() {\n    let x: i64 = 3;\n    println(abs(x - 10));\n}\n",
+        "fn main() {\n    println(abs(-7));\n}\n",
         &[("E0100", "is a method")],
-        "fn main() {\n    let x: i64 = 3;\n    println((x - 10).abs());\n}\n",
+        "fn main() {\n    println((-7).abs());\n}\n",
         Some("7\n"),
     );
     // Float receiver and another unary spelling.
     assert_repair(
         "bare-sqrt-f64",
-        "fn main() {\n    let x: f64 = 16.0;\n    println(sqrt(x));\n}\n",
-        &[("E0100", "`x.sqrt()`")],
-        "fn main() {\n    let x: f64 = 16.0;\n    println(x.sqrt());\n}\n",
+        "fn main() {\n    println(sqrt(16.0));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((16.0).sqrt());\n}\n",
         Some("4.0\n"),
     );
 }
@@ -39,9 +31,9 @@ fn bare_abs_is_repaired_to_method_call() {
 fn bare_pow_moves_receiver() {
     assert_repair(
         "bare-pow",
-        "fn main() {\n    let x: i64 = 3;\n    println(pow(x, 2));\n}\n",
-        &[("E0100", "`x.pow(...)`")],
-        "fn main() {\n    let x: i64 = 3;\n    println(x.pow(2));\n}\n",
+        "fn main() {\n    println(pow(3, 2));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((3).pow(2));\n}\n",
         Some("9\n"),
     );
 }
@@ -52,6 +44,22 @@ fn wrong_arity_and_mutating_names_stay_help_only() {
     assert_refusal(
         "bare-abs-two-args",
         "fn main() {\n    let x: i64 = -7;\n    println(abs(x, 1));\n}\n",
+        &[("E0100", "is a method")],
+    );
+    // Name+arity alone does not prove a numeric receiver.
+    assert_refusal(
+        "bare-abs-identifier-unproven",
+        "fn main() {\n    let x: i64 = -7;\n    println(abs(x));\n}\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-abs-string",
+        "fn main() { println(abs(\"s\")); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-sqrt-integer-literal",
+        "fn main() { println(sqrt(16)); }\n",
         &[("E0100", "is a method")],
     );
     // sort mutates its receiver; rewriting could drop the result the
