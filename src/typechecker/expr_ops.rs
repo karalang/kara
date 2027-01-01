@@ -4912,6 +4912,15 @@ impl<'a> super::TypeChecker<'a> {
             {
                 format!("{base}: a set difference is `a.difference(b)` (library/collections.md)")
             }
+            // Python's `[0] * n` (B-2026-12-30-8): repetition, not append —
+            // naming `extend` here sends the author to the wrong operation.
+            Type::Named { name, .. } if name == "Vec" && matches!(op, BinOp::Mul) && int_right => {
+                format!(
+                    "{base}: `[value] * n` is Python's list repetition, which Kāra \
+                     writes `Vec.filled(n, value)` for a single repeated value \
+                     (library/collections.md)"
+                )
+            }
             Type::Named { name, .. } if name == "Vec" || name == "VecDeque" => format!(
                 "{base}; there is deliberately no `impl {trait_name} for {name}[T]` — \
                  use `a.extend(b)` to append b's elements to a"
