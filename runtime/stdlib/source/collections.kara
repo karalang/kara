@@ -3384,6 +3384,101 @@ impl BitSet {
         }
         n
     }
+
+    /// Bits in either set (bitwise or). O(words).
+    fn union(ref self, other: ref BitSet) -> BitSet {
+        let mut out = BitSet.new();
+        let n = if self.words.len() > other.words.len() {
+            self.words.len()
+        } else {
+            other.words.len()
+        };
+        let mut i = 0;
+        while i < n {
+            let a = if i < self.words.len() { self.words[i] } else { 0 };
+            let b = if i < other.words.len() {
+                other.words[i]
+            } else {
+                0
+            };
+            out.words.push(a | b);
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Bits in both sets (bitwise and). O(words).
+    fn intersection(ref self, other: ref BitSet) -> BitSet {
+        let mut out = BitSet.new();
+        let n = if self.words.len() < other.words.len() {
+            self.words.len()
+        } else {
+            other.words.len()
+        };
+        let mut i = 0;
+        while i < n {
+            out.words.push(self.words[i] & other.words[i]);
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Every bit moved up by `n` positions. Panics if `n` is negative,
+    /// or if the highest set bit plus `n` would exceed the largest
+    /// representable index (`i64` max) — checked from the actual
+    /// highest set bit, in widened arithmetic, before any padding is
+    /// allocated. There is no artificial size cap: storage is dense,
+    /// so a large shift attempts an allocation proportional to the
+    /// result's highest set bit and can fail if that exceeds available
+    /// memory. Trailing zero words (e.g. left by `clear`) are ignored:
+    /// an empty or all-cleared set shifts to an empty set at any
+    /// nonnegative `n` without allocating padding. Dense O(words)
+    /// time and storage: cost follows the highest set bit, not the
+    /// number of set bits.
+    fn shifted_left(ref self, n: i64) -> BitSet {
+        if n < 0 {
+            panic("BitSet shift must be nonnegative");
+        }
+        let mut top = self.words.len() - 1;
+        while top >= 0 and self.words[top] == 0 {
+            top = top - 1;
+        }
+        if top < 0 {
+            return BitSet.new();
+        }
+        let highest = (top as i128) * 64
+            + (63 - self.words[top].leading_zeros()) as i128;
+        let limit: i128 = 9223372036854775807;
+        if highest > limit - (n as i128) {
+            panic("BitSet shift overflow");
+        }
+        let mut out = BitSet.new();
+        let word_shift = n / 64;
+        let bit_shift = n % 64;
+        let mut i = 0;
+        while i < word_shift {
+            out.words.push(0);
+            i = i + 1;
+        }
+        i = 0;
+        while i <= top {
+            let lo = (self.words[i] as u64) << (bit_shift as u64);
+            let carry = if bit_shift == 0 or i == 0 {
+                0
+            } else {
+                (self.words[i - 1] as u64) >> ((64 - bit_shift) as u64)
+            };
+            out.words.push((lo | carry) as i64);
+            i = i + 1;
+        }
+        if bit_shift != 0 {
+            let carry = (self.words[top] as u64) >> ((64 - bit_shift) as u64);
+            if carry != 0 {
+                out.words.push(carry as i64);
+            }
+        }
+        out
+    }
 }
 
 struct Fraction {

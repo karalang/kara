@@ -93,8 +93,6 @@ const ALWAYS_KEPT: &[&str] = &[
     // by that name (B-2026-11-14-15) and never calls it, but the guard below
     // reads the name as a reference.
     "chain",
-    // `char.repeat` shares the name with the compiler's native repeat paths.
-    "repeat",
     // `for`, `?`, conversions and collecting.
     "iter",
     "iter_mut",
@@ -151,10 +149,16 @@ const ALWAYS_KEPT: &[&str] = &[
     "pop",
     "remove",
     "retain",
+    // `char.repeat` shares its name with the native `String.repeat` the
+    // interpreter and backend answer by name.
+    "repeat",
     "reverse",
     "reversed",
     // BitSet.set shares its name with the compiler's Env/Cell natives.
     "set",
+    // BitSet methods share names with the native Set operations.
+    "union",
+    "intersection",
     // `SortedSet`'s, beside the interpreter's `SortedMap` natives of the
     // same names (kata 1818, B-2026-12-02-1).
     "floor",
