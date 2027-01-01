@@ -109,7 +109,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
-| B-2026-12-25-2 | 2026-12-25 | runtime | low | Documented index-based Vec.remove is a Python migration pitfall; consider explicit remove_value or intent-aware guidance | — |
 | B-2026-12-25-3 | 2026-12-25 | cli | low | karac fix did-you-mean rewrites that still fail: Vec.count, Rust-shape scan, chr/set/{x:?}/ceil/[0]*n/VecDeque.append, recursive-closure dfs->fs, tuple destructure, free-zip String hint | — |
 | B-2026-12-25-4 | 2026-12-25 | cli | low | Python composition/constructor spellings get defective fix cascades: map/list/dict/bin/islice/del/defaultdict/heapq/deque/@cache/@lru_cache/import/floor-div-assign | — |
 | B-2026-12-25-5 | 2026-12-25 | resolver | low | Bare Python module/constructor names E0100 with no Mend hint: Counter, itertools, os.path.commonprefix, math.dist/prod, statistics.median, chain.from_iterable, hex, reduce, most_common, float(inf) | — |
@@ -2739,6 +2738,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-11 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | a970627d67a13e9c753059458a23755694bcba10 |
 | B-2026-12-24-13 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | Implemented in PR #67: SortedMap.rank(key) delegates to the… |
 | B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
+| B-2026-12-25-2 | runtime | low | Documented index-based Vec.remove is a Python migration pitfall; consider explicit remove_value or intent-aware guidance | 25c39263fae0a1588b0e3453fc354fbf57a7ee03 |
 | B-2026-12-25-7 | typecheck | low | E0516 internal-error diagnostic and cascade diagnostics: method call on unit result, 3-way zip, max().cloned() | c09c67ae2b3a834bd820978d52e975ee424cbf0d |
 | B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
 | B-2026-12-25-10 | runtime | low | Integer math family beyond gcd/pow_mod: comb, is_coprime, lcm, mod_inverse, Fraction, divisors | 387ba71ac46cfc89b85101d28a6c75b89dacfb8c |
