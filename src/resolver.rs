@@ -2203,7 +2203,7 @@ impl<'a> Resolver<'a> {
                             // A negated unsigned literal is not a value
                             // of its suffix type.
                             Lit::Unsigned(..) => None,
-                            Lit::Signed(n, s) => Some(Lit::Signed(-n, s)),
+                            Lit::Signed(n, s) => n.checked_neg().map(|n| Lit::Signed(n, s)),
                             f @ Lit::Float(_) => Some(f),
                         },
                         _ => None,

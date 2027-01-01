@@ -157,6 +157,25 @@ fn unproven_suffix_exponent_and_comment_spans_stay_help_only() {
         "fn main() { println(pow(3, /* exponent */ 2)); }\n",
         &[("E0100", "is a method")],
     );
+    assert_refusal(
+        "bare-abs-line-comment-before-receiver",
+        "fn main() { println(abs(// keep\n -7)); }\n",
+        &[("E0100", "is a method")],
+    );
+    // A comment outside every replaced span survives the repair.
+    assert_repair(
+        "bare-abs-comment-after-receiver",
+        "fn main() { println(abs(-7 /* keep */)); }\n",
+        &[("E0100", "is a method")],
+        "fn main() { println((-7).abs( /* keep */)); }\n",
+        Some("7\n"),
+    );
+    // Negating the i128 minimum in the proof must not overflow.
+    assert_refusal(
+        "bare-pow-i128-min-exponent",
+        "fn main() { println(pow(3, -170141183460469231731687303715884105728)); }\n",
+        &[("E0100", "is a method")],
+    );
 }
 
 #[test]
