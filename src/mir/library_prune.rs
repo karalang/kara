@@ -149,6 +149,9 @@ const ALWAYS_KEPT: &[&str] = &[
     "pop",
     "remove",
     "retain",
+    // `char.repeat` shares its name with the native `String.repeat` the
+    // interpreter and backend answer by name.
+    "repeat",
     "reverse",
     "reversed",
     // BitSet.set shares its name with the compiler's Env/Cell natives.
