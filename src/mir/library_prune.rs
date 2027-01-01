@@ -93,6 +93,8 @@ const ALWAYS_KEPT: &[&str] = &[
     // by that name (B-2026-11-14-15) and never calls it, but the guard below
     // reads the name as a reference.
     "chain",
+    // `char.repeat` shares the name with the compiler's native repeat paths.
+    "repeat",
     // `for`, `?`, conversions and collecting.
     "iter",
     "iter_mut",

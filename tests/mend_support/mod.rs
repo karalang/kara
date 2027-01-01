@@ -239,15 +239,40 @@ pub fn assert_repair(
 /// the invalid source, even if an incorrect future repair claims success.
 #[track_caller]
 pub fn assert_refusal(case: &str, original: &str, diagnostics: &[(&str, &str)]) {
+    assert_refusal_without(case, original, diagnostics, &[]);
+}
+
+/// A refusal (as [`assert_refusal`]) that must additionally not emit any of
+/// the `forbidden` diagnostic fragments on check or fix — e.g. an
+/// ill-typed pattern must not also draw an irrefutable-pattern warning.
+#[track_caller]
+pub fn assert_refusal_without(
+    case: &str,
+    original: &str,
+    diagnostics: &[(&str, &str)],
+    forbidden: &[&str],
+) {
     let scratch = Scratch::new(case, original);
+    let expect_absent = |phase: &str, out: &Output| {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        for fragment in forbidden {
+            assert!(
+                !stderr.contains(fragment),
+                "{case}: {phase}: forbidden diagnostic {fragment:?} present:\n{stderr}"
+            );
+        }
+    };
     let check = scratch.cli(&["check", "cell.kara"]);
     scratch.expect_diagnostics("original check", &check, 1, "error", diagnostics);
+    expect_absent("original check", &check);
     scratch.expect_source("original check", original);
     let fix = scratch.cli(&["fix", "cell.kara"]);
     scratch.expect_exit("refused fix", &fix, 1);
+    expect_absent("refused fix", &fix);
     scratch.expect_source("refused fix", original);
     let check = scratch.cli(&["check", "cell.kara"]);
     scratch.expect_diagnostics("post-refusal check", &check, 1, "error", diagnostics);
+    expect_absent("post-refusal check", &check);
     scratch.expect_source("post-refusal check", original);
 }
 

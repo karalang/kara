@@ -721,3 +721,75 @@ fn uncertain_compound_repeat_is_help_only_b_2026_12_25_1() {
         assert!(!m.text.contains(".repeat("), "{}", m.text);
     }
 }
+
+#[test]
+fn python_bare_for_tuple_is_help_only_b_2026_12_25_6() {
+    for src in [
+        "fn main() { for i, x in [(0, 9), (1, 10)] { println(f\"{i}:{x}\"); } }",
+        "fn main() { for a, /* keep */ _, c in [(1, 2, 3)] { println(a + c); } }",
+    ] {
+        let m = mend(src);
+        assert!(!m.clean, "{}", m.first);
+        assert!(
+            m.first.contains("unpacks a tuple inside parentheses"),
+            "{}",
+            m.first
+        );
+        assert_eq!(m.first.matches("error[").count(), 1, "{}", m.first);
+        assert_eq!(m.text, src);
+    }
+    for src in [
+        "fn main() { for A, x in [(0, 9)] {} }",
+        "fn main() { for a, in [1] {} }",
+        "fn main() { for a, mut b in [(0, 9)] {} }",
+    ] {
+        let diagnostics = karac::check_source(src);
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|d| d.message.contains("unpacks a tuple inside parentheses")),
+            "{src}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn python_reverse_sort_keyword_is_help_only_b_2026_12_25_6() {
+    for (src, hint) in [
+        (
+            "fn main() { let mut v = [3, 1, 2]; v.sort(reverse=true); }",
+            "v.sort_desc()",
+        ),
+        (
+            "fn main() { let mut v = [3, 1, 2]; v.sort(reverse=False); }",
+            "v.sort()",
+        ),
+        (
+            "fn main() { let v = [3, 1, 2]; println(sorted(v, reverse=True)); }",
+            "v.sorted_by",
+        ),
+        (
+            "fn main() { println(sorted([3, 1, 2], /* keep */ reverse=false)); }",
+            "v.sorted()",
+        ),
+    ] {
+        let m = mend(src);
+        assert!(!m.clean, "{}", m.first);
+        assert!(m.first.contains(hint), "{}", m.first);
+        assert_eq!(m.first.matches("error[").count(), 1, "{}", m.first);
+        assert_eq!(m.text, src);
+    }
+    for src in [
+        "fn main() { let mut v = [3, 1, 2]; v.sort(reverse=1); }",
+        "fn main() { let mut v = [3, 1, 2]; v.sort(reverse=true, 1); }",
+        "fn main() { println(sorted([1], reverse=)); }",
+    ] {
+        let diagnostics = karac::check_source(src);
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|d| d.message.contains("Python's `sort")),
+            "{src}: {diagnostics:?}"
+        );
+    }
+}
