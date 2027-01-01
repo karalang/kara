@@ -995,13 +995,19 @@ impl<'a> super::TypeChecker<'a> {
         // An empty literal against a slot carrying only an open
         // literal's variable (`[]` beside `[1].to_vec()`, whose element
         // is `?lit`) takes that slot as it takes a concrete one: the
-        // variable defaults with the sibling (B-2026-12-04-23).
+        // variable defaults with the sibling (B-2026-12-04-23). The
+        // same holds for a slot naming a type parameter
+        // (`let d: VecDeque[T] = [];` inside a generic fn,
+        // B-2026-12-24-2): the non-concrete decline above exists so
+        // ELEMENTS are not recorded at an unsolved metavar, and an
+        // empty literal has no elements to record — it only takes the
+        // slot's own type, which is exactly what the annotation says.
         let empty = match &expr.kind {
             ExprKind::ArrayLiteral(items) => items.is_empty(),
             ExprKind::PrefixCollectionLiteral { items, .. } => items.is_empty(),
             _ => false,
         };
-        if !expectation_is_concrete(expected) && !(empty && expectation_seeds_call(expected)) {
+        if !expectation_is_concrete(expected) && !empty {
             return None;
         }
         fn is_scalar_numeric(t: &Type) -> bool {

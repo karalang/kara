@@ -58,6 +58,29 @@ fn empty_literal_in_other_contexts() {
 }
 
 #[test]
+fn empty_literal_adopts_generic_vecdeque() {
+    // Generic element: the annotation names a type parameter, so the
+    // expectation is not concrete — an empty literal still takes it.
+    assert_unchanged(
+        "vecdeque-empty-generic",
+        "fn make[T](x: own T) -> VecDeque[T] { let mut d: VecDeque[T] = []; d.push_back(x); d } fn main() { let mut d = make(7); println(d.pop_front()); let mut s = make(\"a\".to_string()); println(s.pop_front()); }\n",
+        Some("Some(7)\nSome(a)\n"),
+    );
+    // Generic return position with no element ever pushed.
+    assert_unchanged(
+        "vecdeque-empty-generic-return",
+        "fn make[T]() -> VecDeque[T] { [] } fn main() { let mut d: VecDeque[i64] = make(); d.push_back(7); println(d.pop_front()); }\n",
+        Some("Some(7)\n"),
+    );
+    // Nested generic element and reassignment to empty.
+    assert_unchanged(
+        "vecdeque-empty-generic-nested",
+        "fn make[T](x: own T) -> VecDeque[Vec[T]] { let mut d: VecDeque[Vec[T]] = []; d.push_back([x]); d = []; d } fn main() { let d = make(7); println(d.len()); }\n",
+        Some("0\n"),
+    );
+}
+
+#[test]
 fn mismatched_element_still_refuses() {
     // A non-empty literal whose element itself errors must not be
     // silently adopted as empty.
