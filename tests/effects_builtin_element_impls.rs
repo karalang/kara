@@ -349,6 +349,15 @@ fn eager_collection_combinators_charge_both_inputs_and_bounds() {
     );
     let quiet_clone = CLONE.replace(LOUD, "");
     loud_then_quiet("unique-eq", &program(&format!("{EQ}\n{quiet_clone}"), body));
+    let iter_body = "let xs = [a, b]; let out: Vec[Big] = xs.into_iter().unique().collect();";
+    loud_then_quiet(
+        "iter-unique-clone",
+        &program(&format!("{QUIET_EQ}\n{CLONE}"), iter_body),
+    );
+    loud_then_quiet(
+        "iter-unique-eq",
+        &program(&format!("{EQ}\n{quiet_clone}"), iter_body),
+    );
 }
 
 /// A derived impl runs the trait on each field, so it reaches a field's

@@ -22,9 +22,18 @@ const PROGRAM: &str = r#"fn main() {
     println(it.next());
     println(it.next());
     println(repeat(5).unique().take(1).count());
+    let src = [5, 6, 5, 6, 7, 6, 8];
+    let mut partial = src.iter().cloned().unique();
+    println(partial.next());
+    println(partial.next());
+    let cloned = partial.clone();
+    let rest: Vec[i64] = cloned.collect();
+    println(rest);
+    let orig: Vec[i64] = partial.collect();
+    println(orig);
 }
 "#;
-const WANT: &str = "[3, 1, 2]\n[b, a, c]\n0\n[7]\nSome(5)\nSome(6)\nSome(7)\nNone\n1\n";
+const WANT: &str = "[3, 1, 2]\n[b, a, c]\n0\n[7]\nSome(5)\nSome(6)\nSome(7)\nNone\n1\nSome(5)\nSome(6)\n[7, 8]\n[7, 8]\n";
 
 fn program(tag: &str, src: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-iter-unique-{tag}-{}", std::process::id()));
