@@ -4514,16 +4514,12 @@ impl<'a> super::TypeChecker<'a> {
             }
             return Type::Error;
         }
-        // B-2026-12-30-6: Python's `sep.join(text)` — a separator literal
+        // B-2026-12-30-6: Python's `sep.join(text)` — a separator
         // joining a String's characters. This must not fall into the
         // Path::join rewrite below, which silently changes the output
         // (",/ab" for "a,b"). Help-only: whether the text is a path or a
         // character sequence is the author's call, so no machine edit.
-        if method == "join"
-            && py_stringy
-            && args.len() == 1
-            && matches!(object.kind, ExprKind::StringLit(_))
-        {
+        if method == "join" && py_stringy && args.len() == 1 {
             let errors = self.errors.len();
             let arg = self.infer_expr(&args[0].value);
             self.errors.truncate(errors);

@@ -16,6 +16,18 @@ fn separator_join_text_is_refused_without_path_rewrite() {
         &["Path::join"],
     );
     assert_refusal_without(
+        "sep-join-variable-sep",
+        "fn main() { let sep = \",\".to_string(); let out = \"ab\".to_string(); println(sep.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+    assert_refusal_without(
+        "sep-join-ref-sep",
+        "fn takes(sep: ref String, out: ref String) { println(sep.join(out)); } fn main() { }\n",
+        &[("E0236", "Vec[char]")],
+        &["Path::join"],
+    );
+    assert_refusal_without(
         "sep-join-empty-sep",
         "fn main() { let out = \"ab\".to_string(); println(\"\".join(out)); }\n",
         &[("E0236", "Vec[char]")],
