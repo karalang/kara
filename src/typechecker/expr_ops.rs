@@ -7874,6 +7874,24 @@ impl<'a> super::TypeChecker<'a> {
                     let compared = self
                         .borrowed_deref_operands
                         .contains(&SpanKey::from_span(span));
+                    // A dereferenced assignment through an inferred copy of
+                    // a Map Entry is different from redundant `*c` in a
+                    // value read: dropping the star makes the statement a
+                    // local write rather than updating the map. Do not
+                    // choose the intended destination for Mend.
+                    if self.entry_copy_write_target == Some(SpanKey::from_span(span)) {
+                        if let ExprKind::Identifier(name) = &operand.kind {
+                            if self.local_scope.is_entry_copy(name) {
+                                self.type_error_with_help(
+                                    format!("{message}; `{name}` copies the map entry value"),
+                                    *span,
+                                    TypeErrorKind::InvalidUnaryOp,
+                                    format!("to update the map, bind the entry with `let {name} = ...` and write through `*{name}`, or annotate `let mut {name}: mut ref T`; for a local copy, write `{name}` without the star"),
+                                );
+                                return Type::Error;
+                            }
+                        }
+                    }
                     if (copied || compared) && operand.span.offset > span.offset {
                         let star = Span {
                             length: operand.span.offset - span.offset,

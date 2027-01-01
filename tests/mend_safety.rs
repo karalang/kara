@@ -167,3 +167,58 @@ fn python_empty_character_is_help_only() {
         Some("'\né\n'\nab\n"),
     );
 }
+
+#[test]
+fn python_sorted_key_lambda_is_help_only() {
+    for (tag, source) in [
+        (
+            "key-lambda",
+            r#"fn main() { let v = [1, 3, 2]; println(sorted(v, key=lambda x: -x)); }"#,
+        ),
+        (
+            "key-lambda-nested",
+            r#"fn main() { println(sorted([1, 3, 2], /* keep */ key=lambda x: (x, -x))); }"#,
+        ),
+    ] {
+        assert_refusal(
+            tag,
+            source,
+            &[("E0001", "precompute keys if evaluation order matters")],
+        );
+    }
+    assert_unchanged(
+        "canonical-key-comparator",
+        "fn main() { let v = [1, 3, 2]; println(v.sorted_by(|a, b| b.cmp(a))); }",
+        Some("[3, 2, 1]\n"),
+    );
+    assert_unchanged(
+        "canonical-key-label",
+        "fn sorted(n: i64, key: i64) -> i64 { n + key } fn main() { println(sorted(3, key: 4)); }",
+        Some("7\n"),
+    );
+}
+
+#[test]
+fn value_postfix_increment_is_help_only() {
+    for (tag, source) in [
+        (
+            "indexed-increment",
+            "fn main() { let mut v = [1]; v[0]++; println(v[0]); }",
+        ),
+        (
+            "value-increment",
+            "fn main() { let mut x = 1; println(x++); }",
+        ),
+        (
+            "value-decrement",
+            "fn main() { let mut x = 1; println(x--); }",
+        ),
+    ] {
+        assert_refusal(tag, source, &[("E0001", "in a separate statement")]);
+    }
+    assert_unchanged(
+        "canonical-index-step-and-sub-negation",
+        "fn main() { let mut v = [1]; v[0] += 1; println(v[0]); println(4--1); println(4 - -1); }",
+        Some("2\n5\n5\n"),
+    );
+}

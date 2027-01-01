@@ -1056,11 +1056,20 @@ impl<'a> super::TypeChecker<'a> {
                 } else {
                     let arg_ty = self.infer_expr(&args[0].value);
                     if !is_char_arg(&arg_ty) {
+                        // An integer is neither a Unicode scalar nor its decimal
+                        // spelling. Give both intended conversions as help, not
+                        // an automatic narrowing cast or a semantic rewrite.
+                        // B-2026-12-31-1 (kata 3723).
+                        let hint = if super::types::is_integer(&arg_ty) {
+                            " — for a known decimal digit (0..=9), use `char.from_digit(d as u32, 10)` and handle its Option; to append the integer's decimal text, use `push_str(d.to_string())`".to_owned()
+                        } else {
+                            Self::wrapper_unwrap_hint(&Type::Char, &arg_ty)
+                        };
                         self.type_error(
                             format!(
                                 "'push' expects a Char argument, found '{}'{}",
                                 type_display(&arg_ty),
-                                Self::wrapper_unwrap_hint(&Type::Char, &arg_ty)
+                                hint
                             ),
                             args[0].value.span,
                             TypeErrorKind::TypeMismatch,
