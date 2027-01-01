@@ -69,6 +69,7 @@ index into a sequence, this returns the value itself.
 | `scan` | `fn scan[A, U, F: MutFn(own A, own Self.Item) -> Option[(A, U)]](own self, init: own A, f: own F) -> impl Iterator[Item = U]` | Threads a state: `f` returns the next state and the item to yield. Stops at the first `None` |
 | `by_ref` | `fn by_ref(mut ref self) -> impl Iterator[Item = Self.Item]` | Borrows the iterator instead of consuming it; see below |
 | `cloned` | `fn cloned[T: Clone](own self) -> impl Iterator[Item = T] where Self.Item = ref T` | An owned copy of each viewed item. For a `Copy` `T` it copies, and is only needed where §5.10 does not already read the item |
+| `unique` | `fn unique(own self) -> impl Iterator[Item = Self.Item] where Self.Item: PartialEq + Clone` | The first occurrence of each item, in order, dropping later repeats. Lazy: an item is pulled only when the next distinct one is asked for. Each yielded item is cloned into the seen set, so the walk is O(n * u) for n items and u distinct ones and the seen set is O(u) storage, as `Vec.unique` |
 
 There is no `chunks` or `windows` adaptor: those are `Vec`, `Slice` and `Array` methods, so write `v.chunks(n)` rather than `v.iter().chunks(n)`, and collect any other iterator into a `Vec` first.
 
