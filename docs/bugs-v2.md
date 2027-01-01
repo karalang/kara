@@ -105,7 +105,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
 | B-2026-12-24-2 | 2026-12-24 | typecheck | low | VecDeque lacks annotated list construction and a direct from(list) convenience; empty list mismatch could suggest new() | — |
-| B-2026-12-24-6 | 2026-12-24 | resolver | low | No standard BitSet for growable packed-bit operations used by bitset DP | — |
+| B-2026-12-24-6 | 2026-12-24 | resolver | low | BitSet has set/test/union/intersection/left shift; right shift still missing for alternating-sum bitset DP | — |
 | B-2026-12-24-8 | 2026-12-24 | typecheck | low | Documented let mut Copy-reference inference can surprise Rust Map.entry users; consider a targeted diagnostic | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
@@ -114,7 +114,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-25-4 | 2026-12-25 | cli | low | Python composition/constructor spellings get defective fix cascades: map/list/dict/bin/islice/del/defaultdict/heapq/deque/@cache/@lru_cache/import/floor-div-assign | — |
 | B-2026-12-25-5 | 2026-12-25 | resolver | low | Bare Python module/constructor names E0100 with no Mend hint: Counter, itertools, os.path.commonprefix, math.dist/prod, statistics.median, chain.from_iterable, hex, reduce, most_common, float(inf) | — |
 | B-2026-12-25-6 | 2026-12-25 | parser | low | Python parse forms get bare E0002 cascades with no Mend hint: nested comprehension, reverse slice, sorted(key=lambda), zip(*grid), for i,v, ''.join, ++, sort(reverse=true) | — |
-| B-2026-12-25-7 | 2026-12-25 | typecheck | low | E0516 internal-error diagnostic and cascade diagnostics: method call on unit result, 3-way zip, max().cloned() | — |
 | B-2026-12-25-9 | 2026-12-25 | runtime | low | No itertools-style iterator combinators: unique, cartesian_product, zip_longest, pairwise, accumulate | — |
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
@@ -2740,6 +2739,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-24-11 | runtime | low | No integer modular exponentiation operation; i64.pow_mod rejected E0236 | a970627d67a13e9c753059458a23755694bcba10 |
 | B-2026-12-24-13 | runtime | low | SortedMap has no rank / order_of_key query for prefix counts | Implemented in PR #67: SortedMap.rank(key) delegates to the… |
 | B-2026-12-25-1 | cli | medium | karac fix semantics-changing rewrites that recheck green: Vec.top()->pop(), rchunks->chunks, res *= 2 discards repeat result | bcd0f978270e5f990a87a837ff5bbbcb9353bbbb |
+| B-2026-12-25-7 | typecheck | low | E0516 internal-error diagnostic and cascade diagnostics: method call on unit result, 3-way zip, max().cloned() | c09c67ae2b3a834bd820978d52e975ee424cbf0d |
 | B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
 | B-2026-12-25-10 | runtime | low | Integer math family beyond gcd/pow_mod: comb, is_coprime, lcm, mod_inverse, Fraction, divisors | 387ba71ac46cfc89b85101d28a6c75b89dacfb8c |
 | B-2026-12-26-1 | mir | high | Unsuffixed wide integer arguments to native scalar methods can silently truncate to i64 despite the receiver fixing their i128/u128 type | a970627d67a13e9c753059458a23755694bcba10 |
