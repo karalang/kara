@@ -139,7 +139,9 @@ A tie returns the first argument, for `min` and `max` alike. An unordered pair a
 
 **Binomial coefficient.** `n.comb(k)` (B-2026-12-25-10) on every integer type returns the binomial coefficient in `Self`. Negative signed `n` or `k`, or `k > n`, returns zero; `n.comb(0)` is one for non-negative `n`. An unrepresentable result panics with integer overflow.
 
-**Fraction.** `Fraction.new(num, den)` (B-2026-12-25-10 partial; divisors open) normalizes sign to numerator, reduces by gcd, denominator positive; zero denominator or unrepresentable i64 result panics.
+**Fraction.** `Fraction.new(num, den)` (B-2026-12-25-10) normalizes sign to numerator, reduces by gcd, denominator positive; zero denominator or unrepresentable i64 result panics.
+
+**Divisors.** `n.divisors()` on `i64` (B-2026-12-25-10) returns the positive divisors of `n` as a `Vec[i64]` in ascending order. A negative `n` gives the divisors of its absolute value; `0.divisors()` is empty, since every integer divides zero. `i64.MIN.divisors()` panics with integer overflow, because its largest divisor 2^63 does not fit an `i64`. The candidate scan takes O(sqrt(abs(n))) time and O(number of divisors) storage.
 
 **Modular inverse.** `a.mod_inverse(m)` (B-2026-12-25-10) on every integer type returns the inverse of `a` modulo positive `m` in `[0,m)` in `Self`. Negative signed bases are reduced modulo `m`. A zero or negative modulus, or a non-coprime base and modulus, panics with integer overflow. Modulus one returns zero. This is not a constant-time cryptographic operation.
 
@@ -150,6 +152,8 @@ A tie returns the first argument, for `min` and `max` alike. An unordered pair a
 **Integer logarithms.** As Rust's, on every integer type: `x.ilog2()`, `x.ilog10()` and `x.ilog(base)` are the floor of the logarithm, the number of times `x` divides by the base before the quotient falls below it (`1000.ilog10() == 3`, `999.ilog10() == 2`), so `x.ilog10() + 1` is the count of `x`'s decimal digits. Each returns `i64`, as every count does (the bit counts above), not Rust's `u32`. The base is `x`'s type. A value not positive panics (`argument of integer logarithm must be positive`), and so does a base below 2 (`base of integer logarithm must be at least 2`); `checked_ilog2()`, `checked_ilog10()` and `checked_ilog(base)` give an `Option[i64]`, `None` in those cases instead. (B-2026-11-21-58.) `x.bit_length()` is the bits to write `|x|` in binary: `0` for `0`, `1` for `1` and `-1`, `8` for `255`, `9` for `256` (B-2026-12-24-9).
 
 What the plain operators do on overflow, and the other numeric rules, are in [design.md §5](../design.md#numeric-semantics).
+
+**Char repeat.** `c.repeat(n) -> String` is the char repeated `n` times; `n <= 0` gives the empty string, matching `String.repeat`.
 
 **Char digits.** As Rust's: `c.to_digit(radix) -> Option[u32]` is the digit `c` stands for below the radix, `c.is_digit(radix) -> bool` whether it stands for one, and `char.from_digit(num: u32, radix: u32) -> Option[char]` the inverse, `0`..`9` then `a`..`z` for a `num` below the radix and `None` from the radix up. A radix outside 2..=36 panics in all three.
 

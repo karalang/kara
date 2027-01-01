@@ -10,9 +10,10 @@ fn main() {
     println('é'.repeat(2));
     let c: char = 'z';
     println(c.repeat(1));
+    println('😀'.repeat(2));
 }
 "#;
-const WANT: &str = "aaa\n0\n0\néé\nz\n";
+const WANT: &str = "aaa\n0\n0\néé\nz\n😀😀\n";
 
 fn program(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-char-repeat-{tag}-{}", std::process::id()));
@@ -40,5 +41,26 @@ fn check(out: Output, lane: &str) {
 #[test]
 fn char_repeat_lanes() {
     let file = program("lanes");
-    check(run("run", &file), "run");
+    for mode in ["__mir-run", "run"] {
+        check(run(mode, &file), mode);
+    }
+    #[cfg(feature = "llvm")]
+    {
+        check(run("__mir-llvm-run", &file), "JIT");
+        let dir = file.parent().unwrap();
+        let exe = dir.join(format!("main{}", std::env::consts::EXE_SUFFIX));
+        let out = Command::new(env!("CARGO_BIN_EXE_karac"))
+            .current_dir(dir)
+            .args(["build", "main.kara", "-o"])
+            .arg(&exe)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        check(Command::new(exe).output().expect("AOT"), "AOT");
+    }
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }

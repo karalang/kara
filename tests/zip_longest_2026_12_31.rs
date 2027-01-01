@@ -80,6 +80,7 @@ fn zip_longest_native_matches_interpreter() {
 fn zip_longest_rejects_missing_bounds_and_arity() {
     for (tag, source, code, bound) in [
         ("arity", r#"fn main() { let a = [1]; println(a.zip_longest_eager().len()); }"#, "E0202", None),
+        ("u-no-clone", "struct NoClone { s: String }\nfn main() { let a = [1]; let b = [NoClone { s: \"x\".to_string() }]; println(a.zip_longest_eager(b).len()); }", "E0200", Some("U: Clone")),
         ("no-clone", "struct NoClone { s: String }\nfn main() { let a = [NoClone { s: \"x\".to_string() }]; println(a.zip_longest_eager(a).len()); }", "E0200", Some("T: Clone")),
     ] {
         let file = program(tag, source);
