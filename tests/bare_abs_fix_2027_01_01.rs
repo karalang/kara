@@ -72,6 +72,94 @@ fn wrong_arity_and_mutating_names_stay_help_only() {
 }
 
 #[test]
+fn suffixed_and_binary_spellings_are_repaired() {
+    assert_repair(
+        "bare-abs-i32-suffix",
+        "fn main() {\n    println(abs(-7i32));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((-7i32).abs());\n}\n",
+        Some("7\n"),
+    );
+    // Unsigned receivers have `pow` (unlike `abs`).
+    assert_repair(
+        "bare-pow-u64",
+        "fn main() {\n    println(pow(3u64, 2));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((3u64).pow(2));\n}\n",
+        Some("9\n"),
+    );
+    assert_repair(
+        "bare-pow-float",
+        "fn main() {\n    println(pow(2.0, 3.0));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((2.0).pow(3.0));\n}\n",
+        Some("8.0\n"),
+    );
+    assert_repair(
+        "bare-powi-negative-exponent",
+        "fn main() {\n    println(powi(2.0, -2));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((2.0).powi(-2));\n}\n",
+        Some("0.25\n"),
+    );
+    // Rust's `powf` renames to Kāra's `pow` as it moves.
+    assert_repair(
+        "bare-powf-renames-to-pow",
+        "fn main() {\n    println(powf(2.0, 3.0));\n}\n",
+        &[("E0100", "is a method")],
+        "fn main() {\n    println((2.0).pow(3.0));\n}\n",
+        Some("8.0\n"),
+    );
+}
+
+#[test]
+fn unproven_suffix_exponent_and_comment_spans_stay_help_only() {
+    // No `abs` on unsigned integers: the suffix is part of the proof.
+    assert_refusal(
+        "bare-abs-u64-suffix",
+        "fn main() { println(abs(7u64)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-abs-usize-suffix",
+        "fn main() { println(abs(7usize)); }\n",
+        &[("E0100", "is a method")],
+    );
+    // The exponent must be proven too, not just the receiver.
+    assert_refusal(
+        "bare-pow-string-exponent",
+        "fn main() { println(pow(3, \"bad\")); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-powi-string-exponent",
+        "fn main() { println(powi(2.0, \"bad\")); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-pow-negative-exponent",
+        "fn main() { println(pow(3, -1)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-pow-float-exponent-on-int",
+        "fn main() { println(pow(3, 2.0)); }\n",
+        &[("E0100", "is a method")],
+    );
+    // A comment inside a replaced span would be deleted by the edit.
+    assert_refusal(
+        "bare-abs-comment-before-receiver",
+        "fn main() { println(abs(/* keep */ -7)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-pow-comment-before-exponent",
+        "fn main() { println(pow(3, /* exponent */ 2)); }\n",
+        &[("E0100", "is a method")],
+    );
+}
+
+#[test]
 fn method_spelling_control_is_unchanged() {
     assert_unchanged(
         "abs-method-control",

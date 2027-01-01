@@ -2153,25 +2153,90 @@ impl<'a> Resolver<'a> {
                 };
                 // Name+arity is not proof the receiver is numeric: the
                 // resolver has no types, so the machine edit is offered
-                // only when the receiver is a numeric literal of the kind
-                // the method exists on. `abs(x)` / `abs("s")` stay
-                // help-only rather than rewriting to a still-invalid call.
-                fn literal_kind(e: &Expr) -> Option<bool> {
-                    // Some(true) = float literal, Some(false) = integer.
+                // only when the receiver (and, for the binary spellings,
+                // the exponent) is a numeric literal the method exists
+                // on, suffix included. `abs(x)` / `abs("s")` /
+                // `abs(7u64)` (no unsigned `abs`) / `pow(3, "bad")` stay
+                // help-only rather than rewriting to a still-invalid
+                // call. Comment-bearing spans are refused where the
+                // source is in hand (`complete_resolved_at`), since the
+                // edits below replace the text between the arguments.
+                #[derive(Clone, Copy, PartialEq)]
+                enum Lit {
+                    // Signed integer (unsuffixed, or an `i*`/`isize`
+                    // suffix); the value is signed, so a negated literal
+                    // carries its sign.
+                    Signed(i128, Option<crate::token::IntSuffix>),
+                    // Unsigned integer with an explicit `u*`/`usize`
+                    // suffix (an unsuffixed literal is signed above).
+                    Unsigned(i128, crate::token::IntSuffix),
+                    // `f32`/`f64`/unsuffixed float; `f16`/`bf16` are
+                    // not proven to carry this surface, so they are
+                    // not literals here.
+                    Float(Option<crate::token::FloatSuffix>),
+                }
+                fn literal(e: &Expr) -> Option<Lit> {
+                    use crate::token::{FloatSuffix, IntSuffix};
                     match &e.kind {
-                        ExprKind::Integer(..) => Some(false),
-                        ExprKind::Float(..) => Some(true),
+                        ExprKind::Integer(n, suffix) => match suffix {
+                            None
+                            | Some(
+                                IntSuffix::I8
+                                | IntSuffix::I16
+                                | IntSuffix::I32
+                                | IntSuffix::I64
+                                | IntSuffix::I128
+                                | IntSuffix::Isize,
+                            ) => Some(Lit::Signed(*n, *suffix)),
+                            Some(s) => Some(Lit::Unsigned(*n, *s)),
+                        },
+                        ExprKind::Float(_, suffix) => match suffix {
+                            None | Some(FloatSuffix::F32 | FloatSuffix::F64) => {
+                                Some(Lit::Float(*suffix))
+                            }
+                            Some(_) => None,
+                        },
                         ExprKind::Unary {
                             op: UnaryOp::Neg,
                             operand,
-                        } => literal_kind(operand),
+                        } => match literal(operand)? {
+                            // A negated unsigned literal is not a value
+                            // of its suffix type.
+                            Lit::Unsigned(..) => None,
+                            Lit::Signed(n, s) => Some(Lit::Signed(-n, s)),
+                            f @ Lit::Float(_) => Some(f),
+                        },
                         _ => None,
                     }
                 }
+                let recv = literal(&first.value);
+                let exponent = args.get(1).and_then(|a| literal(&a.value));
+                // Integer `pow` takes a `u32` exponent, float `pow` a
+                // same-width float, `powi` an `i32`.
+                let exponent_proven = match (name, recv, exponent) {
+                    ("pow", Some(Lit::Signed(..) | Lit::Unsigned(..)), Some(e)) => match e {
+                        Lit::Signed(n, None) => u32::try_from(n).is_ok(),
+                        Lit::Unsigned(n, crate::token::IntSuffix::U32) => u32::try_from(n).is_ok(),
+                        _ => false,
+                    },
+                    ("pow" | "powf", Some(Lit::Float(r)), Some(Lit::Float(e))) => {
+                        e.is_none() || e == r
+                    }
+                    ("powi", Some(Lit::Float(_)), Some(e)) => match e {
+                        Lit::Signed(n, None | Some(crate::token::IntSuffix::I32)) => {
+                            i32::try_from(n).is_ok()
+                        }
+                        _ => false,
+                    },
+                    _ => argc == 1,
+                };
                 let receiver_proven = matches!(
-                    (name, literal_kind(&first.value)),
-                    ("abs" | "signum", Some(_))
-                        | ("pow", Some(false))
+                    (name, recv),
+                    ("abs" | "signum", Some(Lit::Signed(..) | Lit::Float(_)))
+                        | (
+                            "pow",
+                            Some(Lit::Signed(..) | Lit::Unsigned(..) | Lit::Float(_))
+                        )
                         | (
                             "sqrt"
                                 | "cbrt"
@@ -2188,11 +2253,12 @@ impl<'a> Resolver<'a> {
                                 | "tan"
                                 | "powi"
                                 | "powf",
-                            Some(true),
+                            Some(Lit::Float(_)),
                         )
                 );
                 if numeric_arity == Some(argc)
                     && receiver_proven
+                    && exponent_proven
                     && args.iter().all(|a| a.label.is_none() && !a.mut_marker)
                 {
                     let first = &first.value;
@@ -2210,10 +2276,13 @@ impl<'a> Resolver<'a> {
                             "(".to_string()
                         },
                     }];
+                    // Kāra's float power method is `pow`, not Rust's
+                    // `powf`, so that spelling renames as it moves.
+                    let method = if name == "powf" { "pow" } else { name };
                     let chain = if simple {
-                        format!(".{name}(")
+                        format!(".{method}(")
                     } else {
-                        format!(").{name}(")
+                        format!(").{method}(")
                     };
                     if argc > 1 {
                         edits.push(TextEdit {
