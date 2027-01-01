@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 897 |
+| diagnostics | 900 |
 | false-positive | 467 |
 | missing-feature | 324 |
 | perf | 233 |
@@ -76,10 +76,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1121 |
+| typecheck | 1123 |
 | mir | 390 |
 | mir-llvm | 387 |
-| cli | 363 |
+| cli | 364 |
 | parser | 196 |
 | ownership | 155 |
 | runtime | 149 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-30). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-31). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -123,6 +123,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-30-6 | 2026-12-30 | typecheck | medium | Python separator.join(String) is misdiagnosed as Rust Path::join and karac fix silently changes its output | — |
 | B-2026-12-30-7 | 2026-12-30 | typecheck | low | String.sort() on a ref String gets no sorted() hint and karac fix introduces an ownership cascade | — |
 | B-2026-12-30-8 | 2026-12-30 | typecheck | low | Python single-element Vec repetition [0] * (n + 1) gets incorrect extend hint, not Vec.filled | — |
+| B-2026-12-31-1 | 2026-12-31 | typecheck | low | String.push(i64 digit) is E0200 with no digit-to-char guidance | — |
+| B-2026-12-31-2 | 2026-12-31 | cli | low | Bare abs(x) and simple chained-comparison diagnostics give checking rewrites but no machine edit | — |
+| B-2026-12-31-3 | 2026-12-31 | typecheck | low | Comparing char with a one-scalar String literal has no char-literal suggestion | — |
 
 ### Relocated
 
