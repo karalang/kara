@@ -36,7 +36,36 @@ fn empty_literal_adopts_vecdeque_annotation() {
 }
 
 #[test]
+fn empty_literal_in_other_contexts() {
+    // Return position takes the declared return type.
+    assert_unchanged(
+        "vecdeque-empty-return",
+        "fn make() -> VecDeque[i64] { [] } fn main() { let mut d = make(); d.push_back(7); println(d.pop_front()); }\n",
+        Some("Some(7)\n"),
+    );
+    // Nested annotation: element is itself a VecDeque.
+    assert_unchanged(
+        "vecdeque-empty-nested",
+        "fn main() { let mut d: VecDeque[VecDeque[i64]] = []; let mut inner: VecDeque[i64] = []; inner.push_back(1); d.push_back(inner); println(d.len()); }\n",
+        Some("1\n"),
+    );
+    // Reassignment to empty keeps the established type.
+    assert_unchanged(
+        "vecdeque-empty-reassign",
+        "fn main() { let mut d: VecDeque[i64] = [1]; d = []; println(d.len()); }\n",
+        Some("0\n"),
+    );
+}
+
+#[test]
 fn mismatched_element_still_refuses() {
+    // A non-empty literal whose element itself errors must not be
+    // silently adopted as empty.
+    assert_refusal(
+        "vecdeque-error-element",
+        "fn main() { let d: VecDeque[i64] = [missing_name]; println(d.len()); }\n",
+        &[("E0100", "missing_name")],
+    );
     assert_refusal(
         "vecdeque-string-into-i64",
         "fn main() { let d: VecDeque[i64] = [\"a\"]; println(d.len()); }\n",
