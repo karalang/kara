@@ -576,6 +576,10 @@ pub fn method_traits(family: Family, method: &str) -> &'static [(ElemTrait, Scop
         "to_string" => return &[(T::Display, Whole)],
         "fmt_debug" => return &[(T::Debug, Whole)],
         "clone" | "try_clone" | "cloned" | "cycle" => return &[(T::Clone, Whole)],
+        // `Vec.unique` and the lazy `Iterator.unique` alike run the
+        // element `eq` against the seen set and `clone` each first
+        // occurrence into it (B-2026-12-25-9).
+        "unique" => return &[(T::Eq, Whole), (T::Clone, Whole)],
         "unwrap_or_default" => return &[(T::Default, Whole)],
         // `Map.default()` is an empty table, not its values' defaults.
         "default" if family == Family::Other => return &[(T::Default, Whole)],
@@ -584,7 +588,6 @@ pub fn method_traits(family: Family, method: &str) -> &'static [(ElemTrait, Scop
     match family {
         Family::Seq => match method {
             "contains" | "starts_with" | "ends_with" | "dedup" => &[(T::Eq, Whole)],
-            "unique" => &[(T::Eq, Whole), (T::Clone, Whole)],
             "binary_search" | "is_sorted" | "sort" | "sort_desc" => &[(T::Ord, Whole)],
             "to_vec"
             | "reversed"
