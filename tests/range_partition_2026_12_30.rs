@@ -20,12 +20,19 @@ fn main() {
     println((i8.MIN..i8.MAX).partition_point(|x| x < 0));
     println((i16.MIN..i16.MAX).partition_point(|x| x < 0));
     println((i32.MIN..i32.MAX).partition_point(|x| x < 0));
-    println((isize.MIN..isize.MAX).partition_point(|x| x < 0));
     println((u8.MIN..u8.MAX).partition_point(|x| x < 200));
     println((u16.MIN..u16.MAX).partition_point(|x| x < 200));
     println((u32.MIN..u32.MAX).partition_point(|x| x < 200));
-    println((u64.MIN..u64.MAX).partition_point(|x| x < 200));
-    println((usize.MIN..usize.MAX).partition_point(|x| x < 200));
+    // Huge widths capped with counters (fail fast on linear regression).
+    let mut c_isize = 0;
+    println((isize.MIN..isize.MAX).partition_point(|x| { c_isize += 1; if c_isize > 200 { panic("too many calls"); } x < 0 }));
+    println(c_isize);
+    let mut c_u64 = 0;
+    println((u64.MIN..u64.MAX).partition_point(|x| { c_u64 += 1; if c_u64 > 200 { panic("too many calls"); } x < 200 }));
+    println(c_u64);
+    let mut c_usize = 0;
+    println((usize.MIN..usize.MAX).partition_point(|x| { c_usize += 1; if c_usize > 200 { panic("too many calls"); } x < 200 }));
+    println(c_usize);
     // Full-width i64: exact predicate count, capped so a linear or
     // exponential search fails fast instead of hanging.
     let mut calls = 0;
@@ -59,7 +66,9 @@ fn main() {
     });
     println(ans_u);
     println(calls_u);
-    println((0u128..u128.MAX).partition_point(|x| false));
+    let mut c_uf = 0;
+    println((0u128..u128.MAX).partition_point(|x| { c_uf += 1; if c_uf > 300 { panic("too many calls"); } false }));
+    println(c_uf);
     // char: letters, the surrogate gap, and (nearly) the full scalar range.
     println(('a'..'z').partition_point(|c| c < 'm'));
     println(('\u{D7FF}'..'\u{E002}').partition_point(|c| c < '\u{E000}'));
@@ -74,9 +83,9 @@ fn main() {
 "#;
 
 const WANT: &str = "4\n10\n0\n5\n0\n\
-0\n0\n0\n0\n200\n200\n200\n200\n200\n\
+0\n0\n0\n200\n200\n200\n0\n64\n200\n64\n200\n64\n\
 0\n64\n0\n128\n\
-340282366920938463463374607431768211455\n128\n0\n\
+340282366920938463463374607431768211455\n128\n0\n128\n\
 m\n\u{e000}\na\ntrue\nfalse\nfalse\ntrue\n";
 
 fn program(tag: &str) -> PathBuf {
