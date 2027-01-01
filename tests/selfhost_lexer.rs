@@ -217,6 +217,11 @@ const CORPUS: &[&str] = &[
     r#"f"a \{ b""#,
     r#""plain \{""#,
     r#"'a' 'Z' '1' ' '"#,
+    // Empty char vs empty text: pin error token message and span, including
+    // recovery into the following call. Keep raw apostrophe and labels.
+    r#"''"#,
+    r#"''.join(s)"#,
+    r#"''' 'a' 'outer: loop { break 'outer; }"#,
     // Labels: `'name` not closed by a quote is a LABEL token.
     r#"'outer: loop { break 'outer; } 'a: while x { continue 'a; } 'a' 'x1"#,
     r#"'\n' '\t' '\r' '\\' '\''"#,
