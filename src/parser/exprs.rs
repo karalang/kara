@@ -762,6 +762,9 @@ impl super::Parser {
                                 // Method call
                                 let name_span = self.tokens[self.pos - 1].span;
                                 self.advance();
+                                if method == "sort" {
+                                    self.note_python_sort_reverse(false);
+                                }
                                 let mut args = self.parse_arg_list()?;
                                 self.expect(&Token::RightParen)?;
                                 let args_close_span = self.tokens[self.pos - 1].span;
@@ -863,6 +866,9 @@ impl super::Parser {
                 Token::LeftParen => {
                     // Function call
                     self.advance();
+                    if matches!(&lhs.kind, ExprKind::Identifier(n) if n == "sorted") {
+                        self.note_python_sort_reverse(true);
+                    }
                     let ctor = match &lhs.kind {
                         ExprKind::Identifier(n) => Self::is_ctor_name(n),
                         ExprKind::Path { segments, .. } => {
@@ -4147,6 +4153,9 @@ impl super::Parser {
             // Check for function call: Path(args)
             if self.check(&Token::LeftParen) {
                 self.advance();
+                if path.len() == 1 && path[0] == "sorted" {
+                    self.note_python_sort_reverse(true);
+                }
                 let args = if path.last().is_some_and(|n| Self::is_ctor_name(n)) {
                     self.parse_ctor_arg_list()?
                 } else {
@@ -5898,6 +5907,69 @@ impl super::Parser {
                 generic_args,
             },
         })
+    }
+
+    /// Python's `v.sort(reverse=True)` or `sorted(v, reverse=False)`.
+    /// Diagnose the complete literal keyword form only, with a help-only
+    /// suggestion: ownership and the intended receiver are not established.
+    /// Drop the invalid keyword from the internal token stream to recover.
+    fn note_python_sort_reverse(&mut self, free: bool) {
+        let first = self.pos;
+        let mut keyword = first;
+        if free {
+            // Find exactly one top-level separator after the first argument.
+            // Nested delimiters (including tuple/list/constructor literals)
+            // must balance; never treat a nested comma as the separator.
+            let mut closes = Vec::new();
+            loop {
+                match self.tok_at(keyword) {
+                    Some(Token::LeftParen) => closes.push(Token::RightParen),
+                    Some(Token::LeftBracket) => closes.push(Token::RightBracket),
+                    Some(Token::LeftBrace) => closes.push(Token::RightBrace),
+                    Some(t @ (Token::RightParen | Token::RightBracket | Token::RightBrace)) => {
+                        if closes.pop().as_ref() != Some(t) {
+                            return;
+                        }
+                    }
+                    Some(Token::Comma) if closes.is_empty() => break,
+                    Some(Token::EOF | Token::Semicolon) | None => return,
+                    _ => {}
+                }
+                keyword += 1;
+            }
+            if keyword == first {
+                return;
+            }
+            keyword += 1;
+        }
+        if !matches!(self.tok_at(keyword), Some(Token::Identifier { name, raw: false }) if name == "reverse")
+            || !matches!(self.tok_at(keyword + 1), Some(Token::Equal))
+            || !matches!(self.tok_at(keyword + 3), Some(Token::RightParen))
+        {
+            return;
+        }
+        let reverse = match self.tok_at(keyword + 2) {
+            Some(Token::True) => true,
+            Some(Token::False) => false,
+            Some(Token::Identifier { name, raw: false }) if name == "True" => true,
+            Some(Token::Identifier { name, raw: false }) if name == "False" => false,
+            _ => return,
+        };
+        let at = self.span_at(keyword);
+        let message = if free {
+            if reverse {
+                "Python's `sorted(v, reverse=True)` is not Kāra; use `v.sorted_by(|a, b| b.cmp(a))` for an owned descending copy"
+            } else {
+                "Python's `sorted(v, reverse=False)` is not Kāra; use `v.sorted()` for an owned ascending copy"
+            }
+        } else if reverse {
+            "Python's `sort(reverse=True)` is not Kāra; use `v.sort_desc()` to sort in place descending"
+        } else {
+            "Python's `sort(reverse=False)` is not Kāra; use `v.sort()` to sort in place ascending"
+        };
+        self.habit(message, at, Vec::new());
+        let start = if free { keyword - 1 } else { keyword };
+        self.tokens.drain(start..keyword + 3);
     }
 
     /// Parse a `(...)` call-argument list. Struct literals in argument position

@@ -1088,6 +1088,12 @@ impl Lexer {
         if self.is_at_end() {
             return self.make_spanned(Token.Error("Unterminated character literal".to_string()));
         }
+        // Mirror the seed's empty-character error while preserving the raw
+        // apostrophe spelling and labels.
+        if self.peek() == b'\'' and self.peek_at(1) != b'\'' {
+            self.advance();
+            return self.make_spanned(Token.Error("empty character literal: use `\"\"` for empty text".to_string()));
+        }
         // `'outer` — a loop / block label: a quote, an identifier, and NO
         // closing quote. `'a'` is still the char. Mirrors `src/lexer.rs`.
         if is_alpha(self.peek()) {

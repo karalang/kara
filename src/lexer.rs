@@ -1239,6 +1239,15 @@ impl<'a> Lexer<'a> {
             return self.make_spanned(Token::Error("Unterminated character literal".to_string()));
         }
 
+        // An empty character is not empty text. Keep the existing raw
+        // apostrophe (`'''`) character spelling and loop labels unchanged.
+        if self.peek() == b'\'' && self.peek_at(1) != b'\'' {
+            self.advance();
+            return self.make_spanned(Token::Error(
+                "empty character literal: use `\"\"` for empty text".to_string(),
+            ));
+        }
+
         // `'outer` — a loop / block label (design review 2026-10-07 § 5): a
         // quote, an identifier, and NO closing quote. `'a'` is still the char.
         if is_alpha(self.peek()) {
