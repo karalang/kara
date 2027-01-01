@@ -37,6 +37,17 @@ fn chained_comparison_with_named_middle_is_repaired() {
 }
 
 #[test]
+fn raw_identifier_middle_keeps_raw_spelling() {
+    assert_repair(
+        "chain-raw-middle",
+        "fn main() {\n    let r#type = 5;\n    println(1 < r#type < 10);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+        "fn main() {\n    let r#type = 5;\n    println(1 < r#type and r#type < 10);\n}\n",
+        Some("true\n"),
+    );
+}
+
+#[test]
 fn triple_chain_and_literal_middles_are_repaired() {
     // Each link is rewritten once; the literal middle of the second
     // link is duplicated as a literal.
@@ -62,6 +73,17 @@ fn effectful_middle_stays_help_only() {
     assert_refusal(
         "chain-call-middle",
         "fn middle() -> i64 {\n    5\n}\nfn main() {\n    println(1 < middle() < 10);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+    // Non-plain literal spellings are not resynthesized from values.
+    assert_refusal(
+        "chain-hex-middle",
+        "fn main() {\n    println(1 < 0x5 < 10);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+    assert_refusal(
+        "chain-suffixed-middle",
+        "fn main() {\n    println(1 < 5i64 < 10);\n}\n",
         &[("E0001", "comparisons do not chain")],
     );
     // An index read is not duplicated either.

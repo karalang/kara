@@ -1348,12 +1348,34 @@ impl super::Parser {
                 // reached when the first comparison holds. A middle that
                 // could run code (a call, an index, a field) stays
                 // help-only, since duplicating it would evaluate it twice.
+                // The duplicated text must be the author's exact spelling:
+                // a raw identifier keeps its `r#` (dropping it can name a
+                // keyword or a different binding), and a literal whose
+                // source spelling is not the plain decimal/char form
+                // (hex, underscores, suffix, escapes) stays help-only
+                // rather than being resynthesized from its value.
                 let middle = match &lhs.kind {
                     ExprKind::Binary { right, .. } => match &right.kind {
-                        ExprKind::Identifier(name) => Some(name.clone()),
-                        ExprKind::Integer(value, None) => Some(value.to_string()),
+                        ExprKind::Identifier(name) => {
+                            let raw = self.tokens.iter().any(|t| {
+                                t.span.offset == right.span.offset
+                                    && matches!(&t.token, Token::Identifier { name: n, raw: true } if n == name)
+                            });
+                            Some(if raw {
+                                format!("r#{name}")
+                            } else {
+                                name.clone()
+                            })
+                        }
+                        ExprKind::Integer(value, None)
+                            if right.span.length == value.to_string().len() =>
+                        {
+                            Some(value.to_string())
+                        }
                         ExprKind::Bool(value) => Some(value.to_string()),
-                        ExprKind::CharLit(value) => Some(format!("'{}'", value.escape_debug())),
+                        ExprKind::CharLit(value) if right.span.length == 3 => {
+                            Some(format!("'{}'", value.escape_debug()))
+                        }
                         _ => None,
                     },
                     _ => None,
