@@ -31,9 +31,19 @@ const PROGRAM: &str = r#"fn main() {
     let subs = 5.submasks();
     println(subs.clone().count());
     println(subs.count());
+    let mixed = i64.MIN + 1;
+    let ms: Vec[i64] = mixed.submasks().collect();
+    println(ms);
+    let mut empty_bits = 0.bits();
+    println(empty_bits.next());
+    println(empty_bits.next());
+    let mut zero_subs = 0.submasks();
+    println(zero_subs.next());
+    println(zero_subs.next());
+    println(zero_subs.next());
 }
 "#;
-const WANT: &str = "[1, 3]\n0\n[5, 4, 1, 0]\n[0]\n[7, 6, 5, 4, 3, 2, 1, 0]\n64\n[63]\n[-1, -2, -3]\nSome(1)\nSome(2)\nNone\n4\n4\n4\n";
+const WANT: &str = "[1, 3]\n0\n[5, 4, 1, 0]\n[0]\n[7, 6, 5, 4, 3, 2, 1, 0]\n64\n[63]\n[-1, -2, -3]\nSome(1)\nSome(2)\nNone\n4\n4\n4\n[-9223372036854775807, -9223372036854775808, 1, 0]\nNone\nNone\nSome(0)\nNone\nNone\n";
 
 fn program(tag: &str, src: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-bitmask-{tag}-{}", std::process::id()));

@@ -27,9 +27,12 @@ impl Iterator for MaskBits {
 }
 
 /// A mask's submasks, descending from the mask itself to `0`
-/// (`MaskSubmasks`): `0b101.submasks()` is `[5, 4, 1, 0]`. There are
-/// `2^count_ones` of them, so the walk is lazy: taking a few from a
-/// wide mask costs only those.
+/// (`MaskSubmasks`): `0b101.submasks()` is `[5, 4, 1, 0]`. The order
+/// is descending by the unsigned 64-bit pattern, so a negative mask's
+/// submasks read as negative `i64` values until the high bit clears:
+/// `(i64.MIN + 1).submasks()` is `[i64.MIN + 1, i64.MIN, 1, 0]`.
+/// There are `2^count_ones` of them, so the walk is lazy: taking a
+/// few from a wide mask costs only those.
 #[derive(Copy, Clone)]
 struct MaskSubmasks {
     mask: u64,
@@ -61,9 +64,10 @@ impl i64 {
         MaskBits { rest: self as u64 }
     }
 
-    /// Every submask, descending from `self` to `0`:
-    /// `0b101.submasks()` is `[5, 4, 1, 0]`, and `0.submasks()` is
-    /// `[0]` (B-2026-12-25-12).
+    /// Every submask, descending by unsigned 64-bit pattern from
+    /// `self` to `0`: `0b101.submasks()` is `[5, 4, 1, 0]`,
+    /// `0.submasks()` is `[0]`, and `(i64.MIN + 1).submasks()` is
+    /// `[i64.MIN + 1, i64.MIN, 1, 0]` (B-2026-12-25-12).
     fn submasks(self) -> MaskSubmasks {
         MaskSubmasks {
             mask: self as u64,
