@@ -1340,6 +1340,61 @@ impl super::Parser {
                      (design.md § Operators and precedence); write `a < b and b < c`, \
                      or parenthesize the comparison the second operator applies to",
                 );
+                // B-2026-12-31-2: the prescribed rewrite is exact when the
+                // middle operand can be read twice with no effect — a name
+                // (comparisons borrow their operands) or a plain literal.
+                // Replacing the second operator with `and <middle> <op>`
+                // keeps Python's short-circuit: the right operand is only
+                // reached when the first comparison holds. A middle that
+                // could run code (a call, an index, a field) stays
+                // help-only, since duplicating it would evaluate it twice.
+                let middle = match &lhs.kind {
+                    ExprKind::Binary { right, .. } => match &right.kind {
+                        ExprKind::Identifier(name) => Some(name.clone()),
+                        ExprKind::Integer(value, None) => Some(value.to_string()),
+                        ExprKind::Bool(value) => Some(value.to_string()),
+                        ExprKind::CharLit(value) => Some(format!("'{}'", value.escape_debug())),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(middle) = middle {
+                    let op_text = match op {
+                        BinOp::Eq => "==",
+                        BinOp::NotEq => "!=",
+                        BinOp::Lt => "<",
+                        BinOp::LtEq => "<=",
+                        BinOp::Gt => ">",
+                        BinOp::GtEq => ">=",
+                        _ => unreachable!("comparison operators only"),
+                    };
+                    let op_span = self.current_span();
+                    let lead = self
+                        .pos
+                        .checked_sub(1)
+                        .and_then(|i| self.tokens.get(i))
+                        .is_some_and(|prev| prev.span.offset + prev.span.length == op_span.offset);
+                    let trail = self
+                        .tokens
+                        .get(self.pos + 1)
+                        .is_some_and(|next| op_span.offset + op_span.length == next.span.offset);
+                    let mut replacement = String::new();
+                    if lead {
+                        replacement.push(' ');
+                    }
+                    replacement.push_str(&format!("and {middle} {op_text}"));
+                    if trail {
+                        replacement.push(' ');
+                    }
+                    self.fix_edits.insert(
+                        crate::resolver::SpanKey::from_span(&op_span),
+                        crate::resolver::TextEdit {
+                            offset: op_span.offset,
+                            length: op_span.length,
+                            replacement,
+                        },
+                    );
+                }
             }
 
             // B-2026-08-01-25 — `&&`/`||` are not Kāra. The operator token is
