@@ -25,6 +25,89 @@ trait RangeStep {
     fn last_step_within(ref self, step: i64, end: ref Self) -> Self;
 }
 
+/// O(1) midpoint between `self` and `end` (`self <= end`), for binary
+/// search: `self` plus half the distance to `end`, rounded down, so the
+/// result is in `self..end` whenever `self < end` and no intermediate
+/// overflows at the type's extremes. Every `RangeStep` type has one, so
+/// `Range[T].partition_point` works for exactly the types a range counts
+/// through; the narrower integers widen to `i128`, `i128`/`u128` halve an
+/// unsigned distance, and `char` halves its scalar ordinal (below).
+trait RangeMidpoint {
+    fn midpoint(ref self, end: ref Self) -> Self;
+}
+
+impl RangeMidpoint for i8 {
+    fn midpoint(ref self, end: ref i8) -> i8 {
+        (self as i128 + (end as i128 - self as i128) / 2) as i8
+    }
+}
+
+impl RangeMidpoint for i16 {
+    fn midpoint(ref self, end: ref i16) -> i16 {
+        (self as i128 + (end as i128 - self as i128) / 2) as i16
+    }
+}
+
+impl RangeMidpoint for i32 {
+    fn midpoint(ref self, end: ref i32) -> i32 {
+        (self as i128 + (end as i128 - self as i128) / 2) as i32
+    }
+}
+
+impl RangeMidpoint for i64 {
+    fn midpoint(ref self, end: ref i64) -> i64 {
+        (self + ((end as i128 - self as i128) / 2) as i64)
+    }
+}
+
+impl RangeMidpoint for u128 {
+    fn midpoint(ref self, end: ref u128) -> u128 {
+        self + (end - self) / 2
+    }
+}
+
+impl RangeMidpoint for i128 {
+    fn midpoint(ref self, end: ref i128) -> i128 {
+        self.wrapping_add((end.wrapping_sub(self) as u128 / 2) as i128)
+    }
+}
+
+impl RangeMidpoint for isize {
+    fn midpoint(ref self, end: ref isize) -> isize {
+        (self as i128 + (end as i128 - self as i128) / 2) as isize
+    }
+}
+
+impl RangeMidpoint for u8 {
+    fn midpoint(ref self, end: ref u8) -> u8 {
+        (self as i128 + (end as i128 - self as i128) / 2) as u8
+    }
+}
+
+impl RangeMidpoint for u16 {
+    fn midpoint(ref self, end: ref u16) -> u16 {
+        (self as i128 + (end as i128 - self as i128) / 2) as u16
+    }
+}
+
+impl RangeMidpoint for u32 {
+    fn midpoint(ref self, end: ref u32) -> u32 {
+        (self as i128 + (end as i128 - self as i128) / 2) as u32
+    }
+}
+
+impl RangeMidpoint for u64 {
+    fn midpoint(ref self, end: ref u64) -> u64 {
+        (self as i128 + (end as i128 - self as i128) / 2) as u64
+    }
+}
+
+impl RangeMidpoint for usize {
+    fn midpoint(ref self, end: ref usize) -> usize {
+        (self as i128 + (end as i128 - self as i128) / 2) as usize
+    }
+}
+
 impl RangeStep for i8 {
     fn step_forward(ref self) -> i8 {
         self + 1
@@ -336,6 +419,13 @@ impl RangeStep for char {
     }
 }
 
+impl RangeMidpoint for char {
+    fn midpoint(ref self, end: ref char) -> char {
+        let s = char_ordinal(self);
+        char_of_ordinal(s + (char_ordinal(end) - s) / 2)
+    }
+}
+
 /// The values from `start` up to, but not including, `end`. A range is a
 /// pair of bounds, so it copies like one: `for i in r { for j in r {..} }`
 /// walks `r` twice.
@@ -401,6 +491,31 @@ impl[T: PartialOrd + Copy] Range[T] {
     /// Whether the range holds no values.
     fn is_empty(ref self) -> bool {
         not (self.start < self.end)
+    }
+}
+
+impl[T: RangeStep + RangeMidpoint + PartialOrd + Copy] Range[T] {
+    /// First value where `pred` is false, assuming `pred` is true then
+    /// false over the range; `end` when all true or range empty/reversed.
+    /// Binary search over the discrete values: `pred` runs O(log width)
+    /// times (at most 128 even for a full-width `i128`/`u128` range),
+    /// each probe the O(1) `RangeMidpoint` of the remaining bounds, so
+    /// nothing is materialized and no bound arithmetic overflows. `T`
+    /// is any type a range counts through (the integers and `char`);
+    /// other `Range[T]` methods (`contains`, `is_empty`, `iter`) keep
+    /// their wider bounds.
+    fn partition_point(ref self, pred: own MutFn(T) -> bool) -> T {
+        let mut lo = self.start;
+        let mut hi = self.end;
+        while lo < hi {
+            let probe = lo.midpoint(hi);
+            if pred(probe) {
+                lo = probe.step_forward();
+            } else {
+                hi = probe;
+            }
+        }
+        hi
     }
 }
 

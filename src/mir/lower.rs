@@ -35853,13 +35853,40 @@ fn rename_clashing_library_items(src: &str, tok_set: &FxHashSet<&str>, lib: Stri
     }
     let mut out = String::with_capacity(lib.len() + 16 * renames.len());
     let mut at = 0;
-    for tok in crate::tokenize(&lib) {
+    let toks = crate::tokenize(&lib);
+    for (i, tok) in toks.iter().enumerate() {
         let crate::token::Token::Identifier { name, .. } = &tok.token else {
             continue;
         };
         let Some(new) = renames.get(name.as_str()) else {
             continue;
         };
+        // A member of the same name is not the top-level item: a method
+        // call or field access (`self.to_string().repeat(n)`), a method
+        // definition (indented `fn repeat`, as `char.repeat` is, beside
+        // the top-level `pub fn repeat`), or a struct field. Renaming
+        // those broke dispatch the compiler answers by name — there is
+        // no `String.repeat__lib` — and the program's own `.repeat(..)`
+        // calls, which are not renamed, found no method either.
+        use crate::token::Token;
+        let prev = i.checked_sub(1).map(|j| &toks[j]);
+        let next = toks.get(i + 1);
+        let member = match prev.map(|t| &t.token) {
+            Some(Token::Dot | Token::QuestionDot) => true,
+            Some(Token::Fn) => {
+                let fn_at = prev.map_or(0, |t| t.span.offset);
+                let line_start = lib[..fn_at].rfind('\n').map_or(0, |n| n + 1);
+                lib[line_start..fn_at].starts_with(char::is_whitespace)
+                    || lib[line_start..].starts_with(char::is_whitespace)
+            }
+            Some(Token::LeftBrace | Token::Comma) => {
+                matches!(next.map(|t| &t.token), Some(Token::Colon))
+            }
+            _ => false,
+        };
+        if member {
+            continue;
+        }
         let start = tok.span.offset;
         out.push_str(&lib[at..start]);
         out.push_str(new);

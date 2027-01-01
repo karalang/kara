@@ -12,7 +12,7 @@ The standard collections are library types written in Kāra, not language primit
 | `SortedMap[K, V]` | `BTreeMap<K, V>` | Key-value lookup in key order, `K: Ord` |
 | `SortedSet[T]` | `BTreeSet<T>` | Unique values in ascending order, `T: Ord`; min, max and range queries |
 | `VecDeque[T]` | `VecDeque<T>` | Double-ended queue (ring buffer) |
-| `BitSet` | — | Growable packed bits. `set(i)` panics if `i` is negative; `contains` of a negative index is false and `clear` of one is a no-op. `contains` and `clear` are O(1), `count` is O(words), and `set` is O(1) within existing words but may grow and reallocate storage |
+| `BitSet` | — | Growable packed bits. `set(i)` panics if `i` is negative; `contains` of a negative index is false and `clear` of one is a no-op. `contains` and `clear` are O(1), `count` is O(words), and `set` is O(1) within existing words but may grow and reallocate storage. `union(other)` (or), `intersection(other)` (and) and `shifted_left(n)` are dense O(words) and return a new set, leaving operands unchanged; a negative shift panics, an empty/all-cleared set shifts to empty without padding (trailing zero words are ignored), and a shift that would move the highest set bit past the largest representable index panics before allocating; there is no artificial size cap, so a large shift attempts a dense allocation proportional to the result's highest set bit |
 | `PriorityQueue[T]` | `BinaryHeap<T>` | Binary heap, `T: Ord`. Smallest-first by default, the opposite of Rust's `BinaryHeap` |
 
 `String` and `Str` are in [strings.md](strings.md); `Option` and `Result` are in [core-types.md](core-types.md).
@@ -73,6 +73,9 @@ A fixed-size array of `N` elements, stored inline. It has every [`Slice[T]`](#sl
 | `chunk_by` | `fn chunk_by(self, same: own MutFn(T, T) -> bool) -> Vec[Slice[T]]` | Consecutive runs in which `same` accepts each adjacent pair: `[1, 1, 2, 3, 3].chunk_by(\|a, b\| a == b)` is `[[1, 1], [2], [3, 3]]`. An empty slice gives no runs (review-thread ruling 2026-11-09, B-2026-11-09-37) |
 | `to_vec` | `fn to_vec(self) -> Vec[T] where T: Clone` | Owned copy |
 | `interleave_eager` | `fn interleave_eager(ref self, other: ref Vec[T]) -> Vec[T] where T: Clone` | Alternate left then right, retaining duplicates and cloning values; append the longer tail. O(n+m) time and output storage; inputs unchanged |
+| `pairwise_eager` | `fn pairwise_eager(ref self) -> Vec[(T, T)] where T: Clone` | Adjacent pairs `(self[i], self[i + 1])` in order, cloned; empty when fewer than two elements. O(n) time and output storage; input unchanged |
+| `accumulate_eager` | `fn accumulate_eager(ref self, f: own MutFn(T, T) -> T) -> Vec[T] where T: Clone` | Running accumulation: first element, then `f(acc, next)` per following element; empty slice gives empty. O(n) time and output storage; input unchanged |
+| `zip_longest_eager` | `fn zip_longest_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(Option[T], Option[U])] where T: Clone` | Pair left and right values, padding the shorter side with `None` until the longer ends; clones values, inputs unchanged. O(n+m) time and output storage |
 | `reversed` | `fn reversed(ref self) -> Vec[T] where T: Clone` | A reversed copy; the original is untouched (B-2026-12-24-10) |
 | `try_into_array` | `fn try_into_array(self) -> Option[Array[T, N]] where T: Copy` | The elements copied into an array, `None` when the length is not `N`. `N` is never written at the call: the expected type gives it, a parameter (`u32.from_le_bytes(b[..4].try_into_array().unwrap())`), an annotated `let` (`let a: Array[u8, 4] = s.try_into_array().unwrap();`) or a return type, and where nothing does it is an error that asks for the annotation. Rust's `TryFrom<&[T]> for [T; N]` (`s.try_into()`), which `karac fix` rewrites to this |
 | `join` | `fn join(self, sep: Str) -> String where T: Display` | Displays each element, separated by `sep` |
@@ -120,6 +123,7 @@ A growable array. It has every [`Slice[T]`](#slicet) method, plus:
 | `insert` | `fn insert(mut ref self, idx: i64, val: own T)` | Inserts at `idx`, shifting the rest. Panics if `idx > self.len()` |
 | `remove` | `fn remove(mut ref self, idx: i64) -> T` | Removes at `idx`, shifting the rest. Panics if out of bounds |
 | `remove_first` | `fn remove_first(mut ref self, pred: own MutFn(T) -> bool) -> Option[T]` | Removes and returns the first element satisfying `pred`. O(n) |
+| `remove_value` | `fn remove_value(mut ref self, x: ref T) -> bool where T: PartialEq` | Removes the first element equal to `x`, shifting the rest, and returns whether one was present. The by-value counterpart of the index-based `remove`. O(n) |
 | `retain` | `fn retain(mut ref self, pred: own MutFn(T) -> bool)` | Keeps the elements satisfying `pred` and drops the rest, in one pass |
 | `unique` | `fn unique(ref self) -> Vec[T] where T: PartialEq + Clone` | Eagerly clones the first occurrence of each element, preserving order and leaving the original unchanged. O(n²) comparisons in the worst case and O(n) additional storage; not a lazy iterator adaptor |
 | `dedup` | `fn dedup(mut ref self) where T: PartialEq` | Drops consecutive equal elements |

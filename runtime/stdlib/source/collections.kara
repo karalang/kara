@@ -373,6 +373,52 @@ impl[T] Slice[T] {
         out
     }
 
+    /// Adjacent pairs `(self[i], self[i + 1])` in order, cloned; empty
+    /// when fewer than two elements (B-2026-12-25-9).
+    fn pairwise_eager(ref self) -> Vec[(T, T)] where T: Clone {
+        let mut out: Vec[(T, T)] = Vec.new();
+        let mut i = 0;
+        while i + 1 < self.len() {
+            out.push((self[i].clone(), self[i + 1].clone()));
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Running accumulation: the first element, then `f(acc, next)` for
+    /// each following element, cloned into a new vector; empty when the
+    /// slice is empty. Eager form of `itertools.accumulate`
+    /// (B-2026-12-25-9).
+    fn accumulate_eager(ref self, f: own MutFn(T, T) -> T) -> Vec[T] where T: Clone {
+        let mut out: Vec[T] = Vec.new();
+        if self.len() == 0 {
+            return out;
+        }
+        let mut acc = self[0].clone();
+        out.push(acc.clone());
+        let mut i = 1;
+        while i < self.len() {
+            acc = f(acc, self[i].clone());
+            out.push(acc.clone());
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Pair values from both sequences, padding the shorter side with
+    /// `None` until the longer side ends (itertools.zip_longest, eager).
+    fn zip_longest_eager[U: Clone](ref self, other: ref Vec[U]) -> Vec[(Option[T], Option[U])] where T: Clone {
+        let mut out: Vec[(Option[T], Option[U])] = Vec.new();
+        let mut i = 0;
+        while i < self.len() or i < other.len() {
+            let left: Option[T] = if i < self.len() { Some(self[i].clone()) } else { None };
+            let right: Option[U] = if i < other.len() { Some(other[i].clone()) } else { None };
+            out.push((left, right));
+            i = i + 1;
+        }
+        out
+    }
+
     /// A reversed copy, leaving this vector untouched
     /// (B-2026-12-24-10).
     fn reversed(ref self) -> Vec[T] where T: Clone {
@@ -939,6 +985,21 @@ impl[T: PartialEq] Vec[T] {
             if e == x {
                 return true;
             }
+        }
+        false
+    }
+
+    /// Removes the first element equal to `x`, shifting the rest down,
+    /// and reports whether one was present. The by-value counterpart of
+    /// the index-based `remove` (B-2026-12-25-2). O(n).
+    fn remove_value(mut ref self, x: ref T) -> bool {
+        let mut i = 0;
+        while i < self.len() {
+            if self[i] == *x {
+                drop(self.remove(i));
+                return true;
+            }
+            i = i + 1;
         }
         false
     }
@@ -1689,6 +1750,14 @@ impl StrChars {
     /// string, empty once every char has been read (kata 2129).
     fn as_str(ref self) -> Str {
         self.s[self.pos..self.back]
+    }
+}
+
+impl char {
+    /// This char repeated `n` times as a new string; `n <= 0` is empty,
+    /// matching `String.repeat` (B-2026-12-25-12).
+    fn repeat(ref self, n: i64) -> String {
+        self.to_string().repeat(n)
     }
 }
 
@@ -3314,6 +3383,101 @@ impl BitSet {
             i = i + 1;
         }
         n
+    }
+
+    /// Bits in either set (bitwise or). O(words).
+    fn union(ref self, other: ref BitSet) -> BitSet {
+        let mut out = BitSet.new();
+        let n = if self.words.len() > other.words.len() {
+            self.words.len()
+        } else {
+            other.words.len()
+        };
+        let mut i = 0;
+        while i < n {
+            let a = if i < self.words.len() { self.words[i] } else { 0 };
+            let b = if i < other.words.len() {
+                other.words[i]
+            } else {
+                0
+            };
+            out.words.push(a | b);
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Bits in both sets (bitwise and). O(words).
+    fn intersection(ref self, other: ref BitSet) -> BitSet {
+        let mut out = BitSet.new();
+        let n = if self.words.len() < other.words.len() {
+            self.words.len()
+        } else {
+            other.words.len()
+        };
+        let mut i = 0;
+        while i < n {
+            out.words.push(self.words[i] & other.words[i]);
+            i = i + 1;
+        }
+        out
+    }
+
+    /// Every bit moved up by `n` positions. Panics if `n` is negative,
+    /// or if the highest set bit plus `n` would exceed the largest
+    /// representable index (`i64` max) — checked from the actual
+    /// highest set bit, in widened arithmetic, before any padding is
+    /// allocated. There is no artificial size cap: storage is dense,
+    /// so a large shift attempts an allocation proportional to the
+    /// result's highest set bit and can fail if that exceeds available
+    /// memory. Trailing zero words (e.g. left by `clear`) are ignored:
+    /// an empty or all-cleared set shifts to an empty set at any
+    /// nonnegative `n` without allocating padding. Dense O(words)
+    /// time and storage: cost follows the highest set bit, not the
+    /// number of set bits.
+    fn shifted_left(ref self, n: i64) -> BitSet {
+        if n < 0 {
+            panic("BitSet shift must be nonnegative");
+        }
+        let mut top = self.words.len() - 1;
+        while top >= 0 and self.words[top] == 0 {
+            top = top - 1;
+        }
+        if top < 0 {
+            return BitSet.new();
+        }
+        let highest = (top as i128) * 64
+            + (63 - self.words[top].leading_zeros()) as i128;
+        let limit: i128 = 9223372036854775807;
+        if highest > limit - (n as i128) {
+            panic("BitSet shift overflow");
+        }
+        let mut out = BitSet.new();
+        let word_shift = n / 64;
+        let bit_shift = n % 64;
+        let mut i = 0;
+        while i < word_shift {
+            out.words.push(0);
+            i = i + 1;
+        }
+        i = 0;
+        while i <= top {
+            let lo = (self.words[i] as u64) << (bit_shift as u64);
+            let carry = if bit_shift == 0 or i == 0 {
+                0
+            } else {
+                (self.words[i - 1] as u64) >> ((64 - bit_shift) as u64)
+            };
+            out.words.push((lo | carry) as i64);
+            i = i + 1;
+        }
+        if bit_shift != 0 {
+            let carry = (self.words[top] as u64) >> ((64 - bit_shift) as u64);
+            if carry != 0 {
+                out.words.push(carry as i64);
+            }
+        }
+        out
     }
 }
 

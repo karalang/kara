@@ -763,7 +763,7 @@ impl super::Parser {
                                 let name_span = self.tokens[self.pos - 1].span;
                                 self.advance();
                                 if method == "sort" {
-                                    self.note_python_sort_reverse(false);
+                                    self.note_python_sort_keyword(false);
                                 }
                                 let mut args = self.parse_arg_list()?;
                                 self.expect(&Token::RightParen)?;
@@ -867,7 +867,7 @@ impl super::Parser {
                     // Function call
                     self.advance();
                     if matches!(&lhs.kind, ExprKind::Identifier(n) if n == "sorted") {
-                        self.note_python_sort_reverse(true);
+                        self.note_python_sort_keyword(true);
                     }
                     let ctor = match &lhs.kind {
                         ExprKind::Identifier(n) => Self::is_ctor_name(n),
@@ -1294,6 +1294,45 @@ impl super::Parser {
                     },
                 };
                 continue;
+            }
+
+            // Standalone identifier increments are handled by the statement
+            // Mend above. A touching postfix pair at the end of another
+            // expression (e.g. v[i]++ or f(x++)) is not an infix operator.
+            // Do not rewrite a value-used increment or guess the place type:
+            // splitting the assignment from the read changes evaluation order.
+            let step = match self.peek_token_ref() {
+                Token::Plus if matches!(self.tok_at(self.pos + 1), Some(Token::Plus)) => {
+                    Some(("++", "+= 1"))
+                }
+                Token::Minus if matches!(self.tok_at(self.pos + 1), Some(Token::Minus)) => {
+                    Some(("--", "-= 1"))
+                }
+                _ => None,
+            };
+            if let Some((sym, assignment)) = step {
+                if self.touching(self.pos, self.pos + 1)
+                    && matches!(
+                        self.tok_at(self.pos + 2),
+                        Some(
+                            Token::Semicolon
+                                | Token::RightParen
+                                | Token::RightBracket
+                                | Token::RightBrace
+                                | Token::Comma
+                        )
+                    )
+                {
+                    let at = self.current_span();
+                    self.habit(
+                        &format!("`{sym}` is not a Kāra expression: step the place with `x {assignment}` in a separate statement; if its value is used, choose whether to read it before or after the step"),
+                        at,
+                        Vec::new(),
+                    );
+                    self.advance();
+                    self.advance();
+                    break;
+                }
             }
 
             // Check for infix (binary) operators
@@ -4154,7 +4193,7 @@ impl super::Parser {
             if self.check(&Token::LeftParen) {
                 self.advance();
                 if path.len() == 1 && path[0] == "sorted" {
-                    self.note_python_sort_reverse(true);
+                    self.note_python_sort_keyword(true);
                 }
                 let args = if path.last().is_some_and(|n| Self::is_ctor_name(n)) {
                     self.parse_ctor_arg_list()?
@@ -5909,11 +5948,11 @@ impl super::Parser {
         })
     }
 
-    /// Python's `v.sort(reverse=True)` or `sorted(v, reverse=False)`.
-    /// Diagnose the complete literal keyword form only, with a help-only
-    /// suggestion: ownership and the intended receiver are not established.
+    /// Python's reverse-sort keyword and free sorted key-lambda forms.
+    /// Diagnose only complete recognized forms, with a help-only suggestion:
+    /// ownership, comparison semantics and the intended receiver are unknown.
     /// Drop the invalid keyword from the internal token stream to recover.
-    fn note_python_sort_reverse(&mut self, free: bool) {
+    fn note_python_sort_keyword(&mut self, free: bool) {
         let first = self.pos;
         let mut keyword = first;
         if free {
@@ -5941,6 +5980,51 @@ impl super::Parser {
                 return;
             }
             keyword += 1;
+        }
+        if free
+            && matches!(self.tok_at(keyword), Some(Token::Identifier { name, raw: false }) if name == "key")
+            && matches!(self.tok_at(keyword + 1), Some(Token::Equal))
+            && matches!(self.tok_at(keyword + 2), Some(Token::Identifier { name, raw: false }) if name == "lambda")
+            && matches!(
+                self.tok_at(keyword + 3),
+                Some(Token::Identifier { raw: false, .. })
+            )
+            && matches!(self.tok_at(keyword + 4), Some(Token::Colon))
+        {
+            // The one-parameter lambda must have a nonempty, balanced final
+            // argument. Don't consume a later argument, an incomplete call,
+            // or a mismatched delimiter while recovering.
+            let body = keyword + 5;
+            let mut end = body;
+            let mut closes = Vec::new();
+            loop {
+                match self.tok_at(end) {
+                    Some(Token::LeftParen) => closes.push(Token::RightParen),
+                    Some(Token::LeftBracket) => closes.push(Token::RightBracket),
+                    Some(Token::LeftBrace) => closes.push(Token::RightBrace),
+                    Some(Token::RightParen) if closes.is_empty() => break,
+                    Some(t @ (Token::RightParen | Token::RightBracket | Token::RightBrace)) => {
+                        if closes.pop().as_ref() != Some(t) {
+                            return;
+                        }
+                    }
+                    Some(Token::Comma) if closes.is_empty() => return,
+                    Some(Token::EOF | Token::Semicolon) | None => return,
+                    _ => {}
+                }
+                end += 1;
+            }
+            if end == body {
+                return;
+            }
+            let at = self.span_at(keyword);
+            self.habit(
+                "Python's `sorted(v, key=lambda x: ...)` is not Kāra; use `v.sorted_by(|a, b| key(a).cmp(key(b)))` with a pure key function, or precompute keys if evaluation order matters",
+                at,
+                Vec::new(),
+            );
+            self.tokens.drain(keyword - 1..end);
+            return;
         }
         if !matches!(self.tok_at(keyword), Some(Token::Identifier { name, raw: false }) if name == "reverse")
             || !matches!(self.tok_at(keyword + 1), Some(Token::Equal))

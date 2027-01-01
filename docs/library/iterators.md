@@ -26,6 +26,25 @@ A program's own function named `repeat`, `once` or `successors` takes the name, 
 
 An `Option` iterates as zero or one item: `opt.iter()` and `opt.into_iter()` ([core-types.md](core-types.md)). It is not an `Iterator`, so `flatten`'s bound refuses `Option` items.
 
+### Ranges
+
+A range `a..b` is a `Range[T]` value as well as an iterator source. Besides
+`iter`, `contains(x)` and `is_empty` — which work for any ordered `T`, so
+`((0.0)..(1.0)).contains(0.5)` is `true` — a range over a type it can count
+through (every integer width and `char`, the types with `RangeStep`) has
+`partition_point`: `r.partition_point(pred)` is the first value in `r` that
+`pred` rejects, by binary search, when `pred` accepts a prefix of the range
+and rejects the rest. It is `b` when `pred` accepts every value, and `b`
+when the range is empty or reversed, so `(0..10).partition_point(|x| x < 4)`
+is `4` and `(5..5).partition_point(|x| x < 9)` is `5`. `pred` runs
+O(log width) times — at most 128 even for `i128.MIN..i128.MAX` — each probe
+an O(1) midpoint of the remaining bounds, so no values are materialized and
+the bound arithmetic does not overflow at the type's extremes. A `char`
+range probes by scalar ordinal, stepping over the surrogate gap
+`0xD800..=0xDFFF` as iteration does. This is the range form of the sequence
+`partition_point` in [collections.md](collections.md): where that returns an
+index into a sequence, this returns the value itself.
+
 ## Adaptors
 
 | Method | Signature | Notes |

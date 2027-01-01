@@ -793,3 +793,31 @@ fn python_reverse_sort_keyword_is_help_only_b_2026_12_25_6() {
         );
     }
 }
+
+#[test]
+fn python_sorted_key_lambda_does_not_hide_malformed_arguments() {
+    for src in [
+        "fn main() { println(sorted([1], key=lambda x:)); }",
+        "fn main() { println(sorted([1], key=lambda x: x, 1)); }",
+        "fn main() { println(sorted([1], key=lambda x: (x])); }",
+        "fn main() { println(sorted([1], key=lambda x, y: x)); }",
+        "fn main() { let v = sorted([1], key=lambda x: x; }",
+    ] {
+        let diagnostics = karac::check_source(src);
+        assert!(
+            !diagnostics.iter().any(|d| d
+                .message
+                .contains("precompute keys if evaluation order matters")),
+            "{src}: {diagnostics:?}"
+        );
+    }
+    // A complete inner sorted call should get its targeted error even when
+    // the enclosing call is missing a parenthesis; the outer error survives.
+    let diagnostics = karac::check_source("fn main() { println(sorted([1], key=lambda x: x); }");
+    assert!(diagnostics.iter().any(|d| d
+        .message
+        .contains("precompute keys if evaluation order matters")));
+    assert!(diagnostics
+        .iter()
+        .any(|d| d.code.as_deref() == Some("E0002")));
+}
