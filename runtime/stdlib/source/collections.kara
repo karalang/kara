@@ -3355,22 +3355,33 @@ impl BitSet {
     }
 
     /// Every bit moved up by `n` positions. Panics if `n` is negative,
-    /// or if the result would exceed 1048576 words (67108864 bits,
-    /// 8 MiB of dense storage) — checked before any padding is
-    /// allocated, so an oversized shift refuses deterministically
-    /// instead of attempting a huge allocation. An empty or
-    /// all-cleared set shifts to an empty set at any nonnegative `n`
-    /// without allocating padding. Dense O(words) time and storage:
-    /// cost follows the highest set bit, not the number of set bits.
+    /// or if the highest set bit plus `n` would exceed the largest
+    /// representable index (`i64` max) — checked from the actual
+    /// highest set bit, in widened arithmetic, before any padding is
+    /// allocated. There is no artificial size cap: storage is dense,
+    /// so a large shift attempts an allocation proportional to the
+    /// result's highest set bit and can fail if that exceeds available
+    /// memory. Trailing zero words (e.g. left by `clear`) are ignored:
+    /// an empty or all-cleared set shifts to an empty set at any
+    /// nonnegative `n` without allocating padding. Dense O(words)
+    /// time and storage: cost follows the highest set bit, not the
+    /// number of set bits.
     fn shifted_left(ref self, n: i64) -> BitSet {
         if n < 0 {
             panic("BitSet shift must be nonnegative");
         }
-        if self.count() == 0 {
+        let mut top = self.words.len() - 1;
+        while top >= 0 and self.words[top] == 0 {
+            top = top - 1;
+        }
+        if top < 0 {
             return BitSet.new();
         }
-        if n / 64 + self.words.len() > 1048576 {
-            panic("BitSet shift too large");
+        let highest = (top as i128) * 64
+            + (63 - self.words[top].leading_zeros()) as i128;
+        let limit: i128 = 9223372036854775807;
+        if highest > limit - (n as i128) {
+            panic("BitSet shift overflow");
         }
         let mut out = BitSet.new();
         let word_shift = n / 64;
@@ -3381,7 +3392,7 @@ impl BitSet {
             i = i + 1;
         }
         i = 0;
-        while i < self.words.len() {
+        while i <= top {
             let lo = (self.words[i] as u64) << (bit_shift as u64);
             let carry = if bit_shift == 0 or i == 0 {
                 0
@@ -3391,10 +3402,10 @@ impl BitSet {
             out.words.push((lo | carry) as i64);
             i = i + 1;
         }
-        if bit_shift != 0 and self.words.len() > 0 {
-            let top = (self.words[self.words.len() - 1] as u64) >> ((64 - bit_shift) as u64);
-            if top != 0 {
-                out.words.push(top as i64);
+        if bit_shift != 0 {
+            let carry = (self.words[top] as u64) >> ((64 - bit_shift) as u64);
+            if carry != 0 {
+                out.words.push(carry as i64);
             }
         }
         out

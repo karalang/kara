@@ -65,11 +65,23 @@ const PROGRAM: &str = r#"fn main() {
     cleared.clear(5);
     println(cleared.shifted_left(1000000000).count());
     println(e.shifted_left(9223372036854775807).count());
+    let mut trail = BitSet.new();
+    trail.set(200);
+    trail.clear(200);
+    trail.set(3);
+    let ts = trail.shifted_left(1);
+    println(ts.count());
+    println(ts.contains(4));
+    let mut one = BitSet.new();
+    one.set(0);
+    let big = one.shifted_left(67108864);
+    println(big.count());
+    println(big.contains(67108864));
 }
 "#;
-const WANT: &str = "6\ntrue\ntrue\ntrue\nfalse\n1\ntrue\nfalse\n4\ntrue\ntrue\ntrue\ntrue\nfalse\n4\ntrue\ntrue\ntrue\n4\ntrue\n4\n0\n0\n4\ntrue\nfalse\ntrue\n1\n2\ntrue\ntrue\nfalse\n3\ntrue\nfalse\n0\n0\n";
+const WANT: &str = "6\ntrue\ntrue\ntrue\nfalse\n1\ntrue\nfalse\n4\ntrue\ntrue\ntrue\ntrue\nfalse\n4\ntrue\ntrue\ntrue\n4\ntrue\n4\n0\n0\n4\ntrue\nfalse\ntrue\n1\n2\ntrue\ntrue\nfalse\n3\ntrue\nfalse\n0\n0\n1\ntrue\n1\ntrue\n";
 const PANIC: &str = "BitSet shift must be nonnegative";
-const TOO_LARGE: &str = "BitSet shift too large";
+const OVERFLOW: &str = "BitSet shift overflow";
 
 fn program(tag: &str, src: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("karac-bitset-ops-{tag}-{}", std::process::id()));
@@ -99,7 +111,7 @@ fn check(out: Output, lane: &str, panic: Option<&str>) {
     }
 }
 
-fn cases() -> [(&'static str, String, Option<&'static str>); 5] {
+fn cases() -> [(&'static str, String, Option<&'static str>); 4] {
     [
         ("ops", PROGRAM.to_owned(), None),
         (
@@ -116,15 +128,9 @@ fn cases() -> [(&'static str, String, Option<&'static str>); 5] {
         ),
         (
             "overflow-max",
-            "fn main() { let mut b = BitSet.new(); b.set(0); let s = b.shifted_left(9223372036854775807); println(s.count()); }"
+            "fn main() { let mut b = BitSet.new(); b.set(1); let s = b.shifted_left(9223372036854775807); println(s.count()); }"
                 .into(),
-            Some(TOO_LARGE),
-        ),
-        (
-            "overflow-cap",
-            "fn main() { let mut b = BitSet.new(); b.set(0); let s = b.shifted_left(67108864); println(s.count()); }"
-                .into(),
-            Some(TOO_LARGE),
+            Some(OVERFLOW),
         ),
     ]
 }
