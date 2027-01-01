@@ -4514,6 +4514,43 @@ impl<'a> super::TypeChecker<'a> {
             }
             return Type::Error;
         }
+        // B-2026-12-30-6: Python's `sep.join(text)` — a separator
+        // joining a String's characters. This must not fall into the
+        // Path::join rewrite below, which silently changes the output
+        // (",/ab" for "a,b"). Help-only: whether the text is a path or a
+        // character sequence is the author's call, so no machine edit.
+        // A receiver of proven path provenance (`env.temp_dir()`, a name
+        // bound to it, a `path.join(..)` chain) is not a separator: it
+        // falls through to the Path::join rewrite. The argument may sit
+        // behind a `ref` or a `mut ref`.
+        if method == "join" && py_stringy && args.len() == 1 && !self.path_proven_expr(object) {
+            let errors = self.errors.len();
+            let arg = self.infer_expr(&args[0].value);
+            self.errors.truncate(errors);
+            let arg = self.resolved_now(&arg);
+            let text_like = |t: &Type| {
+                matches!(t, Type::Str)
+                    || matches!(t, Type::Named { name, args } if (name == "StringSlice" || name == "String") && args.is_empty())
+            };
+            if text_like(&arg)
+                || matches!(&arg, Type::Ref(inner) | Type::MutRef(inner) if text_like(inner))
+            {
+                self.type_error(
+                    format!(
+                        "no method 'join' on type '{}': Python joins a string's \
+                         characters with `sep.join(text)`; in Kāra collect the \
+                         characters first, `let chars: Vec[char] = \
+                         text.chars().collect(); chars.join(sep)` — for a path, \
+                         write `path.join(p, x)` explicitly (library/collections.md)",
+                        type_display(text)
+                    ),
+                    *span,
+                    TypeErrorKind::NoMethodFound,
+                );
+                self.infer_expr(&args[0].value);
+                return Type::Error;
+            }
+        }
         // B-2026-12-03-26: Rust's `Path` / `PathBuf` methods on a path held
         // as text. Kāra's path is its text, and `std.path` holds the
         // functions (library/path.md): `p.join(x)` is `path.join(p, x)`,
@@ -4540,8 +4577,8 @@ impl<'a> super::TypeChecker<'a> {
                         matches!(t, Type::Str)
                             || matches!(t, Type::Named { name, args } if (name == "StringSlice" || name == "String") && args.is_empty())
                     };
-                    let stringy_arg =
-                        text_like(&arg) || matches!(&arg, Type::Ref(inner) if text_like(inner));
+                    let stringy_arg = text_like(&arg)
+                        || matches!(&arg, Type::Ref(inner) | Type::MutRef(inner) if text_like(inner));
                     stringy_arg.then(|| {
                         (
                             "std.path.join(".to_string(),
@@ -4620,8 +4657,26 @@ impl<'a> super::TypeChecker<'a> {
                 return Type::Error;
             }
         }
-        // Python's `sep.join(v)` is Kāra's `v.join(sep)`.
+        // Python's `sep.join(v)` is Kāra's `v.join(sep)` — the swap only
+        // for a proven collection argument (a `Vec`, array or slice,
+        // whose `join` Kāra has); anything else is help-only, since
+        // rewriting `sep.join(x)` to `x.join(sep)` on an unproven `x`
+        // (text behind a `mut ref` included, B-2026-12-30-6) changes
+        // what the program means or leaves it just as invalid.
         if method == "join" && py_stringy && args.len() == 1 {
+            let errors = self.errors.len();
+            let arg = self.infer_expr(&args[0].value);
+            self.errors.truncate(errors);
+            let arg = self.resolved_now(&arg);
+            fn proven_collection(t: &Type) -> bool {
+                match t {
+                    Type::Ref(inner) | Type::MutRef(inner) => proven_collection(inner),
+                    Type::Array { .. } | Type::Slice { .. } => true,
+                    Type::Named { name, args } => name == "Vec" && args.len() == 1,
+                    _ => false,
+                }
+            }
+            let swap = proven_collection(&arg);
             let lit = |e: &Expr| match &e.kind {
                 ExprKind::StringLit(s)
                     if !s.contains(['\\', '"', '{', '}']) && !s.contains('\n') =>
@@ -4637,7 +4692,7 @@ impl<'a> super::TypeChecker<'a> {
                 type_display(text)
             );
             match (lit(object), lit(&args[0].value)) {
-                (Some(sep), Some(items)) => self.type_error_with_fix_it(
+                (Some(sep), Some(items)) if swap => self.type_error_with_fix_it(
                     message,
                     *span,
                     TypeErrorKind::NoMethodFound,
