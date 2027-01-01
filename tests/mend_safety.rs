@@ -105,3 +105,65 @@ fn native_boundary_constant_is_repaired_without_narrowing() {
         Some("1\n"),
     );
 }
+
+#[test]
+fn python_bare_for_tuple_is_refused_but_parenthesized_patterns_work() {
+    assert_refusal(
+        "bare-for-tuple",
+        "fn main() { for i, x in [(0, 9), (1, 10)] { println(f\"{i}:{x}\"); } }",
+        &[("E0001", "unpacks a tuple inside parentheses")],
+    );
+    assert_unchanged(
+        "parenthesized-for-tuple",
+        "fn main() { for (i, x) in [(0, 9), (1, 10)] { println(f\"{i}:{x}\"); } }",
+        Some("0:9\n1:10\n"),
+    );
+    assert_unchanged(
+        "ordinary-for",
+        "fn main() { for x in [1, 2] { println(x); } }",
+        Some("1\n2\n"),
+    );
+}
+
+#[test]
+fn python_reverse_keyword_sort_is_help_only() {
+    assert_refusal(
+        "python-reverse-sort",
+        "fn main() { let mut v = [3, 1, 2]; v.sort(reverse=True); }",
+        &[("E0001", "v.sort_desc()")],
+    );
+    assert_refusal(
+        "python-reverse-sorted",
+        "fn main() { let v = [3, 1, 2]; println(sorted(v, reverse=true)); }",
+        &[("E0001", "v.sorted_by")],
+    );
+    assert_unchanged(
+        "canonical-descending-ascending",
+        "fn main() { let mut v = [3, 1, 2]; println(v.sorted_by(|a, b| b.cmp(a))); v.sort_desc(); println(v); v.sort(); println(v); }",
+        Some("[3, 2, 1]\n[3, 2, 1]\n[1, 2, 3]\n"),
+    );
+    assert_unchanged(
+        "genuine-reverse-label",
+        "fn sorted(n: i64, reverse: bool) -> i64 { if reverse { -n } else { n } }\nstruct Bag { n: i64 }\nimpl Bag { fn sort(ref self, reverse: bool) -> i64 { if reverse { -self.n } else { self.n } } }\nfn main() { let b = Bag { n: 7 }; println(sorted(3, reverse: true)); println(b.sort(reverse: false)); }",
+        Some("-3\n7\n"),
+    );
+}
+
+#[test]
+fn python_empty_character_is_help_only() {
+    assert_refusal(
+        "empty-character",
+        "fn main() { let t = ''; println(t); }",
+        &[("E0001", "empty character literal")],
+    );
+    assert_refusal(
+        "empty-character-join",
+        "fn main() { let s = \"ab\".to_string(); println(''.join(s)); }",
+        &[("E0001", "empty character literal")],
+    );
+    assert_unchanged(
+        "valid-character-and-empty-join",
+        "fn main() { println('''); println('é'); println('\\''); let letters: Vec[char] = ['a', 'b']; println(letters.join(\"\")); }",
+        Some("'\né\n'\nab\n"),
+    );
+}

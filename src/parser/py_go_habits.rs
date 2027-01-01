@@ -612,6 +612,9 @@ impl Parser {
         if self.mend_go_c_for() || self.mend_go_range_for() {
             return None;
         }
+        if self.note_python_for_tuple() {
+            return None;
+        }
         // `for cond {`: no `in`, `;` or `:` before the body's brace.
         let mut depth = 0i32;
         let mut i = p + 1;
@@ -643,6 +646,43 @@ impl Parser {
         );
         self.tokens[p].token = Token::While;
         Some(Token::While)
+    }
+
+    /// Python's unparenthesized tuple binding in a `for` head. Recover
+    /// only a complete list of ordinary bindings before `in`; a pattern
+    /// involving a constructor, qualifier or modifier is not this spelling.
+    /// No machine edit: the recovery is solely internal to the parser.
+    fn note_python_for_tuple(&mut self) -> bool {
+        let first = self.pos + 1;
+        let binding = |tok: Option<&Token>| match tok {
+            Some(Token::Underscore) => true,
+            Some(Token::Identifier { name, raw: false }) => {
+                name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+            }
+            _ => false,
+        };
+        if !binding(self.tok_at(first)) {
+            return false;
+        }
+        let mut last = first;
+        while matches!(self.tok_at(last + 1), Some(Token::Comma)) && binding(self.tok_at(last + 2))
+        {
+            last += 2;
+        }
+        if last == first || !matches!(self.tok_at(last + 1), Some(Token::In)) {
+            return false;
+        }
+        let at = self.span_at(first);
+        let end = self.span_at(last + 1);
+        self.habit(
+            "Kāra unpacks a tuple inside parentheses: write `for (i, x) in values`",
+            at,
+            Vec::new(),
+        );
+        self.tokens
+            .insert(last + 1, Self::synth(Token::RightParen, end));
+        self.tokens.insert(first, Self::synth(Token::LeftParen, at));
+        true
     }
 
     /// Whether the `{` at `open` closes into a group that an `in` follows:
