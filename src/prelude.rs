@@ -941,6 +941,11 @@ pub const LIBRARY_SOURCES: &[(&str, &str)] = &[
         "source/collections.kara",
         include_str!("../runtime/stdlib/source/collections.kara"),
     ),
+    // `i64.bits` / `i64.submasks` (B-2026-12-25-12).
+    (
+        "source/bits.kara",
+        include_str!("../runtime/stdlib/source/bits.kara"),
+    ),
     (
         "source/range.kara",
         include_str!("../runtime/stdlib/source/range.kara"),
