@@ -4514,6 +4514,40 @@ impl<'a> super::TypeChecker<'a> {
             }
             return Type::Error;
         }
+        // B-2026-12-30-7: `s.sort()` on text (Python's list spelling, or a
+        // Vec habit) has no in-place form: `sorted()` / `sorted_by(..)`
+        // return a new `String` and leave the receiver unchanged. Help
+        // only, no fix-it: renaming the call would silently drop the
+        // sorted result where the statement expected a mutation, and the
+        // ownership cascade `karac fix` used to apply (mut ref parameter
+        // and call sites) still left the call unresolved.
+        let sort_twin = match method {
+            "sort" if args.is_empty() => Some("sorted"),
+            "sort_by" if args.len() == 1 => Some("sorted_by"),
+            _ => None,
+        };
+        if let Some(to) = sort_twin.filter(|_| {
+            py_stringy
+                && ["String", "StringSlice"]
+                    .iter()
+                    .all(|ty| self.env.find_methods_with_args(ty, &[], method).is_empty())
+        }) {
+            self.type_error(
+                format!(
+                    "no method '{method}' on type '{}': text has no in-place sort; \
+                     `{to}` returns a new `String` with the chars sorted and leaves \
+                     the receiver unchanged, so bind or use its result \
+                     (library/strings.md)",
+                    type_display(text)
+                ),
+                *span,
+                TypeErrorKind::NoMethodFound,
+            );
+            for a in args {
+                self.infer_expr(&a.value);
+            }
+            return Type::Error;
+        }
         // B-2026-12-03-26: Rust's `Path` / `PathBuf` methods on a path held
         // as text. Kāra's path is its text, and `std.path` holds the
         // functions (library/path.md): `p.join(x)` is `path.join(p, x)`,
