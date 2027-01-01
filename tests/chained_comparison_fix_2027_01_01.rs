@@ -95,6 +95,37 @@ fn effectful_middle_stays_help_only() {
 }
 
 #[test]
+fn mixed_chain_is_refused_whole_not_partially_edited() {
+    // The rewrite is atomic per chain: one middle that cannot be
+    // duplicated refuses the whole chain, even when another link's
+    // middle is a plain literal or name that would qualify alone.
+    // Effectful link first, literal link second.
+    assert_refusal(
+        "chain-mixed-call-first",
+        "fn middle() -> i64 {\n    5\n}\nfn main() {\n    println(1 < middle() < 10 < 20);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+    // Pure link first, effectful link second: the edit already
+    // offered for the first link must be retracted.
+    assert_refusal(
+        "chain-mixed-call-second",
+        "fn middle() -> i64 {\n    5\n}\nfn main() {\n    let x = 5;\n    println(1 < x < middle() < 20);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+    // Index middles behave the same in both directions.
+    assert_refusal(
+        "chain-mixed-index-first",
+        "fn main() {\n    let xs = [5];\n    println(1 < xs[0] < 10 < 20);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+    assert_refusal(
+        "chain-mixed-index-second",
+        "fn main() {\n    let x = 5;\n    let xs = [5];\n    println(1 < x < xs[0] < 20);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+}
+
+#[test]
 fn unchained_controls_are_unchanged() {
     assert_unchanged(
         "chain-and-control",

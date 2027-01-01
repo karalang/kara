@@ -536,6 +536,15 @@ impl super::Parser {
         // precedence refuses ("no chaining", B-2026-11-16-246). A parenthesized comparison
         // comes from its own climb, so it never matches.
         let mut built_comparison: Option<Span> = None;
+        // Fix edits offered for the comparison chain this climb is
+        // currently building, and whether any link of it has failed to
+        // qualify for the machine rewrite. The rewrite is atomic per
+        // chain: if a later link's middle cannot be duplicated, the
+        // edits already offered for earlier links are retracted, so
+        // `karac fix` never applies a partial rewrite that still
+        // leaves a chained comparison behind.
+        let mut chain_fix_keys: Vec<crate::resolver::SpanKey> = Vec::new();
+        let mut chain_fix_disqualified = false;
         let mut first = true;
         loop {
             // Each turn after the first has wrapped `lhs` in one more node:
@@ -1334,6 +1343,13 @@ impl super::Parser {
                 op,
                 BinOp::Eq | BinOp::NotEq | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq
             );
+            if is_comparison && built_comparison != Some(lhs.span) {
+                // A fresh comparison starts a new potential chain; the
+                // previous chain's edits (if any) are final, so forget
+                // their keys rather than retracting them for this one.
+                chain_fix_keys.clear();
+                chain_fix_disqualified = false;
+            }
             if is_comparison && built_comparison == Some(lhs.span) {
                 self.error(
                     "comparisons do not chain: `a < b < c` and `a == b == c` are errors \
@@ -1380,7 +1396,17 @@ impl super::Parser {
                     },
                     _ => None,
                 };
-                if let Some(middle) = middle {
+                // Atomic per chain: a link that cannot be rewritten
+                // (or any link after one) retracts the edits offered
+                // for earlier links, so a mixed pure/effectful chain
+                // is refused whole instead of partially edited.
+                if middle.is_none() || chain_fix_disqualified {
+                    for key in chain_fix_keys.drain(..) {
+                        self.fix_edits.remove(&key);
+                    }
+                    chain_fix_disqualified = true;
+                }
+                if let Some(middle) = middle.filter(|_| !chain_fix_disqualified) {
                     let op_text = match op {
                         BinOp::Eq => "==",
                         BinOp::NotEq => "!=",
@@ -1408,8 +1434,10 @@ impl super::Parser {
                     if trail {
                         replacement.push(' ');
                     }
+                    let key = crate::resolver::SpanKey::from_span(&op_span);
+                    chain_fix_keys.push(key);
                     self.fix_edits.insert(
-                        crate::resolver::SpanKey::from_span(&op_span),
+                        key,
                         crate::resolver::TextEdit {
                             offset: op_span.offset,
                             length: op_span.length,
@@ -1494,6 +1522,11 @@ impl super::Parser {
                 },
             };
             built_comparison = is_comparison.then_some(span);
+            if !is_comparison {
+                // Any other operator ends the chain; its edits stand.
+                chain_fix_keys.clear();
+                chain_fix_disqualified = false;
+            }
         }
 
         Some(lhs)
