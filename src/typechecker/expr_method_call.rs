@@ -4520,10 +4520,13 @@ impl<'a> super::TypeChecker<'a> {
         // only, no fix-it: renaming the call would silently drop the
         // sorted result where the statement expected a mutation, and the
         // ownership cascade `karac fix` used to apply (mut ref parameter
-        // and call sites) still left the call unresolved.
+        // and call sites) still left the call unresolved. Any arity: a
+        // wrong-arity `sort_by()` otherwise falls through to the generic
+        // did-you-mean rename, and Mend rewrites it to `sorted_by()`,
+        // which is still invalid.
         let sort_twin = match method {
-            "sort" if args.is_empty() => Some("sorted"),
-            "sort_by" if args.len() == 1 => Some("sorted_by"),
+            "sort" => Some("sorted"),
+            "sort_by" => Some("sorted_by"),
             _ => None,
         };
         if let Some(to) = sort_twin.filter(|_| {

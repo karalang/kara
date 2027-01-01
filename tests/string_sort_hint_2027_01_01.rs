@@ -30,6 +30,53 @@ fn string_sort_names_sorted_without_ownership_cascade() {
         )],
         &["E0517"],
     );
+    // A bare text literal receiver (`Str` internally, displayed as
+    // `String`) gets the same help and no ownership diagnostic.
+    assert_refusal_without(
+        "str-literal-sort",
+        "fn main() {\n    \"ba\".sort();\n}\n",
+        &[(
+            "E0236",
+            "no method 'sort' on type 'String': text has no in-place sort; \
+             `sorted` returns a new `String`",
+        )],
+        &["E0517", "mut ref"],
+    );
+    // `sort_by` through a `ref String` parameter: same help, and the
+    // unresolved call is not a write through the borrow.
+    assert_refusal_without(
+        "ref-string-sort-by",
+        "fn f(s: ref String) {\n    s.sort_by(|a, b| a.cmp(b));\n}\nfn main() {\n    f(\"ba\");\n}\n",
+        &[(
+            "E0236",
+            "no method 'sort_by' on type 'String': text has no in-place sort; \
+             `sorted_by` returns a new `String`",
+        )],
+        &["E0517", "mut ref"],
+    );
+    // Wrong arity still gets the help-only twin diagnostic: falling
+    // through to the generic did-you-mean rename would let Mend rewrite
+    // `sort_by()` to the still-invalid `sorted_by()`.
+    assert_refusal_without(
+        "string-sort-wrong-arity",
+        "fn f(s: ref String) {\n    s.sort(1);\n}\nfn main() {\n    f(\"ba\");\n}\n",
+        &[(
+            "E0236",
+            "no method 'sort' on type 'String': text has no in-place sort; \
+             `sorted` returns a new `String`",
+        )],
+        &["E0517", "mut ref"],
+    );
+    assert_refusal_without(
+        "string-sort-by-wrong-arity",
+        "fn f(s: ref String) {\n    s.sort_by();\n}\nfn main() {\n    f(\"ba\");\n}\n",
+        &[(
+            "E0236",
+            "no method 'sort_by' on type 'String': text has no in-place sort; \
+             `sorted_by` returns a new `String`",
+        )],
+        &["E0517", "mut ref"],
+    );
 }
 
 #[test]
@@ -38,6 +85,20 @@ fn sorted_and_vec_sort_are_unchanged() {
         "string-sorted-control",
         "fn f(s: ref String) -> String {\n    s.sorted()\n}\nfn main() {\n    println(f(\"ba\"));\n}\n",
         Some("ab\n"),
+    );
+    // Positive `sorted_by` oracle: stable, case-folded order, and the
+    // receiver is unchanged afterwards.
+    assert_unchanged(
+        "string-sorted-by-control",
+        "fn main() {\n    let s = \"bBaA\";\n    println(s.sorted_by(|a, b| a.to_ascii_lowercase().cmp(b.to_ascii_lowercase())));\n    println(s);\n}\n",
+        Some("aAbB\nbBaA\n"),
+    );
+    // A genuine user-defined `sort` that mutates its receiver is not
+    // text and must keep working untouched.
+    assert_unchanged(
+        "user-sort-mutating-control",
+        "struct Bag { xs: Vec[i64] }\nimpl Bag { fn sort(mut ref self) { self.xs.sort(); } }\nfn main() { let mut b = Bag { xs: [3, 1, 2] }; b.sort(); println(b.xs); }\n",
+        Some("[1, 2, 3]\n"),
     );
     assert_unchanged(
         "vec-sort-control",
