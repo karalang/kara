@@ -4286,6 +4286,37 @@ impl<'a> super::TypeChecker<'a> {
             type_display(left_ty),
             type_display(right_ty)
         );
+        // B-2026-12-31-3: a one-scalar string is often a Python-style
+        // character literal. Name the char spelling, but never choose the
+        // author's comparison intent by editing the source.
+        let char_literal_hint = |char_ty: &Type, literal: &Expr, literal_ty: &Type| {
+            if !matches!(strip_refs_for_compare(char_ty), Type::Char)
+                || !matches!(strip_refs_for_compare(literal_ty), Type::Str)
+            {
+                return None;
+            }
+            let ExprKind::StringLit(text) = &literal.kind else {
+                return None;
+            };
+            let mut chars = text.chars();
+            let c = chars.next()?;
+            chars
+                .next()
+                .is_none()
+                .then(|| format!("'{}'", c.escape_default()))
+        };
+        if let Some(spelling) = char_literal_hint(left_ty, right, right_ty)
+            .or_else(|| char_literal_hint(right_ty, left, left_ty))
+        {
+            self.type_error(
+                format!(
+                    "{message}: for a character comparison, write the char literal `{spelling}`"
+                ),
+                span,
+                TypeErrorKind::InvalidBinaryOp,
+            );
+            return;
+        }
         let fix = self
             .option_ref_compare_fix(left, left_ty, right_ty, false)
             .or_else(|| self.option_ref_compare_fix(right, right_ty, left_ty, false));
