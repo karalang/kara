@@ -1728,6 +1728,54 @@ pub(super) fn complete_resolved_at(
             diffs.remove(&key);
         }
     }
+    // The bare-numeric-method rewrite (`abs(x)` -> `x.abs()`,
+    // B-2026-12-31-2) is built from spans alone and replaces the text
+    // between the callee and its arguments, so a comment in that span
+    // (`abs(/* keep */ -7)`, `pow(3, /* exponent */ 2)`) would be
+    // deleted by the edit. The resolver has no source to see it; drop
+    // the edit here, leaving the help-only diagnostic.
+    // Whether replacing `t`'s span would delete a comment. Strings and
+    // character literals are skipped whole, so `//` inside one is not a
+    // comment; an out-of-bounds span fails closed.
+    let deletes_comment = |t: &TextEdit| {
+        let Some(end) = t.offset.checked_add(t.length) else {
+            return true;
+        };
+        if end > src.len() {
+            return true;
+        }
+        let mut i = t.offset;
+        while i < end {
+            if src[i] == b'/' && matches!(src.get(i + 1), Some(b'/' | b'*')) {
+                return true;
+            }
+            match skip_literal(src, i) {
+                Some(next) if next > i => i = next,
+                _ => i += 1,
+            }
+        }
+        false
+    };
+    for e in errors.iter_mut() {
+        if !e
+            .message
+            .contains("is a method, called on its first argument")
+        {
+            continue;
+        }
+        let key = SpanKey::from_span(&e.span);
+        // The whole envelope goes, never just the comment-bearing edit:
+        // applying the rest would leave a half-rewritten call.
+        if e.replacement.as_deref().is_some_and(&deletes_comment) {
+            e.replacement = None;
+        }
+        if diffs
+            .get(&key)
+            .is_some_and(|v| v.iter().any(&deletes_comment))
+        {
+            diffs.remove(&key);
+        }
+    }
     let mut fixes = Vec::new();
     for e in errors.iter() {
         if e.replacement.is_some()

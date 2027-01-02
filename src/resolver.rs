@@ -2138,6 +2138,244 @@ impl<'a> Resolver<'a> {
                     replacement: None,
                     stub_hint: None,
                 });
+                // B-2026-12-31-2: the pure numeric spellings are a
+                // one-to-one rewrite (`abs(x)` -> `x.abs()`,
+                // `pow(x, n)` -> `x.pow(n)`), so the diagnostic carries
+                // the machine edit, as `len(v)` already does. Mutating
+                // or receiver-ambiguous names (`sort`, `reverse`,
+                // `contains`, ...) stay help-only: rewriting those
+                // could silently change what the call was for.
+                let numeric_arity = match name {
+                    "abs" | "signum" | "sqrt" | "cbrt" | "floor" | "ceil" | "round" | "trunc"
+                    | "exp" | "ln" | "log2" | "log10" | "sin" | "cos" | "tan" => Some(1),
+                    "pow" | "powi" | "powf" => Some(2),
+                    _ => None,
+                };
+                // Name+arity is not proof the receiver is numeric: the
+                // resolver has no types, so the machine edit is offered
+                // only when the receiver (and, for the binary spellings,
+                // the exponent) is a numeric literal the method exists
+                // on, suffix included. `abs(x)` / `abs("s")` /
+                // `abs(7u64)` (no unsigned `abs`) / `pow(3, "bad")` stay
+                // help-only rather than rewriting to a still-invalid
+                // call. Comment-bearing spans are refused where the
+                // source is in hand (`complete_resolved_at`), since the
+                // edits below replace the text between the arguments.
+                #[derive(Clone, Copy, PartialEq)]
+                enum Lit {
+                    // Signed integer (unsuffixed, or an `i*`/`isize`
+                    // suffix); the value is signed, so a negated literal
+                    // carries its sign.
+                    Signed(i128, Option<crate::token::IntSuffix>),
+                    // Unsigned integer with an explicit `u*`/`usize`
+                    // suffix (an unsuffixed literal is signed above).
+                    Unsigned(i128, crate::token::IntSuffix),
+                    // `f32`/`f64`/unsuffixed float; `f16`/`bf16` are
+                    // not proven to carry this surface, so they are
+                    // not literals here. The value rides along so an
+                    // unsuffixed exponent can be range-checked at the
+                    // receiver's width (`pow(2.0f32, 1e100)`).
+                    Float(f64, Option<crate::token::FloatSuffix>),
+                }
+                fn literal(
+                    e: &Expr,
+                    unsuffixed_u128: &rustc_hash::FxHashSet<SpanKey>,
+                ) -> Option<Lit> {
+                    use crate::token::{FloatSuffix, IntSuffix};
+                    // The literal must also be a value of its type:
+                    // `abs(128i8)` rewrote to `(128i8).abs()`, which
+                    // still fails E0200 out of range, so an out-of-range
+                    // literal is not proof either. An unsuffixed integer
+                    // takes the `i64` default in this position; `isize`
+                    // is 64-bit. Unsigned payloads past `i64::MAX` ride
+                    // as the wrapped bit pattern (see
+                    // `literal_as_i128` in the typechecker), so decode
+                    // before comparing; `u128`'s whole range is valid
+                    // by construction (the lexer parsed the magnitude).
+                    fn in_range(n: i128, suffix: Option<IntSuffix>) -> bool {
+                        let (min, max) = match suffix {
+                            None | Some(IntSuffix::I64 | IntSuffix::Isize) => {
+                                (i64::MIN as i128, i64::MAX as i128)
+                            }
+                            Some(IntSuffix::I8) => (i8::MIN as i128, i8::MAX as i128),
+                            Some(IntSuffix::I16) => (i16::MIN as i128, i16::MAX as i128),
+                            Some(IntSuffix::I32) => (i32::MIN as i128, i32::MAX as i128),
+                            Some(IntSuffix::I128) => (i128::MIN, i128::MAX),
+                            Some(IntSuffix::U8) => (0, u8::MAX as i128),
+                            Some(IntSuffix::U16) => (0, u16::MAX as i128),
+                            Some(IntSuffix::U32) => (0, u32::MAX as i128),
+                            Some(IntSuffix::U64 | IntSuffix::Usize) => {
+                                return (0..=u64::MAX as i128)
+                                    .contains(&(((n as i64) as u64) as i128));
+                            }
+                            Some(IntSuffix::U128) => return true,
+                        };
+                        (min..=max).contains(&n)
+                    }
+                    // Range is judged on the signed value, not the
+                    // magnitude: `-128i8` is a value of `i8` even
+                    // though `128i8` is not, so the negation is folded
+                    // before `in_range` sees it.
+                    fn raw(
+                        e: &Expr,
+                        unsuffixed_u128: &rustc_hash::FxHashSet<SpanKey>,
+                    ) -> Option<Lit> {
+                        match &e.kind {
+                            // Past `i128::MAX` an unsuffixed magnitude
+                            // carries an artificial `u128` suffix (the
+                            // parser marks it in
+                            // `Program::unsuffixed_u128_literals`); its
+                            // type still comes from context, so in this
+                            // position it is not a proven `u128` and
+                            // `(huge).pow(0)` would still fail E0200.
+                            // An explicitly suffixed `...u128` is.
+                            ExprKind::Integer(_, Some(IntSuffix::U128))
+                                if unsuffixed_u128.contains(&SpanKey::from_span(&e.span)) =>
+                            {
+                                None
+                            }
+                            ExprKind::Integer(n, suffix) => match suffix {
+                                None
+                                | Some(
+                                    IntSuffix::I8
+                                    | IntSuffix::I16
+                                    | IntSuffix::I32
+                                    | IntSuffix::I64
+                                    | IntSuffix::I128
+                                    | IntSuffix::Isize,
+                                ) => Some(Lit::Signed(*n, *suffix)),
+                                Some(s) => Some(Lit::Unsigned(*n, *s)),
+                            },
+                            ExprKind::Float(v, suffix) => match suffix {
+                                None | Some(FloatSuffix::F32 | FloatSuffix::F64)
+                                    if !crate::lexer::float_literal_overflows(*v, *suffix) =>
+                                {
+                                    Some(Lit::Float(*v, *suffix))
+                                }
+                                _ => None,
+                            },
+                            ExprKind::Unary {
+                                op: UnaryOp::Neg,
+                                operand,
+                            } => match raw(operand, unsuffixed_u128)? {
+                                // A negated unsigned literal is not a
+                                // value of its suffix type.
+                                Lit::Unsigned(..) => None,
+                                Lit::Signed(n, s) => n.checked_neg().map(|n| Lit::Signed(n, s)),
+                                Lit::Float(v, s) => Some(Lit::Float(-v, s)),
+                            },
+                            _ => None,
+                        }
+                    }
+                    match raw(e, unsuffixed_u128)? {
+                        Lit::Signed(n, s) => in_range(n, s).then_some(Lit::Signed(n, s)),
+                        Lit::Unsigned(n, s) => in_range(n, Some(s)).then_some(Lit::Unsigned(n, s)),
+                        f @ Lit::Float(..) => Some(f),
+                    }
+                }
+                let recv = literal(&first.value, &self.program.unsuffixed_u128_literals);
+                let exponent = args
+                    .get(1)
+                    .and_then(|a| literal(&a.value, &self.program.unsuffixed_u128_literals));
+                // Integer `pow` takes a `u32` exponent, float `pow` a
+                // same-width float, `powi` an `i32`.
+                let exponent_proven = match (name, recv, exponent) {
+                    ("pow", Some(Lit::Signed(..) | Lit::Unsigned(..)), Some(e)) => match e {
+                        Lit::Signed(n, None) => u32::try_from(n).is_ok(),
+                        Lit::Unsigned(n, crate::token::IntSuffix::U32) => u32::try_from(n).is_ok(),
+                        _ => false,
+                    },
+                    ("pow" | "powf", Some(Lit::Float(_, r)), Some(Lit::Float(v, e))) => {
+                        // An unsuffixed exponent takes the receiver's
+                        // width, so it must fit there, not just in
+                        // `f64`: `pow(2.0f32, 1e100)` rewrote to a
+                        // call the contextual `f32` then rejected.
+                        // A suffixed exponent must name that width
+                        // (an unsuffixed receiver is `f64`).
+                        let width = r.unwrap_or(crate::token::FloatSuffix::F64);
+                        match e {
+                            None => !crate::lexer::float_literal_overflows(v, Some(width)),
+                            Some(s) => s == width,
+                        }
+                    }
+                    ("powi", Some(Lit::Float(..)), Some(e)) => match e {
+                        Lit::Signed(n, None | Some(crate::token::IntSuffix::I32)) => {
+                            i32::try_from(n).is_ok()
+                        }
+                        _ => false,
+                    },
+                    _ => argc == 1,
+                };
+                let receiver_proven = matches!(
+                    (name, recv),
+                    ("abs" | "signum", Some(Lit::Signed(..) | Lit::Float(..)))
+                        | (
+                            "pow",
+                            Some(Lit::Signed(..) | Lit::Unsigned(..) | Lit::Float(..))
+                        )
+                        | (
+                            "sqrt"
+                                | "cbrt"
+                                | "floor"
+                                | "ceil"
+                                | "round"
+                                | "trunc"
+                                | "exp"
+                                | "ln"
+                                | "log2"
+                                | "log10"
+                                | "sin"
+                                | "cos"
+                                | "tan"
+                                | "powi"
+                                | "powf",
+                            Some(Lit::Float(..)),
+                        )
+                );
+                if numeric_arity == Some(argc)
+                    && receiver_proven
+                    && exponent_proven
+                    && args.iter().all(|a| a.label.is_none() && !a.mut_marker)
+                {
+                    let first = &first.value;
+                    let first_end = first.span.offset + first.span.length;
+                    let simple = matches!(
+                        first.kind,
+                        ExprKind::Identifier(_) | ExprKind::FieldAccess { .. }
+                    );
+                    let mut edits = vec![TextEdit {
+                        offset: span.offset,
+                        length: first.span.offset - span.offset,
+                        replacement: if simple {
+                            String::new()
+                        } else {
+                            "(".to_string()
+                        },
+                    }];
+                    // Kāra's float power method is `pow`, not Rust's
+                    // `powf`, so that spelling renames as it moves.
+                    let method = if name == "powf" { "pow" } else { name };
+                    let chain = if simple {
+                        format!(".{method}(")
+                    } else {
+                        format!(").{method}(")
+                    };
+                    if argc > 1 {
+                        edits.push(TextEdit {
+                            offset: first_end,
+                            length: args[1].value.span.offset - first_end,
+                            replacement: chain,
+                        });
+                    } else {
+                        edits.push(TextEdit {
+                            offset: first_end,
+                            length: 0,
+                            replacement: chain,
+                        });
+                    }
+                    self.error_fix_diffs
+                        .insert(SpanKey::from_span(&span), edits);
+                }
                 return;
             }
         }
