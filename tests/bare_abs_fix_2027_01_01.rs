@@ -277,3 +277,41 @@ fn method_spelling_control_is_unchanged() {
         Some("7\n"),
     );
 }
+
+#[test]
+fn package_helper_huge_unsuffixed_literal_stays_help_only() {
+    // #122: the artificial-u128 mark lived on the file's parse, but a
+    // module kept only its items, so the per-module resolver read the
+    // imported helper's unsuffixed literal as an explicit `u128` and
+    // `karac fix` rewrote it into a still-invalid call.
+    let dir = std::env::temp_dir().join(format!("karac-bare-abs-package-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("kara.toml"),
+        "[package]\nname = \"bareabs\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let helper =
+        "pub fn value() -> i64 {\n    pow(340282366920938463463374607431768211455, 0)\n}\n";
+    std::fs::write(dir.join("src/helper.kara"), helper).unwrap();
+    std::fs::write(
+        dir.join("src/main.kara"),
+        "import helper.value;\nfn main() { println(value()); }\n",
+    )
+    .unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_karac"))
+        .current_dir(&dir)
+        .args(["fix", "."])
+        .output()
+        .unwrap();
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "fix output:\n{text}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/helper.kara")).unwrap(),
+        helper,
+        "fix must not rewrite the helper:\n{text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
