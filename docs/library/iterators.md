@@ -26,6 +26,25 @@ A program's own function named `repeat`, `once` or `successors` takes the name, 
 
 An `Option` iterates as zero or one item: `opt.iter()` and `opt.into_iter()` ([core-types.md](core-types.md)). It is not an `Iterator`, so `flatten`'s bound refuses `Option` items.
 
+### Ranges
+
+A range `a..b` is a `Range[T]` value as well as an iterator source. Besides
+`iter`, `contains(x)` and `is_empty` — which work for any ordered `T`, so
+`((0.0)..(1.0)).contains(0.5)` is `true` — a range over a type it can count
+through (every integer width and `char`, the types with `RangeStep`) has
+`partition_point`: `r.partition_point(pred)` is the first value in `r` that
+`pred` rejects, by binary search, when `pred` accepts a prefix of the range
+and rejects the rest. It is `b` when `pred` accepts every value, and `b`
+when the range is empty or reversed, so `(0..10).partition_point(|x| x < 4)`
+is `4` and `(5..5).partition_point(|x| x < 9)` is `5`. `pred` runs
+O(log width) times — at most 128 even for `i128.MIN..i128.MAX` — each probe
+an O(1) midpoint of the remaining bounds, so no values are materialized and
+the bound arithmetic does not overflow at the type's extremes. A `char`
+range probes by scalar ordinal, stepping over the surrogate gap
+`0xD800..=0xDFFF` as iteration does. This is the range form of the sequence
+`partition_point` in [collections.md](collections.md): where that returns an
+index into a sequence, this returns the value itself.
+
 ## Adaptors
 
 | Method | Signature | Notes |
@@ -50,6 +69,7 @@ An `Option` iterates as zero or one item: `opt.iter()` and `opt.into_iter()` ([c
 | `scan` | `fn scan[A, U, F: MutFn(own A, own Self.Item) -> Option[(A, U)]](own self, init: own A, f: own F) -> impl Iterator[Item = U]` | Threads a state: `f` returns the next state and the item to yield. Stops at the first `None` |
 | `by_ref` | `fn by_ref(mut ref self) -> impl Iterator[Item = Self.Item]` | Borrows the iterator instead of consuming it; see below |
 | `cloned` | `fn cloned[T: Clone](own self) -> impl Iterator[Item = T] where Self.Item = ref T` | An owned copy of each viewed item. For a `Copy` `T` it copies, and is only needed where §5.10 does not already read the item |
+| `unique` | `fn unique(own self) -> impl Iterator[Item = Self.Item] where Self.Item: PartialEq + Clone` | The first occurrence of each item, in order, dropping later repeats. Lazy: an item is pulled only when the next distinct one is asked for. Each yielded item is cloned into the seen set, so the walk is O(n * u) for n items and u distinct ones and the seen set is O(u) storage, as `Vec.unique` |
 
 There is no `chunks` or `windows` adaptor: those are `Vec`, `Slice` and `Array` methods, so write `v.chunks(n)` rather than `v.iter().chunks(n)`, and collect any other iterator into a `Vec` first.
 

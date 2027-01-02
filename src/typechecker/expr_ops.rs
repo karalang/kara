@@ -4912,6 +4912,15 @@ impl<'a> super::TypeChecker<'a> {
             {
                 format!("{base}: a set difference is `a.difference(b)` (library/collections.md)")
             }
+            // Python's `[0] * n` (B-2026-12-30-8): repetition, not append —
+            // naming `extend` here sends the author to the wrong operation.
+            Type::Named { name, .. } if name == "Vec" && matches!(op, BinOp::Mul) && int_right => {
+                format!(
+                    "{base}: `[value] * n` is Python's list repetition, which Kāra \
+                     writes `Vec.filled(n, value)` for a single repeated value \
+                     (library/collections.md)"
+                )
+            }
             Type::Named { name, .. } if name == "Vec" || name == "VecDeque" => format!(
                 "{base}; there is deliberately no `impl {trait_name} for {name}[T]` — \
                  use `a.extend(b)` to append b's elements to a"
@@ -6310,7 +6319,21 @@ impl<'a> super::TypeChecker<'a> {
                     } else if !types_compatible(&left_ty, &right_ty) {
                         // `a - o ?? d` with `o` a wrapper: the `??` that holds
                         // this operation says what was meant (B-2026-12-04-10).
-                        if !self.nil_coalesce_operand_hit(span, &left_ty, &right_ty) {
+                        if matches!(op, BinOp::Mul)
+                            && super::types::is_integer(&left_ty)
+                            && matches!(&right_ty, Type::Named { name, .. } if name == "Vec")
+                        {
+                            // Count-left Python repetition `n * [value]`
+                            // (B-2026-12-30-8), same guidance as `[value] * n`.
+                            self.type_error(
+                                "`n * [value]` is Python's list repetition, which Kāra \
+                                 writes `Vec.filled(n, value)` for a single repeated \
+                                 value (library/collections.md)"
+                                    .to_string(),
+                                right.span,
+                                TypeErrorKind::InvalidBinaryOp,
+                            );
+                        } else if !self.nil_coalesce_operand_hit(span, &left_ty, &right_ty) {
                             self.type_error(
                                 format!(
                                     "expected '{}', found '{}'{}",
@@ -7874,6 +7897,24 @@ impl<'a> super::TypeChecker<'a> {
                     let compared = self
                         .borrowed_deref_operands
                         .contains(&SpanKey::from_span(span));
+                    // A dereferenced assignment through an inferred copy of
+                    // a Map Entry is different from redundant `*c` in a
+                    // value read: dropping the star makes the statement a
+                    // local write rather than updating the map. Do not
+                    // choose the intended destination for Mend.
+                    if self.entry_copy_write_target == Some(SpanKey::from_span(span)) {
+                        if let ExprKind::Identifier(name) = &operand.kind {
+                            if self.local_scope.is_entry_copy(name) {
+                                self.type_error_with_help(
+                                    format!("{message}; `{name}` copies the map entry value"),
+                                    *span,
+                                    TypeErrorKind::InvalidUnaryOp,
+                                    format!("to update the map, bind the entry with `let {name} = ...` and write through `*{name}`, or annotate `let mut {name}: mut ref T`; for a local copy, write `{name}` without the star"),
+                                );
+                                return Type::Error;
+                            }
+                        }
+                    }
                     if (copied || compared) && operand.span.offset > span.offset {
                         let star = Span {
                             length: operand.span.offset - span.offset,

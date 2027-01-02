@@ -335,6 +335,31 @@ fn eager_collection_combinators_charge_both_inputs_and_bounds() {
     ] {
         loud_then_quiet(tag, &program(CLONE, body));
     }
+    for (tag, body) in [
+        (
+            "pairwise-clone",
+            "let xs = [a, b]; let out = xs.as_slice().pairwise_eager();",
+        ),
+        (
+            "accumulate-clone",
+            "let xs = [a, b]; let out = xs.as_slice().accumulate_eager(|x, y| x.clone());",
+        ),
+        (
+            "zip-left-clone",
+            "let xs = [a]; let ys = [1]; let out = xs.as_slice().zip_longest_eager(ys);",
+        ),
+        (
+            "zip-right-clone",
+            "let xs = [1]; let ys = [a]; let out = xs.as_slice().zip_longest_eager(ys);",
+        ),
+    ] {
+        loud_then_quiet(tag, &program(CLONE, body));
+    }
+    loud_then_quiet(
+        "remove-value-eq",
+        &program(EQ, "let mut xs = [a]; let e = xs.remove_value(b);"),
+    );
+    loud_then_quiet("accumulate-callback", &program("", "let xs = [1, 2]; let out = xs.as_slice().accumulate_eager(|x, y| { eprintln(\"loud\"); x + y });"));
     loud_then_quiet(
         "interleave-clone",
         &program(
@@ -349,6 +374,15 @@ fn eager_collection_combinators_charge_both_inputs_and_bounds() {
     );
     let quiet_clone = CLONE.replace(LOUD, "");
     loud_then_quiet("unique-eq", &program(&format!("{EQ}\n{quiet_clone}"), body));
+    let iter_body = "let xs = [a, b]; let out: Vec[Big] = xs.into_iter().unique().collect();";
+    loud_then_quiet(
+        "iter-unique-clone",
+        &program(&format!("{QUIET_EQ}\n{CLONE}"), iter_body),
+    );
+    loud_then_quiet(
+        "iter-unique-eq",
+        &program(&format!("{EQ}\n{quiet_clone}"), iter_body),
+    );
 }
 
 /// A derived impl runs the trait on each field, so it reaches a field's

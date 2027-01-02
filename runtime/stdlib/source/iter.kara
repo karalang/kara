@@ -255,6 +255,14 @@ trait Iterator {
         IterCloned { it: self }
     }
 
+    /// The first occurrence of each item, in order, dropping later repeats
+    /// (B-2026-12-25-9). Each yielded item is cloned into the seen set, so
+    /// the walk is O(n * u) for n items and u distinct ones, as `Vec.unique`
+    /// is; the seen set is the adaptor's only storage.
+    fn unique(own self) -> IterUnique[Self, Self.Item] where Self.Item: PartialEq + Clone {
+        IterUnique { it: self, seen: Vec.new() }
+    }
+
     /// The items added up; 0 if there are none. A `ref` to a `Copy` item is
     /// read as the item (`ItemV`).
     fn sum[ItemV: Default + Add[Output = ItemV]](own self) -> ItemV {
@@ -1289,6 +1297,34 @@ impl[I: Iterator] IntoIterator for I {
 /// of this trait.
 trait Extend[T] {
     fn extend[I: IntoIterator[Item = T]](mut ref self, items: own I);
+}
+
+/// The first occurrence of each item of the wrapped iterator, in order
+/// (`Iterator.unique`, B-2026-12-25-9). `seen` holds a clone of every item
+/// already yielded, in yield order.
+struct IterUnique[I, V] {
+    it: I,
+    seen: Vec[V],
+}
+
+impl[I: Iterator[Item = V], V: PartialEq + Clone] Iterator for IterUnique[I, V] {
+    type Item = V;
+
+    fn next(mut ref self) -> Option[V] {
+        while let Some(x) = self.it.next() {
+            if not self.seen.contains(x) {
+                self.seen.push(x.clone());
+                return Some(x);
+            }
+        }
+        None
+    }
+}
+
+impl[I: Clone, V: Clone] Clone for IterUnique[I, V] {
+    fn clone(self) -> IterUnique[I, V] {
+        IterUnique { it: self.it.clone(), seen: self.seen.clone() }
+    }
 }
 
 /// `repeat(value)`: `value`, again and again, without end, as Rust's
