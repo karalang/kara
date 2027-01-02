@@ -104,7 +104,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13 closures family near-linear after 2026-12-19 structural fixes (live-loan skip, literal-var compression, scope bitset, dominator predecessors, effects shadow index, live bitset, in-scope candidate): debug N=800/1600/3200 total 0.86/1.89/4.99s, was 30.1s at N=3200 on 2026-12-19 morning; remainder typecheck 1.56s + ownership/mir 2.02s + effects 0.73s at N=3200 | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
 | B-2026-12-12-1 | 2026-12-12 | mir-llvm+runtime | low | A per-node Map[char, i64] trie (kata 1804) runs about 1.56x Rust's HashMap<char> trie: kara 0.324s vs rust 0.208s median, 100k words insert/prefix-count/erase-half; small-map hashing of a char key per node dominates | — |
-| B-2026-12-24-2 | 2026-12-24 | typecheck | low | VecDeque lacks annotated list construction and a direct from(list) convenience; empty list mismatch could suggest new() | — |
 | B-2026-12-24-6 | 2026-12-24 | resolver | low | BitSet has set/test/union/intersection/left shift; right shift still missing for alternating-sum bitset DP | — |
 | B-2026-12-24-12 | 2026-12-24 | runtime | low | No Vec.filled_with index-generated constructor; use range map/collect | — |
 | B-2026-12-24-14 | 2026-12-24 | runtime | low | No std iterator combinations / permutations helpers | — |
@@ -118,8 +117,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
 | B-2026-12-30-3 | 2026-12-30 | typecheck | low | s.chars().collect().len() is rejected E0236 with a clear prescription (bind with a type first) but karac fix offers no machine-applicable fix for the prescribed rewrite | — |
 | B-2026-12-30-6 | 2026-12-30 | typecheck | medium | Python separator.join(String) is misdiagnosed as Rust Path::join and karac fix silently changes its output | — |
-| B-2026-12-30-7 | 2026-12-30 | typecheck | low | String.sort() on a ref String gets no sorted() hint and karac fix introduces an ownership cascade | — |
-| B-2026-12-30-8 | 2026-12-30 | typecheck | low | Python single-element Vec repetition [0] * (n + 1) gets incorrect extend hint, not Vec.filled | — |
 | B-2026-12-31-2 | 2026-12-31 | cli | low | Bare abs(x) and simple chained-comparison diagnostics give checking rewrites but no machine edit | — |
 | B-2026-12-31-3 | 2026-12-31 | typecheck | low | Comparing char with a one-scalar String literal has no char-literal suggestion | — |
 | B-2027-01-01-1 | 2027-01-01 | cli | low | Multiline Map.get(key, default) machine edit is malformed; Mend refuses while single-line form repairs | — |
@@ -2730,6 +2727,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-23-3 | other | low | Compiled UDP send-parking regression depends on unrelated socket and external route backpressure | Fixed in the compiled test fixture: force transient send ba… |
 | B-2026-12-23-2 | other | low | Parallel tooling sentence tests share source and output paths in their link probe | Fixed in the tooling probe isolation change: unique per-tes… |
 | B-2026-12-24-1 | runtime | low | glibc small-allocator fixture assumes the requested size equals the usable chunk size | Test-only fix derives the actual allocator usable size, dra… |
+| B-2026-12-24-2 | typecheck | low | VecDeque lacks annotated list construction and a direct from(list) convenience; empty list mismatch could suggest new() | cc761c5fbaff6c74889329aefca64e8a58cf15cf |
 | B-2026-12-24-3 | runtime | low | PriorityQueue has no exact remove(value): removing an arbitrary element is rejected E0236, forcing lazy deletion or another structure | 6e70f02e3d4a0e9a3c90b801644b9aea2bf07e39 |
 | B-2026-12-24-4 | runtime | low | String has no count(needle) substring count: s.count("1") rejected E0236 | c9485e00de7f8cd2355e8a3673ffb2aa4f631933 |
 | B-2026-12-24-5 | runtime | low | Vec has no sort_desc(): descending sort must sort ascending and read from the end (or sort_by with a reversed comparator) | 04de3d90e9c43386157b014d22a0ba223a92319d |
@@ -2754,6 +2752,8 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-30-2 | typecheck | low | Python tuple indexing e[1] on a Map-iteration pair is rejected E0275 listing indexable types, with no suggestion of e.1 and no machine-applicable fix | PR #101: E0275 now suggests tuple field syntax and supplies… |
 | B-2026-12-30-4 | typecheck | low | Some(..) pattern over a Map index (if let Some(j) = first[diff]) is rejected E0273 without hinting at first.get(diff) and with no machine-applicable… | PR #103: E0273 on a whole Some/None pattern over Map/Sorted… |
 | B-2026-12-30-5 | typecheck | medium | karac fix of ill-typed None patterns over a scalar turns if-let into an unconditional block, while-let into a loop, and let-else into a binding | 387ba71ac46cfc89b85101d28a6c75b89dacfb8c |
+| B-2026-12-30-7 | typecheck | low | String.sort() on a ref String gets no sorted() hint and karac fix introduces an ownership cascade | cc761c5fbaff6c74889329aefca64e8a58cf15cf |
+| B-2026-12-30-8 | typecheck | low | Python single-element Vec repetition [0] * (n + 1) gets incorrect extend hint, not Vec.filled | cc761c5fbaff6c74889329aefca64e8a58cf15cf |
 | B-2026-12-31-1 | typecheck | low | String.push(i64 digit) is E0200 with no digit-to-char guidance | ab893ac0e164ab7767da70d55ae28fa527b55a30 |
 
 </details>
