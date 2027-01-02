@@ -1358,6 +1358,34 @@ impl<'a> super::TypeChecker<'a> {
             Type::Ref(inner) | Type::MutRef(inner) => is_deque(inner),
             t => is_deque(t),
         };
+        // `append` is absent from the documented Vec surface, but its
+        // historical Vec fallback still answers the name. On VecDeque
+        // that could check an unsupported `d.append(v)` cleanly, then
+        // fail LLVM lowering (B-2026-12-25-3). Python's scalar append
+        // and the iterable transfer need different spellings; do not
+        // guess one based on the argument's syntax. A user-owned type
+        // spelled VecDeque is not the prelude deque.
+        if is_deque
+            && method == "append"
+            && self
+                .env
+                .user_type_decl_spans
+                .get("VecDeque")
+                .is_none_or(|decl| decl.offset >= self.program.library_start.unwrap_or(usize::MAX))
+        {
+            for arg in args {
+                self.infer_expr(&arg.value);
+            }
+            self.type_error(
+                "no method 'append' on type 'VecDeque': insert one element with \
+                 `push_back(value)` or append an iterable with `extend(items)` \
+                 (library/collections.md)"
+                    .to_string(),
+                *span,
+                TypeErrorKind::NoMethodFound,
+            );
+            return Some(Type::Error);
+        }
         let vec_surface = super::expr_method_call::VEC_METHOD_NAMES.contains(&method)
             || super::expr_method_call::SLICE_BUILTIN_METHODS.contains(&method)
             || super::expr_method_call::SLICE_MUTATING_METHODS.contains(&method);

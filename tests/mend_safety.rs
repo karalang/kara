@@ -3,7 +3,9 @@
 
 mod mend_support;
 
-use mend_support::{assert_check_warning, assert_refusal, assert_repair, assert_unchanged};
+use mend_support::{
+    assert_check_warning, assert_refusal, assert_refusal_without, assert_repair, assert_unchanged,
+};
 
 #[test]
 fn parser_repair_keeps_trivia_and_literal_contents() {
@@ -220,5 +222,117 @@ fn value_postfix_increment_is_help_only() {
         "canonical-index-step-and-sub-negation",
         "fn main() { let mut v = [1]; v[0] += 1; println(v[0]); println(4--1); println(4 - -1); }",
         Some("2\n5\n5\n"),
+    );
+}
+
+// B-2026-12-25-3. An iterator hop must not turn Python's value-count
+// spelling into an invalid argument to the zero-arg Iterator.count.
+#[test]
+fn sequence_count_value_is_help_only() {
+    for (tag, source) in [
+        ("vec", "fn main(){let v=[1,2,2];println(v.count(2));}"),
+        (
+            "array",
+            "fn main(){let v:Array[i64,3]=[1,2,2];println(v.count(2));}",
+        ),
+        (
+            "slice",
+            "fn main(){let v=[1,2,2];let s=v.as_slice();println(s.count(2));}",
+        ),
+        (
+            "deque",
+            "fn main(){let v:VecDeque[i64]=[1,2,2];println(v.count(2));}",
+        ),
+        ("temporary", "fn main(){println([1,2,2].count(2));}"),
+        (
+            "trivia",
+            "fn main(){let v=[1,2,2];println(v.count( /* keep */ 2));}",
+        ),
+        (
+            "effectful",
+            "fn needle()->i64 {println(7);2} fn main(){let v=[1,2,2];println(v.count(needle()));}",
+        ),
+    ] {
+        assert_refusal(
+            tag,
+            source,
+            &[
+                ("E0236", "count()` takes no arguments"),
+                ("E0236", "bind the value once"),
+                ("E0236", "filter(|item| item == value).count()"),
+            ],
+        );
+    }
+    assert_refusal_without(
+        "count-two-args",
+        "fn main(){let v=[1,2,2];println(v.count(1,2));}",
+        &[("E0236", "count()` takes no arguments")],
+        &["to count occurrences"],
+    );
+    // A genuinely missing iterator hop still repairs, with its original
+    // arity and ownership choice. Valid text/user methods are unaffected.
+    assert_repair(
+        "count-no-args",
+        "fn main(){let v=[1,2,2];println(v.count());}",
+        &[("E0236", "`.iter()`")],
+        "fn main(){let v=[1,2,2];println(v.iter().count());}",
+        Some("3\n"),
+    );
+    assert_repair(
+        "temporary-count-no-args",
+        "fn main(){println([1,2,2].count());}",
+        &[("E0236", "`.into_iter()`")],
+        "fn main(){println([1,2,2].into_iter().count());}",
+        Some("3\n"),
+    );
+    assert_unchanged(
+        "sequence-count-filter-control",
+        "fn main(){let v=[1,2,2];let value=2;println(v.iter().filter(|item|item==value).count());}",
+        Some("2\n"),
+    );
+    assert_unchanged(
+        "string-count-control",
+        "fn main(){let v=\"aba\".to_string();println(v.count(\"a\"));}",
+        Some("2\n"),
+    );
+    assert_unchanged(
+        "user-count-control",
+        "struct Own{a:i64} impl Own{fn count(ref self,n:i64)->i64{self.a+n}} fn main(){let v=Own{a:1};println(v.count(2));}",
+        Some("3\n"),
+    );
+}
+
+#[test]
+fn deque_append_names_both_intentions_and_never_accepts_vec_fallback() {
+    // Even the Vec argument used to check cleanly, only to fail LLVM
+    // lowering; none of these are part of VecDeque's public surface.
+    for (tag, source) in [
+        ("scalar", "fn main(){let mut d:VecDeque[i64]=[];d.append(2);println(d.len());}"),
+        ("vec", "fn main(){let mut d:VecDeque[i64]=[];d.append([1,2]);println(d.len());}"),
+        ("deque", "fn main(){let mut d:VecDeque[i64]=[];let v:VecDeque[i64]=[1,2];d.append(v);println(d.len());}"),
+        ("missing", "fn main(){let mut d:VecDeque[i64]=[];d.append();}"),
+        ("extra", "fn main(){let mut d:VecDeque[i64]=[];d.append(1,2);}"),
+        ("mut-ref", "fn f(d:mut ref VecDeque[i64]){d.append(2);} fn main(){}"),
+    ] {
+        assert_refusal_without(
+            tag,
+            source,
+            &[
+                ("E0236", "no method 'append' on type 'VecDeque'"),
+                ("E0236", "push_back(value)"),
+                ("E0236", "extend(items)"),
+            ],
+            &["Vec.append expects"],
+        );
+    }
+    assert_unchanged(
+        "deque-canonical-insertions",
+        "fn main(){let mut d:VecDeque[i64]=[];d.push_back(2);d.extend([3,4]);println(d.pop_front());println(d.pop_front());println(d.pop_front());}",
+        Some("Some(2)\nSome(3)\nSome(4)\n"),
+    );
+    assert_unchanged(
+        "shadowed-deque-append",
+        "#[allow(prelude_shadow)] struct VecDeque{value:i64} impl VecDeque{fn append(ref self,n:i64)->i64{self.value+n}} fn main(){let d=VecDeque{value:5};println(d.append(3));}",
+        Some("8\n"),
     );
 }

@@ -387,6 +387,39 @@ impl<'a> super::TypeChecker<'a> {
         }
     }
 
+    /// A collection's count hop needs an arity check. Python's
+    /// `sequence.count(value)` counts equal elements; Iterator.count()
+    /// takes no arguments. A blind hop produces a still-invalid call,
+    /// and duplicating an effectful value in a filter would change its
+    /// evaluation count (B-2026-12-25-3).
+    pub(super) fn sequence_iter_hint_error(
+        &mut self,
+        object: &Expr,
+        method: &str,
+        args: &[CallArg],
+        mut message: String,
+        span: Span,
+        hop: &str,
+    ) {
+        let recv = Self::iter_hint_receiver(object);
+        if method == "count" && !args.is_empty() {
+            message.push_str(": an iterator's `count()` takes no arguments and counts every item");
+            if matches!(args, [arg] if arg.label.is_none() && !arg.mut_marker) {
+                message.push_str(&format!(
+                    "; to count occurrences, bind the value once, then write \
+                     `{recv}.{hop}().filter(|item| item == value).count()` \
+                     (library/iterators.md)"
+                ));
+            }
+            self.type_error(message, span, TypeErrorKind::NoMethodFound);
+            return;
+        }
+        message.push_str(&format!(
+            ": iterator adaptors/terminals require an explicit `.{hop}()` — write `{recv}.{hop}().{method}(...)`"
+        ));
+        self.iter_hint_error_by(object, message, span, hop);
+    }
+
     /// The traits whose blanket impl over its own parameter declares
     /// `method` for `recv` ([`Self::blanket_impl_method`]).
     pub(super) fn blanket_impl_candidates(
@@ -1059,12 +1092,7 @@ impl<'a> super::TypeChecker<'a> {
                     }
                     let mut msg = format!("no method '{}' on type 'Array'", method);
                     if Self::is_iterator_surface_method(method) {
-                        let recv = Self::iter_hint_receiver(object);
-                        msg.push_str(&format!(
-                            ": iterator adaptors/terminals require an explicit `.iter()` — write `{}.iter().{}(...)`",
-                            recv, method
-                        ));
-                        self.iter_hint_error(object, msg, *span);
+                        self.sequence_iter_hint_error(object, method, args, msg, *span, "iter");
                     } else {
                         if let Some(twin) = rust_sequence_method_twin("Array", method) {
                             msg.push_str(": ");
@@ -2536,13 +2564,8 @@ impl<'a> super::TypeChecker<'a> {
                     if matches!(type_name.as_str(), "Vec" | "VecDeque")
                         && Self::is_iterator_surface_method(method)
                     {
-                        let recv = Self::iter_hint_receiver(object);
                         let hop = Self::iter_hop(object);
-                        msg.push_str(&format!(
-                            ": iterator adaptors/terminals require an explicit `.{hop}()` — write `{}.{hop}().{}(...)`",
-                            recv, method
-                        ));
-                        self.iter_hint_error_by(object, msg, *span, hop);
+                        self.sequence_iter_hint_error(object, method, args, msg, *span, hop);
                         return Type::Error;
                     } else {
                         let candidates = self.env.collect_method_names(&type_name, &[]);

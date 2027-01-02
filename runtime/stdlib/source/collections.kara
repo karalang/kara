@@ -644,6 +644,22 @@ impl[T: PartialEq] Slice[T] {
         self.position(x)
     }
 
+    /// Index of the first element equal to `x` at or after `from`; the
+    /// result is relative to this slice, not to the search suffix.
+    fn find_from(self, x: ref T, from: i64) -> Option[i64] {
+        if from < 0 {
+            return None;
+        }
+        let mut i = from;
+        while i < self.len() {
+            if self[i] == x {
+                return Some(i);
+            }
+            i = i + 1;
+        }
+        None
+    }
+
     /// Whether the slice ends with `suffix`, element for element; an empty
     /// `suffix` ends every slice.
     fn ends_with(self, suffix: Slice[T]) -> bool {
