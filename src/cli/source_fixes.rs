@@ -1238,13 +1238,50 @@ fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
                 }
             }
             {
-                let before = trim_back(src, i);
-                if before > 0 && src[before - 1] == b'(' {
-                    let outer = word_ending_at(src, trim_back(src, before - 1));
-                    if outer.is_some_and(|(_, w)| {
-                        w == "let" || w.chars().next().is_some_and(|c| c.is_ascii_uppercase())
-                    }) {
-                        return false;
+                // A binder at any position of a tuple or constructor
+                // pattern (`let (_, base) = ..`, `for (_, base) in ..`,
+                // `Some((_, base))`) is another scope's same-named
+                // value, not only the first binder after the `(`.
+                // Walk out through enclosing parens: a pattern paren
+                // is the one `let`/`for` or a constructor name stands
+                // before, however deeply the binder nests.
+                let mut pos = i;
+                while let Some((open, _)) = enclosing_paren(src, pos) {
+                    if let Some((_, w)) = word_ending_at(src, trim_back(src, open)) {
+                        if w == "let"
+                            || w == "for"
+                            || w.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                        {
+                            return false;
+                        }
+                    }
+                    pos = open;
+                }
+                // A match-arm tuple binder (`(_, base) => ..`) has no
+                // keyword before its paren; the arm's `=>` ahead of
+                // the name, before any statement boundary, marks it.
+                // Conservative: a tail-expression use ahead of a later
+                // arm loses the rewrite too, never gains a wrong one.
+                {
+                    let mut depth = 0isize;
+                    let mut j = i + n.len();
+                    while j < src.len() {
+                        if let Some(next) = skip_literal(src, j) {
+                            j = next;
+                            continue;
+                        }
+                        match src[j] {
+                            b'(' | b'[' | b'{' => depth += 1,
+                            b')' | b']' => depth -= 1,
+                            b'}' if depth == 0 => break,
+                            b'}' => depth -= 1,
+                            b';' if depth <= 0 => break,
+                            b'=' if depth <= 0 && src.get(j + 1) == Some(&b'>') => {
+                                return false;
+                            }
+                            _ => {}
+                        }
+                        j += 1;
                     }
                 }
                 // A closure parameter (`|base| ..`, `|x, base| ..`):
@@ -2032,54 +2069,6 @@ pub(super) fn complete_resolved_at(
             e.replacement = None;
         }
         if diffs.get(&key).is_some_and(|v| !v.iter().all(covers)) {
-            diffs.remove(&key);
-        }
-    }
-    // The bare-numeric-method rewrite (`abs(x)` -> `x.abs()`,
-    // B-2026-12-31-2) is built from spans alone and replaces the text
-    // between the callee and its arguments, so a comment in that span
-    // (`abs(/* keep */ -7)`, `pow(3, /* exponent */ 2)`) would be
-    // deleted by the edit. The resolver has no source to see it; drop
-    // the edit here, leaving the help-only diagnostic.
-    // Whether replacing `t`'s span would delete a comment. Strings and
-    // character literals are skipped whole, so `//` inside one is not a
-    // comment; an out-of-bounds span fails closed.
-    let deletes_comment = |t: &TextEdit| {
-        let Some(end) = t.offset.checked_add(t.length) else {
-            return true;
-        };
-        if end > src.len() {
-            return true;
-        }
-        let mut i = t.offset;
-        while i < end {
-            if src[i] == b'/' && matches!(src.get(i + 1), Some(b'/' | b'*')) {
-                return true;
-            }
-            match skip_literal(src, i) {
-                Some(next) if next > i => i = next,
-                _ => i += 1,
-            }
-        }
-        false
-    };
-    for e in errors.iter_mut() {
-        if !e
-            .message
-            .contains("is a method, called on its first argument")
-        {
-            continue;
-        }
-        let key = SpanKey::from_span(&e.span);
-        // The whole envelope goes, never just the comment-bearing edit:
-        // applying the rest would leave a half-rewritten call.
-        if e.replacement.as_deref().is_some_and(&deletes_comment) {
-            e.replacement = None;
-        }
-        if diffs
-            .get(&key)
-            .is_some_and(|v| v.iter().any(&deletes_comment))
-        {
             diffs.remove(&key);
         }
     }

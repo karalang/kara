@@ -148,3 +148,50 @@ fn the_other_names_of_a_std_path_import_stay() {
     );
     assert_eq!(runs(&s.0), "gz\n");
 }
+
+/// B-2026-12-30-6: a same-named binder at any position of a tuple
+/// pattern shadows the `PathBuf` name — the separator it holds must
+/// not be rewritten to `path.join(base, text)` (`,/ab` for `a,b`).
+/// The type migration still lands; the join then refuses help-only.
+#[test]
+fn a_tuple_binder_shadowing_a_path_name_refuses_the_join() {
+    for (tag, shadow) in [
+        (
+            "tuple-second",
+            "    let (_, base) = (0, \",\".to_string());\n    println!(\"{}\", base.join(\"ab\".to_string()));\n",
+        ),
+        (
+            "for-tuple-second",
+            "    for (_, base) in [(0, \",\".to_string())] {\n        println!(\"{}\", base.join(\"ab\".to_string()));\n    }\n",
+        ),
+        (
+            "constructor-tuple-second",
+            "    if let Some((_, base)) = Some((0, \",\".to_string())) {\n        println!(\"{}\", base.join(\"ab\".to_string()));\n    }\n",
+        ),
+        (
+            "match-tuple-second",
+            "    match (0, \",\".to_string()) {\n        (_, base) => println!(\"{}\", base.join(\"ab\".to_string())),\n        _ => {}\n    }\n",
+        ),
+    ] {
+        let src = format!(
+            "use std::path::PathBuf;\n\nfn main() {{\n    let base: PathBuf = PathBuf::from(\"a\");\n{shadow}}}\n"
+        );
+        let s = Scratch::new(tag, &[("main.kara", &src)]);
+        for _ in 0..3 {
+            karac(&s.0, &["fix", "main.kara"]);
+        }
+        let fixed = s.read("main.kara");
+        assert!(
+            fixed.contains("base.join(") && !fixed.contains("path.join(base"),
+            "{tag}: separator join rewritten as a path join:\n{fixed}"
+        );
+        let out = karac(&s.0, &["check", "main.kara"]);
+        assert!(!out.status.success(), "{tag}: check unexpectedly clean");
+        let err = text(&out.stderr);
+        assert!(
+            err.lines()
+                .any(|l| l.starts_with("error[E0236]:") && l.contains("collect the")),
+            "{tag}: missing sep.join refusal:\n{err}\n{fixed}"
+        );
+    }
+}
