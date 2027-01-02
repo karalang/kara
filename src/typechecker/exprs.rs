@@ -995,13 +995,19 @@ impl<'a> super::TypeChecker<'a> {
         // An empty literal against a slot carrying only an open
         // literal's variable (`[]` beside `[1].to_vec()`, whose element
         // is `?lit`) takes that slot as it takes a concrete one: the
-        // variable defaults with the sibling (B-2026-12-04-23).
+        // variable defaults with the sibling (B-2026-12-04-23). The
+        // same holds for a slot naming a type parameter
+        // (`let d: VecDeque[T] = [];` inside a generic fn,
+        // B-2026-12-24-2): the non-concrete decline above exists so
+        // ELEMENTS are not recorded at an unsolved metavar, and an
+        // empty literal has no elements to record — it only takes the
+        // slot's own type, which is exactly what the annotation says.
         let empty = match &expr.kind {
             ExprKind::ArrayLiteral(items) => items.is_empty(),
             ExprKind::PrefixCollectionLiteral { items, .. } => items.is_empty(),
             _ => false,
         };
-        if !expectation_is_concrete(expected) && !(empty && expectation_seeds_call(expected)) {
+        if !expectation_is_concrete(expected) && !empty {
             return None;
         }
         fn is_scalar_numeric(t: &Type) -> bool {
@@ -6496,11 +6502,23 @@ impl<'a> super::TypeChecker<'a> {
             Type::Array { element, .. } | Type::Slice { element, .. } => Some(element.as_ref()),
             _ => None,
         };
+        // An EMPTY literal synthesizes as `Vec[<error>]` (no element to
+        // infer from), so its source element is `Type::Error`, not the
+        // unsolved variable the comment above expects. It still adopts:
+        // `let d: VecDeque[i64] = [];` takes the annotation exactly as
+        // the non-empty spelling does (B-2026-12-24-2). A non-empty
+        // literal whose element is `Error` keeps declining — a real
+        // diagnostic already fired inside it.
+        let empty_literal = match &expr.kind {
+            ExprKind::ArrayLiteral(items) => items.is_empty(),
+            ExprKind::PrefixCollectionLiteral { items, .. } => items.is_empty(),
+            _ => false,
+        };
         let adoptable = source_elem.is_some_and(|src| {
             let numeric = matches!(
                 src,
                 Type::Int(_) | Type::UInt(_) | Type::Float(_) | Type::TypeVar(_)
-            );
+            ) || (empty_literal && *src == Type::Error);
             let truncating = matches!(src, Type::Float(_))
                 && matches!(
                     Self::contextual_scalar_collection_type(expr, expected),
