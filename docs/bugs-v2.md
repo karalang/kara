@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 903 |
+| diagnostics | 905 |
 | false-positive | 467 |
 | missing-feature | 324 |
 | perf | 233 |
@@ -76,7 +76,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1124 |
+| typecheck | 1126 |
 | mir | 390 |
 | mir-llvm | 387 |
 | cli | 366 |
@@ -99,7 +99,6 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | id | date | surface | sev | title | tracker |
 |---|---|---|---|---|---|
 | B-2026-11-04-39 | 2026-11-04 | mir-llvm | low | Kata 333 still executes 1.240x legacy instructions on M5: recursive 32-byte Info uses a hidden result pointer versus legacy four-register return; other five within | — |
-| B-2026-12-04-26 | 2026-12-04 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } else { s += 1; }` build in 16.1 s and 3200 in 78 s (3.5 s and 9.3 s at -O0); rustc -O with overflow checks builds 3200 in 2.8 s | — |
 | B-2026-12-04-62 | 2026-12-04 | runtime | low | SortedSet two-i64 keys: wider leaves reduce bulk and retained-tree churn by 8–17% CPU on paired x86 tests; pair/packed and Rust overhead remainder stays open | — |
 | B-2026-12-04-75 | 2026-12-04 | typecheck | low | gen13 closures family near-linear after 2026-12-19 structural fixes (live-loan skip, literal-var compression, scope bitset, dominator predecessors, effects shadow index, live bitset, in-scope candidate): debug N=800/1600/3200 total 0.86/1.89/4.99s, was 30.1s at N=3200 on 2026-12-19 morning; remainder typecheck 1.56s + ownership/mir 2.02s + effects 0.73s at N=3200 | — |
 | B-2026-12-05-2 | 2026-12-05 | mir+mir-llvm | low | Building a chain of `.map(..)` adapters still grows faster than linearly after the type checker's fix: `karac build --release` takes 4.1 s at 100 maps and 24.5 s at 200, though `karac check` now takes 0.31 s and 0.87 s | — |
@@ -114,14 +113,14 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-25-9 | 2026-12-25 | runtime | low | No itertools-style iterator combinators: unique, cartesian_product, zip_longest, pairwise, accumulate | — |
 | B-2026-12-25-11 | 2026-12-25 | runtime | low | Search/window stdlib gaps: find_from, String.windows, Range.partition_point, Vec.index/String.index_of, String.capitalize | — |
 | B-2026-12-25-12 | 2026-12-25 | runtime | low | Vec/VecDeque operation gaps: splice, shuffle, transpose, submasks/bits, StrChars.chunk_by, char.repeat, VecDeque.make_contiguous | — |
-| B-2026-12-25-13 | 2026-12-25 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | — |
 | B-2026-12-30-3 | 2026-12-30 | typecheck | low | s.chars().collect().len() is rejected E0236 with a clear prescription (bind with a type first) but karac fix offers no machine-applicable fix for the prescribed rewrite | — |
 | B-2026-12-30-6 | 2026-12-30 | typecheck | medium | Python separator.join(String) is misdiagnosed as Rust Path::join and karac fix silently changes its output | — |
 | B-2026-12-31-2 | 2026-12-31 | cli | low | Bare abs(x) and simple chained-comparison diagnostics give checking rewrites but no machine edit | — |
-| B-2026-12-31-3 | 2026-12-31 | typecheck | low | Comparing char with a one-scalar String literal has no char-literal suggestion | — |
 | B-2027-01-01-1 | 2027-01-01 | cli | low | Multiline Map.get(key, default) machine edit is malformed; Mend refuses while single-line form repairs | — |
 | B-2027-01-01-2 | 2027-01-01 | typecheck | low | Diagnostic opportunity: index-update on a provably absent Map key panics without entry/or_insert guidance | — |
 | B-2027-01-01-3 | 2027-01-01 | cli | low | W0326 nil_coalesce_arithmetic duplicated at a single Map index assignment or variable reassignment | — |
+| B-2027-01-01-4 | 2027-01-01 | typecheck | low | Vec.copy() has no diagnostic pointing to clone or copy semantics | — |
+| B-2027-01-01-5 | 2027-01-01 | typecheck | low | Char minus char reports bare Sub bound failure without code-point conversion guidance | — |
 
 ### Relocated
 
@@ -2675,6 +2674,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-04-23 | typecheck | medium | A list literal turned `.to_vec()` settles its numbers to `i64` where it is written, so a later use cannot fix them: `let ex = [[1, 2, 3].to_vec(), [4… | 8e02739 |
 | B-2026-12-04-24 | typecheck | low | Indexing with an open-literal name settles it to `i64` at the index, so a later use cannot fix it: `for w in 1..51 { if nearest[w] == 0 { s += g(3, w… | 17c70c9c |
 | B-2026-12-04-25 | typecheck+ownership | medium | A closure whose parameter is `own String` is accepted in a borrowed `Fn(String) -> i64` slot, and the caller keeps using the argument it passed: `let… | bc9055bf3e |
+| B-2026-12-04-26 | mir-llvm | low | LLVM InstCombine is quadratic on a long function of branchy overflow-checked arithmetic at -O2: 1600 `if a + k > c { s = (s * 7 + k) % 1000003; } els… | 13ddf560064cd1e76801e2ce8cfa95b9fa810193 |
 | B-2026-12-04-40 | typecheck+mir | low | The built-in free functions (`assert`, `assert_eq`, `panic` and the rest) and the `stdin` readers and `stdout`/`stderr` `flush` are not function valu… | 7e87c875b4 |
 | B-2026-12-04-41 | ownership | medium | A local binding named like a std function (`swap`, `replace`, `take`) is checked with that function's parameter modes: `let swap = \|s: mut Slice[i64]… | d416e80394 |
 | B-2026-12-04-42 | typecheck | low | `res = res.max(dp[i])` with `res: i32` and `dp = Vec.filled(n, 0)` gets the fill-literal hint and its `0i32` fix only when nothing else touched `dp`'… | 1e5a00a |
@@ -2742,6 +2742,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-25-7 | typecheck | low | E0516 internal-error diagnostic and cascade diagnostics: method call on unit result, 3-way zip, max().cloned() | c09c67ae2b3a834bd820978d52e975ee424cbf0d |
 | B-2026-12-25-8 | typecheck | low | Residual empty-list inference: (m.get(0) ?? []).len() rejected E_EMPTY_PREFIX_LITERAL_NEEDS_ANNOTATION though Map value type fixes the element type | 9d39915b8b9e485e25726b9f52994a1090d057a4 |
 | B-2026-12-25-10 | runtime | low | Integer math family beyond gcd/pow_mod: comb, is_coprime, lcm, mod_inverse, Fraction, divisors | 387ba71ac46cfc89b85101d28a6c75b89dacfb8c |
+| B-2026-12-25-13 | typecheck | low | Tailored diagnostics with no machine fix or no method hint: Set operators, E0313 collect, two-arg println, String.parse() | c0da30c8d71070f4d06bbf05bf579e0817311f91 |
 | B-2026-12-26-1 | mir | high | Unsuffixed wide integer arguments to native scalar methods can silently truncate to i64 despite the receiver fixing their i128/u128 type | a970627d67a13e9c753059458a23755694bcba10 |
 | B-2026-12-26-2 | typecheck+mir-llvm+interp | high | Generic impl receiver shape matches owned scalar instead of nested borrowed/Vec payload: invalid Option[i64].cloned() typechecks, silently produces N… | a387bc606b8ce7b5a307d762b9af8b175e071018 |
 | B-2026-12-28-1 | mir-llvm | medium | Legal lossless integer method operands check and interpret but native JIT/AOT report method not lowered | Implemented in PR #87: int_peer preserves the existing lite… |
@@ -2755,6 +2756,7 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-0
 | B-2026-12-30-7 | typecheck | low | String.sort() on a ref String gets no sorted() hint and karac fix introduces an ownership cascade | cc761c5fbaff6c74889329aefca64e8a58cf15cf |
 | B-2026-12-30-8 | typecheck | low | Python single-element Vec repetition [0] * (n + 1) gets incorrect extend hint, not Vec.filled | cc761c5fbaff6c74889329aefca64e8a58cf15cf |
 | B-2026-12-31-1 | typecheck | low | String.push(i64 digit) is E0200 with no digit-to-char guidance | ab893ac0e164ab7767da70d55ae28fa527b55a30 |
+| B-2026-12-31-3 | typecheck | low | Comparing char with a one-scalar String literal has no char-literal suggestion | c0da30c8d71070f4d06bbf05bf579e0817311f91 |
 
 </details>
 
