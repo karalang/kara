@@ -50,15 +50,35 @@ fn emit_version_stamp() {
         }
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
     };
-    // Re-stamp when HEAD moves: `.git/HEAD` changes on branch switches,
-    // and the ref file it points at changes on every commit. Cost: one
-    // build-script rerun + an incremental karac recompile per commit —
-    // the price of the version string never lying about which commit
-    // built the binary.
-    println!("cargo:rerun-if-changed=.git/HEAD");
-    if let Ok(head) = std::fs::read_to_string(".git/HEAD") {
-        if let Some(reference) = head.strip_prefix("ref: ") {
-            println!("cargo:rerun-if-changed=.git/{}", reference.trim());
+    let git_path =
+        |name: &str| git(&["rev-parse", "--git-path", name]).map(std::path::PathBuf::from);
+    let watch = |path: &std::path::Path| {
+        println!("cargo:rerun-if-changed={}", path.display());
+    };
+    // Re-stamp when HEAD moves or its branch receives a commit. Resolve
+    // the paths through Git: a linked worktree's `.git` is a file, not a
+    // directory, and its HEAD and branch ref live in different locations.
+    // Cargo treats a missing rerun-if-changed path as perpetually dirty.
+    if let Some(head) = git_path("HEAD").filter(|p| p.is_file()) {
+        watch(&head);
+        if let Ok(content) = std::fs::read_to_string(head) {
+            if let Some(reference) = content.strip_prefix("ref: ") {
+                if let Some(path) = git_path(reference.trim()) {
+                    if path.is_file() {
+                        watch(&path);
+                    } else {
+                        // A packed (or unborn) ref has no loose file yet.
+                        // Watch the packed table and the nearest existing
+                        // ref directory so a later loose ref is noticed.
+                        if let Some(packed) = git_path("packed-refs").filter(|p| p.is_file()) {
+                            watch(&packed);
+                        }
+                        if let Some(parent) = path.ancestors().skip(1).find(|p| p.is_dir()) {
+                            watch(parent);
+                        }
+                    }
+                }
+            }
         }
     }
     // A SHALLOW clone truncates history, so `rev-list --count` reports
@@ -68,7 +88,11 @@ fn emit_version_stamp() {
     // literal `shallow` in the count slot (the short SHA remains the
     // true identifier), which doubles as the loud signal that a release
     // pipeline forgot `fetch-depth: 0`.
-    let shallow = std::path::Path::new(".git/shallow").exists();
+    let shallow = git_path("shallow").filter(|p| p.is_file());
+    if let Some(path) = &shallow {
+        watch(path);
+    }
+    let shallow = shallow.is_some();
     let count = if shallow {
         Some("shallow".to_string())
     } else {

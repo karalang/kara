@@ -1830,15 +1830,13 @@ impl<'a> super::TypeChecker<'a> {
             // the slice surface below does not own reach this arm, so
             // `chunks` keeps its own meaning.
             _ if Self::is_iterator_surface_method(method) => {
-                let recv = Self::iter_hint_receiver(object);
-                self.iter_hint_error(
+                self.sequence_iter_hint_error(
                     object,
-                    format!(
-                        "no method '{}' on type 'Slice': iterator adaptors/terminals \
-                         require an explicit `.iter()` — write `{}.iter().{}(...)`",
-                        method, recv, method
-                    ),
+                    method,
+                    args,
+                    format!("no method '{method}' on type 'Slice'"),
                     *span,
+                    "iter",
                 );
                 for arg in args {
                     self.infer_expr(&arg.value);
