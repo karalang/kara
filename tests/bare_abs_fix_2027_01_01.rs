@@ -283,7 +283,10 @@ fn package_helper_huge_unsuffixed_literal_stays_help_only() {
     // #122: the artificial-u128 mark lived on the file's parse, but a
     // module kept only its items, so the per-module resolver read the
     // imported helper's unsuffixed literal as an explicit `u128` and
-    // `karac fix` rewrote it into a still-invalid call.
+    // `karac fix` rewrote it into a still-invalid call. The target is
+    // the helper file itself in the package directory: fixing the
+    // entry file does not edit an imported module, and `fix .` only
+    // proves the CLI cannot read a directory.
     let dir = std::env::temp_dir().join(format!("karac-bare-abs-package-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("src")).unwrap();
@@ -292,26 +295,64 @@ fn package_helper_huge_unsuffixed_literal_stays_help_only() {
         "[package]\nname = \"bareabs\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    let helper =
-        "pub fn value() -> i64 {\n    pow(340282366920938463463374607431768211455, 0)\n}\n";
-    std::fs::write(dir.join("src/helper.kara"), helper).unwrap();
     std::fs::write(
         dir.join("src/main.kara"),
-        "import helper.value;\nfn main() { println(value()); }\n",
+        "import helper.value;\nfn main() { value(); }\n",
     )
     .unwrap();
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_karac"))
-        .current_dir(&dir)
-        .args(["fix", "."])
-        .output()
-        .unwrap();
-    let text =
-        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "fix output:\n{text}");
+    let karac = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_karac"))
+            .current_dir(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).to_string()
+            + &String::from_utf8_lossy(&out.stderr);
+        (out.status.code(), text)
+    };
+
+    // Unsuffixed past `i128::MAX`: check/fix/recheck all refuse with
+    // the E0100 diagnostic and the helper stays byte-identical.
+    let helper = "pub fn value() with writes(Stdout) {\n    println(pow(340282366920938463463374607431768211455, 0));\n}\n";
+    std::fs::write(dir.join("src/helper.kara"), helper).unwrap();
+    for (args, diagnoses) in [
+        (["check", "src/helper.kara"], true),
+        (["fix", "src/helper.kara"], false),
+        (["check", "src/helper.kara"], true),
+    ] {
+        let (code, text) = karac(&args);
+        assert_eq!(code, Some(1), "{args:?} output:\n{text}");
+        if diagnoses {
+            assert!(
+                text.contains("error[E0100]"),
+                "{args:?} must diagnose E0100, not fail some other way:\n{text}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/helper.kara")).unwrap(),
+            helper,
+            "{args:?} must not rewrite the helper:\n{text}"
+        );
+    }
+
+    // The explicitly suffixed spelling is a proven `u128`: the same
+    // package repairs, rechecks clean, and runs to `1`.
+    let helper = "pub fn value() with writes(Stdout) {\n    println(pow(340282366920938463463374607431768211455u128, 0));\n}\n";
+    std::fs::write(dir.join("src/helper.kara"), helper).unwrap();
+    let (code, text) = karac(&["check", "src/helper.kara"]);
+    assert_eq!(code, Some(1), "explicit check output:\n{text}");
+    assert!(text.contains("error[E0100]"), "explicit check:\n{text}");
+    let (code, text) = karac(&["fix", "src/helper.kara"]);
+    assert_eq!(code, Some(0), "explicit fix output:\n{text}");
     assert_eq!(
         std::fs::read_to_string(dir.join("src/helper.kara")).unwrap(),
-        helper,
-        "fix must not rewrite the helper:\n{text}"
+        "pub fn value() with writes(Stdout) {\n    println((340282366920938463463374607431768211455u128).pow(0));\n}\n",
+        "explicit fix must rewrite the helper:\n{text}"
     );
+    let (code, text) = karac(&["check", "src/helper.kara"]);
+    assert_eq!(code, Some(0), "explicit recheck output:\n{text}");
+    let (code, text) = karac(&["run", "src/main.kara"]);
+    assert_eq!(code, Some(0), "explicit run output:\n{text}");
+    assert!(text.contains("1\n"), "explicit run must print 1:\n{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
