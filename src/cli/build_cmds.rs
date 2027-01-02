@@ -366,7 +366,12 @@ pub(super) fn run_multi_file_late_phases(
     }
     crate::prelude::dedup_spliced_items(&mut super_items);
 
-    let super_program = PackageLibrary::program(lib, &super_items);
+    let super_marks: rustc_hash::FxHashSet<crate::resolver::SpanKey> = tree
+        .modules
+        .iter()
+        .flat_map(|m| m.unsuffixed_u128_literals.iter().copied())
+        .collect();
+    let super_program = PackageLibrary::program(lib, &super_items, &super_marks);
     let library_fns = match lib {
         Some(lib) => library_fn_names(&super_program, lib.start),
         None => std::collections::HashSet::new(),
@@ -819,7 +824,11 @@ impl PackageLibrary {
     }
 
     /// One module's items with the library after them.
-    pub(super) fn program(lib: Option<&Self>, items: &[Item]) -> Program {
+    pub(super) fn program(
+        lib: Option<&Self>,
+        items: &[Item],
+        unsuffixed_u128_literals: &rustc_hash::FxHashSet<crate::resolver::SpanKey>,
+    ) -> Program {
         let mut items = items.to_vec();
         let library_start = lib.map(|lib| {
             items.extend(lib.items.iter().cloned());
@@ -828,6 +837,10 @@ impl PackageLibrary {
         Program {
             items,
             library_start,
+            // The module's own marks (#122): without them a per-module
+            // pass reads an unsuffixed literal past `i128::MAX` as an
+            // explicit `u128`.
+            unsuffixed_u128_literals: unsuffixed_u128_literals.clone(),
             ..Program::default()
         }
     }
@@ -892,7 +905,7 @@ pub(super) fn resolve_modules(
         // Resolver still takes a `&Program`, so wrap the module's items
         // in a freshly-owned `Program` view. Clone cost is negligible next
         // to the resolver pass itself.
-        let mut program = PackageLibrary::program(lib, &m.items);
+        let mut program = PackageLibrary::program(lib, &m.items, &m.unsuffixed_u128_literals);
         crate::desugar::desugar_multi_assigns(&mut program.items);
         // A constant in a pattern compares, as the whole program's desugar
         // has it (design.md § Constant patterns).
@@ -1285,7 +1298,7 @@ pub(super) fn typecheck_modules(
         if m.is_synthetic {
             continue;
         }
-        let mut program = PackageLibrary::program(lib, &m.items);
+        let mut program = PackageLibrary::program(lib, &m.items, &m.unsuffixed_u128_literals);
         crate::desugar::desugar_multi_assigns(&mut program.items);
         // A constant in a pattern compares, as the whole program's desugar
         // has it (design.md § Constant patterns).
@@ -1435,7 +1448,11 @@ pub(crate) fn editor_module_tables(path: &std::path::Path, source: &str) -> Opti
     }
     let lib = PackageLibrary::of_with(&tree, Some((path, source)));
     borrow_bare_params_of(&mut tree, lib.as_ref());
-    let mut program = PackageLibrary::program(lib.as_ref(), &tree.modules[id].items);
+    let mut program = PackageLibrary::program(
+        lib.as_ref(),
+        &tree.modules[id].items,
+        &tree.modules[id].unsuffixed_u128_literals,
+    );
     crate::desugar::desugar_multi_assigns(&mut program.items);
     // A constant in a pattern compares, as the whole program's desugar
     // has it (design.md § Constant patterns).
@@ -1577,7 +1594,8 @@ pub(super) fn package_module_type_results(
         if m.is_synthetic {
             continue;
         }
-        let mut program = PackageLibrary::program(lib.as_ref(), &m.items);
+        let mut program =
+            PackageLibrary::program(lib.as_ref(), &m.items, &m.unsuffixed_u128_literals);
         crate::desugar::desugar_multi_assigns(&mut program.items);
         // A constant in a pattern compares, as the whole program's desugar
         // has it (design.md § Constant patterns).

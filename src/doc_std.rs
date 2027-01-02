@@ -311,6 +311,7 @@ pub fn std_tree() -> ProgramTree {
             package: None,
             span_base: 0,
             test_span_base: 0,
+            unsuffixed_u128_literals: Default::default(),
         });
     };
     push(

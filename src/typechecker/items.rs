@@ -14294,6 +14294,7 @@ impl<'a> super::TypeChecker<'a> {
                 // A borrow written with its operator is kept as a borrow:
                 // `let mut r = mut ref a;` lets `r` be rebound, and `r += 1`
                 // still writes `a` (§5.1; B-2026-10-19-29).
+                let mut entry_copy = false;
                 let borrow_op = matches!(
                     value.kind,
                     ExprKind::Unary {
@@ -14328,6 +14329,7 @@ impl<'a> super::TypeChecker<'a> {
                                         && (method == "or_insert" || method == "or_insert_with")
                                     {
                                         if let PatternKind::Binding(name) = &pattern.kind {
+                                            entry_copy = true;
                                             self.type_lint_warning(
                                                 format!(
                                                     "`let mut {name} = ...{method}(...)` copies the value out of the `mut ref` it gives, so writes to `{name}` never reach the map; write `let {name} = ...; *{name} += 1`, or annotate `let mut {name}: mut ref T`"
@@ -14697,6 +14699,11 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 }
                 self.bind_pattern_types(pattern, &expected_ty);
+                if entry_copy {
+                    if let PatternKind::Binding(name) = &pattern.kind {
+                        self.local_scope.mark_entry_copy(name);
+                    }
+                }
                 // A borrowed binding is never itself proven: the owner
                 // may store a separator through the other name.
                 if path_proven_init && !matches!(expected_ty, Type::Ref(_) | Type::MutRef(_)) {
@@ -15147,6 +15154,9 @@ impl<'a> super::TypeChecker<'a> {
                 // on entry and resets to false for nested reads.
                 let saved = self.assigning_lhs;
                 self.assigning_lhs = true;
+                let saved_entry_target = self
+                    .entry_copy_write_target
+                    .replace(SpanKey::from_span(&target.span));
                 let saved_set = self.index_set_target.take();
                 if matches!(&target.kind, ExprKind::Index { index, .. }
                     if !matches!(index.kind, ExprKind::Range { .. }))
@@ -15189,6 +15199,7 @@ impl<'a> super::TypeChecker<'a> {
                 };
                 self.index_set_target = saved_set;
                 self.assigning_lhs = saved;
+                self.entry_copy_write_target = saved_entry_target;
                 self.check_assignment_target_is_place(target, Some(value));
                 self.check_read_only_slice_write(target);
                 self.check_const_pointer_write(target);
@@ -15401,7 +15412,11 @@ impl<'a> super::TypeChecker<'a> {
                 let saved_op = self
                     .current_op_node
                     .replace((stmt.id, SpanKey::from_span(&stmt.span)));
+                let saved_entry_target = self
+                    .entry_copy_write_target
+                    .replace(SpanKey::from_span(&target.span));
                 let result = self.infer_binary(&binop, target, value, &stmt.span);
+                self.entry_copy_write_target = saved_entry_target;
                 self.current_op_node = saved_op;
                 self.compound_assign_target = saved_target;
                 // B-2026-10-14-30 — `a += b` on a user type is `a = a + b`, so

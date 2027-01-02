@@ -93,6 +93,12 @@ pub struct Module {
     /// span is in (B-2026-10-31-1). `0` when no companion was merged into a
     /// production sibling.
     pub test_span_base: usize,
+    /// The file's `Program::unsuffixed_u128_literals` marks, kept with the
+    /// items: a per-module `Program` rebuilt from `items` alone lost them,
+    /// so an unsuffixed literal past `i128::MAX` in an imported module read
+    /// as an explicit `u128` (the bare-numeric mend proof rewrote it, #122).
+    /// Keys shift with the items' spans (`test_span_base`, then `span_base`).
+    pub unsuffixed_u128_literals: rustc_hash::FxHashSet<crate::resolver::SpanKey>,
 }
 
 /// Directed importer → importee edges plus a path-to-id index.
@@ -446,6 +452,7 @@ pub fn build_program_tree_with_overlay(
         imports: Vec<ImportDecl>,
         module_doc_comment: Option<String>,
         role: walker::ModuleRole,
+        unsuffixed_u128_literals: rustc_hash::FxHashSet<crate::resolver::SpanKey>,
     }
     let mut parsed_files: Vec<ParsedFile> = Vec::with_capacity(walked.modules.len());
     let mut parse_errors: Vec<ModuleParseErrors> = Vec::new();
@@ -487,6 +494,7 @@ pub fn build_program_tree_with_overlay(
             imports,
             module_doc_comment: parsed.program.module_doc_comment,
             role: w.role,
+            unsuffixed_u128_literals: parsed.program.unsuffixed_u128_literals,
         });
     }
 
@@ -531,6 +539,7 @@ pub fn build_program_tree_with_overlay(
                 is_entry,
                 test_items_start,
                 test_file,
+                unsuffixed_u128_literals,
             ) =
                 match (prod, test) {
                     (Some(p), Some(t)) => {
@@ -629,6 +638,12 @@ pub fn build_program_tree_with_overlay(
                                 _ => unreachable!(),
                             },
                         ));
+                        let mut marks = p.unsuffixed_u128_literals.clone();
+                        marks.extend(
+                            t.unsuffixed_u128_literals
+                                .iter()
+                                .map(|k| crate::resolver::SpanKey(k.0 + test_span_base, k.1)),
+                        );
                         (
                             p.file.clone(),
                             items,
@@ -637,6 +652,7 @@ pub fn build_program_tree_with_overlay(
                             p.role == walker::ModuleRole::Entry,
                             Some(prod_count),
                             Some(t.file.clone()),
+                            marks,
                         )
                     }
                     (Some(p), None) => (
@@ -647,6 +663,7 @@ pub fn build_program_tree_with_overlay(
                         p.role == walker::ModuleRole::Entry,
                         None,
                         None,
+                        p.unsuffixed_u128_literals.clone(),
                     ),
                     (None, Some(t)) => (
                         t.file.clone(),
@@ -656,6 +673,7 @@ pub fn build_program_tree_with_overlay(
                         false,
                         Some(0),
                         Some(t.file.clone()),
+                        t.unsuffixed_u128_literals.clone(),
                     ),
                     (None, None) => unreachable!("path emitted with no parsed file"),
                 };
@@ -676,6 +694,7 @@ pub fn build_program_tree_with_overlay(
                 package: None,
                 span_base: 0,
                 test_span_base,
+                unsuffixed_u128_literals,
             };
             if is_entry && module.path.is_empty() {
                 root = Some(id);
@@ -701,6 +720,7 @@ pub fn build_program_tree_with_overlay(
                 package: None,
                 span_base: 0,
                 test_span_base: 0,
+                unsuffixed_u128_literals: pf.unsuffixed_u128_literals.clone(),
             };
             if is_entry && module.path.is_empty() {
                 root = Some(id);
@@ -809,6 +829,8 @@ pub fn build_program_tree_with_overlay(
                         }
                     }
                 }
+                let unsuffixed_u128_literals =
+                    std::mem::take(&mut parsed.program.unsuffixed_u128_literals);
                 let program = Program {
                     items,
                     ..Program::default()
@@ -831,6 +853,7 @@ pub fn build_program_tree_with_overlay(
                     package: Some(prefix.clone()),
                     span_base: 0,
                     test_span_base: 0,
+                    unsuffixed_u128_literals,
                 };
                 by_path.entry(module.path.clone()).or_insert(id);
                 modules.push(module);
@@ -859,6 +882,7 @@ pub fn build_program_tree_with_overlay(
         package: None,
         span_base: 0,
         test_span_base: 0,
+        unsuffixed_u128_literals: Default::default(),
     };
     by_path
         .entry(prelude_module.path.clone())
@@ -887,6 +911,7 @@ pub fn build_program_tree_with_overlay(
             package: None,
             span_base: 0,
             test_span_base: 0,
+            unsuffixed_u128_literals: Default::default(),
         };
         by_path.entry(module.path.clone()).or_insert(id);
         modules.push(module);
@@ -971,6 +996,13 @@ pub fn build_program_tree_with_overlay(
                 s.offset += span_base;
                 max_end = max_end.max(s.offset + s.length);
             });
+        }
+        if span_base != 0 {
+            m.unsuffixed_u128_literals = m
+                .unsuffixed_u128_literals
+                .iter()
+                .map(|k| crate::resolver::SpanKey(k.0 + span_base, k.1))
+                .collect();
         }
         // Next module starts past this one's highest used offset (+1 so
         // adjacent ranges never touch). The gap is irrelevant — post-parse,
@@ -2116,6 +2148,7 @@ mod tests {
             package: None,
             span_base: 0,
             test_span_base: 0,
+            unsuffixed_u128_literals: Default::default(),
         }
     }
 

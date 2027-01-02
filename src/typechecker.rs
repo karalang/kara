@@ -694,6 +694,15 @@ pub(super) struct LocalTypeScope {
     /// the names a pattern bound out of a bare parameter (B-2026-11-20-67).
     /// Cleared like `views`.
     borrowed_parts: Vec<FxHashSet<String>>,
+    /// B-2026-12-24-8: inferred mutable bindings which copied a builtin
+    /// Map Entry payload from its mut ref. Cleared on shadowing like views.
+    entry_copies: Vec<FxHashSet<String>>,
+    /// Per scope, the names bound to a value of proven path provenance
+    /// (`env.temp_dir()`, `path.join(..)`), so `p.join(x)` on one is
+    /// Rust's `Path::join`, not Python's `sep.join(text)`
+    /// (B-2026-12-30-6). Cleared like `views`, and by an assignment
+    /// whose value carries no such provenance.
+    path_proven: Vec<FxHashSet<String>>,
 }
 
 impl LocalTypeScope {
@@ -706,6 +715,8 @@ impl LocalTypeScope {
             parts_of: vec![Default::default()],
             ref_patterns: vec![Default::default()],
             borrowed_parts: vec![Default::default()],
+            entry_copies: vec![Default::default()],
+            path_proven: vec![Default::default()],
         }
     }
 
@@ -717,6 +728,8 @@ impl LocalTypeScope {
         self.parts_of.push(Default::default());
         self.ref_patterns.push(Default::default());
         self.borrowed_parts.push(Default::default());
+        self.entry_copies.push(Default::default());
+        self.path_proven.push(Default::default());
     }
 
     pub(super) fn pop(&mut self) {
@@ -727,6 +740,8 @@ impl LocalTypeScope {
         self.parts_of.pop();
         self.ref_patterns.pop();
         self.borrowed_parts.pop();
+        self.entry_copies.pop();
+        self.path_proven.pop();
     }
 
     pub(super) fn insert(&mut self, name: String, ty: Type) {
@@ -748,9 +763,34 @@ impl LocalTypeScope {
         if let Some(v) = self.borrowed_parts.last_mut() {
             v.remove(name.as_str());
         }
+        if let Some(v) = self.entry_copies.last_mut() {
+            v.remove(name.as_str());
+        }
+        if let Some(v) = self.path_proven.last_mut() {
+            v.remove(name.as_str());
+        }
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name, ty);
         }
+    }
+
+    /// Mark the binding just inserted as an inferred copy of an entry payload.
+    pub(super) fn mark_entry_copy(&mut self, name: &str) {
+        if self.scopes.last().is_some_and(|s| s.contains_key(name)) {
+            if let Some(copies) = self.entry_copies.last_mut() {
+                copies.insert(name.to_string());
+            }
+        }
+    }
+
+    /// Look up the mark on the actual nearest binding, not a shadowed one.
+    pub(super) fn is_entry_copy(&self, name: &str) -> bool {
+        for (scope, copies) in self.scopes.iter().zip(self.entry_copies.iter()).rev() {
+            if scope.contains_key(name) {
+                return copies.contains(name);
+            }
+        }
+        false
     }
 
     /// Mark `name`, already bound in the innermost scope, as a view.
@@ -847,6 +887,39 @@ impl LocalTypeScope {
         for (scope, iters) in self.scopes.iter().zip(self.lent_iters.iter()).rev() {
             if scope.contains_key(name) {
                 return iters.contains(name);
+            }
+        }
+        false
+    }
+
+    /// Mark `name` as holding a value of proven path provenance (see
+    /// `path_proven`), in the scope it resolves in.
+    pub(super) fn mark_path_proven(&mut self, name: &str) {
+        for (scope, marks) in self.scopes.iter().zip(self.path_proven.iter_mut()).rev() {
+            if scope.contains_key(name) {
+                marks.insert(name.to_string());
+                return;
+            }
+        }
+    }
+
+    /// Drop `name`'s path-provenance mark, in the scope it resolves in:
+    /// an assignment stored a value of no proven provenance in it.
+    pub(super) fn unmark_path_proven(&mut self, name: &str) {
+        for (scope, marks) in self.scopes.iter().zip(self.path_proven.iter_mut()).rev() {
+            if scope.contains_key(name) {
+                marks.remove(name);
+                return;
+            }
+        }
+    }
+
+    /// Does `name` resolve to a binding marked by
+    /// [`Self::mark_path_proven`]?
+    pub(super) fn is_path_proven(&self, name: &str) -> bool {
+        for (scope, marks) in self.scopes.iter().zip(self.path_proven.iter()).rev() {
+            if scope.contains_key(name) {
+                return marks.contains(name);
             }
         }
         false
@@ -3713,6 +3786,10 @@ pub struct TypeChecker<'a> {
     /// fire there. Line 549 slice 2a — "field assignment is
     /// unconditionally safe" per design.md § FFI Unions.
     pub(super) assigning_lhs: bool,
+    /// The whole place being written by a plain or compound assignment.
+    /// Only that dereference, not nested reads, may be an ambiguous Map
+    /// entry-copy write (B-2026-12-24-8).
+    pub(super) entry_copy_write_target: Option<SpanKey>,
     /// The `c[k]` that is the whole target of a plain `c[k] = v`, which
     /// stores through `IndexSet` when `c`'s type implements it (design.md
     /// § `Index` and `IndexMut`, B-2026-10-14-47).
@@ -5293,6 +5370,7 @@ impl<'a> TypeChecker<'a> {
             unsafe_depth: 0,
             comptime_depth: 0,
             assigning_lhs: false,
+            entry_copy_write_target: None,
             index_set_target: None,
             borrow_context: None,
             mut_through_param_arg: false,
