@@ -3109,6 +3109,11 @@ impl Walk<'_, '_> {
             while let Type::Ref(inner) | Type::MutRef(inner) = t {
                 t = inner;
             }
+            // Text (`Type::Str`, a `ref String` parameter's node type)
+            // has no in-place sort either (B-2026-12-30-7).
+            if matches!(t, Type::Str) && matches!(method, "sort" | "sort_by") {
+                return Some(false);
+            }
             let name = match t {
                 Type::Named { name, .. } | Type::Shared(name) => name,
                 _ => return None,
@@ -3142,6 +3147,14 @@ impl Walk<'_, '_> {
                 )
             {
                 return Some(true);
+            }
+            // B-2026-12-30-7: text has no in-place `sort` / `sort_by`
+            // (`sorted` / `sorted_by` return a new `String`), so the
+            // unresolved call is not a write through a `ref String` and
+            // must not draw the ownership error (or its `mut ref` fix
+            // cascade) beside the no-method diagnostic.
+            if name == "String" && matches!(method, "sort" | "sort_by") {
+                return Some(false);
             }
             // A baked stdlib impl is in the env only, and its signature
             // leaves the receiver out: the first parameter it lists is the
