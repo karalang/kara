@@ -940,6 +940,25 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         if l.size > 16 || std::env::var("KARAC_MIR_PAIR_REGS").as_deref() == Ok("0") {
             return None;
         }
+        let regs = self.scalar_record_fields(t, false)?;
+        let [(o0, t0, l0), (o1, t1, l1)] = regs[..] else {
+            return None;
+        };
+        let at = |v: u64, a: u64| v.div_ceil(a) * a;
+        let whole = at(o1 + l1.size, l0.align.max(l1.align));
+        (o0 == 0 && o1 == at(l0.size, l1.align) && whole == l.size)
+            .then(|| self.llcx.struct_type(&[t0, t1], false).into())
+    }
+
+    /// The nonempty scalar fields of a plain tuple or struct, with their
+    /// offsets in the MIR layout. Wider results are limited to integer
+    /// primitives (including bool/char), and never contain ownership handles.
+    #[allow(clippy::type_complexity)]
+    fn scalar_record_fields(
+        &self,
+        t: Ty,
+        integers_only: bool,
+    ) -> Option<Vec<(u64, BasicTypeEnum<'ctx>, Layout)>> {
         let parts: Vec<Ty> = match self.tys.kind(t) {
             TyKind::Tuple(ts) => ts.to_vec(),
             TyKind::Adt(_) => {
@@ -969,6 +988,14 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             if pl.size == 0 {
                 continue;
             }
+            if integers_only
+                && (!matches!(
+                    self.tys.kind(*p),
+                    TyKind::Bool | TyKind::Char | TyKind::Int(_)
+                ) || pl.size > 8)
+            {
+                return None;
+            }
             let lt = self.llvm_ty(*p).ok()?;
             // A pointer is a word of the layout but 4 bytes to LLVM on
             // wasm32, so `{ptr, ptr}` would put the second at 4 where the
@@ -982,13 +1009,58 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
             }
             regs.push((layout::field_offset(self.tys, t, None, i as u32)?, lt, pl));
         }
-        let [(o0, t0, l0), (o1, t1, l1)] = regs[..] else {
-            return None;
+        Some(regs)
+    }
+
+    /// The internal return ABI on AArch64 Linux and Apple targets can carry
+    /// three or four integer scalar results in x0–x3. Keep parameters and
+    /// the public/pointer ABI unchanged. Only natural-layout, drop-free
+    /// records between 17 and 32 bytes qualify. This avoids a result slot
+    /// and two recursive copies for kata 333's Info (B-2026-11-04-39).
+    /// `KARAC_MIR_WIDE_RET_REGS=0` leaves them in memory for comparison.
+    fn return_reg_class(&self, t: Ty) -> Option<Option<BasicTypeEnum<'ctx>>> {
+        if let Some(r) = self.reg_class(t) {
+            return Some(r);
+        }
+        let aarch64 = match crate::target::cross_triple() {
+            Some(triple) => {
+                (triple.starts_with("aarch64-") || triple.starts_with("arm64-"))
+                    && (triple.contains("-apple-darwin") || triple.contains("-linux-"))
+                    && !triple.contains("-android")
+            }
+            None => {
+                cfg!(target_arch = "aarch64")
+                    && (cfg!(target_os = "macos") || cfg!(target_os = "linux"))
+            }
         };
+        if !aarch64
+            || crate::target::active_target_is_wasm()
+            || std::env::var("KARAC_MIR_WIDE_RET_REGS").as_deref() == Ok("0")
+        {
+            return None;
+        }
+        let l = self.layout(t).ok()?;
+        if !(17..=32).contains(&l.size) || self.tys.needs_drop(t) {
+            return None;
+        }
+        let regs = self.scalar_record_fields(t, true)?;
+        if !(3..=4).contains(&regs.len()) {
+            return None;
+        }
         let at = |v: u64, a: u64| v.div_ceil(a) * a;
-        let whole = at(o1 + l1.size, l0.align.max(l1.align));
-        (o0 == 0 && o1 == at(l0.size, l1.align) && whole == l.size)
-            .then(|| self.llcx.struct_type(&[t0, t1], false).into())
+        let mut end = 0;
+        let mut align = 1;
+        let mut types = Vec::with_capacity(regs.len());
+        for (offset, ty, field) in regs {
+            if offset != at(end, field.align) {
+                return None;
+            }
+            end = offset + field.size;
+            align = align.max(field.align);
+            types.push(ty);
+        }
+        (align == l.align && at(end, align) == l.size)
+            .then(|| Some(self.llcx.struct_type(&types, false).into()))
     }
 
     /// The by-value signature of `body`, when every parameter has a
@@ -1008,7 +1080,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
         if body.arg_count > 8 || std::env::var("KARAC_MIR_BYVALUE").as_deref() == Ok("0") {
             return None;
         }
-        let ret = match self.reg_class(body.locals[0].ty) {
+        let ret = match self.return_reg_class(body.locals[0].ty) {
             Some(r) => r,
             None if sret_flag() => None,
             None => return None,
@@ -1026,7 +1098,7 @@ impl<'ctx, 'p> Cx<'ctx, 'p> {
     /// returns a four-field struct, took each `ref Vec` and `mut ref i64`
     /// as a pointer to a slot holding the reference (B-2026-11-04-39).
     pub(super) fn ret_in_memory(&self, body: &Body) -> bool {
-        self.reg_class(body.locals[0].ty).is_none()
+        self.return_reg_class(body.locals[0].ty).is_none()
     }
 
     /// The by-value function of the body `name`, declared now (and the
