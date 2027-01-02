@@ -10680,15 +10680,27 @@ impl<'a> super::TypeChecker<'a> {
                     crate::ast::Item::ConstDecl(c) => c.name == name,
                     crate::ast::Item::TypeAlias(t) => t.name == name,
                     crate::ast::Item::DistinctType(d) => d.name == name,
+                    crate::ast::Item::ModuleBinding(b) => b.name == name,
+                    // An import bringing `name` in from anywhere but
+                    // `std` itself (`import acme.env;`) binds a custom
+                    // module spelled like the std one.
+                    crate::ast::Item::Import(d) => d.items.iter().any(|it| {
+                        it.alias.as_deref().unwrap_or(&it.name) == name
+                            && !(d.path.len() == 1 && d.path[0] == "std" && it.name == name)
+                    }),
                     _ => false,
                 })
         };
-        // The module a receiver names: `env`, `path`, `std.path`.
+        // The module a receiver names: exactly `env` / `path`, or the
+        // `std`-qualified spelling. A longer path ending in the same
+        // segment (`acme.env`, `foo.bar.path`) is a custom module that
+        // merely shares the name, never the std one.
         let module_is = |e: &Expr, module: &str| match &e.kind {
             ExprKind::Identifier(n) => n == module && !shadowed(n),
             ExprKind::Path { segments, .. } => {
-                segments.first().is_some_and(|s| !shadowed(s))
-                    && segments.last().is_some_and(|s| s == module)
+                let segs: Vec<&str> = segments.iter().map(String::as_str).collect();
+                (segs == [module] || segs == ["std", module])
+                    && segments.first().is_some_and(|s| !shadowed(s))
             }
             _ => false,
         };
@@ -14676,8 +14688,18 @@ impl<'a> super::TypeChecker<'a> {
                 // for a later `base.join(x)`; read it before the binding
                 // can shadow the name it came from.
                 let path_proven_init = self.path_proven_expr(value);
+                // An annotated mutable borrow (`let r: mut ref String
+                // = p;`) aliases the proven name just as `mut ref p`
+                // does; writes through `r` end `p`'s provenance.
+                if matches!(expected_ty, Type::MutRef(_)) {
+                    if let ExprKind::Identifier(n) = &value.kind {
+                        self.local_scope.unmark_path_proven(n);
+                    }
+                }
                 self.bind_pattern_types(pattern, &expected_ty);
-                if path_proven_init {
+                // A borrowed binding is never itself proven: the owner
+                // may store a separator through the other name.
+                if path_proven_init && !matches!(expected_ty, Type::Ref(_) | Type::MutRef(_)) {
                     if let PatternKind::Binding(n) = &pattern.kind {
                         self.local_scope.mark_path_proven(n);
                     }

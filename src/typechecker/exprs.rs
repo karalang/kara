@@ -15049,10 +15049,22 @@ impl<'a> super::TypeChecker<'a> {
         // B-2026-12-30-6: a write through a `mut` argument or a
         // mutating method can store a separator in a path-proven name
         // (`clobber(mut p)`, `p.clear(); p.push_str(",")`), so its
-        // provenance ends here. Conservative under speculative
-        // inference too: losing the mark only costs a help-only
-        // refusal, never a wrong rewrite.
+        // provenance ends here. Creating a mutable alias ends it too:
+        // `let r = mut ref p; r.clear(); r.push_str(",");` writes
+        // through a name this walk cannot tie back to `p`, and a
+        // closure capturing `p` mutably is walked at its definition,
+        // so the mutating call inside it unmarks here as well.
+        // Conservative under speculative inference too: losing the
+        // mark only costs a help-only refusal, never a wrong rewrite.
         match &expr.kind {
+            ExprKind::Unary {
+                op: UnaryOp::MutRef,
+                operand,
+            } => {
+                if let ExprKind::Identifier(n) = &operand.kind {
+                    self.local_scope.unmark_path_proven(n);
+                }
+            }
             ExprKind::Call { args, .. } => {
                 for arg in args {
                     if arg.mut_marker {

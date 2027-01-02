@@ -1110,6 +1110,11 @@ fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
         }
         let close = matching(src, open)?;
         let arg = trim_fwd(src, open + 1);
+        // A comment before the argument sits inside the span the
+        // rewrite replaces; refuse rather than delete the trivia.
+        if src.get(arg) == Some(&b'/') {
+            return None;
+        }
         if arg >= close || find_top(src, arg, close, |s, i| s[i] == b',' || s[i] == b':').is_some()
         {
             return None;
@@ -1182,6 +1187,27 @@ fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
             }
         }
     }
+    // A module name the file itself binds (`let env = ..`, `import
+    // acme.path;`) is not the std module: assignments from it prove
+    // nothing below.
+    let module_shadowed = |m: &str| {
+        uses_of(src, m, (start, end)).iter().any(|&i| {
+            if i > 0 && src[i - 1] == b'.' {
+                // `std.env` / `std.path` in an import is the real one;
+                // any other dotted prefix is a custom module.
+                let before = trim_back(src, i - 1);
+                return !word_ending_at(src, before).is_some_and(|(_, w)| w == "std");
+            }
+            word_ending_at(src, trim_back(src, i)).is_some_and(|(_, w)| {
+                matches!(
+                    w,
+                    "let" | "fn" | "struct" | "enum" | "trait" | "const" | "import"
+                )
+            })
+        })
+    };
+    let env_shadowed = module_shadowed("env");
+    let path_shadowed = module_shadowed("path");
     path_names.retain(|n| {
         for i in uses_of(src, n, (start, end)) {
             if i > 0 && src[i - 1] == b'.' {
@@ -1189,15 +1215,61 @@ fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
             }
             // A `mut` argument (`clobber(mut p)`) hands the name to a
             // callee that may store a separator in it; only the `let
-            // mut` declaration spelling is exempt.
+            // mut` declaration spelling is exempt. A mutable alias
+            // (`let r = mut ref p`) writes through another name this
+            // scan cannot tie back, so it drops the name too.
             if let Some((ms, w)) = word_ending_at(src, trim_back(src, i)) {
                 if w == "mut"
                     && !word_ending_at(src, trim_back(src, ms)).is_some_and(|(_, kw)| kw == "let")
                 {
                     return false;
                 }
+                if w == "ref"
+                    && word_ending_at(src, trim_back(src, ms)).is_some_and(|(_, kw)| kw == "mut")
+                {
+                    return false;
+                }
+                // A same-named binding this scan cannot scope — a
+                // `for` variable or a constructor/tuple pattern — may
+                // hold a separator in another scope of the file; the
+                // whole-file name then proves nothing anywhere.
+                if w == "for" {
+                    return false;
+                }
+            }
+            {
+                let before = trim_back(src, i);
+                if before > 0 && src[before - 1] == b'(' {
+                    let outer = word_ending_at(src, trim_back(src, before - 1));
+                    if outer.is_some_and(|(_, w)| {
+                        w == "let" || w.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                    }) {
+                        return false;
+                    }
+                }
+                // A closure parameter (`|base| ..`, `|x, base| ..`):
+                // the nearest `|` behind, with no statement boundary
+                // between, and a closing `|` ahead of the body.
+                if let Some(open) = src[..i].iter().rposition(|b| *b == b'|') {
+                    let between = &src[open + 1..i];
+                    if !between
+                        .iter()
+                        .any(|b| matches!(b, b';' | b'{' | b'}' | b'='))
+                        && src[i + n.len()..]
+                            .iter()
+                            .take_while(|b| !matches!(b, b';' | b'{'))
+                            .any(|b| *b == b'|')
+                    {
+                        return false;
+                    }
+                }
             }
             let after = trim_fwd(src, i + n.len());
+            // A match-arm binding (`base => ..`) is another scope's
+            // same-named value.
+            if src.get(after) == Some(&b'=') && src.get(after + 1) == Some(&b'>') {
+                return false;
+            }
             // A compound assignment or a mutating method builds new
             // text of no proven provenance (`p += ","`, `p.clear()`).
             if matches!(src.get(after), Some(b'+' | b'-' | b'*' | b'/'))
@@ -1239,15 +1311,17 @@ fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
                 let proven = [
                     "PathBuf.from(",
                     "Path.new(",
-                    "env.temp_dir(",
-                    "env::temp_dir(",
-                    "path.join(",
                     "std.path.join(",
-                    "path.normalize(",
                     "std.path.normalize(",
                 ]
                 .iter()
-                .any(|p| src[rhs..].starts_with(p.as_bytes()));
+                .any(|p| src[rhs..].starts_with(p.as_bytes()))
+                    || (!env_shadowed
+                        && (src[rhs..].starts_with(b"env.temp_dir(")
+                            || src[rhs..].starts_with(b"env::temp_dir(")))
+                    || (!path_shadowed
+                        && (src[rhs..].starts_with(b"path.join(")
+                            || src[rhs..].starts_with(b"path.normalize(")));
                 if !proven {
                     return false;
                 }

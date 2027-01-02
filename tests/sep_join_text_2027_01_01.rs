@@ -95,6 +95,21 @@ fn separator_join_text_is_refused_without_path_rewrite() {
         &[("E0236", "collect the")],
         &["Path::join"],
     );
+    // A mutable alias writes through another name: creating it ends
+    // the proven name's provenance.
+    assert_refusal_without(
+        "sep-join-alias-path",
+        "import std.path;\nfn main() { let mut p = path.join(\"a\", \"b\"); let r = mut ref p; r.clear(); r.push_str(\",\"); let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+    // A closure capturing the proven name mutably ends it too.
+    assert_refusal_without(
+        "sep-join-closure-path",
+        "import std.path;\nfn main() { let mut p = path.join(\"a\", \"b\"); let mut f = || { p.clear(); p.push_str(\",\"); }; f(); let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
 }
 
 #[test]
