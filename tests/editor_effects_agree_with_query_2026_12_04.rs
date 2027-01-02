@@ -9,7 +9,11 @@
 //!   `inferred_effects`) when the clause declares more than the body does;
 //! - hover on a function without a clause: its inferred set alone.
 
+use std::fs;
+use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const SRC: &str = "effect resource R0;
 pub fn wide() with reads(R0) suspends { }
@@ -18,14 +22,42 @@ fn quiet() { wide(); }
 fn main() { quiet(); exact(); }
 ";
 
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+// Each query owns its file. Otherwise another parallel test may truncate
+// e.kara while the child is reading it and silently query an empty program.
+struct ScratchDir(PathBuf);
+
+impl ScratchDir {
+    fn new() -> Self {
+        loop {
+            let path = std::env::temp_dir().join(format!(
+                "karac-editor-effects-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("create {}: {e}", path.display()),
+            }
+        }
+    }
+}
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// `karac query effects` for one function: (inferred, declared) JSON text.
 fn query(function: &str) -> (String, String) {
-    let dir = std::env::temp_dir().join(format!("karac-editor-effects-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("e.kara"), SRC).unwrap();
+    let dir = ScratchDir::new();
+    fs::write(dir.0.join("e.kara"), SRC).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_karac"))
         .args(["query", "effects", "e.kara"])
-        .current_dir(&dir)
+        .current_dir(&dir.0)
         .output()
         .unwrap();
     assert!(

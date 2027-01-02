@@ -605,6 +605,25 @@ impl super::Parser {
             );
             return;
         }
+        // B-2026-12-25-4: Python's `n //= d` leaves `//= d` as
+        // comment trivia here. Inserting a semicolon would silently turn
+        // the intended assignment into a no-op. Only intervene at an
+        // already-invalid statement, with the contiguous spelling on the
+        // same line; ordinary comments and valid tail expressions stay as-is.
+        let end = expr.span.offset + expr.span.length;
+        if self.source.as_ref().is_some_and(|(source, base)| {
+            end.checked_sub(*base)
+                .and_then(|at| source.get(at..))
+                .is_some_and(|tail| tail.trim_start_matches([' ', '\t']).starts_with("//="))
+        }) {
+            self.error_at(
+                "Python's `//=` is floor-division assignment, not Kāra syntax; \
+                 write explicit assignment (`n = n / d`) if truncation is intended; \
+                 floor and truncating division differ for negative values",
+                expr.span,
+            );
+            return;
+        }
         self.error_at("expected `;` after this expression statement", expr.span);
         self.fix_edits.insert(
             crate::resolver::SpanKey::from_span(&expr.span),

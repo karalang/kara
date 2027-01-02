@@ -623,9 +623,10 @@ impl<'a> super::TypeChecker<'a> {
                     );
                 }
                 None => self.type_error(
-                    "`.parse()` on a string takes its target from an expected `Option[T]` \
-                     (`let n: Option[i64] = s.parse();`); with none here, name the type: \
-                     `i64.parse(s)`"
+                    "`.parse()` on a string takes its target from an expected `Option[T]` or \
+                     `Result[T, ParseError]` (`let n: Option[i64] = s.parse();`); \
+                     with none here, name the type: `i64.parse(s)`, which returns a `Result`; \
+                     handle the error, propagate it with `?`, or use `.unwrap()` only when failure is impossible"
                         .to_string(),
                     span,
                     TypeErrorKind::NoMethodFound,

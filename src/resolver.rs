@@ -2146,6 +2146,42 @@ impl<'a> Resolver<'a> {
         let saved = self.call_callee_span.replace((span.offset, span.length));
         self.error_undefined_name(name, span);
         self.call_callee_span = saved;
+        // B-2026-12-25-5: only enrich the existing unresolved Python
+        // format diagnostic. A bounded literal `.Nf` has a direct Kāra
+        // f-string precision spelling, but the argument's type/intent is
+        // not proven here, so give help rather than a source edit.
+        if name == "format"
+            && args.len() == 2
+            && args
+                .iter()
+                .all(|arg| arg.label.is_none() && !arg.mut_marker)
+        {
+            if let ExprKind::StringLit(spec) = &args[1].value.kind {
+                if let Some(digits) = spec.strip_prefix('.').and_then(|s| s.strip_suffix('f')) {
+                    if !digits.is_empty()
+                        && digits.len() <= 2
+                        && digits.bytes().all(|b| b.is_ascii_digit())
+                    {
+                        if let Some(err) = self.errors.get_mut(before).filter(|err| {
+                            err.message.starts_with(
+                                "undefined name 'format': Kāra has no `format` function",
+                            )
+                        }) {
+                            let value = match &args[0].value.kind {
+                                ExprKind::Identifier(n)
+                                    if args[0].value.span.length == n.len() + 2 =>
+                                {
+                                    format!("r#{n}")
+                                }
+                                ExprKind::Identifier(n) => n.clone(),
+                                _ => "x".to_string(),
+                            };
+                            err.message.push_str(&format!("; for a numeric value Python's `.{digits}f` is written as `f\"{{{value}:.{digits}}}\"` in Kāra (omit the trailing `f`)"));
+                        }
+                    }
+                }
+            }
+        }
         // Re-gate whatever the shared emitter produced. Done here rather than
         // by threading `argc` through `error_undefined_name` because that fn
         // has several early-return arms (par-sibling reads, builtin misuse)
