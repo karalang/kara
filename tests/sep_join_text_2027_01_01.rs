@@ -66,6 +66,35 @@ fn separator_join_text_is_refused_without_path_rewrite() {
         &[("E0236", "collect the")],
         &["Path::join"],
     );
+    // Provenance is not restored by an assignment in one branch: the
+    // other arm may have stored the separator.
+    assert_refusal_without(
+        "sep-join-branch-reassigned-path",
+        "import std.path;\nfn main() { let mut p = path.join(\"a\", \"b\"); if true { p = \",\".to_string(); } else { p = path.join(\"c\", \"d\"); } let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+    // A `mut` argument may store a separator in the proven name.
+    assert_refusal_without(
+        "sep-join-mut-arg-path",
+        "import std.path;\nfn clobber(s: mut ref String) { s.clear(); s.push_str(\",\"); }\nfn main() { let mut p = path.join(\"a\", \"b\"); clobber(mut p); let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+    // Mutating the proven name itself ends its provenance.
+    assert_refusal_without(
+        "sep-join-cleared-path",
+        "import std.path;\nfn main() { let mut p = path.join(\"a\", \"b\"); p.clear(); p.push_str(\",\"); let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+    // A local spelled `env` is not the std module.
+    assert_refusal_without(
+        "sep-join-local-env",
+        "struct Fake { x: i64 }\nimpl Fake { fn temp_dir(ref self) -> String { \",\".to_string() } }\nfn main() { let env = Fake { x: 1 }; let out = \"ab\".to_string(); println(env.temp_dir().join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
 }
 
 #[test]

@@ -10657,6 +10657,74 @@ impl<'a> super::TypeChecker<'a> {
         self.core_iter_call(object)
     }
 
+    /// Is `value` of proven path provenance — a path held as text, so a
+    /// `.join(x)` on it is Rust's `Path::join`, never Python's
+    /// `sep.join(text)` (B-2026-12-30-6)? Only shapes that cannot be a
+    /// separator: `env.temp_dir()`, `path.join(a, b)` /
+    /// `path.normalize(p)` (either module spelling), a `.join(x)` chain
+    /// on one of those, and a name bound to one of those (marked in the
+    /// local scope at its `let`, dropped by an unproven assignment).
+    /// A plain `String` — `String.from("c")`, a parameter, a literal —
+    /// proves nothing: it may as well be the separator.
+    pub(super) fn path_proven_expr(&self, value: &Expr) -> bool {
+        // A name the program itself binds — a local, or a top-level
+        // definition — is not the std module it is spelled like: a local
+        // `env` whose `temp_dir()` returns a separator proves nothing.
+        let shadowed = |name: &str| {
+            self.local_scope.lookup(name).is_some()
+                || self.program.items.iter().any(|item| match item {
+                    crate::ast::Item::Function(f) => f.name == name,
+                    crate::ast::Item::StructDef(s) => s.name == name,
+                    crate::ast::Item::EnumDef(e) => e.name == name,
+                    crate::ast::Item::UnionDef(u) => u.name == name,
+                    crate::ast::Item::ConstDecl(c) => c.name == name,
+                    crate::ast::Item::TypeAlias(t) => t.name == name,
+                    crate::ast::Item::DistinctType(d) => d.name == name,
+                    _ => false,
+                })
+        };
+        // The module a receiver names: `env`, `path`, `std.path`.
+        let module_is = |e: &Expr, module: &str| match &e.kind {
+            ExprKind::Identifier(n) => n == module && !shadowed(n),
+            ExprKind::Path { segments, .. } => {
+                segments.first().is_some_and(|s| !shadowed(s))
+                    && segments.last().is_some_and(|s| s == module)
+            }
+            _ => false,
+        };
+        match &value.kind {
+            ExprKind::Identifier(n) => self.local_scope.is_path_proven(n),
+            ExprKind::MethodCall {
+                object,
+                method,
+                args,
+                ..
+            } => match (method.as_str(), args.len()) {
+                ("temp_dir", 0) => module_is(object, "env"),
+                ("join", 2) => module_is(object, "path"),
+                ("normalize", 1) => module_is(object, "path"),
+                ("join", 1) => self.path_proven_expr(object),
+                _ => false,
+            },
+            ExprKind::Call { callee, args } => {
+                let ExprKind::Path { segments, .. } = &callee.kind else {
+                    return false;
+                };
+                if segments.first().is_some_and(|s| shadowed(s)) {
+                    return false;
+                }
+                let segs: Vec<&str> = segments.iter().map(String::as_str).collect();
+                matches!(
+                    (segs.as_slice(), args.len()),
+                    (["env", "temp_dir"] | ["std", "env", "temp_dir"], 0)
+                        | (["path", "join"] | ["std", "path", "join"], 2)
+                        | (["path", "normalize"] | ["std", "path", "normalize"], 1)
+                )
+            }
+            _ => false,
+        }
+    }
+
     /// Is `value` `c.iter()` on a core collection, whose items are `ref T`?
     /// Under `karac check` and on the MIR pipeline only, as
     /// [`Self::core_iter_next_scrutinee`].
@@ -14603,7 +14671,17 @@ impl<'a> super::TypeChecker<'a> {
                         }
                     }
                 }
+                // B-2026-12-30-6: a name bound to a proven path
+                // (`let base = env.temp_dir();`) keeps that provenance
+                // for a later `base.join(x)`; read it before the binding
+                // can shadow the name it came from.
+                let path_proven_init = self.path_proven_expr(value);
                 self.bind_pattern_types(pattern, &expected_ty);
+                if path_proven_init {
+                    if let PatternKind::Binding(n) = &pattern.kind {
+                        self.local_scope.mark_path_proven(n);
+                    }
+                }
                 self.current_scrutinee_core_borrowed = prev_core;
                 if matches!(pattern.kind, PatternKind::Binding(_))
                     && !matches!(expected_ty, Type::Ref(_) | Type::MutRef(_))
@@ -14944,6 +15022,15 @@ impl<'a> super::TypeChecker<'a> {
                 self.note_last_mut_write(target);
                 self.note_str_lit_assign(target, value);
                 self.note_literal_feeds(target, value);
+                // B-2026-12-30-6: an assignment drops the target's path
+                // provenance and never restores it. The checker walks
+                // branches sequentially with no join, so marking here
+                // would let the last-walked arm (`else { p =
+                // path.join(..) }`) prove a name another arm stored a
+                // separator in; only a `let` binding proves provenance.
+                if let ExprKind::Identifier(t) = &target.kind {
+                    self.local_scope.unmark_path_proven(t);
+                }
                 // design.md § "The index operator (`expr[i]`)" — the RHS of an
                 // assignment is a value position exactly as a `let` initializer
                 // is, so `v[i] = v[j]` falls to the same rule
@@ -15264,6 +15351,11 @@ impl<'a> super::TypeChecker<'a> {
             StmtKind::CompoundAssign { target, value, op } => {
                 self.note_last_mut_write(target);
                 self.note_literal_feeds(target, value);
+                // B-2026-12-30-6: `p += x` builds new text of no proven
+                // path provenance.
+                if let ExprKind::Identifier(t) = &target.kind {
+                    self.local_scope.unmark_path_proven(t);
+                }
                 self.check_const_assignment(target);
                 // B-2026-08-14-29 — check the implied binary operation, not
                 // just the two operands in isolation. This arm used to infer

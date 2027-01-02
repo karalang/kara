@@ -15046,6 +15046,43 @@ impl<'a> super::TypeChecker<'a> {
     }
 
     pub(super) fn infer_expr(&mut self, expr: &Expr) -> Type {
+        // B-2026-12-30-6: a write through a `mut` argument or a
+        // mutating method can store a separator in a path-proven name
+        // (`clobber(mut p)`, `p.clear(); p.push_str(",")`), so its
+        // provenance ends here. Conservative under speculative
+        // inference too: losing the mark only costs a help-only
+        // refusal, never a wrong rewrite.
+        match &expr.kind {
+            ExprKind::Call { args, .. } => {
+                for arg in args {
+                    if arg.mut_marker {
+                        if let ExprKind::Identifier(n) = &arg.value.kind {
+                            self.local_scope.unmark_path_proven(n);
+                        }
+                    }
+                }
+            }
+            ExprKind::MethodCall {
+                object,
+                method,
+                args,
+                ..
+            } => {
+                if crate::ast::is_mutating_collection_method(method) {
+                    if let ExprKind::Identifier(n) = &object.kind {
+                        self.local_scope.unmark_path_proven(n);
+                    }
+                }
+                for arg in args {
+                    if arg.mut_marker {
+                        if let ExprKind::Identifier(n) = &arg.value.kind {
+                            self.local_scope.unmark_path_proven(n);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
         self.note_call_args(expr);
         self.note_range_param_use(expr);
         // A value a closure gives its callee's open return type is open, as

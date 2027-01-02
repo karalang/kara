@@ -1084,6 +1084,239 @@ fn rust_path_types(src: &[u8], at: usize) -> Option<Vec<TextEdit>> {
             }
         }
     }
+    // B-2026-12-30-6: a `.join(x)` whose receiver this migration itself
+    // proves a path — a name declared `Path`/`PathBuf` or bound to
+    // `PathBuf.from(..)` / `Path.new(..)`, or such a constructor called
+    // directly — is Rust's `Path::join`, rewritten here while the
+    // provenance is still in the text; once the types above become
+    // `String`, `base.join("x")` is indistinguishable from Python's
+    // `sep.join(text)`, which Mend must refuse. A name also declared
+    // with another type, or stored an unproven value, proves nothing
+    // and is dropped. Only a single, unlabeled argument rewrites.
+    /// A `.join(arg)` tail at `recv_end`: its argument's start and its
+    /// closing paren.
+    fn join_arg(src: &[u8], recv_end: usize) -> Option<(usize, usize)> {
+        let dot = trim_fwd(src, recv_end);
+        if src.get(dot) != Some(&b'.') {
+            return None;
+        }
+        let j = trim_fwd(src, dot + 1);
+        if !word_at(src, j, "join") {
+            return None;
+        }
+        let open = trim_fwd(src, j + 4);
+        if src.get(open) != Some(&b'(') {
+            return None;
+        }
+        let close = matching(src, open)?;
+        let arg = trim_fwd(src, open + 1);
+        if arg >= close || find_top(src, arg, close, |s, i| s[i] == b',' || s[i] == b':').is_some()
+        {
+            return None;
+        }
+        Some((arg, close))
+    }
+    /// Further `.join(..)` links chained on a proven join whose close
+    /// paren is at `close`: how many, with an edit turning each link's
+    /// `.join(` into the argument separator of one more
+    /// `std.path.join(` wrapping the whole chain
+    /// (`base.join("x").join("y")` is
+    /// `std.path.join(std.path.join(base, "x"), "y")`).
+    fn join_chain(src: &[u8], close: usize) -> (usize, Vec<TextEdit>) {
+        let mut levels = 0;
+        let mut tail = Vec::new();
+        let mut pos = close + 1;
+        while let Some((arg, next_close)) = join_arg(src, pos) {
+            tail.push(edit(pos, arg - pos, ", "));
+            levels += 1;
+            pos = next_close + 1;
+        }
+        (levels, tail)
+    }
+    // Spans a `Path.new(..)` edit replaces whole: no join edit may land
+    // inside one.
+    let mut path_new_spans: Vec<(usize, usize)> = Vec::new();
+    for i in uses_of(src, "Path", (start, end)) {
+        let past = i + 4;
+        if src.get(past) == Some(&b'.') && src[past + 1..].starts_with(b"new(") {
+            if let Some(close) = matching(src, past + 4) {
+                path_new_spans.push((i, close + 1));
+            }
+        }
+    }
+    let mut path_names: Vec<String> = Vec::new();
+    for name in NAMES {
+        for i in uses_of(src, name, (start, end)) {
+            // `base: PathBuf`, `dir: ref Path` — the declared name.
+            let mut before = trim_back(src, i);
+            while let Some((s, w)) = word_ending_at(src, before) {
+                if w == "ref" || w == "mut" {
+                    before = trim_back(src, s);
+                } else {
+                    break;
+                }
+            }
+            if before > 0 && src[before - 1] == b':' {
+                if let Some((_, n)) = word_ending_at(src, trim_back(src, before - 1)) {
+                    if !path_names.iter().any(|p| p == n) {
+                        path_names.push(n.to_string());
+                    }
+                }
+            }
+            // `let r = PathBuf.from(..)` — the bound name.
+            let past = i + name.len();
+            if src.get(past) == Some(&b'.')
+                && (src[past + 1..].starts_with(b"from(") || src[past + 1..].starts_with(b"new("))
+            {
+                let before = trim_back(src, i);
+                if before > 0 && lone_eq(src, before - 1) {
+                    if let Some((ns, n)) = word_ending_at(src, trim_back(src, before - 1)) {
+                        let kw = word_ending_at(src, trim_back(src, ns));
+                        if kw.is_some_and(|(_, w)| w == "let" || w == "mut")
+                            && !path_names.iter().any(|p| p == n)
+                        {
+                            path_names.push(n.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    path_names.retain(|n| {
+        for i in uses_of(src, n, (start, end)) {
+            if i > 0 && src[i - 1] == b'.' {
+                continue;
+            }
+            // A `mut` argument (`clobber(mut p)`) hands the name to a
+            // callee that may store a separator in it; only the `let
+            // mut` declaration spelling is exempt.
+            if let Some((ms, w)) = word_ending_at(src, trim_back(src, i)) {
+                if w == "mut"
+                    && !word_ending_at(src, trim_back(src, ms)).is_some_and(|(_, kw)| kw == "let")
+                {
+                    return false;
+                }
+            }
+            let after = trim_fwd(src, i + n.len());
+            // A compound assignment or a mutating method builds new
+            // text of no proven provenance (`p += ","`, `p.clear()`).
+            if matches!(src.get(after), Some(b'+' | b'-' | b'*' | b'/'))
+                && src.get(after + 1) == Some(&b'=')
+            {
+                return false;
+            }
+            if src.get(after) == Some(&b'.') {
+                let m = trim_fwd(src, after + 1);
+                if [
+                    "clear",
+                    "push",
+                    "push_str",
+                    "truncate",
+                    "insert",
+                    "insert_str",
+                    "remove",
+                    "pop",
+                    "extend",
+                    "retain",
+                    "replace_range",
+                ]
+                .iter()
+                .any(|w| word_at(src, m, w))
+                {
+                    return false;
+                }
+            }
+            if src.get(after) == Some(&b':') && src.get(after + 1) != Some(&b':') {
+                let mut t = trim_fwd(src, after + 1);
+                while word_at(src, t, "ref") || word_at(src, t, "mut") {
+                    t = trim_fwd(src, t + 3);
+                }
+                if !word_at(src, t, "Path") && !word_at(src, t, "PathBuf") {
+                    return false;
+                }
+            } else if src.get(after) == Some(&b'=') && lone_eq(src, after) {
+                let rhs = trim_fwd(src, after + 1);
+                let proven = [
+                    "PathBuf.from(",
+                    "Path.new(",
+                    "env.temp_dir(",
+                    "env::temp_dir(",
+                    "path.join(",
+                    "std.path.join(",
+                    "path.normalize(",
+                    "std.path.normalize(",
+                ]
+                .iter()
+                .any(|p| src[rhs..].starts_with(p.as_bytes()));
+                if !proven {
+                    return false;
+                }
+            }
+        }
+        true
+    });
+    for n in &path_names {
+        for i in uses_of(src, n, (start, end)) {
+            if i > 0 && src[i - 1] == b'.' {
+                continue;
+            }
+            if path_new_spans.iter().any(|&(a, b)| a < i && i < b) {
+                continue;
+            }
+            if let Some((arg, close)) = join_arg(src, i + n.len()) {
+                let (levels, tail) = join_chain(src, close);
+                edits.push(edit(
+                    i,
+                    arg - i,
+                    &format!("{}{n}, ", "std.path.join(".repeat(levels + 1)),
+                ));
+                edits.extend(tail);
+            }
+        }
+    }
+    // `PathBuf.from("c").join("d")` / `Path.new(p).join(x)` directly:
+    // the constructor's own edit gains the `std.path.join(` prefix and
+    // the `.join(` becomes the argument separator.
+    for name in NAMES {
+        for i in uses_of(src, name, (start, end)) {
+            let past = i + name.len();
+            if src.get(past) != Some(&b'.') {
+                continue;
+            }
+            let rest = &src[past + 1..];
+            let method_len = if rest.starts_with(b"new(") {
+                3
+            } else if name == "PathBuf" && rest.starts_with(b"from(") {
+                4
+            } else {
+                continue;
+            };
+            let open = past + 1 + method_len;
+            let Some(close) = matching(src, open) else {
+                continue;
+            };
+            let Some((arg, join_close)) = join_arg(src, close + 1) else {
+                continue;
+            };
+            // An edit already placed inside the constructor (a proven
+            // name's join in its argument) would overlap a `Path.new`
+            // whole-span replacement; leave that shape to refusal.
+            if name == "Path" && edits.iter().any(|e| e.offset > i && e.offset < close + 1) {
+                continue;
+            }
+            let Some(ctor) = edits.iter_mut().find(|e| e.offset == i) else {
+                continue;
+            };
+            let (levels, tail) = join_chain(src, join_close);
+            ctor.replacement = format!(
+                "{}{}",
+                "std.path.join(".repeat(levels + 1),
+                ctor.replacement
+            );
+            edits.push(edit(close + 1, arg - (close + 1), ", "));
+            edits.extend(tail);
+        }
+    }
     Some(edits)
 }
 
