@@ -110,6 +110,51 @@ fn separator_join_text_is_refused_without_path_rewrite() {
         &[("E0236", "collect the")],
         &["Path::join"],
     );
+    // A user trait's mutating method is no builtin name: calling it
+    // on the proven name ends provenance just the same.
+    assert_refusal_without(
+        "sep-join-trait-reset-path",
+        "import std.path;\ntrait ResetText { fn reset(mut ref self); }\nimpl ResetText for String { fn reset(mut ref self) { self.clear(); self.push_str(\",\"); } }\nfn main() { let mut p = path.join(\"a\", \"b\"); p.reset(); let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+    // A bare `join(a, b)` is path provenance only when the name is
+    // `std.path`'s: a user function spelled the same proves nothing.
+    assert_refusal_without(
+        "sep-join-user-join-fn",
+        "fn join(a: Str, b: Str) -> String { \",\".to_string() }\nfn main() { let p = join(\"a\", \"b\"); let out = \"ab\".to_string(); println(p.join(out)); }\n",
+        &[("E0236", "collect the")],
+        &["Path::join"],
+    );
+}
+
+#[test]
+fn genuine_path_join_is_repaired_to_the_path_api() {
+    // The module-binding desugar leaves a bare `join(a, b)`; its
+    // `std.path` import is the provenance, so a name bound to it —
+    // typed or not — keeps the Path join instead of refusing.
+    assert_repair(
+        "genuine-path-bound",
+        "import std.path;\nfn main() { let p = path.join(\"a\", \"b\"); println(p.join(\"c\")); }\n",
+        &[("E0236", "Path::join")],
+        "import std.path;\nfn main() { let p = path.join(\"a\", \"b\"); println(path.join(p, \"c\")); }\n",
+        Some("a/b/c\n"),
+    );
+    assert_repair(
+        "genuine-path-typed",
+        "import std.path;\nfn main() { let p: String = path.join(\"a\", \"b\"); println(p.join(\"c\")); }\n",
+        &[("E0236", "Path::join")],
+        "import std.path;\nfn main() { let p: String = path.join(\"a\", \"b\"); println(path.join(p, \"c\")); }\n",
+        Some("a/b/c\n"),
+    );
+    // The direct chain.
+    assert_repair(
+        "genuine-path-direct-chain",
+        "import std.path;\nfn main() { println(path.join(\"a\", \"b\").join(\"c\")); }\n",
+        &[("E0236", "Path::join")],
+        "import std.path;\nfn main() { println(path.join(path.join(\"a\", \"b\"), \"c\")); }\n",
+        Some("a/b/c\n"),
+    );
 }
 
 #[test]

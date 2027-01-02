@@ -10661,7 +10661,9 @@ impl<'a> super::TypeChecker<'a> {
     /// `.join(x)` on it is Rust's `Path::join`, never Python's
     /// `sep.join(text)` (B-2026-12-30-6)? Only shapes that cannot be a
     /// separator: `env.temp_dir()`, `path.join(a, b)` /
-    /// `path.normalize(p)` (either module spelling), a `.join(x)` chain
+    /// `path.normalize(p)` (either module spelling, or the bare name
+    /// the module-binding desugar leaves, proven by its `std.path`
+    /// import), a `.join(x)` chain
     /// on one of those, and a name bound to one of those (marked in the
     /// local scope at its `let`, dropped by an unproven assignment).
     /// A plain `String` — `String.from("c")`, a parameter, a literal —
@@ -10691,6 +10693,60 @@ impl<'a> super::TypeChecker<'a> {
                     _ => false,
                 })
         };
+        // A bare name bound to `std.path`'s `member`: the module-binding
+        // desugar rewrites `path.join(a, b)` to a bare `join(a, b)`
+        // before typechecking, so the genuine spelling arrives here
+        // with no module in sight. The proof is that the gated splice
+        // brought the stdlib `join` itself into the program (it only
+        // splices what an import named), or an import of it still
+        // standing (package mode) — a user `fn join`, a local binding,
+        // or an import of the same bound name from anywhere else is
+        // not proof.
+        let std_path_fn = |bound: &str, member: &str| {
+            if self.local_scope.lookup(bound).is_some() {
+                return false;
+            }
+            let mut proven = false;
+            let library_start = self.program.library_start.unwrap_or(usize::MAX);
+            for item in &self.program.items {
+                let own = item.span().offset < library_start;
+                match item {
+                    crate::ast::Item::Import(d) if own => {
+                        if d.is_wildcard {
+                            if d.path == ["std", "path"] && bound == member {
+                                proven = true;
+                            }
+                            continue;
+                        }
+                        for it in &d.items {
+                            if it.alias.as_deref().unwrap_or(&it.name) == bound {
+                                if d.path == ["std", "path"] && it.name == member {
+                                    proven = true;
+                                } else {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                    crate::ast::Item::Function(f) if f.name == bound => {
+                        if f.stdlib_origin && bound == member {
+                            proven = true;
+                        } else if own {
+                            return false;
+                        }
+                    }
+                    crate::ast::Item::StructDef(s) if own && s.name == bound => return false,
+                    crate::ast::Item::EnumDef(e) if own && e.name == bound => return false,
+                    crate::ast::Item::UnionDef(u) if own && u.name == bound => return false,
+                    crate::ast::Item::ConstDecl(c) if own && c.name == bound => return false,
+                    crate::ast::Item::TypeAlias(t) if own && t.name == bound => return false,
+                    crate::ast::Item::DistinctType(d) if own && d.name == bound => return false,
+                    crate::ast::Item::ModuleBinding(b) if own && b.name == bound => return false,
+                    _ => {}
+                }
+            }
+            proven
+        };
         // The module a receiver names: exactly `env` / `path`, or the
         // `std`-qualified spelling. A longer path ending in the same
         // segment (`acme.env`, `foo.bar.path`) is a custom module that
@@ -10719,6 +10775,10 @@ impl<'a> super::TypeChecker<'a> {
                 _ => false,
             },
             ExprKind::Call { callee, args } => {
+                if let ExprKind::Identifier(n) = &callee.kind {
+                    return (args.len() == 2 && std_path_fn(n, "join"))
+                        || (args.len() == 1 && std_path_fn(n, "normalize"));
+                }
                 let ExprKind::Path { segments, .. } = &callee.kind else {
                     return false;
                 };
@@ -14294,7 +14354,6 @@ impl<'a> super::TypeChecker<'a> {
                 // A borrow written with its operator is kept as a borrow:
                 // `let mut r = mut ref a;` lets `r` be rebound, and `r += 1`
                 // still writes `a` (§5.1; B-2026-10-19-29).
-                let mut entry_copy = false;
                 let borrow_op = matches!(
                     value.kind,
                     ExprKind::Unary {
@@ -14329,7 +14388,6 @@ impl<'a> super::TypeChecker<'a> {
                                         && (method == "or_insert" || method == "or_insert_with")
                                     {
                                         if let PatternKind::Binding(name) = &pattern.kind {
-                                            entry_copy = true;
                                             self.type_lint_warning(
                                                 format!(
                                                     "`let mut {name} = ...{method}(...)` copies the value out of the `mut ref` it gives, so writes to `{name}` never reach the map; write `let {name} = ...; *{name} += 1`, or annotate `let mut {name}: mut ref T`"
@@ -14699,11 +14757,6 @@ impl<'a> super::TypeChecker<'a> {
                     }
                 }
                 self.bind_pattern_types(pattern, &expected_ty);
-                if entry_copy {
-                    if let PatternKind::Binding(name) = &pattern.kind {
-                        self.local_scope.mark_entry_copy(name);
-                    }
-                }
                 // A borrowed binding is never itself proven: the owner
                 // may store a separator through the other name.
                 if path_proven_init && !matches!(expected_ty, Type::Ref(_) | Type::MutRef(_)) {
@@ -15154,9 +15207,6 @@ impl<'a> super::TypeChecker<'a> {
                 // on entry and resets to false for nested reads.
                 let saved = self.assigning_lhs;
                 self.assigning_lhs = true;
-                let saved_entry_target = self
-                    .entry_copy_write_target
-                    .replace(SpanKey::from_span(&target.span));
                 let saved_set = self.index_set_target.take();
                 if matches!(&target.kind, ExprKind::Index { index, .. }
                     if !matches!(index.kind, ExprKind::Range { .. }))
@@ -15199,7 +15249,6 @@ impl<'a> super::TypeChecker<'a> {
                 };
                 self.index_set_target = saved_set;
                 self.assigning_lhs = saved;
-                self.entry_copy_write_target = saved_entry_target;
                 self.check_assignment_target_is_place(target, Some(value));
                 self.check_read_only_slice_write(target);
                 self.check_const_pointer_write(target);
@@ -15412,11 +15461,7 @@ impl<'a> super::TypeChecker<'a> {
                 let saved_op = self
                     .current_op_node
                     .replace((stmt.id, SpanKey::from_span(&stmt.span)));
-                let saved_entry_target = self
-                    .entry_copy_write_target
-                    .replace(SpanKey::from_span(&target.span));
                 let result = self.infer_binary(&binop, target, value, &stmt.span);
-                self.entry_copy_write_target = saved_entry_target;
                 self.current_op_node = saved_op;
                 self.compound_assign_target = saved_target;
                 // B-2026-10-14-30 — `a += b` on a user type is `a = a + b`, so
