@@ -58,7 +58,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | class | total |
 |---|---|
-| diagnostics | 900 |
+| diagnostics | 903 |
 | false-positive | 467 |
 | missing-feature | 324 |
 | perf | 233 |
@@ -76,10 +76,10 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 
 | surface | total |
 |---|---|
-| typecheck | 1123 |
+| typecheck | 1124 |
 | mir | 390 |
 | mir-llvm | 387 |
-| cli | 364 |
+| cli | 366 |
 | parser | 196 |
 | ownership | 155 |
 | runtime | 149 |
@@ -92,7 +92,7 @@ grep 'B-2026-10-22-33' docs/bugs-v2.jsonl docs/legacy/bug-ledger.jsonl
 | lexer | 3 |
 ## Current state
 
-_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-12-31). Do not edit this block by hand; edit the ledger and regenerate._
+_Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2027-01-01). Do not edit this block by hand; edit the ledger and regenerate._
 
 ### Open
 
@@ -122,6 +122,9 @@ _Generated from `bugs-v2.jsonl` by `scripts/bug-curve.py` (2026-09-26 → 2026-1
 | B-2026-12-30-8 | 2026-12-30 | typecheck | low | Python single-element Vec repetition [0] * (n + 1) gets incorrect extend hint, not Vec.filled | — |
 | B-2026-12-31-2 | 2026-12-31 | cli | low | Bare abs(x) and simple chained-comparison diagnostics give checking rewrites but no machine edit | — |
 | B-2026-12-31-3 | 2026-12-31 | typecheck | low | Comparing char with a one-scalar String literal has no char-literal suggestion | — |
+| B-2027-01-01-1 | 2027-01-01 | cli | low | Multiline Map.get(key, default) machine edit is malformed; Mend refuses while single-line form repairs | — |
+| B-2027-01-01-2 | 2027-01-01 | typecheck | low | Diagnostic opportunity: index-update on a provably absent Map key panics without entry/or_insert guidance | — |
+| B-2027-01-01-3 | 2027-01-01 | cli | low | W0326 nil_coalesce_arithmetic duplicated at a single Map index assignment or variable reassignment | — |
 
 ### Relocated
 
