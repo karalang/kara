@@ -104,6 +104,51 @@ fn nil_coalesce_arithmetic_leaves_other_shapes_alone() {
 }
 
 #[test]
+fn nil_coalesce_arithmetic_reports_once_per_site_b_2027_01_01_3() {
+    // Assignment forms infer the right-hand side more than once; the same
+    // `??` site must still warn exactly once, in plain and JSON output,
+    // while two distinct sites each warn.
+    for (src, sites) in [
+        (
+            "fn main() { let mut counts: Map[i64, i64] = Map.new(); let rem = 1; \
+             counts.insert(rem, 4); counts[rem] = counts.get(rem) ?? 0 + 1; \
+             println(counts[rem]); }\n",
+            1,
+        ),
+        (
+            "fn main() { let mut counts: Map[i64, i64] = Map.new(); let rem = 1; \
+             counts.insert(rem, 4); let mut n = 0; n = counts.get(rem) ?? 0 + 1; \
+             println(n); }\n",
+            1,
+        ),
+        (
+            "fn main() { let o: Option[i64] = Some(4); let mut n = 0; \
+             n = o ?? 0 + 1; n = o ?? 0 + 2; println(n); }\n",
+            2,
+        ),
+    ] {
+        let f = file(src);
+        let (ok, out) = karac(&["check"], &f);
+        assert!(ok, "{src}\n{out}");
+        assert_eq!(
+            out.matches("nil_coalesce_arithmetic").count(),
+            sites,
+            "{src}\n{out}"
+        );
+        let (_, json) = karac(&["check", "--output=json"], &f);
+        assert_eq!(json.matches("W0326").count(), sites, "{src}\n{json}");
+        karac(&["fix"], &f);
+        let (clean, msg) = karac(&["check"], &f);
+        assert!(clean && !msg.contains("nil_coalesce_arithmetic"), "{msg}");
+    }
+    // `expect` still counts the firing as fulfilled, with no duplicate or
+    // unfulfilled-expectation diagnostic.
+    let f = file(&format!("#[expect(nil_coalesce_arithmetic)]\n{COUNT}"));
+    let (ok, out) = karac(&["check"], &f);
+    assert!(ok && !out.contains("nil_coalesce_arithmetic"), "{out}");
+}
+
+#[test]
 fn nil_coalesce_arithmetic_obeys_allow() {
     let f = file(&format!("#[allow(nil_coalesce_arithmetic)]\n{COUNT}"));
     let (ok, out) = karac(&["check"], &f);
