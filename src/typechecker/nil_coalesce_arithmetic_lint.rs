@@ -104,6 +104,20 @@ impl<'a> super::TypeChecker<'a> {
                 },
             ],
         );
+        // Assignment forms infer the right-hand side more than once, so
+        // this same `??` site can be visited repeatedly (B-2027-01-01-3).
+        // The fix edits above are keyed by span and idempotent; the
+        // diagnostic is not, so emit it only for the first visit. Under
+        // `allow`/`expect` no entry is recorded and a repeat visit stays
+        // silent through the same level handling.
+        let already_reported = self.warnings.iter().chain(self.errors.iter()).any(|entry| {
+            entry.lint_name.as_deref() == Some("nil_coalesce_arithmetic")
+                && entry.span.offset == span.offset
+                && entry.span.length == span.length
+        });
+        if already_reported {
+            return;
+        }
         self.type_lint_warning(
             format!(
                 "`??` binds more loosely than `{sym}`: `a ?? b {sym} c` is \
