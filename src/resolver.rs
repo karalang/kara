@@ -2172,10 +2172,15 @@ impl<'a> Resolver<'a> {
                     Unsigned(i128, crate::token::IntSuffix),
                     // `f32`/`f64`/unsuffixed float; `f16`/`bf16` are
                     // not proven to carry this surface, so they are
-                    // not literals here.
-                    Float(Option<crate::token::FloatSuffix>),
+                    // not literals here. The value rides along so an
+                    // unsuffixed exponent can be range-checked at the
+                    // receiver's width (`pow(2.0f32, 1e100)`).
+                    Float(f64, Option<crate::token::FloatSuffix>),
                 }
-                fn literal(e: &Expr) -> Option<Lit> {
+                fn literal(
+                    e: &Expr,
+                    unsuffixed_u128: &rustc_hash::FxHashSet<SpanKey>,
+                ) -> Option<Lit> {
                     use crate::token::{FloatSuffix, IntSuffix};
                     // The literal must also be a value of its type:
                     // `abs(128i8)` rewrote to `(128i8).abs()`, which
@@ -2211,8 +2216,24 @@ impl<'a> Resolver<'a> {
                     // magnitude: `-128i8` is a value of `i8` even
                     // though `128i8` is not, so the negation is folded
                     // before `in_range` sees it.
-                    fn raw(e: &Expr) -> Option<Lit> {
+                    fn raw(
+                        e: &Expr,
+                        unsuffixed_u128: &rustc_hash::FxHashSet<SpanKey>,
+                    ) -> Option<Lit> {
                         match &e.kind {
+                            // Past `i128::MAX` an unsuffixed magnitude
+                            // carries an artificial `u128` suffix (the
+                            // parser marks it in
+                            // `Program::unsuffixed_u128_literals`); its
+                            // type still comes from context, so in this
+                            // position it is not a proven `u128` and
+                            // `(huge).pow(0)` would still fail E0200.
+                            // An explicitly suffixed `...u128` is.
+                            ExprKind::Integer(_, Some(IntSuffix::U128))
+                                if unsuffixed_u128.contains(&SpanKey::from_span(&e.span)) =>
+                            {
+                                None
+                            }
                             ExprKind::Integer(n, suffix) => match suffix {
                                 None
                                 | Some(
@@ -2229,31 +2250,33 @@ impl<'a> Resolver<'a> {
                                 None | Some(FloatSuffix::F32 | FloatSuffix::F64)
                                     if !crate::lexer::float_literal_overflows(*v, *suffix) =>
                                 {
-                                    Some(Lit::Float(*suffix))
+                                    Some(Lit::Float(*v, *suffix))
                                 }
                                 _ => None,
                             },
                             ExprKind::Unary {
                                 op: UnaryOp::Neg,
                                 operand,
-                            } => match raw(operand)? {
+                            } => match raw(operand, unsuffixed_u128)? {
                                 // A negated unsigned literal is not a
                                 // value of its suffix type.
                                 Lit::Unsigned(..) => None,
                                 Lit::Signed(n, s) => n.checked_neg().map(|n| Lit::Signed(n, s)),
-                                f @ Lit::Float(_) => Some(f),
+                                Lit::Float(v, s) => Some(Lit::Float(-v, s)),
                             },
                             _ => None,
                         }
                     }
-                    match raw(e)? {
+                    match raw(e, unsuffixed_u128)? {
                         Lit::Signed(n, s) => in_range(n, s).then_some(Lit::Signed(n, s)),
                         Lit::Unsigned(n, s) => in_range(n, Some(s)).then_some(Lit::Unsigned(n, s)),
-                        f @ Lit::Float(_) => Some(f),
+                        f @ Lit::Float(..) => Some(f),
                     }
                 }
-                let recv = literal(&first.value);
-                let exponent = args.get(1).and_then(|a| literal(&a.value));
+                let recv = literal(&first.value, &self.program.unsuffixed_u128_literals);
+                let exponent = args
+                    .get(1)
+                    .and_then(|a| literal(&a.value, &self.program.unsuffixed_u128_literals));
                 // Integer `pow` takes a `u32` exponent, float `pow` a
                 // same-width float, `powi` an `i32`.
                 let exponent_proven = match (name, recv, exponent) {
@@ -2262,10 +2285,20 @@ impl<'a> Resolver<'a> {
                         Lit::Unsigned(n, crate::token::IntSuffix::U32) => u32::try_from(n).is_ok(),
                         _ => false,
                     },
-                    ("pow" | "powf", Some(Lit::Float(r)), Some(Lit::Float(e))) => {
-                        e.is_none() || e == r
+                    ("pow" | "powf", Some(Lit::Float(_, r)), Some(Lit::Float(v, e))) => {
+                        // An unsuffixed exponent takes the receiver's
+                        // width, so it must fit there, not just in
+                        // `f64`: `pow(2.0f32, 1e100)` rewrote to a
+                        // call the contextual `f32` then rejected.
+                        // A suffixed exponent must name that width
+                        // (an unsuffixed receiver is `f64`).
+                        let width = r.unwrap_or(crate::token::FloatSuffix::F64);
+                        match e {
+                            None => !crate::lexer::float_literal_overflows(v, Some(width)),
+                            Some(s) => s == width,
+                        }
                     }
-                    ("powi", Some(Lit::Float(_)), Some(e)) => match e {
+                    ("powi", Some(Lit::Float(..)), Some(e)) => match e {
                         Lit::Signed(n, None | Some(crate::token::IntSuffix::I32)) => {
                             i32::try_from(n).is_ok()
                         }
@@ -2275,10 +2308,10 @@ impl<'a> Resolver<'a> {
                 };
                 let receiver_proven = matches!(
                     (name, recv),
-                    ("abs" | "signum", Some(Lit::Signed(..) | Lit::Float(_)))
+                    ("abs" | "signum", Some(Lit::Signed(..) | Lit::Float(..)))
                         | (
                             "pow",
-                            Some(Lit::Signed(..) | Lit::Unsigned(..) | Lit::Float(_))
+                            Some(Lit::Signed(..) | Lit::Unsigned(..) | Lit::Float(..))
                         )
                         | (
                             "sqrt"
@@ -2296,7 +2329,7 @@ impl<'a> Resolver<'a> {
                                 | "tan"
                                 | "powi"
                                 | "powf",
-                            Some(Lit::Float(_)),
+                            Some(Lit::Float(..)),
                         )
                 );
                 if numeric_arity == Some(argc)

@@ -215,6 +215,58 @@ fn unproven_suffix_exponent_and_comment_spans_stay_help_only() {
         "fn main() { println((15u8).pow(2)); }\n",
         Some("225\n"),
     );
+    // Past `i128::MAX` an unsuffixed magnitude rides an artificial
+    // `u128` suffix, but its type still comes from context: the
+    // rewrite would still fail E0200 here, so it stays help-only.
+    // The explicitly suffixed spelling is a proven `u128`.
+    assert_refusal(
+        "bare-pow-unsuffixed-u128-max",
+        "fn main() { println(pow(340282366920938463463374607431768211455, 0)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-pow-unsuffixed-past-i128-max",
+        "fn main() { println(pow(170141183460469231731687303715884105728, 0)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-pow-negated-unsuffixed-u128",
+        "fn main() { println(pow(-340282366920938463463374607431768211455, 0)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_repair(
+        "bare-pow-explicit-u128-max",
+        "fn main() { println(pow(340282366920938463463374607431768211455u128, 0)); }\n",
+        &[("E0100", "is a method")],
+        "fn main() { println((340282366920938463463374607431768211455u128).pow(0)); }\n",
+        Some("1\n"),
+    );
+    // An unsuffixed exponent takes the receiver's width: `1e100`
+    // fits `f64` but not the `f32` it would be checked against.
+    assert_refusal(
+        "bare-pow-f32-overflow-exponent",
+        "fn main() { println(pow(2.0f32, 1e100)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-powf-f32-overflow-exponent",
+        "fn main() { println(powf(2.0f32, -1e100)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_repair(
+        "bare-pow-f32-normal-exponent",
+        "fn main() { println(pow(2.0f32, 3.0)); }\n",
+        &[("E0100", "is a method")],
+        "fn main() { println((2.0f32).pow(3.0)); }\n",
+        Some("8.0\n"),
+    );
+    assert_repair(
+        "bare-pow-f32-suffixed-exponent",
+        "fn main() { println(pow(2.0f32, 3.0f32)); }\n",
+        &[("E0100", "is a method")],
+        "fn main() { println((2.0f32).pow(3.0f32)); }\n",
+        Some("8.0\n"),
+    );
 }
 
 #[test]
