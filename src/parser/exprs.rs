@@ -1370,18 +1370,48 @@ impl super::Parser {
                 // source spelling is not the plain decimal/char form
                 // (hex, underscores, suffix, escapes) stays help-only
                 // rather than being resynthesized from its value.
+                // A leading unparenthesized `not` is ambiguous: Kāra
+                // binds it tighter than comparison (`(not a) == b`),
+                // Python looser (`not (a == b)`), so rewriting
+                // `not true == true == false` would silently pick
+                // Kāra's reading of a Python-shaped chain. Stay
+                // help-only; a parenthesized `(not a) == b == c` is
+                // unambiguous and still repairs (`paren_starts`
+                // records the grouping, since the parenthesized
+                // node keeps its own span). On a longer chain the
+                // first link disqualifies and the atomic rule below
+                // refuses the rest.
+                let leading_not = match &lhs.kind {
+                    ExprKind::Binary { left, .. } => {
+                        matches!(
+                            &left.kind,
+                            ExprKind::Unary {
+                                op: UnaryOp::Not,
+                                ..
+                            }
+                        ) && !self
+                            .paren_starts
+                            .contains_key(&crate::resolver::SpanKey::from_span(&left.span))
+                    }
+                    _ => false,
+                };
                 let middle = match &lhs.kind {
-                    ExprKind::Binary { right, .. } => match &right.kind {
+                    ExprKind::Binary { right, .. } if !leading_not => match &right.kind {
                         ExprKind::Identifier(name) => {
-                            let raw = self.tokens.iter().any(|t| {
-                                t.span.offset == right.span.offset
-                                    && matches!(&t.token, Token::Identifier { name: n, raw: true } if n == name)
-                            });
-                            Some(if raw {
-                                format!("r#{name}")
+                            // The span length is the spelling: a raw
+                            // identifier's span covers `r#` plus the
+                            // name, a plain one's just the name. (This
+                            // replaces a scan of every token in the
+                            // file per chain link.) Any other length
+                            // is not a spelling we can reproduce, so
+                            // stay help-only.
+                            if right.span.length == name.len() {
+                                Some(name.clone())
+                            } else if right.span.length == name.len() + 2 {
+                                Some(format!("r#{name}"))
                             } else {
-                                name.clone()
-                            })
+                                None
+                            }
                         }
                         ExprKind::Integer(value, None)
                             if right.span.length == value.to_string().len() =>

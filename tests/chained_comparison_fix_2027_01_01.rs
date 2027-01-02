@@ -126,6 +126,34 @@ fn mixed_chain_is_refused_whole_not_partially_edited() {
 }
 
 #[test]
+fn leading_not_chain_stays_help_only() {
+    // Kāra binds `not` tighter than comparison, Python looser, so
+    // rewriting a leading-`not` chain would silently pick one
+    // reading of an ambiguous spelling.
+    assert_refusal(
+        "chain-leading-not",
+        "fn main() {\n    println(not true == true == false);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+    );
+    // The parenthesized spelling is unambiguous and still repairs.
+    assert_repair(
+        "chain-parenthesized-not",
+        "fn main() {\n    println((not true) == true == false);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+        "fn main() {\n    println((not true) == true and true == false);\n}\n",
+        Some("false\n"),
+    );
+    // A parenthesized raw-identifier middle keeps its spelling.
+    assert_repair(
+        "chain-parenthesized-raw-middle",
+        "fn main() {\n    let r#type = 5;\n    println(1 < (r#type) < 10);\n}\n",
+        &[("E0001", "comparisons do not chain")],
+        "fn main() {\n    let r#type = 5;\n    println(1 < (r#type) and r#type < 10);\n}\n",
+        Some("true\n"),
+    );
+}
+
+#[test]
 fn unchained_controls_are_unchanged() {
     assert_unchanged(
         "chain-and-control",
