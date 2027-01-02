@@ -2177,36 +2177,79 @@ impl<'a> Resolver<'a> {
                 }
                 fn literal(e: &Expr) -> Option<Lit> {
                     use crate::token::{FloatSuffix, IntSuffix};
-                    match &e.kind {
-                        ExprKind::Integer(n, suffix) => match suffix {
-                            None
-                            | Some(
-                                IntSuffix::I8
-                                | IntSuffix::I16
-                                | IntSuffix::I32
-                                | IntSuffix::I64
-                                | IntSuffix::I128
-                                | IntSuffix::Isize,
-                            ) => Some(Lit::Signed(*n, *suffix)),
-                            Some(s) => Some(Lit::Unsigned(*n, *s)),
-                        },
-                        ExprKind::Float(_, suffix) => match suffix {
-                            None | Some(FloatSuffix::F32 | FloatSuffix::F64) => {
-                                Some(Lit::Float(*suffix))
+                    // The literal must also be a value of its type:
+                    // `abs(128i8)` rewrote to `(128i8).abs()`, which
+                    // still fails E0200 out of range, so an out-of-range
+                    // literal is not proof either. An unsuffixed integer
+                    // takes the `i64` default in this position; `isize`
+                    // is 64-bit. Unsigned payloads past `i64::MAX` ride
+                    // as the wrapped bit pattern (see
+                    // `literal_as_i128` in the typechecker), so decode
+                    // before comparing; `u128`'s whole range is valid
+                    // by construction (the lexer parsed the magnitude).
+                    fn in_range(n: i128, suffix: Option<IntSuffix>) -> bool {
+                        let (min, max) = match suffix {
+                            None | Some(IntSuffix::I64 | IntSuffix::Isize) => {
+                                (i64::MIN as i128, i64::MAX as i128)
                             }
-                            Some(_) => None,
-                        },
-                        ExprKind::Unary {
-                            op: UnaryOp::Neg,
-                            operand,
-                        } => match literal(operand)? {
-                            // A negated unsigned literal is not a value
-                            // of its suffix type.
-                            Lit::Unsigned(..) => None,
-                            Lit::Signed(n, s) => n.checked_neg().map(|n| Lit::Signed(n, s)),
-                            f @ Lit::Float(_) => Some(f),
-                        },
-                        _ => None,
+                            Some(IntSuffix::I8) => (i8::MIN as i128, i8::MAX as i128),
+                            Some(IntSuffix::I16) => (i16::MIN as i128, i16::MAX as i128),
+                            Some(IntSuffix::I32) => (i32::MIN as i128, i32::MAX as i128),
+                            Some(IntSuffix::I128) => (i128::MIN, i128::MAX),
+                            Some(IntSuffix::U8) => (0, u8::MAX as i128),
+                            Some(IntSuffix::U16) => (0, u16::MAX as i128),
+                            Some(IntSuffix::U32) => (0, u32::MAX as i128),
+                            Some(IntSuffix::U64 | IntSuffix::Usize) => {
+                                return (0..=u64::MAX as i128)
+                                    .contains(&(((n as i64) as u64) as i128));
+                            }
+                            Some(IntSuffix::U128) => return true,
+                        };
+                        (min..=max).contains(&n)
+                    }
+                    // Range is judged on the signed value, not the
+                    // magnitude: `-128i8` is a value of `i8` even
+                    // though `128i8` is not, so the negation is folded
+                    // before `in_range` sees it.
+                    fn raw(e: &Expr) -> Option<Lit> {
+                        match &e.kind {
+                            ExprKind::Integer(n, suffix) => match suffix {
+                                None
+                                | Some(
+                                    IntSuffix::I8
+                                    | IntSuffix::I16
+                                    | IntSuffix::I32
+                                    | IntSuffix::I64
+                                    | IntSuffix::I128
+                                    | IntSuffix::Isize,
+                                ) => Some(Lit::Signed(*n, *suffix)),
+                                Some(s) => Some(Lit::Unsigned(*n, *s)),
+                            },
+                            ExprKind::Float(v, suffix) => match suffix {
+                                None | Some(FloatSuffix::F32 | FloatSuffix::F64)
+                                    if !crate::lexer::float_literal_overflows(*v, *suffix) =>
+                                {
+                                    Some(Lit::Float(*suffix))
+                                }
+                                _ => None,
+                            },
+                            ExprKind::Unary {
+                                op: UnaryOp::Neg,
+                                operand,
+                            } => match raw(operand)? {
+                                // A negated unsigned literal is not a
+                                // value of its suffix type.
+                                Lit::Unsigned(..) => None,
+                                Lit::Signed(n, s) => n.checked_neg().map(|n| Lit::Signed(n, s)),
+                                f @ Lit::Float(_) => Some(f),
+                            },
+                            _ => None,
+                        }
+                    }
+                    match raw(e)? {
+                        Lit::Signed(n, s) => in_range(n, s).then_some(Lit::Signed(n, s)),
+                        Lit::Unsigned(n, s) => in_range(n, Some(s)).then_some(Lit::Unsigned(n, s)),
+                        f @ Lit::Float(_) => Some(f),
                     }
                 }
                 let recv = literal(&first.value);

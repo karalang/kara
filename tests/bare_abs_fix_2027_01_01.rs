@@ -176,6 +176,45 @@ fn unproven_suffix_exponent_and_comment_spans_stay_help_only() {
         "fn main() { println(pow(3, -170141183460469231731687303715884105728)); }\n",
         &[("E0100", "is a method")],
     );
+    // An out-of-range literal is not proof: `(128i8).abs()` would
+    // still fail E0200, so the edit must not be offered. The signed
+    // value is what counts — `-128i8` below is in range and repairs.
+    assert_refusal(
+        "bare-abs-i8-out-of-range",
+        "fn main() { println(abs(128i8)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-abs-i8-below-range",
+        "fn main() { println(abs(-129i8)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-pow-u8-out-of-range",
+        "fn main() { println(pow(256u8, 2)); }\n",
+        &[("E0100", "is a method")],
+    );
+    assert_refusal(
+        "bare-abs-unsuffixed-past-i64",
+        "fn main() { println(abs(9223372036854775808)); }\n",
+        &[("E0100", "is a method")],
+    );
+    // (`abs` of the i8 minimum would overflow at runtime; `signum`
+    // pins the same in-range bound with a printable result.)
+    assert_repair(
+        "bare-signum-i8-min",
+        "fn main() { println(signum(-128i8)); }\n",
+        &[("E0100", "is a method")],
+        "fn main() { println((-128i8).signum()); }\n",
+        Some("-1\n"),
+    );
+    assert_repair(
+        "bare-pow-u8-in-range",
+        "fn main() { println(pow(15u8, 2)); }\n",
+        &[("E0100", "is a method")],
+        "fn main() { println((15u8).pow(2)); }\n",
+        Some("225\n"),
+    );
 }
 
 #[test]
