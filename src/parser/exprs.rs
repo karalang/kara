@@ -536,6 +536,15 @@ impl super::Parser {
         // precedence refuses ("no chaining", B-2026-11-16-246). A parenthesized comparison
         // comes from its own climb, so it never matches.
         let mut built_comparison: Option<Span> = None;
+        // Fix edits offered for the comparison chain this climb is
+        // currently building, and whether any link of it has failed to
+        // qualify for the machine rewrite. The rewrite is atomic per
+        // chain: if a later link's middle cannot be duplicated, the
+        // edits already offered for earlier links are retracted, so
+        // `karac fix` never applies a partial rewrite that still
+        // leaves a chained comparison behind.
+        let mut chain_fix_keys: Vec<crate::resolver::SpanKey> = Vec::new();
+        let mut chain_fix_disqualified = false;
         let mut first = true;
         loop {
             // Each turn after the first has wrapped `lhs` in one more node:
@@ -1373,12 +1382,138 @@ impl super::Parser {
                 op,
                 BinOp::Eq | BinOp::NotEq | BinOp::Lt | BinOp::LtEq | BinOp::Gt | BinOp::GtEq
             );
+            if is_comparison && built_comparison != Some(lhs.span) {
+                // A fresh comparison starts a new potential chain; the
+                // previous chain's edits (if any) are final, so forget
+                // their keys rather than retracting them for this one.
+                chain_fix_keys.clear();
+                chain_fix_disqualified = false;
+            }
             if is_comparison && built_comparison == Some(lhs.span) {
                 self.error(
                     "comparisons do not chain: `a < b < c` and `a == b == c` are errors \
                      (design.md § Operators and precedence); write `a < b and b < c`, \
                      or parenthesize the comparison the second operator applies to",
                 );
+                // B-2026-12-31-2: the prescribed rewrite is exact when the
+                // middle operand can be read twice with no effect — a name
+                // (comparisons borrow their operands) or a plain literal.
+                // Replacing the second operator with `and <middle> <op>`
+                // keeps Python's short-circuit: the right operand is only
+                // reached when the first comparison holds. A middle that
+                // could run code (a call, an index, a field) stays
+                // help-only, since duplicating it would evaluate it twice.
+                // The duplicated text must be the author's exact spelling:
+                // a raw identifier keeps its `r#` (dropping it can name a
+                // keyword or a different binding), and a literal whose
+                // source spelling is not the plain decimal/char form
+                // (hex, underscores, suffix, escapes) stays help-only
+                // rather than being resynthesized from its value.
+                // A leading unparenthesized `not` is ambiguous: Kāra
+                // binds it tighter than comparison (`(not a) == b`),
+                // Python looser (`not (a == b)`), so rewriting
+                // `not true == true == false` would silently pick
+                // Kāra's reading of a Python-shaped chain. Stay
+                // help-only; a parenthesized `(not a) == b == c` is
+                // unambiguous and still repairs (`paren_starts`
+                // records the grouping, since the parenthesized
+                // node keeps its own span). On a longer chain the
+                // first link disqualifies and the atomic rule below
+                // refuses the rest.
+                let leading_not = match &lhs.kind {
+                    ExprKind::Binary { left, .. } => {
+                        matches!(
+                            &left.kind,
+                            ExprKind::Unary {
+                                op: UnaryOp::Not,
+                                ..
+                            }
+                        ) && !self
+                            .paren_starts
+                            .contains_key(&crate::resolver::SpanKey::from_span(&left.span))
+                    }
+                    _ => false,
+                };
+                let middle = match &lhs.kind {
+                    ExprKind::Binary { right, .. } if !leading_not => match &right.kind {
+                        ExprKind::Identifier(name) => {
+                            // The span length is the spelling: a raw
+                            // identifier's span covers `r#` plus the
+                            // name, a plain one's just the name. (This
+                            // replaces a scan of every token in the
+                            // file per chain link.) Any other length
+                            // is not a spelling we can reproduce, so
+                            // stay help-only.
+                            if right.span.length == name.len() {
+                                Some(name.clone())
+                            } else if right.span.length == name.len() + 2 {
+                                Some(format!("r#{name}"))
+                            } else {
+                                None
+                            }
+                        }
+                        ExprKind::Integer(value, None)
+                            if right.span.length == value.to_string().len() =>
+                        {
+                            Some(value.to_string())
+                        }
+                        ExprKind::Bool(value) => Some(value.to_string()),
+                        ExprKind::CharLit(value) if right.span.length == 3 => {
+                            Some(format!("'{}'", value.escape_debug()))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                // Atomic per chain: a link that cannot be rewritten
+                // (or any link after one) retracts the edits offered
+                // for earlier links, so a mixed pure/effectful chain
+                // is refused whole instead of partially edited.
+                if middle.is_none() || chain_fix_disqualified {
+                    for key in chain_fix_keys.drain(..) {
+                        self.fix_edits.remove(&key);
+                    }
+                    chain_fix_disqualified = true;
+                }
+                if let Some(middle) = middle.filter(|_| !chain_fix_disqualified) {
+                    let op_text = match op {
+                        BinOp::Eq => "==",
+                        BinOp::NotEq => "!=",
+                        BinOp::Lt => "<",
+                        BinOp::LtEq => "<=",
+                        BinOp::Gt => ">",
+                        BinOp::GtEq => ">=",
+                        _ => unreachable!("comparison operators only"),
+                    };
+                    let op_span = self.current_span();
+                    let lead = self
+                        .pos
+                        .checked_sub(1)
+                        .and_then(|i| self.tokens.get(i))
+                        .is_some_and(|prev| prev.span.offset + prev.span.length == op_span.offset);
+                    let trail = self
+                        .tokens
+                        .get(self.pos + 1)
+                        .is_some_and(|next| op_span.offset + op_span.length == next.span.offset);
+                    let mut replacement = String::new();
+                    if lead {
+                        replacement.push(' ');
+                    }
+                    replacement.push_str(&format!("and {middle} {op_text}"));
+                    if trail {
+                        replacement.push(' ');
+                    }
+                    let key = crate::resolver::SpanKey::from_span(&op_span);
+                    chain_fix_keys.push(key);
+                    self.fix_edits.insert(
+                        key,
+                        crate::resolver::TextEdit {
+                            offset: op_span.offset,
+                            length: op_span.length,
+                            replacement,
+                        },
+                    );
+                }
             }
 
             // B-2026-08-01-25 — `&&`/`||` are not Kāra. The operator token is
@@ -1456,6 +1591,11 @@ impl super::Parser {
                 },
             };
             built_comparison = is_comparison.then_some(span);
+            if !is_comparison {
+                // Any other operator ends the chain; its edits stand.
+                chain_fix_keys.clear();
+                chain_fix_disqualified = false;
+            }
         }
 
         Some(lhs)
